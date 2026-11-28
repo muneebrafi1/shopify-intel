@@ -213,14 +213,13 @@ export function deviceItems(
   type: SectionType | null,
   f: LibraryFilters,
 ): SegmentedItem[] {
-  const count = (d: string) => devices.find((x) => x.value === d)?.count ?? 0;
+  void devices;
   return [
     {
       label: 'All',
       value: 'all',
       href: libraryHref(type, { ...f, device: undefined }),
       selected: !f.device,
-      count: count('desktop') + count('mobile'),
     },
     {
       label: 'Desktop',
@@ -228,7 +227,6 @@ export function deviceItems(
       icon: 'desktop',
       href: libraryHref(type, { ...f, device: 'desktop' }),
       selected: f.device === 'desktop',
-      count: count('desktop'),
     },
     {
       label: 'Mobile',
@@ -236,7 +234,6 @@ export function deviceItems(
       icon: 'device-mobile',
       href: libraryHref(type, { ...f, device: 'mobile' }),
       selected: f.device === 'mobile',
-      count: count('mobile'),
     },
   ];
 }

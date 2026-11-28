@@ -163,6 +163,12 @@ await walk('listStores', { scope: 'curated', sort: 'best', limit: 60 });
 await walk('listStores', { scope: 'all', limit: 60 });
 await walk('listStores', { scope: 'all', sort: 'best', limit: 60 });
 await put('listStores', { scope: 'curated', limit: 1 });
+// /stores curated grid also peeks at four unscoped (curated:false) stores.
+await put('listStores', { curated: false, sort: 'best', limit: 4 });
+await put('listStores', { curated: false, sort: 'rank', limit: 4 });
+await put('listStores', { curated: false, limit: 4 });
+// /compare pages through the usage-ranked app list 100 at a time.
+await walk('listApps', { sort: 'usage', limit: 100 });
 await put('listStores', {
   domains: (galleryManifest as { tiles: { domain: string }[] }).tiles.map((t) => t.domain),
   limit: 60,

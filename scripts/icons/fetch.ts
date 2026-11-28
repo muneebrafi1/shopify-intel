@@ -407,7 +407,7 @@ async function storeLogo(domain: string, url: string | null): Promise<string | n
 async function doStores() {
   const rows = db
     .prepare(
-      `SELECT domain, url FROM stores WHERE is_curated = 1 AND status = 'active' ORDER BY domain`,
+      `SELECT domain, url FROM stores WHERE status = 'active' AND (is_curated = 1 OR is_captured = 1) ORDER BY domain`,
     )
     .all() as Array<{ domain: string; url: string | null }>;
   const weak = new Set<string>();
@@ -422,7 +422,7 @@ async function doStores() {
     return refetch || weak.has(r.domain);
   });
   console.log(
-    `stores: ${todo.length} to fetch (${rows.length} curated; refetch=${refetch} weak=${weak.size})`,
+    `stores: ${todo.length} to fetch (${rows.length} curated or captured; refetch=${refetch} weak=${weak.size})`,
   );
   let n = 0;
   await pool(todo, Number(values.concurrency), async (r) => {

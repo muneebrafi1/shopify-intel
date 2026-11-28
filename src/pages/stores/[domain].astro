@@ -27,8 +27,13 @@ import { formatCount, formatDate } from '~/lib/format';
 import { parsePlate } from '~/components/stores/plates';
 import { themeName } from '~/components/stores/query';
 import { shareOgSrc } from '~/lib/share-og';
+import { canonicalStoreDomain } from '~/lib/store-aliases';
 
 const param = (Astro.params.domain ?? '').trim();
+const aliasTo = param ? canonicalStoreDomain(param) : null;
+if (aliasTo) {
+  return Astro.redirect(`/stores/${aliasTo}${Astro.url.search}`, 301);
+}
 const res = param ? await orNotFound(api.getStore({ domain: param })) : null;
 if (!res) return Astro.rewrite('/404');
 
