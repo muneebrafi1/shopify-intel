@@ -15,7 +15,7 @@ import {
   named,
 } from './common.ts';
 
-export const StoreSortEnum = z.enum(['rank', 'apps', 'recent', 'domain']);
+export const StoreSortEnum = z.enum(['best', 'rank', 'apps', 'recent', 'domain']);
 
 export const ListStoresInput = z.object({
   theme: z.string().optional().describe('Theme slug (or slugified detected theme name).'),
@@ -44,7 +44,7 @@ export const ListStoresInput = z.object({
     .describe(
       'Only these stores: exact domains, comma-separated in a query string (up to 60). Combine with scope=all to look up any detected store.',
     ),
-  sort: StoreSortEnum.default('rank'),
+  sort: StoreSortEnum.default('best'),
   cursor: z.string().optional(),
   limit: int().min(1).max(60).default(24),
   facets: facetsFlag('every facet list comes back empty and every facet count 0'),
@@ -70,6 +70,7 @@ export const StoreListItemSchema = named(
       .describe(
         '1-based position in the default catalogue order (sort=rank). Use as the N° label.',
       ),
+    is_featured: z.boolean().optional(),
   }),
 );
 

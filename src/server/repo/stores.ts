@@ -29,6 +29,7 @@ import {
   type AppRefRow,
   type StoreThemeRow,
 } from './refs.ts';
+import { hasQualityFlags } from './quality.ts';
 import { homePreviews, screenshotDetails, THUMB_COLS, toThumb, type ThumbRow } from './visual.ts';
 
 // ---------------------------------------------------------------------------------------------
@@ -58,6 +59,8 @@ export interface StoreRow extends StoreThemeRow {
   first_seen: string;
   last_seen: string;
   list_position: number;
+  design_score?: number;
+  is_featured?: number;
 }
 
 /** Top apps (most used first) per store, max `perStore`. */
@@ -113,6 +116,7 @@ function toStoreListItem(
     first_seen: r.first_seen,
     last_seen: r.last_seen,
     position: r.list_position,
+    is_featured: bool(r.is_featured ?? 0),
   };
 }
 
@@ -310,8 +314,14 @@ async function storeFacets(ctx: Ctx, f: StoreFilters): Promise<StoreFacets> {
 // ---------------------------------------------------------------------------------------------
 // List
 // ---------------------------------------------------------------------------------------------
-const SORTS: Record<'rank' | 'apps' | 'recent' | 'domain', SortKey<StoreRow>[]> = {
+const SORTS: Record<'rank' | 'apps' | 'recent' | 'domain' | 'best', SortKey<StoreRow>[]> = {
   rank: [{ expr: 's.list_position', dir: 'asc', pick: (r) => r.list_position }],
+  best: [
+    { expr: 'COALESCE(s.is_featured, 0)', dir: 'desc', pick: (r) => r.is_featured ?? 0 },
+    { expr: 'COALESCE(s.design_score, 0)', dir: 'desc', pick: (r) => r.design_score ?? 0 },
+    { expr: 's.list_position', dir: 'asc', pick: (r) => r.list_position },
+    { expr: 's.id', dir: 'asc', pick: (r) => r.id },
+  ],
   apps: [
     { expr: 's.app_count', dir: 'desc', pick: (r) => r.app_count },
     { expr: 's.domain', dir: 'asc', pick: (r) => r.domain },
@@ -356,6 +366,10 @@ const noStoreFacets = (): StoreFacets => ({
 });
 
 export async function listStores(ctx: Ctx, p: ListStoresParams) {
+  const quality = await hasQualityFlags(ctx);
+  const select = quality
+    ? `${STORE_SELECT.replace('s.list_position', 's.list_position, s.design_score, s.is_featured')}`
+    : `${STORE_SELECT.replace('s.list_position', 's.list_position, 0 AS design_score, 0 AS is_featured')}`;
   const f: StoreFilters = {};
   if (p.theme) f.theme = await resolveThemeFilter(ctx, p.theme);
   if (p.app) f.appId = await resolveAppId(ctx, p.app);
@@ -369,7 +383,8 @@ export async function listStores(ctx: Ctx, p: ListStoresParams) {
   if (p.q?.trim()) f.fts = ftsPrefixQuery(p.q);
   if (p.domains) f.domains = p.domains.map((d) => normalizeDomain(d) ?? d);
 
-  const keys = SORTS[p.sort];
+  const sort = p.sort === 'best' && !quality ? 'rank' : p.sort;
+  const keys = SORTS[sort];
   const w = storeWhere(f);
   const conds = [w.sql];
   const params = [...w.params];
@@ -380,7 +395,7 @@ export async function listStores(ctx: Ctx, p: ListStoresParams) {
   }
   const [rows, total, facets] = await Promise.all([
     ctx.db.all<StoreRow>(
-      `${STORE_SELECT} WHERE ${conds.join(' AND ')} ORDER BY ${orderBy(keys)} LIMIT ?`,
+      `${select} WHERE ${conds.join(' AND ')} ORDER BY ${orderBy(keys)} LIMIT ?`,
       [...params, p.limit + 1],
     ),
     ctx.db.first<{ n: number }>(`SELECT COUNT(*) AS n FROM stores s WHERE ${w.sql}`, w.params),

@@ -415,6 +415,13 @@ const galleryTiles: GalleryTile[] = galleryManifest.tiles.flatMap((t) => {
   ];
 });
 
+// Featured stores (when quality flags exist) float to the front of the wall.
+galleryTiles.sort((a, b) => {
+  const fa = storeByDomain.get(a.domain)?.is_featured ? 1 : 0;
+  const fb = storeByDomain.get(b.domain)?.is_featured ? 1 : 0;
+  return fb - fa;
+});
+
 // ---- Strip + gallery: every curated store's home page, desktop and phone.
 const homeItems = homeShots.items.filter((s) => s.store.is_curated);
 const toTile = (s: (typeof homeItems)[number]): WallTile => ({
@@ -481,14 +488,12 @@ const dataNote = `${formatCount(c.stores_scanned)} stores scanned · ${c.stores_
           {
             href: '/stores',
             label: 'Stores',
-            count: formatCount(c.stores_curated),
             icon: 'squares-four',
           },
-          { href: '/apps', label: 'Apps', count: formatCount(c.apps), icon: 'puzzle-piece' },
+          { href: '/apps', label: 'Apps', icon: 'puzzle-piece' },
           {
             href: '/compare',
             label: 'Compare',
-            count: formatCount(c.comparisons),
             icon: 'arrows-down-up',
           },
         ]}
@@ -540,7 +545,7 @@ const dataNote = `${formatCount(c.stores_scanned)} stores scanned · ${c.stores_
             id="home-captures"
             size="lg"
             eyebrow="Latest captures"
-            title={`${c.stores_curated} stores, as their customers see them.`}
+            title="Stores, as their customers see them."
             titleMuted="Home pages on desktop and phone."
             description={
               allPlaceholders

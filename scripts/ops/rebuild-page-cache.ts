@@ -159,7 +159,9 @@ await put('listApps', { limit: 1, sort: 'usage' });
 await walk('listApps', { sort: 'usage', limit: 24 });
 await walk('listApps', { sort: 'usage', limit: 60 });
 await walk('listStores', { scope: 'curated', sort: 'rank', limit: 60 });
+await walk('listStores', { scope: 'curated', sort: 'best', limit: 60 });
 await walk('listStores', { scope: 'all', limit: 60 });
+await walk('listStores', { scope: 'all', sort: 'best', limit: 60 });
 await put('listStores', { scope: 'curated', limit: 1 });
 await put('listStores', {
   domains: (galleryManifest as { tiles: { domain: string }[] }).tiles.map((t) => t.domain),
@@ -189,6 +191,7 @@ const categories = cap(
 );
 for (const c of categories) {
   await walk('listStores', { scope: 'curated', category: c.slug, limit: 48 });
+  await walk('listStores', { scope: 'curated', category: c.slug, sort: 'best', limit: 48 });
 }
 progress(`galleries ${categories.length}`);
 
@@ -262,6 +265,7 @@ for (const t of themes) {
   await put('getAlternatives', { slug: t.slug, kind: 'theme' });
   await walk('listStores', { theme: t.slug, scope: 'all', limit: 24 });
   await walk('listStores', { theme: t.slug, scope: 'curated', sort: 'rank', limit: 48 });
+  await walk('listStores', { theme: t.slug, scope: 'curated', sort: 'best', limit: 48 });
 }
 progress(`themes ${themes.length}`);
 
@@ -315,6 +319,8 @@ const types = cap(
 for (const t of types) {
   await walk('listSections', { type: t.slug, sort: 'mixed', limit: 24 });
   await put('listSections', { type: t.slug, sort: 'mixed', limit: 60 });
+  await walk('listSections', { type: t.slug, sort: 'mixed', device: 'mobile', limit: 24 });
+  await walk('listSections', { type: t.slug, sort: 'mixed', device: 'desktop', limit: 24 });
 }
 progress(`section-types ${types.length}`);
 

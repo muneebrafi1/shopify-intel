@@ -8,7 +8,7 @@ SELECT '', 'type', s.section_type, ty.name, COUNT(*)
 FROM sections s
 JOIN stores st ON st.id = s.store_id AND st.status = 'active'
 JOIN section_types ty ON ty.slug = s.section_type
-WHERE s.is_current = 1
+WHERE s.is_current = 1 AND COALESCE(s.is_hidden, 0) = 0
 GROUP BY s.section_type, ty.name;
 
 INSERT INTO section_facet_counts (scope, facet, value, label, count)
@@ -16,7 +16,7 @@ SELECT s.section_type, 'type', s.section_type, ty.name, COUNT(*)
 FROM sections s
 JOIN stores st ON st.id = s.store_id AND st.status = 'active'
 JOIN section_types ty ON ty.slug = s.section_type
-WHERE s.is_current = 1
+WHERE s.is_current = 1 AND COALESCE(s.is_hidden, 0) = 0
 GROUP BY s.section_type, ty.name;
 
 -- group
@@ -25,7 +25,7 @@ SELECT '', 'group', ty.group_slug, ty.group_name, COUNT(*)
 FROM sections s
 JOIN stores st ON st.id = s.store_id AND st.status = 'active'
 JOIN section_types ty ON ty.slug = s.section_type
-WHERE s.is_current = 1
+WHERE s.is_current = 1 AND COALESCE(s.is_hidden, 0) = 0
 GROUP BY ty.group_slug, ty.group_name;
 
 INSERT INTO section_facet_counts (scope, facet, value, label, count)
@@ -33,7 +33,7 @@ SELECT s.section_type, 'group', ty.group_slug, ty.group_name, COUNT(*)
 FROM sections s
 JOIN stores st ON st.id = s.store_id AND st.status = 'active'
 JOIN section_types ty ON ty.slug = s.section_type
-WHERE s.is_current = 1
+WHERE s.is_current = 1 AND COALESCE(s.is_hidden, 0) = 0
 GROUP BY s.section_type, ty.group_slug, ty.group_name;
 
 -- page_type
@@ -41,14 +41,14 @@ INSERT INTO section_facet_counts (scope, facet, value, label, count)
 SELECT '', 'page_type', s.page_type, s.page_type, COUNT(*)
 FROM sections s
 JOIN stores st ON st.id = s.store_id AND st.status = 'active'
-WHERE s.is_current = 1
+WHERE s.is_current = 1 AND COALESCE(s.is_hidden, 0) = 0
 GROUP BY s.page_type;
 
 INSERT INTO section_facet_counts (scope, facet, value, label, count)
 SELECT s.section_type, 'page_type', s.page_type, s.page_type, COUNT(*)
 FROM sections s
 JOIN stores st ON st.id = s.store_id AND st.status = 'active'
-WHERE s.is_current = 1
+WHERE s.is_current = 1 AND COALESCE(s.is_hidden, 0) = 0
 GROUP BY s.section_type, s.page_type;
 
 -- device
@@ -56,14 +56,14 @@ INSERT INTO section_facet_counts (scope, facet, value, label, count)
 SELECT '', 'device', s.device, s.device, COUNT(*)
 FROM sections s
 JOIN stores st ON st.id = s.store_id AND st.status = 'active'
-WHERE s.is_current = 1
+WHERE s.is_current = 1 AND COALESCE(s.is_hidden, 0) = 0
 GROUP BY s.device;
 
 INSERT INTO section_facet_counts (scope, facet, value, label, count)
 SELECT s.section_type, 'device', s.device, s.device, COUNT(*)
 FROM sections s
 JOIN stores st ON st.id = s.store_id AND st.status = 'active'
-WHERE s.is_current = 1
+WHERE s.is_current = 1 AND COALESCE(s.is_hidden, 0) = 0
 GROUP BY s.section_type, s.device;
 
 -- theme (top 30 per scope)
@@ -72,7 +72,7 @@ SELECT '', 'theme', t.slug, t.name, COUNT(*)
 FROM sections s
 JOIN stores st ON st.id = s.store_id AND st.status = 'active'
 JOIN themes t ON t.id = s.theme_id
-WHERE s.is_current = 1
+WHERE s.is_current = 1 AND COALESCE(s.is_hidden, 0) = 0
 GROUP BY t.id
 ORDER BY COUNT(*) DESC, t.name
 LIMIT 30;
@@ -85,7 +85,7 @@ FROM (
   FROM sections s
   JOIN stores st ON st.id = s.store_id AND st.status = 'active'
   JOIN themes t ON t.id = s.theme_id
-  WHERE s.is_current = 1
+  WHERE s.is_current = 1 AND COALESCE(s.is_hidden, 0) = 0
   GROUP BY s.section_type, t.id
 )
 WHERE rn <= 30;
@@ -96,7 +96,7 @@ SELECT '', 'app', a.slug, a.short_name, COUNT(*)
 FROM sections s
 JOIN stores st ON st.id = s.store_id AND st.status = 'active'
 JOIN apps a ON a.id = s.app_id
-WHERE s.is_current = 1
+WHERE s.is_current = 1 AND COALESCE(s.is_hidden, 0) = 0
 GROUP BY a.id
 ORDER BY COUNT(*) DESC, a.short_name
 LIMIT 30;
@@ -109,7 +109,7 @@ FROM (
   FROM sections s
   JOIN stores st ON st.id = s.store_id AND st.status = 'active'
   JOIN apps a ON a.id = s.app_id
-  WHERE s.is_current = 1
+  WHERE s.is_current = 1 AND COALESCE(s.is_hidden, 0) = 0
   GROUP BY s.section_type, a.id
 )
 WHERE rn <= 30;

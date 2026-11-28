@@ -11,6 +11,7 @@
  *    wall of empty wells; `view` is ignored.
  */
 export const STORE_SORTS = [
+  { value: 'best', label: 'Best' },
   { value: 'rank', label: 'Tranco rank' },
   { value: 'apps', label: 'Most apps' },
   { value: 'recent', label: 'Recently seen' },
@@ -64,7 +65,7 @@ export function parseStoreQuery(url: URL): StoreQuery {
   const q = clean(sp.get('q'), 100) ?? null;
   const scope: StoreScope = sp.get('scope') === 'all' ? 'all' : 'curated';
   const sortParam = sp.get('sort');
-  const sort = (STORE_SORTS.find((s) => s.value === sortParam)?.value ?? 'rank') as StoreSort;
+  const sort = (STORE_SORTS.find((s) => s.value === sortParam)?.value ?? 'best') as StoreSort;
   const v = sp.get('view');
   const viewParam: StoreView | null = v === 'grid' || v === 'index' ? v : null;
   const view: StoreView = scope === 'all' ? 'index' : (viewParam ?? defaultView(scope));
