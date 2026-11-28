@@ -311,12 +311,18 @@ export async function listSections(ctx: Ctx, p: ListSectionsParams) {
     seekSql = ' AND s.id > ?';
     seekParams.push(...seek);
   }
+  // With no device filter, keep one crop per store per type (desktop / featured
+  // first) so the first fold isn't the same store's desktop and mobile side by side.
+  const uniqueSql = !p.device
+    ? ` AND s.id IN (SELECT id FROM (SELECT s.id AS id, ROW_NUMBER() OVER (PARTITION BY s.store_id, s.section_type ORDER BY ${mixed ? mixOrder : 's.id'}) AS rn ${FROM} WHERE ${w.sql}) u WHERE u.rn = 1)`
+    : '';
+  const uniqueParams = !p.device ? [...w.params] : [];
   const withFacets = p.facets !== false;
   const [items, total, facets, typeInfo] = await Promise.all([
     sectionCards(
       ctx,
-      `${w.sql}${seekSql}`,
-      [...w.params, ...seekParams],
+      `${w.sql}${uniqueSql}${seekSql}`,
+      [...w.params, ...uniqueParams, ...seekParams],
       `ORDER BY ${mixed ? mixOrder : SECTION_ORDER.id} LIMIT ${p.limit + 1}`,
     ),
     (async () => {
