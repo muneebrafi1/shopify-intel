@@ -38,7 +38,7 @@ type Key = keyof SectionFilters;
 
 /** WHERE on `sections s` joined to `stores st` (active). Null ids mean "unknown → no rows". */
 function sectionWhere(f: SectionFilters, omit: readonly Key[] = [], hideHidden = false) {
-  const where = ['s.is_current = 1'];
+  const where = ['s.is_current = 1', 's.is_placeholder = 0'];
   if (hideHidden) where.push(SECTION_VISIBLE);
   const params: SqlValue[] = [];
   const add = (key: Key, sql: string, value: SqlValue | undefined | null) => {
@@ -464,7 +464,7 @@ async function loadTypeStats(
     ctx.db.all<{ section_type: string; n: number; stores: number; themes: number }>(
       `SELECT s.section_type, COUNT(*) AS n, COUNT(DISTINCT s.store_id) AS stores,
          COUNT(DISTINCT s.theme_id) AS themes
-       ${FROM} WHERE s.is_current = 1 ${typeFilter} GROUP BY s.section_type`,
+       ${FROM} WHERE s.is_current = 1 AND s.is_placeholder = 0 ${typeFilter} GROUP BY s.section_type`,
       params,
     ),
     ctx.db.all<{ section_type: string; id: number }>(
@@ -472,7 +472,7 @@ async function loadTypeStats(
          SELECT x.section_type, x.id, ROW_NUMBER() OVER (
            PARTITION BY x.section_type ORDER BY x.is_placeholder, x.device, x.store_id, x.id) AS rn
          FROM sections x JOIN stores y ON y.id = x.store_id AND y.status = 'active'
-         WHERE x.is_current = 1 ${previewFilter}) WHERE rn = 1`,
+         WHERE x.is_current = 1 AND x.is_placeholder = 0 ${previewFilter}) WHERE rn = 1`,
       params,
     ),
   ]);

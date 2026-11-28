@@ -152,9 +152,11 @@ void SectionFocus;
         return;
       }
       const node = adopt(el);
+      body.classList.remove('is-in');
       body.replaceChildren(node);
       body.removeAttribute('aria-busy');
       body.scrollTop = 0;
+      requestAnimationFrame(() => body.classList.add('is-in'));
       const title = node.dataset.title ?? 'Section';
       dialog!.setAttribute('aria-label', title);
       live.textContent = `${title}, ${i + 1} of ${totalEl.textContent}`;
@@ -189,6 +191,13 @@ void SectionFocus;
       closingFromHistory = false;
       returnFocus?.focus({ preventScroll: true });
     });
+
+    const prefetch = (event: Event) => {
+      const a = (event.target as HTMLElement).closest<HTMLAnchorElement>('[data-ccard-link]');
+      if (a) void fetchFocus(new URL(a.href, location.href).pathname);
+    };
+    grid.addEventListener('pointerenter', prefetch, true);
+    grid.addEventListener('focusin', prefetch);
 
     grid.addEventListener('click', (event) => {
       const a = (event.target as HTMLElement).closest<HTMLAnchorElement>('[data-ccard-link]');
@@ -398,7 +407,25 @@ void SectionFocus;
   }
   .lb__body[aria-busy='true'] {
     opacity: 0.55;
-    transition: opacity var(--dur-base) var(--ease-out);
+  }
+  .lb__body > :global(*) {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  .lb__body.is-in > :global(*) {
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity 180ms var(--ease-out),
+      transform 180ms var(--ease-out);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lb__body > :global(*),
+    .lb__body.is-in > :global(*) {
+      opacity: 1;
+      transform: none;
+      transition: none;
+    }
   }
   .lb__nav {
     display: none;

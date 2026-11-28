@@ -250,6 +250,26 @@ const portrait = device === 'mobile';
     if (!link) return done(false);
     void loadMore(link).then(done);
   });
+
+  // Prefetch a section's detail page on hover or keyboard focus, so next/prev feels instant.
+  const prefetched = new Set<string>();
+  const prefetch = (href: string) => {
+    if (!href || prefetched.has(href)) return;
+    prefetched.add(href);
+    const link = document.createElement('link');
+    link.rel = 'prefetch';
+    link.href = href;
+    link.as = 'document';
+    document.head.appendChild(link);
+  };
+  document.addEventListener('pointerenter', (event) => {
+    const a = (event.target as HTMLElement).closest?.('[data-ccard-link]') as HTMLAnchorElement | null;
+    if (a) prefetch(a.href);
+  }, true);
+  document.addEventListener('focusin', (event) => {
+    const a = (event.target as HTMLElement).closest?.('[data-ccard-link]') as HTMLAnchorElement | null;
+    if (a) prefetch(a.href);
+  });
 </script>
 
 <style>
