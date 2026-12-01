@@ -142,7 +142,7 @@ function applyThemeStoreGallery<T extends StoreListish>(slug: string, items: T[]
     .map((s) => applyStorePreview(s));
 }
 
-/** Apply lead captures to listThemes / getTheme, hide/reorder sale-led tiles on a theme's store gallery, and run getStore similar through the same avoid/preview lists. Idempotent. Does not change /stores catalogue order. */
+/** Apply lead captures to listThemes / getTheme, hide/reorder sale-led tiles on a theme's store gallery, and run getStore similar through the same avoid/preview lists. Idempotent. The /stores catalogue order is handled separately in stores-catalog.ts. */
 export function applyThemeLeadCuration(method: string, payload: unknown, input?: unknown): unknown {
   if (!payload || typeof payload !== 'object') return payload;
   const root = payload as Record<string, unknown>;

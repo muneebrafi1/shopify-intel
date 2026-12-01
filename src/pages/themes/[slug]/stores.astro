@@ -11,10 +11,13 @@ const PAGE = 48;
 const slug = (Astro.params.slug ?? '').toLowerCase();
 if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(slug)) return Astro.rewrite('/404');
 const cursor = Astro.url.searchParams.get('cursor') || undefined;
+const afterRaw = (Astro.url.searchParams.get('after') || '').toLowerCase();
+const after = /^[a-z0-9][a-z0-9.-]{0,253}$/.test(afterRaw) ? afterRaw : undefined;
 const p = Math.max(
   1,
   Math.min(999, Number.parseInt(Astro.url.searchParams.get('p') ?? '1', 10) || 1),
 );
+const FETCH = 60;
 
 const themeRes = await orNotFound(api.getTheme({ slug, stores_limit: 0 }));
 if (!themeRes) return Astro.rewrite('/404');
@@ -27,18 +30,65 @@ try {
     theme: slug,
     scope: 'curated',
     sort: 'best',
-    limit: PAGE,
+    limit: FETCH,
+    facets: false,
     ...(cursor ? { cursor } : {}),
   });
 } catch (e) {
   if (isApiError(e) && e.status === 400) return Astro.redirect(`${theme.href}/stores`, 302);
   throw e;
 }
-const items = res.data.items;
+
+type ThemeStore = (typeof res)['data']['items'][number];
+type Batch = { cursor?: string; items: ThemeStore[]; next: string | null };
+const firstItems = after
+  ? (() => {
+      const idx = res.data.items.findIndex((s) => s.domain === after);
+      return idx >= 0 ? res.data.items.slice(idx + 1) : res.data.items;
+    })()
+  : res.data.items;
+const batches: Batch[] = [
+  { cursor, items: firstItems, next: res.meta.pagination?.next_cursor ?? null },
+];
+let collected = [...firstItems];
+while (collected.length < PAGE && batches.at(-1)?.next) {
+  const next = batches.at(-1)!.next!;
+  const more = await api.listStores({
+    theme: slug,
+    scope: 'curated',
+    sort: 'best',
+    limit: FETCH,
+    facets: false,
+    cursor: next,
+  });
+  const extra = more.data.items.filter((s) => !collected.some((x) => x.domain === s.domain));
+  batches.push({
+    cursor: next,
+    items: extra,
+    next: more.meta.pagination?.next_cursor ?? null,
+  });
+  collected = collected.concat(extra);
+}
+const items = collected.slice(0, PAGE);
 if (items.length === 0) return Astro.rewrite('/404');
 const total = res.meta.pagination?.total ?? items.length;
-const nextCursor = res.meta.pagination?.next_cursor ?? null;
+const last = items[items.length - 1]?.domain;
+let nextHref: string | null = null;
 const canonical = `${theme.href}/stores`;
+if (collected.length > PAGE && last) {
+  const following = collected[PAGE]!;
+  const batch = batches.find((b) => b.items.some((s) => s.domain === following.domain));
+  const params = new URLSearchParams();
+  if (batch?.cursor) params.set('cursor', batch.cursor);
+  params.set('after', last);
+  params.set('p', String(p + 1));
+  nextHref = `${canonical}?${params}`;
+} else if (batches.at(-1)?.next) {
+  const params = new URLSearchParams();
+  params.set('cursor', batches.at(-1)!.next!);
+  params.set('p', String(p + 1));
+  nextHref = `${canonical}?${params}`;
+}
 ---
 
 <StoreGallery
@@ -46,7 +96,7 @@ const canonical = `${theme.href}/stores`;
   heading={`Stores using ${theme.name}`}
   description={`${total} Shopify ${total === 1 ? 'store' : 'stores'} running the ${theme.name} theme, screenshotted page by page, with the apps detected on each.`}
   canonical={canonical}
-  noindex={!!cursor}
+  noindex={!!cursor || !!after}
   crumbs={[
     { label: 'Themes', href: '/themes' },
     { label: theme.name, href: theme.href },
@@ -54,8 +104,8 @@ const canonical = `${theme.href}/stores`;
   ]}
   items={items}
   total={total}
-  nextHref={nextCursor ? `${canonical}?cursor=${encodeURIComponent(nextCursor)}&p=${p + 1}` : null}
-  firstHref={cursor ? canonical : null}
+  nextHref={nextHref}
+  firstHref={cursor || after ? canonical : null}
   jsonLdName={`Shopify stores using ${theme.name}`}
   offset={(p - 1) * PAGE}
   showTheme={false}
