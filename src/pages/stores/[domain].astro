@@ -29,6 +29,7 @@ import { parsePlate } from '~/components/stores/plates';
 import { themeName } from '~/components/stores/query';
 import { shareOgSrc } from '~/lib/share-og';
 import { canonicalStoreDomain } from '~/lib/store-aliases';
+import { storeLogoSrc } from '~/lib/icons';
 
 const param = (Astro.params.domain ?? '').trim();
 const aliasTo = param ? canonicalStoreDomain(param) : null;
@@ -188,7 +189,18 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
           >
             Visit store
           </Button>
-          <LocalSave kind="store" id={store.domain} name={title} href={basePath} size="md" />
+          <LocalSave
+            kind="store"
+            id={store.domain}
+            name={title}
+            href={basePath}
+            thumb={
+              store.preview && !store.preview.image.is_placeholder
+                ? store.preview.image.src
+                : storeLogoSrc(store.domain)
+            }
+            size="md"
+          />
           <ShareLink title={title} size="md" />
           <SaveButton itemType="store" itemId={store.domain} size="md" />
           {hasSimilar && (
