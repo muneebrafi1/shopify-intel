@@ -7,8 +7,10 @@ interface Props {
   class?: string;
   /** Unique view-transition name (identity only; never two on one page). */
   vt?: string;
+  /** Use for the icon in a page header so it is not deferred as LCP. */
+  eager?: boolean;
 }
-const { src, name, size = 32, class: className, vt } = Astro.props;
+const { src, name, size = 32, class: className, vt, eager = false } = Astro.props;
 const initial = name.trim().charAt(0).toUpperCase();
 const radius = Math.round(size * 0.24);
 const vtName = vt ? `vt-${vt.replace(/[^a-zA-Z0-9_-]/g, '')}` : '';
@@ -25,7 +27,7 @@ const vtName = vt ? `vt-${vt.replace(/[^a-zA-Z0-9_-]/g, '')}` : '';
       alt=""
       width={size}
       height={size}
-      loading="lazy"
+      loading={eager ? 'eager' : 'lazy'}
       decoding="async"
       referrerpolicy="no-referrer"
       onerror="this.remove()"

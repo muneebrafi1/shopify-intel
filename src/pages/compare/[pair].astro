@@ -274,6 +274,14 @@ const description = `${cmp.title}: ${isApp ? 'where each app renders on real Sho
 const compareTitleLong = `${cmp.title}: ${isApp ? 'ratings, plans' : 'price, versions'} and real stores using each`;
 const compareTitle =
   compareTitleLong.length <= 62 ? compareTitleLong : `${cmp.title}: compared on real stores`;
+const board = [a, b].map((s) => ({
+  ...s,
+  price: isApp
+    ? (cmp.apps![s.side].app.pricing.label ?? '—')
+    : (cmp.themes![s.side].theme.price.label ?? '—'),
+  rating: isApp ? cmp.apps![s.side].app.rating : null,
+  reviews: isApp ? cmp.apps![s.side].app.reviews : null,
+}));
 const sections: Array<[string, string]> = [
   ['stage', 'Seen on'],
   ['facts', 'Facts'],
@@ -391,6 +399,34 @@ const sections: Array<[string, string]> = [
     <section class="cmp__block cmp__summary" id="summary" aria-labelledby="summary-title">
       <div class="cmp__summary-main">
         <SectionHeader id="summary-title" title="In short" />
+        <div class="cmp__board">
+          {board.map((s, i) => (
+            <>
+              {i === 1 && (
+                <span class="cmp__board-vs" aria-hidden="true">
+                  vs
+                </span>
+              )}
+              <a class="cmp__board-side" href={s.href}>
+                {s.kind === 'theme' ? (
+                  <ThemeMark slug={s.slug} name={s.name} size={28} />
+                ) : (
+                  <AppIcon src={s.iconUrl} name={s.name} size={28} eager />
+                )}
+                <span class="cmp__board-id">
+                  <span class="cmp__board-name">{s.name}</span>
+                  <span class="cmp__board-facts">
+                    {s.rating != null && (
+                      <span>★ {s.rating.toFixed(1)}</span>
+                    )}
+                    <span>{s.price}</span>
+                    <span class="num">{formatCount(s.stores)} stores</span>
+                  </span>
+                </span>
+              </a>
+            </>
+          ))}
+        </div>
         <ul class="cmp__facts">
           {factSentences(cmp).map((f) => (
             <li>
@@ -521,6 +557,71 @@ const sections: Array<[string, string]> = [
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-8);
+  }
+  .cmp__block:not(#facts) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 640px;
+  }
+  .cmp__board {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    margin-bottom: var(--space-6);
+    padding: var(--space-3);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    box-shadow:
+      inset 0 0 0 1px var(--line),
+      var(--highlight);
+  }
+  .cmp__board-vs {
+    display: none;
+    color: var(--ink-4);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    text-align: center;
+  }
+  .cmp__board-side {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+    padding: var(--space-2);
+    border-radius: var(--radius-control);
+    color: inherit;
+  }
+  .cmp__board-side:hover {
+    background: var(--surface-2);
+  }
+  .cmp__board-id {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 2px;
+  }
+  .cmp__board-name {
+    font-weight: var(--weight-semibold);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cmp__board-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-3);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  @media (min-width: 640px) {
+    .cmp__board {
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      align-items: center;
+    }
+    .cmp__board-vs {
+      display: block;
+    }
   }
   .cmp__facts {
     display: grid;
