@@ -272,12 +272,10 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
           <div class="catctx__text">
             <p class="catctx__name">{selectedCat.name}</p>
             <p class="catctx__meta">
-              <span class="num">{selectedCat.store_count.toLocaleString('en-US')}</span> of{' '}
-              <span class="num">{denominator.toLocaleString('en-US')}</span> stores run one (
-              {sharePct(selectedCat.share)}) ·{' '}
+              {sharePct(selectedCat.share)}
               {selectedCat.surfaces.length
-                ? `renders as ${selectedCat.surfaces.map((s) => s.name).join(', ')}`
-                : 'runs in the background'}
+                ? ` · ${selectedCat.surfaces.map((s) => s.name).join(', ')}`
+                : ''}
             </p>
           </div>
           <div class="catctx__icons" aria-hidden="true">
@@ -317,7 +315,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
                     labelMuted={app.short_name}
                     alt={`${app.short_name}: ${s.type.name.toLowerCase()} section on ${s.store.display_name}, ${pageName(s.page_type).toLowerCase()} page${s.is_placeholder ? ' (layout preview)' : ''}`}
                     title={app.short_name}
-                    meta={`${app.usage.stores.toLocaleString('en-US')} stores · on ${s.store.display_name}`}
+                    meta={s.store.display_name}
                     icon={{ kind: 'app', src: app.icon_url, name: app.short_name }}
                     eager={i < 3}
                   />
@@ -332,13 +330,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         )}
         {unpinned.length > 0 && (
           <section class="apps__plain" aria-labelledby="plain-title">
-            <h2 class="apps__plain-title" id="plain-title">
-              No section to show <span class="num">{unpinned.length}</span>
-            </h2>
-            <p class="apps__plain-note">
-              Apps that work in the background (scripts, back office, chat widgets), or that no
-              curated store runs yet.
-            </p>
+            <h2 class="apps__plain-title" id="plain-title">No section to show</h2>
             <ul class="plain">
               {unpinned.map((app) => (
                 <li>
@@ -351,10 +343,6 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
                           ? `${surfaceName(app)} · not on a curated store yet`
                           : `${app.category?.name ?? 'Background'} · no page section`}
                       </span>
-                    </span>
-                    <span class="plain__stores num">
-                      {app.usage.stores.toLocaleString('en-US')}
-                      <span class="visually-hidden"> stores</span>
                     </span>
                   </a>
                 </li>
@@ -372,7 +360,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         }))}
         max={leader}
         label={
-          categoryLabel ? `${categoryLabel} apps, ranked` : 'Apps ranked by stores running them'
+          categoryLabel ? `${categoryLabel} apps` : 'Apps'
         }
         rankTitle={categoryLabel ? `Rank in ${categoryLabel}` : 'Rank by stores running it'}
         ratingSource={ratingSource}
@@ -394,7 +382,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
           title="Browse by category"
           id="cats-title"
           href="/apps/categories"
-          linkLabel={`All ${cats.items.length} categories`}
+          linkLabel="All categories"
         />
         <ul class="apps__cat-grid">
           {topCats.map((c) => (
@@ -527,11 +515,6 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     font-size: var(--text-sm);
     font-weight: var(--weight-regular);
   }
-  .apps__plain-note {
-    margin-top: var(--space-1);
-    color: var(--ink-3);
-    font-size: var(--text-sm);
-  }
   .plain {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -555,7 +538,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   }
   .plain__row {
     display: grid;
-    grid-template-columns: 28px minmax(0, 1fr) auto;
+    grid-template-columns: 28px minmax(0, 1fr);
     align-items: center;
     gap: var(--space-3);
     min-height: 56px;
@@ -566,6 +549,13 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   }
   .plain__row:hover {
     background: var(--surface-2);
+  }
+  .plain__row:active {
+    background: color-mix(in srgb, var(--ink) 6%, var(--surface-2));
+  }
+  .plain__row:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
   .plain__text {
     display: flex;
@@ -584,10 +574,6 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     white-space: nowrap;
     color: var(--ink-3);
     font-size: var(--text-xs);
-  }
-  .plain__stores {
-    color: var(--ink-2);
-    font-size: var(--text-sm);
   }
 
   /* Categories */

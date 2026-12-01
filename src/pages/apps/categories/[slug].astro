@@ -15,7 +15,6 @@ import EmptyState from '~/components/ui/EmptyState.astro';
 import Icon from '~/components/ui/Icon.astro';
 import SectionHeader from '~/components/ui/SectionHeader.astro';
 import Segmented from '~/components/ui/Segmented.astro';
-import SourceNote from '~/components/ui/SourceNote.astro';
 import Stat from '~/components/ui/Stat.astro';
 import StatList from '~/components/ui/StatList.astro';
 import RankTable from '~/components/apps/RankTable.astro';
@@ -24,19 +23,17 @@ import PairList, { type Pair } from '~/components/apps/PairList.astro';
 import { api } from '~/server/api';
 import type { SectionCard as SectionCardData } from '~/server/api/v1/types';
 import type { Device } from '~/lib/taxonomy';
-import { formatDate } from '~/lib/format';
 import {
   appStoreSource,
   breadcrumbLd,
   pageName,
-  rankLabel,
   sectionViewerHref,
   sharePct,
   urlWith,
 } from '~/components/apps/helpers';
 
 const slug = Astro.params.slug ?? '';
-const { data: catData, meta: catMeta } = await api.listAppCategories({});
+const { data: catData } = await api.listAppCategories({});
 const ordered = [...catData.items].sort(
   (a, b) => b.store_count - a.store_count || a.name.localeCompare(b.name),
 );
@@ -51,7 +48,6 @@ const [{ data: list, meta: listMeta }, comparisons] = await Promise.all([
   api.listComparisons({ kind: 'app', limit: 200 }),
 ]);
 const apps = list.items;
-const denominator = apps[0]?.usage.denominator ?? Math.round(cat.store_count / (cat.share || 1));
 const inCategory = new Set(apps.map((a) => a.slug));
 const shortName = new Map(apps.map((a) => [a.slug, a.short_name]));
 const leader = apps[0];
@@ -82,8 +78,6 @@ for (let round = 0; round < 4 && sections.length < 8; round++) {
     if (s && sections.length < 8) sections.push(s);
   }
 }
-const renderingApps = perApp.filter((p) => p.total > 0);
-const sectionTotal = renderingApps.reduce((n, p) => n + p.total, 0);
 const otherDevice: Device = device === 'desktop' ? 'mobile' : 'desktop';
 const surfaceNames = cat.surfaces.map((s) => s.name);
 
@@ -101,7 +95,6 @@ const pairs: Pair[] = comparisons.data.items
         : null,
   }));
 
-const scan = catMeta.sources[cat.source];
 const appStore = listMeta.sources['shopify-app-store'];
 const crumbs = [
   { label: 'Apps', href: '/apps' },
@@ -141,12 +134,12 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   jsonLd={jsonLd}
 >
   <div class="container cat">
-    <PageHeader title={cat.name} description={description}>
+    <PageHeader title={cat.name}>
       <Breadcrumbs slot="top" items={crumbs} />
       <Fragment slot="actions">
         {pairs.length > 0 && (
           <Button href="#compare" icon="scales">
-            Compare the leaders
+            Compare
           </Button>
         )}
         <Button
@@ -159,44 +152,22 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       </Fragment>
     </PageHeader>
 
-    <StatList boxed columns={4} class="cat__stats">
-      <Stat
-        value={sharePct(cat.share)}
-        label="Reach"
-        source={`${cat.store_count.toLocaleString('en-US')} of ${denominator.toLocaleString('en-US')} stores`}
-        asOf={formatDate(cat.as_of)}
-      />
-      <Stat value={cat.app_count} label="Apps tracked" source="With at least one detection" />
-      <Stat
-        value={leader ? leader.short_name : '—'}
-        label="Most used"
-        source={
-          leader
-            ? `${leader.usage.stores.toLocaleString('en-US')} stores · ${rankLabel(leader.usage.rank)} overall`
-            : undefined
-        }
-      />
+    <StatList boxed columns={3} class="cat__stats">
+      <Stat value={sharePct(cat.share)} label="Reach" />
+      <Stat value={leader ? leader.short_name : '—'} label="Most used" />
       <Stat
         value={surfaceNames.length ? surfaceNames.join(', ') : 'No section'}
         label="Renders as"
-        source={surfaceNames.length ? 'Section type on the page' : 'Scripts, widgets, back office'}
       />
     </StatList>
 
     <section class="cat__block" id="ranking" aria-labelledby="ranked-title">
-      <SectionHeader
-        title={`${cat.name} apps, ranked`}
-        id="ranked-title"
-        count={apps.length}
-        description="By stores running each. Apps with equal usage share a rank."
-      />
+      <SectionHeader title="Apps" id="ranked-title" />
       <RankTable
         items={apps.map((a) => ({
           app: a,
           rank: a.category_rank,
-          sub: [a.developer, a.usage.rank ? `${rankLabel(a.usage.rank)} overall` : null]
-            .filter(Boolean)
-            .join(' · '),
+          sub: a.developer ?? undefined,
         }))}
         max={leader?.usage.stores ?? 0}
         showCategory={false}
@@ -207,15 +178,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     </section>
 
     <section class="cat__block" id="where" aria-labelledby="where-title">
-      <SectionHeader
-        title="Where these apps show up"
-        id="where-title"
-        description={
-          sections.length > 0
-            ? `${sectionTotal} ${sectionTotal === 1 ? 'section' : 'sections'} credited to ${renderingApps.length} ${renderingApps.length === 1 ? 'app' : 'apps'} on curated stores, each pinned on its page.`
-            : undefined
-        }
-      >
+      <SectionHeader title="Where these apps show up" id="where-title">
         {cat.surfaces.length > 0 && (
           <Segmented
             label="Device"
@@ -262,26 +225,21 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
               </li>
             ))}
           </ul>
-          <div class="cat__foot">
-            <p>
-              {sections.some((s) => s.is_placeholder)
-                ? 'Pages not captured yet are layout previews, drawn from their detected sections.'
-                : 'Crops from our page captures.'}
-            </p>
-            {cat.surfaces[0] && (
+          {cat.surfaces[0] && (
+            <div class="cat__foot">
               <a href={cat.surfaces[0].href} class="cat__more">
                 All {cat.surfaces[0].name.toLowerCase()} sections
                 <Icon name="arrow-right" size={14} />
               </a>
-            )}
-          </div>
+            </div>
+          )}
         </>
       ) : cat.surfaces.length > 0 ? (
         <EmptyState
           level={3}
           icon="device-mobile"
           title={`No ${surfaceNames.join(' or ').toLowerCase()} sections on ${device} yet`}
-          body={`These apps render as ${surfaceNames.join(' and ').toLowerCase()}, but none of our curated stores runs one on ${device}.`}
+          body={`None captured on ${device} yet.`}
         >
           <Button
             href={`${urlWith(url, { device: otherDevice === 'desktop' ? null : otherDevice })}#where`}
@@ -295,7 +253,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
           level={3}
           icon="gear"
           title="Nothing to pin on the page"
-          body={`${cat.name} apps run as scripts, widgets or in the back office, so they add no section we slice. Each app’s page lists the stores running it.`}
+          body={`${cat.name} apps run in the background. Each app’s page lists the stores running them.`}
         >
           {leader && (
             <Button href={leader.href} size="sm" iconRight="arrow-right">
@@ -308,11 +266,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 
     {pairs.length > 0 && (
       <section class="cat__block" id="compare" aria-labelledby="compare-title">
-        <SectionHeader
-          title="Compare the leaders"
-          id="compare-title"
-          description={`Curated side-by-side pages for the most used ${cat.name.toLowerCase()} apps.`}
-        />
+        <SectionHeader title="Compare" id="compare-title" />
         <PairList items={pairs} label={`${cat.name} comparisons`} />
       </section>
     )}
@@ -330,23 +284,13 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
           <li>
             <a href={c.href} class="others__link">
               <span class="others__name">{c.name}</span>
-              <span class="others__meta num">
-                {c.app_count} {c.app_count === 1 ? 'app' : 'apps'} · {sharePct(c.share)}
-              </span>
+              <span class="others__meta num">{sharePct(c.share)}</span>
             </a>
           </li>
         ))}
       </ul>
     </section>
 
-    <footer class="cat__sources">
-      <SourceNote source={`${scan?.label ?? 'Our scan'}: stores, reach and ranks`} />
-      <SourceNote
-        source="Shopify App Store listing: ratings and prices"
-        asOf={`checked ${formatDate(appStore?.as_of)}`}
-        href=""
-      />
-    </footer>
   </div>
 </BaseLayout>
 
@@ -404,6 +348,10 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   .cat__more:hover :global(svg) {
     transform: translateX(2px);
   }
+  .cat__more:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
 
   .others {
     display: grid;
@@ -439,6 +387,13 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   .others__link:hover {
     background: var(--surface-2);
   }
+  .others__link:active {
+    background: color-mix(in srgb, var(--ink) 6%, var(--surface-2));
+  }
+  .others__link:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
   .others__name {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -449,12 +404,5 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     flex: none;
     color: var(--ink-3);
     font-size: var(--text-xs);
-  }
-  .cat__sources {
-    display: grid;
-    gap: var(--space-2);
-    margin-top: var(--space-12);
-    padding-top: var(--space-4);
-    border-top: 1px solid var(--line);
   }
 </style>

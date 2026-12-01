@@ -10,14 +10,12 @@ import PageHeader from '~/components/ui/PageHeader.astro';
 import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
 import Button from '~/components/ui/Button.astro';
 import SectionHeader from '~/components/ui/SectionHeader.astro';
-import SourceNote from '~/components/ui/SourceNote.astro';
 import CategoryCard from '~/components/apps/CategoryCard.astro';
 import { api } from '~/server/api';
-import { formatDate } from '~/lib/format';
 import { breadcrumbLd } from '~/components/apps/helpers';
 import { allApps } from '~/components/apps/data';
 
-const [{ data, meta }, { data: siteMeta }, usage] = await Promise.all([
+const [{ data }, { data: siteMeta }, usage] = await Promise.all([
   api.listAppCategories({}),
   api.getMeta({}),
   allApps(),
@@ -26,8 +24,6 @@ const categories = [...data.items].sort(
   (a, b) => b.store_count - a.store_count || a.name.localeCompare(b.name),
 );
 const denominator = siteMeta.counts.stores_scanned;
-const appCount = siteMeta.counts.apps;
-const source = meta.sources[categories[0]?.source ?? ''] ?? siteMeta.source;
 const onPage = categories.filter((c) => c.surfaces.length > 0);
 const behind = categories.filter((c) => c.surfaces.length === 0);
 const maxShare = Math.max(...categories.map((c) => c.share), 0);
@@ -40,36 +36,6 @@ const topApps = (c: (typeof categories)[number]) =>
     iconUrl: a.icon_url,
     stores: usage.get(a.slug)?.usage.stores ?? null,
   }));
-
-const WORDS = [
-  'Zero',
-  'One',
-  'Two',
-  'Three',
-  'Four',
-  'Five',
-  'Six',
-  'Seven',
-  'Eight',
-  'Nine',
-  'Ten',
-  'Eleven',
-  'Twelve',
-  'Thirteen',
-  'Fourteen',
-  'Fifteen',
-  'Sixteen',
-  'Seventeen',
-  'Eighteen',
-  'Nineteen',
-  'Twenty',
-  'Twenty-one',
-  'Twenty-two',
-  'Twenty-three',
-  'Twenty-four',
-  'Twenty-five',
-];
-const countWord = WORDS[categories.length] ?? String(categories.length);
 
 const crumbs = [
   { label: 'Apps', href: '/apps' },
@@ -107,7 +73,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       <Breadcrumbs slot="top" items={crumbs} />
       <Fragment slot="actions">
         <Button href="/apps" iconRight="arrow-right">
-          All apps, ranked
+          All apps
         </Button>
         <Button href="/sections" variant="ghost" icon="stack">
           Sections library
@@ -116,12 +82,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     </PageHeader>
 
     <section class="cats__group" aria-labelledby="on-page-title">
-      <SectionHeader
-        title="On the storefront"
-        id="on-page-title"
-        count={onPage.length}
-        description="Apps in these categories render a section shoppers see: reviews, signup forms, upsell blocks. Open one to see them pinned on real store pages."
-      />
+      <SectionHeader title="On the storefront" id="on-page-title" />
       <ul class="cats__grid">
         {onPage.map((c) => (
           <li>
@@ -138,12 +99,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 
     {behind.length > 0 && (
       <section class="cats__group" aria-labelledby="behind-title">
-        <SectionHeader
-          title="Behind the scenes"
-          id="behind-title"
-          count={behind.length}
-          description="These apps work as scripts, widgets or in the back office. They add no section to the page, so we show where they are installed instead."
-        />
+        <SectionHeader title="Behind the scenes" id="behind-title" />
         <ul class="cats__grid">
           {behind.map((c) => (
             <li>
@@ -158,27 +114,12 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         </ul>
       </section>
     )}
-
-    <div class="cats__sources">
-      <SourceNote
-        source={`${source?.label ?? 'Our scan'}: reach is the share of scanned stores running at least one app in the category`}
-      />
-    </div>
   </div>
 </BaseLayout>
 
 <style>
   .cats {
     padding-bottom: var(--space-16);
-  }
-  .cats__asof {
-    display: flex;
-    margin-top: var(--space-3);
-    flex-wrap: wrap;
-    gap: var(--space-1) var(--space-4);
-    color: var(--ink-3);
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
   }
   .cats__group {
     margin-top: var(--section-y-app);
@@ -210,10 +151,5 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   }
   .cats__grid > li > :global(.ccard) {
     flex: 1;
-  }
-  .cats__sources {
-    margin-top: var(--space-12);
-    padding-top: var(--space-4);
-    border-top: 1px solid var(--line);
   }
 </style>

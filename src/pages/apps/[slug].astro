@@ -40,7 +40,6 @@ import {
   breadcrumbLd,
   intParam,
   priceRange,
-  rankLabel,
   sliceFromCursorList,
   urlWith,
 } from '~/components/apps/helpers';
@@ -119,25 +118,9 @@ const facts: Fact[] = [
   ...(app.pricing.trial_days
     ? [{ label: 'Free trial', value: `${app.pricing.trial_days} days` }]
     : []),
-  /* Stores and share live in the table below; the glance card does not restate them. */
-  {
-    label: 'Rank',
-    value: app.usage.rank ? `${rankLabel(app.usage.rank)} overall` : 'Not ranked',
-    title: 'By stores running it, among every app we track; equal usage shares a rank',
-  },
+  /* Stores, share and ranks live in the table below; the glance card does not restate them. */
   ...(app.category
-    ? [
-        { label: 'Category', value: app.category.name, href: app.category.href },
-        ...(app.category_rank
-          ? [
-              {
-                label: 'Category rank',
-                value: rankLabel(app.category_rank),
-                title: `Rank among ${app.category.name} apps by stores running them`,
-              },
-            ]
-          : []),
-      ]
+    ? [{ label: 'Category', value: app.category.name, href: app.category.href }]
     : []),
   { label: 'Developer', value: app.developer ?? missing },
   {
@@ -360,11 +343,6 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
             <a href={app.category.href} class="head__chip">
               {app.category.name}
             </a>
-          </li>
-        )}
-        {app.usage.rank && (
-          <li class="num" title={`Rank by stores running it, of every app we track`}>
-            {rankLabel(app.usage.rank)} overall
           </li>
         )}
       </ul>
