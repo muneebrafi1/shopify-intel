@@ -7,34 +7,34 @@ afterAll(() => db.close());
 
 describe('compare', () => {
   it('renders curated pairs and canonicalises the order', async () => {
-    const canonical = await api.getComparison({ pair: 'judgeme-vs-loox' });
+    const canonical = await api.getComparison({ pair: 'judgeme-vs-yotpo' });
     expect(canonical.data.is_canonical).toBe(true);
-    expect(canonical.data.title).toBe('Judge.me vs Loox');
+    expect(canonical.data.title).toBe('Judge.me vs Yotpo Reviews');
     expect(canonical.data.apps?.a.app.slug).toBe('judgeme');
-    expect(canonical.data.apps?.b.app.slug).toBe('loox');
+    expect(canonical.data.apps?.b.app.slug).toBe('yotpo');
     expect(canonical.data.themes).toBeNull();
 
-    const reversed = await api.getComparison({ pair: 'loox-vs-judgeme' });
+    const reversed = await api.getComparison({ pair: 'yotpo-vs-judgeme' });
     expect(reversed.data.is_canonical).toBe(false);
-    expect(reversed.data.canonical_slug).toBe('judgeme-vs-loox');
-    expect(reversed.meta.canonical).toBe('/compare/judgeme-vs-loox');
+    expect(reversed.data.canonical_slug).toBe('judgeme-vs-yotpo');
+    expect(reversed.meta.canonical).toBe('/compare/judgeme-vs-yotpo');
     // Same content either way: a is always the alphabetically first slug.
     expect(reversed.data.apps?.a.app.slug).toBe('judgeme');
   });
 
   it('builds a facts matrix with sources and objective winners only', async () => {
-    const { data, meta } = await api.getComparison({ pair: 'judgeme-vs-loox' });
+    const { data, meta } = await api.getComparison({ pair: 'judgeme-vs-yotpo' });
     const byKey = new Map(data.matrix.map((r) => [r.key, r]));
     expect(byKey.get('stores')).toMatchObject({
       a: appStores('judgeme'),
-      b: appStores('loox'),
+      b: appStores('yotpo'),
       winner: 'a',
       better: 'higher',
     });
     expect(byKey.get('from_price')).toMatchObject({
       a: 1500,
-      b: 4999,
-      winner: 'a',
+      b: 1500,
+      winner: 'tie',
       better: 'lower',
     });
     expect(byKey.get('category')?.winner).toBeNull();
@@ -71,8 +71,8 @@ describe('compare', () => {
   });
 
   it('404s valid pairs that are not curated (no thin long-tail pages)', async () => {
-    // Different categories, and a same-category pair outside the top 3 (Bazaarvoice is 5th).
-    for (const pair of ['judgeme-vs-klaviyo', 'bazaarvoice-vs-judgeme', 'judgeme-vs-bazaarvoice']) {
+    // Different categories, and a same-category pair outside the top 3 (Loox is 4th).
+    for (const pair of ['judgeme-vs-klaviyo', 'loox-vs-judgeme', 'judgeme-vs-loox']) {
       await expect(api.getComparison({ pair })).rejects.toMatchObject({
         status: 404,
         details: [{ path: 'pair', message: 'not_curated' }],
@@ -100,14 +100,17 @@ describe('compare', () => {
     const { data } = await api.listComparisons();
     const slugs = data.items.map((c) => c.slug);
     expect(slugs).toEqual(
-      expect.arrayContaining(['judgeme-vs-loox', 'dawn-vs-horizon', 'impact-vs-prestige']),
+      expect.arrayContaining(['judgeme-vs-yotpo', 'dawn-vs-horizon', 'impact-vs-prestige']),
     );
     for (const c of data.items) {
       const [a, b] = c.slug.split('-vs-');
       expect((a ?? '') < (b ?? '')).toBe(true);
     }
-    const forLoox = await api.listComparisons({ slug: 'loox' });
-    expect(forLoox.data.items.every((c) => c.a.slug === 'loox' || c.b.slug === 'loox')).toBe(true);
+    const forYotpo = await api.listComparisons({ slug: 'yotpo' });
+    expect(forYotpo.data.items.every((c) => c.a.slug === 'yotpo' || c.b.slug === 'yotpo')).toBe(
+      true,
+    );
+    expect(forYotpo.data.items.length).toBeGreaterThan(0);
   });
 });
 

@@ -34,6 +34,10 @@ const counted: Db = {
     counter.n += statements.length;
     return db.batch(statements);
   },
+  allBatch: <Row>(statements: readonly Statement[]) => {
+    counter.n += statements.length;
+    return db.allBatch<Row>(statements);
+  },
 };
 const { api } = setup({ db: counted });
 const queries = async <T>(call: () => Promise<T>): Promise<[T, number]> => {
@@ -45,6 +49,7 @@ const queries = async <T>(call: () => Promise<T>): Promise<[T, number]> => {
 let apps: string[] = [];
 beforeAll(async () => {
   await api.getMeta(); // the runtime reads the data meta once; keep it out of the counts
+  await api.listSections({ limit: 1, facets: false }); // warms hasQualityFlags (two PRAGMA reads)
   // Every app with sections, plus a slice of the ones without (the empty path is the same for all).
   apps = (
     await db.all<{ slug: string }>(
@@ -223,7 +228,17 @@ describe('lookups by key', () => {
       'loox',
       'product-upsell',
     ]);
-    const all = new Map((await api.listApps({ limit: 100 })).data.items.map((a) => [a.slug, a]));
+    const listed: typeof appsList.data.items = [];
+    let cursor: string | undefined;
+    do {
+      const page = await api.listApps({
+        limit: 100,
+        ...(cursor ? { cursor } : {}),
+      });
+      listed.push(...page.data.items);
+      cursor = page.meta.pagination?.next_cursor ?? undefined;
+    } while (cursor);
+    const all = new Map(listed.map((a) => [a.slug, a]));
     for (const a of appsList.data.items) expect(a).toEqual(all.get(a.slug));
 
     const themes = await api.listThemes({ slugs: ['dawn', 'prestige', 'nope'] });
@@ -266,7 +281,7 @@ describe('batched details', () => {
     const budget: Array<[string, () => Promise<unknown>, number]> = [
       ['getApp', () => api.getApp({ slug: 'judgeme' }), 11],
       ['getTheme', () => api.getTheme({ slug: 'dawn' }), 14],
-      ['getComparison (apps)', () => api.getComparison({ pair: 'judgeme-vs-loox' }), 16],
+      ['getComparison (apps)', () => api.getComparison({ pair: 'judgeme-vs-yotpo' }), 16],
       ['getComparison (themes)', () => api.getComparison({ pair: 'dawn-vs-horizon' }), 19],
     ];
     for (const [label, call, max] of budget) {

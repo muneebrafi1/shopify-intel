@@ -15,9 +15,10 @@ describe('sections library', () => {
     expect(data.items.every((s) => s.type.slug === 'reviews')).toBe(true);
     expect(data.section_type?.slug).toBe('reviews');
     expect(data.section_type?.app_categories).toContain('Reviews');
-    // Type facets ignore the type filter; device facets respect it.
+    // Type facets ignore the type filter; device facets respect it and count
+    // every crop (the list itself keeps one crop per store).
     const devices = data.facets.devices.reduce((sum, f) => sum + f.count, 0);
-    expect(devices).toBe(meta.pagination?.total);
+    expect(devices).toBeGreaterThan(meta.pagination?.total ?? 0);
     expect(data.facets.types.length).toBeGreaterThan(10);
     // Every product-page reviews section is rendered by a detected reviews app.
     const product = data.items.filter((s) => s.page_type === 'product');
@@ -27,8 +28,11 @@ describe('sections library', () => {
   it('sums type facets to the total when unfiltered', async () => {
     const { data, meta } = await api.listSections({ limit: 1 });
     const sum = data.facets.types.reduce((s, f) => s + f.count, 0);
-    expect(sum).toBe(meta.pagination?.total);
-    expect(meta.pagination?.total).toBe(SECTION_TOTAL);
+    // Facets count every captured crop; the unfiltered list keeps one crop per
+    // store per type, so the page total is smaller than the facet sum.
+    expect(sum).toBe(SECTION_TOTAL);
+    expect(meta.pagination?.total).toBeGreaterThan(0);
+    expect(meta.pagination?.total).toBeLessThan(SECTION_TOTAL);
   });
 
   it('combines device, theme, app and store filters', async () => {

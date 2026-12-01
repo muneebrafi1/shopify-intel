@@ -63,6 +63,16 @@ function sectionWhere(f: SectionFilters, omit: readonly Key[] = [], hideHidden =
 
 const FROM = "FROM sections s JOIN stores st ON st.id = s.store_id AND st.status = 'active'";
 
+/** One crop per store per type, so a no-device list does not pair a store's desktop and mobile. */
+function uniqueStoreTypeSql(order: string, whereSql: string): string {
+  return ` AND s.id IN (SELECT id FROM (SELECT s.id AS id, ROW_NUMBER() OVER (PARTITION BY s.store_id, s.section_type ORDER BY ${order}) AS rn ${FROM} WHERE ${whereSql}) u WHERE u.rn = 1)`;
+}
+
+/** Hand-hidden crops (section-leads.json). Inlined so callers do not grow bind lists. */
+const HIDDEN_ID_SQL = HIDDEN_SECTION_IDS.size
+  ? ` AND s.id NOT IN (${[...HIDDEN_SECTION_IDS].join(',')})`
+  : '';
+
 type Count = { value: string; count: number };
 
 function shapeFacets(
@@ -318,19 +328,27 @@ export async function listSections(ctx: Ctx, p: ListSectionsParams) {
   }
   // With no device filter, keep one crop per store per type (desktop / featured
   // first) so the first fold isn't the same store's desktop and mobile side by side.
-  const uniqueSql = !p.device
-    ? ` AND s.id IN (SELECT id FROM (SELECT s.id AS id, ROW_NUMBER() OVER (PARTITION BY s.store_id, s.section_type ORDER BY ${mixed ? mixOrder : 's.id'}) AS rn ${FROM} WHERE ${w.sql}) u WHERE u.rn = 1)`
-    : '';
+  const uniqueOrder = mixed ? mixOrder : 's.id';
+  const listed = `${w.sql}${HIDDEN_ID_SQL}`;
+  const uniqueSql = !p.device ? uniqueStoreTypeSql(uniqueOrder, listed) : '';
   const uniqueParams = !p.device ? [...w.params] : [];
+  const visibleSql = !p.device ? `${w.sql}${uniqueSql}` : listed;
   const withFacets = p.facets !== false;
   const [items, total, facets, typeInfo] = await Promise.all([
     sectionCards(
       ctx,
-      `${w.sql}${uniqueSql}${seekSql}`,
+      `${visibleSql}${seekSql}`,
       [...w.params, ...uniqueParams, ...seekParams],
       `ORDER BY ${mixed ? mixOrder : SECTION_ORDER.id} LIMIT ${p.limit + 1}`,
     ),
     (async () => {
+      // Pagination total must describe the same set as the rows (uniqueness + hides).
+      if (uniqueSql || HIDDEN_ID_SQL) {
+        return ctx.db.first<{ n: number }>(`SELECT COUNT(*) AS n ${FROM} WHERE ${visibleSql}`, [
+          ...w.params,
+          ...uniqueParams,
+        ]);
+      }
       if (quality) {
         return ctx.db.first<{ n: number }>(`SELECT COUNT(*) AS n ${FROM} WHERE ${w.sql}`, w.params);
       }
@@ -402,17 +420,31 @@ const APP_ID_OF_SLUG = `COALESCE(
  */
 export async function listSectionsByApps(ctx: Ctx, p: ListSectionsByAppsParams) {
   const slugs = [...new Set(p.apps)];
-  const w = sectionWhere({
-    type: p.type,
-    group: p.group,
-    page_type: p.page_type,
-    device: p.device,
-  });
-  const ranked = rankedCardsSql(
-    's.app_id',
-    `${w.sql} AND s.app_id IN (SELECT app_id FROM req)`,
-    SECTION_ORDER[p.sort ?? 'id'],
+  const quality = await hasQualityFlags(ctx);
+  const w = sectionWhere(
+    {
+      type: p.type,
+      group: p.group,
+      page_type: p.page_type,
+      device: p.device,
+    },
+    [],
+    quality,
   );
+  const mixed = (p.sort ?? 'id') === 'mixed';
+  const mixOrder = quality
+    ? `COALESCE(s.is_featured, 0) DESC, ${TIER_SQL}, COALESCE(s.design_score, 0) DESC, ${MIX_SQL}, s.id`
+    : SECTION_ORDER.mixed;
+  const order = mixed ? mixOrder : SECTION_ORDER.id;
+  const rankedWhere = `${w.sql}${HIDDEN_ID_SQL} AND s.app_id IN (SELECT app_id FROM req)`;
+  // Uniqueness is per app (the same set listSections({ app }) would unique).
+  const uniqueSql = !p.device
+    ? uniqueStoreTypeSql(order, rankedWhere).replaceAll(
+        'PARTITION BY s.store_id, s.section_type',
+        'PARTITION BY s.app_id, s.store_id, s.section_type',
+      )
+    : '';
+  const ranked = rankedCardsSql('s.app_id', `${rankedWhere}${uniqueSql}`, order);
   const rows = await ctx.db.all<
     { req_slug: string } & Partial<SectionCardRow> & Partial<RankedCardCols>
   >(
@@ -590,7 +622,12 @@ async function typeNeighbours(
 ): Promise<SectionDetail['in_type']> {
   const quality = await hasQualityFlags(ctx);
   const hide = quality ? ` AND ${SECTION_VISIBLE}` : '';
-  const where = `${FROM} WHERE s.is_current = 1 AND s.section_type = ?${hide}`;
+  const mixOrder = quality
+    ? `COALESCE(s.is_featured, 0) DESC, ${TIER_SQL}, COALESCE(s.design_score, 0) DESC, ${MIX_SQL}, s.id`
+    : `${TIER_SQL}, ${MIX_SQL}, s.id`;
+  const base = `s.is_current = 1 AND s.is_placeholder = 0 AND s.section_type = ?${hide}${HIDDEN_ID_SQL}`;
+  const uniqueSql = uniqueStoreTypeSql(mixOrder, base);
+  const where = `${FROM} WHERE ${base}${uniqueSql}`;
   const key = quality
     ? `((0 - COALESCE(s.is_featured, 0)), ${TIER_SQL}, (0 - COALESCE(s.design_score, 0)), ${MIX_SQL}, s.id)`
     : `(${TIER_SQL}, ${MIX_SQL}, s.id)`;
@@ -639,7 +676,7 @@ async function typeNeighbours(
        (SELECT COUNT(*) ${where}) AS total,
        (SELECT s.id ${where} AND ${key} < ${ph} ORDER BY ${orderDesc} LIMIT 1) AS prev,
        (SELECT s.id ${where} AND ${key} > ${ph} ORDER BY ${order} LIMIT 1) AS next`,
-    [type, ...keyVals, type, type, ...keyVals, type, ...keyVals],
+    [type, type, ...keyVals, type, type, type, type, ...keyVals, type, type, ...keyVals],
   );
   const link = (n: number | null | undefined) =>
     n == null ? null : { id: n, href: hrefs.section(type, n) };

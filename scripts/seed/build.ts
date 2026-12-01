@@ -22,6 +22,7 @@ import {
   type SeedInputs,
 } from './inputs.ts';
 import { planStoreCaptures, type LayoutApp } from './layout.ts';
+import { tidyAppName } from '../../src/lib/format.ts';
 import {
   dollarsToCents,
   humanizeSlug,
@@ -281,7 +282,10 @@ export function buildSeed(
   // Display names: scraped search-page titles fall back to the developer; short names come from
   // editorial overrides, else the brand rule; collisions and very short results use the full name.
   const displayName = (a: AppInput) =>
-    isScrapedSearchTitle(a.name) ? (a.developer ?? humanizeSlug(a.slug)) : a.name;
+    tidyAppName(
+      isScrapedSearchTitle(a.name) ? (a.developer ?? humanizeSlug(a.slug)) : a.name,
+      a.slug,
+    );
   const overrides = inputs.appCuration.short_names;
   for (const slug of Object.keys(overrides)) {
     if (!appBySlug.has(slug)) warn(`apps curation: unknown app '${slug}'`);

@@ -171,7 +171,7 @@ describe('themes', () => {
     expect(data.stores.total).toBe(themeStores('prestige'));
     expect(data.stores.items).toHaveLength(5);
     expect(data.stores.next_cursor).not.toBeNull();
-    expect(data.curated_stores[0]?.store.domain).toBe('youngla.com');
+    expect(data.curated_stores[0]?.store.domain).toBe('ranavat.com');
     expect(data.curated_stores[0]?.pages).toHaveLength(3);
     expect(data.versions.find((v) => v.version === '9.3.0')?.stores).toBe(1);
     expect(data.top_apps[0]?.stores).toBeGreaterThan(0);
@@ -242,7 +242,7 @@ describe('apps', () => {
     expect(data.seen_on.sections.every((s) => s.app?.slug === 'judgeme')).toBe(true);
     expect(data.co_installed[0]?.app.slug).toBe('klaviyo');
     expect(data.alternatives.every((a) => a.category?.slug === 'reviews')).toBe(true);
-    expect(data.comparisons.map((c) => c.slug)).toContain('judgeme-vs-loox');
+    expect(data.comparisons.map((c) => c.slug)).toContain('judgeme-vs-yotpo');
     expect(data.stores.total).toBe(appStores('judgeme'));
     expect(data.themes.length).toBeGreaterThan(0);
   });

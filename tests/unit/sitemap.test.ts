@@ -17,9 +17,7 @@ describe('XML sitemaps', () => {
       const before = extractLocs(await buildCoreSitemap(db, ORIGIN));
       expect(before.filter((l) => l.includes('/stores/category/'))).toEqual([]);
       expect(before.filter((l) => l.endsWith('/stores') && l.includes('/themes/'))).toEqual([]);
-      await db.run(
-        `UPDATE stores SET is_captured = 1 WHERE domain = 'youngla.com'`,
-      );
+      await db.run(`UPDATE stores SET is_captured = 1 WHERE domain = 'youngla.com'`);
       const row = await db.first<{ category_slug: string; theme: string }>(
         `SELECT s.category_slug, t.slug AS theme FROM stores s JOIN themes t ON t.id = s.current_theme_id
          WHERE s.domain = 'youngla.com'`,
@@ -61,7 +59,7 @@ describe('XML sitemaps', () => {
       expect(locs).toContain(`${ORIGIN}/apps/categories/reviews`);
       expect(locs).toContain(`${ORIGIN}/sections/hero`);
       expect(locs).toContain(`${ORIGIN}/teardowns/youngla`);
-      expect(locs).toContain(`${ORIGIN}/compare/judgeme-vs-loox`);
+      expect(locs).toContain(`${ORIGIN}/compare/judgeme-vs-yotpo`);
       expect(locs).toContain(`${ORIGIN}/alternatives/klaviyo`);
 
       for (const excluded of ['/admin', '/account', '/search', '/sign-in', '/design-system']) {
