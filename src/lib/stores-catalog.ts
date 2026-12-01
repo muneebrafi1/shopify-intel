@@ -77,3 +77,13 @@ export function applyStoresCatalogCuration(
   }
   return { ...root, items: next };
 }
+
+
+/** Featured catalogue first, sale-led last; used to rerank search store hits. */
+export function storeSearchRank(domain: string): number {
+  if (demote.has(domain)) return 2_000 + (leadRank.get(domain) ?? 0);
+  if (leadRank.has(domain)) return leadRank.get(domain)!;
+  return 1_000;
+}
+
+export const SEARCH_LEAD_DOMAINS: readonly string[] = leadOrder;

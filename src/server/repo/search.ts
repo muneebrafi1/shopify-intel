@@ -12,8 +12,8 @@ import { ftsPrefixQuery } from './fts.ts';
 import { jsonIds } from './refs.ts';
 import { tidyStoreSubtitle } from '~/lib/format';
 import { appLogoSrc } from '~/lib/icons';
-import catalog from '../../../data/curation/stores-catalog.json' with { type: 'json' };
 import { applyStorePreview } from '~/lib/theme-leads.ts';
+import { SEARCH_LEAD_DOMAINS, storeSearchRank } from '~/lib/stores-catalog.ts';
 
 export const SEARCH_KINDS: ReadonlyArray<{ kind: SearchKind; label: string }> = [
   { kind: 'theme', label: 'Themes' },
@@ -193,28 +193,28 @@ async function fuzzyRows(ctx: Ctx, q: string, kinds: SearchKind[], limit: number
 }
 
 
-const leadOrder = (catalog as { leadOrder?: string[] }).leadOrder ?? [];
-const demote = new Set((catalog as { demote?: string[] }).demote ?? []);
-const leadRank = new Map(leadOrder.map((domain, i) => [domain, i]));
 
 function sortStoreRows<T extends { kind: string; ref: string }>(rows: T[]): T[] {
   const stores = rows.filter((r) => r.kind === 'store');
   if (stores.length < 2) return rows;
   const order = new Map(
-    [...stores].sort((a, b) => {
-      const da = demote.has(a.ref) ? 1 : 0;
-      const db = demote.has(b.ref) ? 1 : 0;
-      if (da !== db) return da - db;
-      const la = leadRank.has(a.ref) ? leadRank.get(a.ref)! : 1000;
-      const lb = leadRank.has(b.ref) ? leadRank.get(b.ref)! : 1000;
-      if (la !== lb) return la - lb;
-      return 0;
-    }).map((r, i) => [r.ref, i]),
+    [...stores]
+      .sort((a, b) => storeSearchRank(a.ref) - storeSearchRank(b.ref))
+      .map((r, i) => [r.ref, i]),
   );
   return rows
     .map((r, i) => ({ r, i, k: r.kind === 'store' ? 1_000_000 + (order.get(r.ref) ?? i) : i }))
     .sort((a, b) => a.k - b.k)
     .map((x) => x.r);
+}
+
+function trimKinds<T extends { kind: string }>(rows: T[], limit: number): T[] {
+  const n = new Map<string, number>();
+  return rows.filter((r) => {
+    const c = (n.get(r.kind) ?? 0) + 1;
+    n.set(r.kind, c);
+    return c <= limit;
+  });
 }
 
 export async function search(
@@ -252,7 +252,19 @@ export async function search(
     [...params, input.limit],
   );
   if (fts && rows.length === 0) rows = await fuzzyRows(ctx, q, kinds, input.limit);
-  rows = sortStoreRows(rows);
+  if (kinds.includes('store') && SEARCH_LEAD_DOMAINS.length) {
+    const have = new Set(rows.filter((r) => r.kind === 'store').map((r) => r.ref));
+    const leadParams: SqlValue[] = [jsonIds([...SEARCH_LEAD_DOMAINS])];
+    let leadSql =
+      "SELECT kind, ref, title, subtitle FROM search_index WHERE kind = 'store' AND ref IN (SELECT value FROM json_each(?))";
+    if (fts) {
+      leadSql += ' AND search_index MATCH ?';
+      leadParams.push(fts);
+    }
+    const extra = await ctx.db.all<IndexRow>(leadSql, leadParams);
+    rows = [...rows, ...extra.filter((r) => !have.has(r.ref))];
+  }
+  rows = trimKinds(sortStoreRows(rows), input.limit);
   const visual = await visuals(ctx, rows);
   const groups = SEARCH_KINDS.filter((k) => kinds.includes(k.kind)).flatMap((k) => {
     const items = rows
