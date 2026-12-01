@@ -129,7 +129,7 @@ const placed = allApps
   .slice(0, 3)
   .map((a) => `${a.short_name} (${a.seen_in[0]!.name.toLowerCase()})`);
 const introParts = [
-  `${title} runs ${store.theme.label}${store.app_count ? ` and ${store.app_count} detected ${store.app_count === 1 ? 'app' : 'apps'}${topNames.length ? `, including ${joinList(topNames)}` : ''}` : ''}.`,
+  `${title} runs ${themeName(store.theme)}${store.app_count ? ` and ${store.app_count} ${store.app_count === 1 ? 'app' : 'apps'}${topNames.length ? `, including ${joinList(topNames)}` : ''}` : ''}.`,
   placed.length ? `On its captured pages we can place ${joinList(placed)} in the layout.` : null,
   hasPlates
     ? `${detail.pages.length} ${detail.pages.length === 1 ? 'page type is' : 'page types are'} mapped section by section, on desktop and mobile.`
@@ -137,8 +137,8 @@ const introParts = [
 ].filter(Boolean) as string[];
 const intro = introParts.join(' ');
 const description = hasPlates
-  ? `${title} runs ${store.theme.label} with ${store.app_count} detected apps${topNames.length ? `, including ${joinList(topNames)}` : ''}. See its home, collection and product pages on desktop and mobile, section by section.`
-  : `${store.domain} runs ${store.theme.label} with ${store.app_count} detected Shopify apps (scan of ${asOf}). Screenshots are not captured yet.`;
+  ? `${title} runs ${themeName(store.theme)} with ${store.app_count} ${store.app_count === 1 ? 'app' : 'apps'}${topNames.length ? `, including ${joinList(topNames)}` : ''}. See its home, collection and product pages on desktop and mobile, section by section.`
+  : `${store.domain} runs ${themeName(store.theme)} with ${store.app_count} ${store.app_count === 1 ? 'app' : 'apps'} (scan of ${asOf}). Screenshots are not captured yet.`;
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 ---
@@ -237,7 +237,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
             domain={store.domain}
             detectedOn={detail.detection.first_seen}
             appCount={store.app_count}
-            themeLabel={store.theme.label}
+            themeLabel={themeName(store.theme)}
             pixelCount={detail.pixels.length}
           />
         )}
@@ -258,7 +258,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       </aside>
 
       <section id="apps" class="store__apps" aria-labelledby="apps-title">
-        <SectionHeader id="apps-title" title="Detected apps" count={store.app_count} />
+        <SectionHeader id="apps-title" title="Apps" />
         <StackSheet detail={detail} basePath={basePath} class="store__stack" />
       </section>
     </div>
