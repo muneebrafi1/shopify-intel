@@ -1,6 +1,6 @@
 ---
 /**
- * The store page centrepiece: page-type tabs (with section counts) and a Desktop/Mobile switch
+ * The store page centrepiece: page-type tabs and a Desktop/Mobile switch
  * over a product window holding the full-page capture. Every section carries a pinned tag
  * ("02 Reviews · Loox"); the sections rail beside it (a chip row below 1024) outlines a
  * section on hover and scrolls to it on click. State is the URL (?page=&device=), so every
@@ -13,7 +13,7 @@ import Window from '~/components/ui/Window.astro';
 import FullPage, { type FullPageSection } from '~/components/media/FullPage.astro';
 import type { ScreenshotDetail, StorePage } from '~/server/api/v1/types';
 import type { Device } from '~/lib/taxonomy';
-import { formatCount, formatDate } from '~/lib/format';
+import { formatDate } from '~/lib/format';
 import { plateHref } from './plates';
 
 interface Props {
@@ -33,10 +33,6 @@ const tabs = pages.map((p) => ({
   label: p.page_type.name,
   href: plateHref(basePath, p.page_type.slug, device, '#plates'),
   selected: p.page_type.slug === current.page_type.slug,
-  count: (() => {
-    const n = p.screenshots[device]?.sections.length ?? p.screenshots.desktop?.sections.length ?? 0;
-    return n > 0 ? n : null;
-  })(),
 }));
 const hasMobile = pages.some((p) => p.screenshots.mobile);
 const hasDesktop = pages.some((p) => p.screenshots.desktop);
@@ -56,7 +52,6 @@ const sections: FullPageSection[] = shot
         href: s.href,
       }))
   : [];
-const withApps = sections.filter((s) => s.app).length;
 const deviceName = device === 'desktop' ? 'desktop' : 'mobile';
 // The window's address pill: the page's URL without the protocol, or the domain with the
 // standard Shopify path for the page type.
@@ -101,13 +96,6 @@ const address = current.url
   <div class="viewer__status">
     <p class="viewer__what">
       <span class="viewer__page">{current.page_type.name} page</span>
-      {shot && (
-        <span class="viewer__dims mono num">
-          {formatCount(shot.viewport_w)} px
-          {shot.sections.length > 0 && ` · ${shot.sections.length} sections`}
-          {withApps > 0 && ` · ${withApps} by apps`}
-        </span>
-      )}
     </p>
     {shot?.is_placeholder ? (
       <p class="viewer__state">
@@ -158,11 +146,15 @@ const address = current.url
     scroll-margin-top: var(--header-h);
   }
   .viewer__bar {
+    position: sticky;
+    top: var(--header-h);
+    z-index: var(--z-sticky);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2) var(--space-4);
+    background: var(--bg);
     box-shadow: inset 0 -1px 0 var(--line);
   }
   .viewer :global(.viewer__tabs) {

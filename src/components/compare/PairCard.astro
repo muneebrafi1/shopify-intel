@@ -1,12 +1,10 @@
 ---
 /**
  * One curated comparison as a card: both marks facing each other, the pair's name, one factual
- * line that tells the two apart, and how many scanned stores run each (two neutral bars on the
- * same scale, same colour). The title is the card's link (stretched over the card).
+ * line that tells the two apart. The title is the card's link (stretched over the card).
  */
 import Card from '~/components/ui/Card.astro';
 import Icon from '~/components/ui/Icon.astro';
-import { formatCount } from '~/lib/format';
 import PairMark from './PairMark.astro';
 
 interface PairSide {
@@ -37,22 +35,12 @@ const {
   a,
   b,
   line,
-  shared,
-  sharedVerb = 'run',
   eyebrow,
   marks = true,
   level = 3,
   class: className,
 } = Astro.props;
 const H = `h${level}` as 'h3' | 'h4';
-const max = Math.max(a.stores ?? 0, b.stores ?? 0, 1);
-const pct = (n?: number | null) => (n ? Math.max(2, Math.round((n / max) * 100)) : 0);
-const both =
-  typeof shared === 'number'
-    ? shared > 0
-      ? `${formatCount(shared)} ${shared === 1 ? 'store' : 'stores'} ${sharedVerb} both`
-      : null
-    : null;
 ---
 
 <Card interactive padding="md" class:list={['pcard', className]}>
@@ -73,21 +61,8 @@ const both =
     </a>
   </H>
   <p class="pcard__line">{line}</p>
-  <dl class="pcard__usage">
-    {[a, b].map((s) => (
-      <div class="pcard__row">
-        <dt>{s.name}</dt>
-        <dd>
-          <span class="pcard__bar" style={`--w:${pct(s.stores)}%`} aria-hidden="true" />
-          <span class="pcard__n num">
-            {typeof s.stores === 'number' ? formatCount(s.stores) : '—'}
-          </span>
-        </dd>
-      </div>
-    ))}
-  </dl>
   <Fragment slot="footer">
-    <span class="pcard__both">{both ?? 'Stores'}</span>
+    <span class="pcard__both">Compare</span>
     <span class="pcard__go" aria-hidden="true">
       <Icon name="arrow-right" size={14} />
     </span>

@@ -52,3 +52,50 @@ if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
     { passive: true },
   );
 }
+
+// Keep the browser's back/forward scroll position even when view transitions run.
+if ('scrollRestoration' in history) history.scrollRestoration = 'auto';
+
+// Prefetch in-site catalogue pages on hover or focus of chrome links, skipped on a
+// data-saving connection so we don't spend bandwidth for a card someone never opens.
+const canPrefetch = () =>
+  !matchMedia('(prefers-reduced-data: reduce)').matches &&
+  !(
+    'connection' in navigator &&
+    (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
+  );
+const prefetched = new Set<string>();
+const prefetchHref = (href: string) => {
+  if (!canPrefetch() || !href || prefetched.has(href)) return;
+  let url: URL;
+  try {
+    url = new URL(href, location.href);
+  } catch {
+    return;
+  }
+  if (url.origin !== location.origin) return;
+  if (url.pathname === location.pathname && url.search === location.search) return;
+  if (/\.(webp|png|jpe?g|gif|svg|css|js|json|woff2?)(\?|$)/i.test(url.pathname)) return;
+  prefetched.add(href);
+  const link = document.createElement('link');
+  link.rel = 'prefetch';
+  link.as = 'document';
+  link.href = url.href;
+  document.head.appendChild(link);
+};
+document.addEventListener(
+  'pointerenter',
+  (event) => {
+    const a = (event.target as Element | null)?.closest?.(
+      '.header a[href], .bnav a[href], .pager a[href], .paths a[href], a[data-prefetch]',
+    ) as HTMLAnchorElement | null;
+    if (a) prefetchHref(a.href);
+  },
+  true,
+);
+document.addEventListener('focusin', (event) => {
+  const a = (event.target as Element | null)?.closest?.(
+    '.header a[href], .bnav a[href], .pager a[href], .paths a[href], a[data-prefetch]',
+  ) as HTMLAnchorElement | null;
+  if (a) prefetchHref(a.href);
+});

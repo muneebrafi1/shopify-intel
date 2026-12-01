@@ -259,8 +259,11 @@ const wellRatio = portrait ? '4 / 5' : shortWell ? '5 / 1' : undefined;
 
   // Prefetch a section's detail page on hover or keyboard focus, so next/prev feels instant.
   const prefetched = new Set<string>();
+  const canPrefetch = () =>
+    !matchMedia('(prefers-reduced-data: reduce)').matches &&
+    !('connection' in navigator && (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
   const prefetch = (href: string) => {
-    if (!href || prefetched.has(href)) return;
+    if (!href || prefetched.has(href) || !canPrefetch()) return;
     prefetched.add(href);
     const link = document.createElement('link');
     link.rel = 'prefetch';
