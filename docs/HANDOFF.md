@@ -12,7 +12,7 @@ and production launch are still deferred. Do not provision a second preview D1 o
 - **Preview:** https://vitrine-preview.iammuneebrafi.workers.dev (`PUBLIC_NOINDEX=1`, Worker name
   `vitrine-preview`, D1 `vitrine-preview`, R2 `vitrine-preview-media`). Pushes go to
   `feat/19-launch-prep` only, never `main`.
-- **Current preview data (1 Dec 2026, after Round 37 content + Round 38 polish):** live `/api/v1/meta`
+- **Current preview data (1 Dec 2026, after Round 37 content, Round 38 polish, and Round 39 launch-readiness):** live `/api/v1/meta`
   is 1,621 stores scanned, 982 curated, 983 captured, 5,807 screenshots, 42,594 sections, 531 apps,
   20 official themes, 84 comparisons, 12 teardowns. `data_version` is `1f30fcb71000`. Remote
   `crawl_last_at` is kept at 2026-11-27 18:40 PKT (`2026-11-27T13:40:32.498Z`) by
@@ -21,7 +21,7 @@ and production launch are still deferred. Do not provision a second preview D1 o
   and `/home/box/preview/p37/p37-r37.sqlite` (R37 content batch of 25 stores). `p16-r16.sqlite`
   and `p36-r36.sqlite` must stay untouched. Visible official-theme galleries after hide lists
   include Dawn 43 (still short of 48). Letter tiles remain for kinto-usa.com, goodhoodstore.com,
-  percivalclo.com, alaglow.com and collectivco.com.
+  percivalclo.com, alaglow.com and collectivco.com. Round 39 did not change counts: it tightens SEO/a11y/perf, extends `npm run ops:smoke`, and adds a brand/domain switch checklist in `docs/LAUNCH.md` so a rename is a `src/config/site.ts` change (plus OG regenerate), not a code hunt. HTTP `X-Vitrine-*` header names stay as operational telemetry.
 - **User-facing (preview):** Mobbin-style curation on theme store galleries, mixed section-type
   grids, the home “Latest captures” wall, similar-stores rails, and section more-like-this rails
   (sale-led first screens hidden or swapped to a collection/product capture; short rails refill

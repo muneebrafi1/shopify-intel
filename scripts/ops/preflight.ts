@@ -366,15 +366,27 @@ export async function runSmokeChecks(
     checks.push({ id: 'smoke:mcp', status: 'fail', message: `POST /mcp error: ${String(err)}` });
   }
 
-  // 5. Pro & Teardowns
+  // 5. Pro (disabled builds redirect home; enabled builds serve FAQPage JSON-LD) & Teardowns
   try {
-    const pro = await get('/pro');
-    const proHtml = await pro.text();
-    const ok = pro.status === 200 && proHtml.includes('FAQPage');
+    const pro = await get('/pro', 'manual');
+    const loc = pro.headers.get('location') ?? '';
+    const disabled =
+      pro.status === 302 &&
+      (loc === '/' || loc.endsWith('://' + new URL(origin).host + '/') || loc === origin + '/');
+    let enabled = false;
+    if (pro.status === 200) {
+      const proHtml = await pro.text();
+      enabled = proHtml.includes('FAQPage');
+    }
+    const ok = disabled || enabled;
     checks.push({
       id: 'smoke:pro',
       status: ok ? 'ok' : 'fail',
-      message: ok ? 'GET /pro → 200 with FAQPage JSON-LD' : `GET /pro → ${pro.status}`,
+      message: disabled
+        ? 'GET /pro → 302 / (PRO_ENABLED off)'
+        : enabled
+          ? 'GET /pro → 200 with FAQPage JSON-LD'
+          : `GET /pro unexpected (status=${pro.status}, loc=${loc})`,
     });
   } catch (err) {
     checks.push({ id: 'smoke:pro', status: 'fail', message: `GET /pro error: ${String(err)}` });
@@ -441,6 +453,124 @@ export async function runSmokeChecks(
       id: 'smoke:account-guard',
       status: 'fail',
       message: `GET /account error: ${String(err)}`,
+    });
+  }
+
+  // 7. robots.txt vs X-Robots-Tag (preview lock vs production indexability)
+  try {
+    const robotsRes = await get('/robots.txt');
+    const robotsText = await robotsRes.text();
+    const disallowsAll = /^\s*Disallow:\s*\/\s*$/m.test(robotsText);
+    const homeRes = await get('/');
+    const xr = (homeRes.headers.get('x-robots-tag') ?? '').toLowerCase();
+    const hasNoindex = xr.includes('noindex');
+    const ok = disallowsAll ? hasNoindex : !hasNoindex;
+    checks.push({
+      id: 'smoke:robots-index',
+      status: ok ? 'ok' : 'fail',
+      message: disallowsAll
+        ? ok
+          ? 'robots.txt Disallow: / and home X-Robots-Tag noindex agree (preview lock)'
+          : 'robots.txt Disallows / but home is missing X-Robots-Tag: noindex'
+        : ok
+          ? 'robots.txt is open and home is indexable'
+          : 'home still sends X-Robots-Tag noindex while robots.txt is open',
+    });
+  } catch (err) {
+    checks.push({
+      id: 'smoke:robots-index',
+      status: 'fail',
+      message: `robots/index check error: ${String(err)}`,
+    });
+  }
+
+  // 8. Public API v1 (index, OpenAPI, a list + detail + search)
+  const apiChecks: Array<[string, string, (status: number, body: string) => boolean]> = [
+    [
+      'smoke:api-index',
+      '/api/v1',
+      (s, b) => s === 200 && b.includes('/api/v1/openapi.json') && b.includes('getMeta'),
+    ],
+    [
+      'smoke:api-openapi',
+      '/api/v1/openapi.json',
+      (s, b) => s === 200 && b.includes('openapi') && b.includes('/api/v1/meta'),
+    ],
+    ['smoke:api-stores', '/api/v1/stores?limit=1', (s, b) => s === 200 && b.includes('"data"')],
+    [
+      'smoke:api-theme',
+      '/api/v1/themes/dawn',
+      (s, b) => s === 200 && b.toLowerCase().includes('dawn'),
+    ],
+    ['smoke:api-search', '/api/v1/search?q=dawn', (s, b) => s === 200 && b.includes('"data"')],
+  ];
+  for (const [id, path, test] of apiChecks) {
+    try {
+      const res = await get(path);
+      const body = await res.text();
+      const ok = test(res.status, body);
+      checks.push({
+        id,
+        status: ok ? 'ok' : 'fail',
+        message: ok ? `GET ${path} → ${res.status}` : `GET ${path} failed (status=${res.status})`,
+      });
+    } catch (err) {
+      checks.push({ id, status: 'fail', message: `GET ${path} error: ${String(err)}` });
+    }
+  }
+
+  // 9. Sitemap locs use the request origin (PUBLIC_SITE_URL on preview)
+  try {
+    const res = await get('/sitemaps/core.xml');
+    const xml = await res.text();
+    const loc = xml.match(/<loc>([^<]+)<\/loc>/);
+    const hostOk = !!loc && loc[1].startsWith(origin + '/');
+    const ok = res.status === 200 && hostOk;
+    checks.push({
+      id: 'smoke:sitemap-origin',
+      status: ok ? 'ok' : 'fail',
+      message: ok
+        ? `core sitemap locs use ${origin}`
+        : `core sitemap loc host mismatch (sample=${loc?.[1] ?? 'none'})`,
+    });
+  } catch (err) {
+    checks.push({
+      id: 'smoke:sitemap-origin',
+      status: 'fail',
+      message: `sitemap origin check error: ${String(err)}`,
+    });
+  }
+
+  // 10. MCP tools/call getMeta (read-only)
+  try {
+    const res = await fetchImpl(`${origin}/mcp`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: { name: 'getMeta', arguments: {} },
+      }),
+    });
+    const json = (await res.json()) as {
+      result?: { content?: Array<{ text?: string }> };
+      error?: unknown;
+    };
+    const text = json.result?.content?.[0]?.text ?? '';
+    const ok = res.status === 200 && !json.error && text.includes('stores_curated');
+    checks.push({
+      id: 'smoke:mcp-call',
+      status: ok ? 'ok' : 'fail',
+      message: ok
+        ? 'POST /mcp tools/call getMeta → 200 with stores_curated'
+        : `POST /mcp tools/call getMeta failed (status=${res.status})`,
+    });
+  } catch (err) {
+    checks.push({
+      id: 'smoke:mcp-call',
+      status: 'fail',
+      message: `POST /mcp tools/call error: ${String(err)}`,
     });
   }
 

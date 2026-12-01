@@ -18,12 +18,22 @@ const brand = /SITE_NAME = '([^']+)'/.exec(siteConfig)?.[1];
 const rules = [
   {
     id: 'brand-name',
-    test: (rel, line) =>
-      brand &&
-      rel.startsWith('src/') &&
-      rel !== 'src/config/site.ts' &&
-      new RegExp(`\\b${brand}\\b`).test(line),
-    message: `Brand name "${brand}" is hard-coded; import SITE_NAME from ~/config/site`,
+    test: (rel, line) => {
+      if (!brand) return false;
+      const inSrc = rel.startsWith('src/') && rel !== 'src/config/site.ts';
+      const inOg =
+        rel.startsWith('scripts/og/') ||
+        rel === 'scripts/build-og.mjs' ||
+        rel === 'public/site.webmanifest';
+      if (!inSrc && !inOg) return false;
+      // Operational telemetry (X-<Brand>-*) and the crawler UA (<Brand>Bot) are stable
+      // identifiers — they do not change when the public brand is renamed.
+      const stripped = line
+        .replace(new RegExp(`X-${brand}-[A-Za-z0-9-]+`, 'g'), '')
+        .replace(new RegExp(`${brand}Bot`, 'g'), '');
+      return new RegExp(`\\b${brand}\\b`).test(stripped);
+    },
+    message: `Brand name "${brand}" is hard-coded; import or parse SITE_NAME from src/config/site.ts`,
   },
   {
     id: 'affiliate-url',

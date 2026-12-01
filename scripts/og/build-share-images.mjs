@@ -15,6 +15,10 @@ import { parseArgs } from 'node:util';
 import sharp from 'sharp';
 
 const ROOT = resolve(new URL('../..', import.meta.url).pathname);
+const siteConfig = readFileSync(join(ROOT, 'src/config/site.ts'), 'utf8');
+const SITE_NAME = /SITE_NAME = '([^']+)'/.exec(siteConfig)?.[1];
+if (!SITE_NAME) throw new Error('SITE_NAME not found in src/config/site.ts');
+const SITE_NAME_CAPS = SITE_NAME.toUpperCase();
 const SQLITE = process.env.SQLITE3 ?? '/home/box/Android/platform-tools/sqlite3';
 const W = 1200;
 const H = 630;
@@ -188,11 +192,11 @@ function textPanel({ eyebrow, title, meta, footer, hasLogo }) {
     <rect width="${LEFT}" height="${H}" fill="${BG}"/>
     <rect x="0" y="0" width="6" height="${H}" fill="${ACCENT}"/>
     ${markSvg(56, 52, 1.8)}
-    <text x="104" y="84" font-family="${FONT}" font-size="26" font-weight="600" letter-spacing="-0.02em" fill="${INK}">Vitrine</text>
+    <text x="104" y="84" font-family="${FONT}" font-size="26" font-weight="600" letter-spacing="-0.02em" fill="${INK}">${esc(SITE_NAME)}</text>
     <text x="56" y="150" font-family="${MONO}" font-size="13" font-weight="500" letter-spacing="0.08em" fill="${INK3}">${esc((eyebrow ?? '').toUpperCase())}</text>
     ${titleSvg}
     ${metaSvg}
-    <text x="56" y="584" font-family="${MONO}" font-size="13" fill="${INK3}">${esc(footer ?? 'VITRINE')}</text>
+    <text x="56" y="584" font-family="${MONO}" font-size="13" fill="${INK3}">${esc(footer ?? SITE_NAME_CAPS)}</text>
   `;
 }
 
@@ -323,7 +327,7 @@ await writeCard('og/home.jpg', {
   eyebrow: 'Library',
   title: 'Themes and apps, on the stores that run them.',
   meta: `${fmt(counts.curated)} curated stores · ${fmt(counts.shots)} real screenshots`,
-  footer: 'VITRINE  ·  INDEPENDENT LIBRARY',
+  footer: `${SITE_NAME_CAPS}  ·  INDEPENDENT LIBRARY`,
   shots: homeShots,
 });
 // public/og-default.png is the typographic fallback, kept in git.
@@ -484,7 +488,7 @@ await writeCard('og/compare.jpg', {
   eyebrow: 'Compare',
   title: 'Apps and themes, side by side.',
   meta: `${fmt(pairs.length)} curated comparisons on real stores`,
-  footer: 'VITRINE  ·  COMPARE',
+  footer: `${SITE_NAME_CAPS}  ·  COMPARE`,
   shots: pairs
     .slice(0, 8)
     .map((p) => entityShot(p.kind, p.a_slug))

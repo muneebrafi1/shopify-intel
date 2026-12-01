@@ -14,18 +14,59 @@ branch, snapshots, and leftovers). The steps below are for the production cut af
 ## 1. Pre-launch config & brand (skip for a temporary `workers.dev` preview)
 
 1. Pick the final brand name and domain (must not include "Shopify").
-2. Edit `src/config/site.ts`:
-   - `SITE_NAME` (replaces the placeholder `Vitrine` across UI, OG PNG, and metadata)
-   - `SITE_DOMAIN` (replaces `vitrine.example` for canonicals, sitemaps, and contact addresses)
-   - `SHOW_CAPTURE_PREVIEW_NOTICE` → set to `false` **only after** real store captures are
-     uploaded to R2 and ingested into D1
-3. Regenerate the static OG fallback image so it carries the final brand name and tagline:
+2. Edit `src/config/site.ts` only — that is the switch. Do not hunt the repo for the old name:
+   - `SITE_NAME` — wordmark, titles, OG alt text, API/MCP titles, web manifest, typographic OG cards
+   - `SITE_TAGLINE` — default meta description and the default OG fallback
+   - `SITE_DOMAIN` — production canonicals, sitemaps, and `CONTACT` addresses (`removals@`, `hello@`)
+   - `LEGAL_ENTITY` — footer copyright / legal pages
+   - `CONTACT` — already derived from `SITE_DOMAIN`; override only if a mailbox uses a different domain
+   - `SHOW_CAPTURE_PREVIEW_NOTICE` is already `false` on this branch (real captures are live)
+3. Regenerate baked brand assets (they read `SITE_NAME` / `SITE_TAGLINE` from `site.ts`):
 
    ```bash
-   node scripts/build-og.mjs
+   node scripts/build-og.mjs          # public/og-default.png
+   npm run ops:og-images -- --upload  # typographic catalog cards (og/home.jpg, store/theme/app cards)
    ```
 
-4. Check `.github/workflows/ci.yml` and `npm run lint` + `npm run check` + `npm test`.
+   `/site.webmanifest` is served from `src/pages/site.webmanifest.ts` and already uses `SITE_NAME`.
+   Do not add a static `public/site.webmanifest`.
+
+4. Set deploy env (not code):
+   - Preview: `PUBLIC_NOINDEX=1` and `PUBLIC_SITE_URL` = the preview origin (canonicals, robots, sitemaps).
+   - Production: omit `PUBLIC_NOINDEX`, attach the custom domain / route in Cloudflare, and let
+     `SITE_URL` (`https://${SITE_DOMAIN}`) drive canonicals once `PUBLIC_SITE_URL` is unset.
+5. Cloudflare / Access: update the Worker custom domain, Access application, and any allowed-origin
+   lists to the new host. Wrangler service name (`vitrine-preview` today) is an infrastructure id —
+   rename it only if you also update deploy scripts; it is not the public brand.
+6. Do **not** rename `X-Vitrine-Build`, `X-Vitrine-Cache`, or `X-Vitrine-Page-Cache`. Those are
+   operational telemetry that verify scripts depend on, not user-facing brand. The crawler UA is
+   `${SITE_NAME}Bot` (from `src/lib/robots.ts`); after a rename, allow the new UA in any store
+   robots exceptions you maintain by hand.
+7. Confirm the brand does not contain "Shopify". Visible H1s and the wordmark must not say
+   "Shopify"; titles, meta, JSON-LD, official product names, and the footer disclaimer may.
+8. Check the switch:
+
+   ```bash
+   node scripts/lint-rules.mjs          # fails if the new SITE_NAME is hard-coded outside site.ts
+   npm run lint && npm run check && npm test
+   npm run ops:preflight -- --strict    # passes once database_id, SITE_DOMAIN, and notice are updated
+   ```
+
+### Brand / domain switch checklist
+
+Renaming is a config change, not a code hunt. Do these, in order:
+
+- [ ] Choose `SITE_NAME` and `SITE_DOMAIN` (no "Shopify" in either).
+- [ ] Edit only `src/config/site.ts` (`SITE_NAME`, `SITE_TAGLINE`, `SITE_DOMAIN`, `LEGAL_ENTITY`, `CONTACT` if needed).
+- [ ] `node scripts/build-og.mjs`
+- [ ] `npm run ops:og-images -- --upload` (after the name change, so card footers pick up `SITE_NAME`)
+- [ ] Set `PUBLIC_SITE_URL` for preview deploys; unset it for production on the custom domain.
+- [ ] Leave `PUBLIC_NOINDEX=1` on the preview Worker; omit it on production.
+- [ ] Attach the custom domain / Access policy in Cloudflare; do not mint a second D1 or R2.
+- [ ] Leave `X-Vitrine-*` response header names unchanged.
+- [ ] `node scripts/lint-rules.mjs && npm run lint && npm run check && npm test`
+- [ ] `npm run ops:preflight -- --strict` and `npm run ops:smoke -- https://<origin>`
+- [ ] Spot-check a home/store/theme title, `/site.webmanifest`, `/robots.txt`, `/sitemap.xml`, and the footer legal line.
 
 ## 2. Create Cloudflare D1 & R2 resources
 
@@ -143,9 +184,11 @@ npm run ops:smoke -- https://<your-deployed-origin>
 ```
 
 It verifies `/`, `/robots.txt`, `/sitemap.xml`, `/sitemaps/core.xml`, `/sitemaps/sections.xml`,
-`/og-default.png`, `/api/v1/meta`, `POST /mcp` (`tools/list` = 22 tools), `/pro` (`FAQPage`
-JSON-LD), `/teardowns`, and that `/admin` + `/account` redirect closed (`302`, `no-store`,
-`noindex`).
+`/og-default.png`, `/api/v1/meta`, public API v1 (`/api/v1`, OpenAPI, a stores/theme/search
+sample), `POST /mcp` (`tools/list` = 22 tools and a `tools/call getMeta`), `/pro` (`FAQPage`
+JSON-LD when Pro is on, or `302 /` when `PRO_ENABLED` is off), `/teardowns`, sitemap locs
+matching the origin, robots.txt vs `X-Robots-Tag` (preview lock or production indexability),
+and that `/admin` + `/account` redirect closed (`302`, `no-store`, `noindex`).
 
 Then:
 
