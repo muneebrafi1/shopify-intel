@@ -38,6 +38,7 @@ const { values } = parseArgs({
     'out-dir': { type: 'string', default: '/tmp/og-share' },
     upload: { type: 'boolean', default: false },
     limit: { type: 'string' },
+    domains: { type: 'string' },
   },
 });
 
@@ -56,6 +57,9 @@ const iconsJson = existsSync(join(ROOT, 'data/curation/icons.json'))
 const BAD_ICON =
   /magazine|(?:^|[^a-z])press[-_]?logo|award|badge|people[_-]?magazine|closeup|_tee[_-]|_hoodie_|lookbook|lifestyle|\/products\/|\/product[-_]/i;
 const limit = values.limit ? Number(values.limit) : Infinity;
+const onlyDomains = values.domains
+  ? new Set(values.domains.split(',').map((s) => s.trim()).filter(Boolean))
+  : null;
 
 function esc(s) {
   return String(s ?? '')
@@ -322,8 +326,8 @@ if (homeShots.length < 4) {
   }
 }
 
-console.log(`og-images curated=${counts.curated} shots=${counts.shots} out=${outDir}`);
-await writeCard('og/home.jpg', {
+console.log(`og-images curated=${counts.curated} shots=${counts.shots} out=${outDir}${onlyDomains ? ` domains=${[...onlyDomains].join(',')}` : ''}`);
+if (!onlyDomains) await writeCard('og/home.jpg', {
   eyebrow: 'Library',
   title: 'Themes and apps, on the stores that run them.',
   meta: `${fmt(counts.curated)} curated stores · ${fmt(counts.shots)} real screenshots`,
@@ -334,7 +338,23 @@ await writeCard('og/home.jpg', {
 // Catalog home uses /media/og/home.jpg (the designed card with store screenshots).
 
 // Stores
-for (const s of take(storesJson)) {
+const storeList = onlyDomains
+  ? [...onlyDomains].map((domain) => {
+      const curated = storesJson.find((s) => s.domain === domain);
+      if (curated) return curated;
+      const row = sql(
+        `SELECT domain, name, category_slug AS category, country
+         FROM stores WHERE domain = '${domain.replace(/'/g, "''")}'`,
+      )?.[0];
+      return {
+        domain,
+        name: row?.name || domain,
+        category: row?.category || '',
+        country: row?.country || '',
+      };
+    })
+  : take(storesJson);
+for (const s of storeList) {
   await writeCard(`og/store/${s.domain}.jpg`, {
     eyebrow: 'Store',
     title: s.name || s.domain,
@@ -365,7 +385,7 @@ function appShot(slug) {
   }
   return null;
 }
-for (const a of take(apps)) {
+for (const a of onlyDomains ? [] : take(apps)) {
   await writeCard(`og/app/${a.slug}.jpg`, {
     eyebrow: 'App',
     title: a.name,
@@ -395,7 +415,7 @@ function themeShots(slug) {
   }
   return out;
 }
-for (const t of take(themes)) {
+for (const t of onlyDomains ? [] : take(themes)) {
   await writeCard(`og/theme/${t.slug}.jpg`, {
     eyebrow: 'Theme',
     title: t.name,
@@ -433,7 +453,7 @@ function catShots(name) {
   }
   return out;
 }
-for (const [slug, name] of cats) {
+for (const [slug, name] of onlyDomains ? [] : cats) {
   const n = storesJson.filter((s) => s.category === name).length;
   await writeCard(`og/gallery/${slug}.jpg`, {
     eyebrow: 'Gallery',
@@ -474,7 +494,7 @@ function entityLogo(kind, slug) {
   return latestIcon(kind === 'app' ? 'app' : 'theme', slug);
 }
 
-for (const p of take(pairs)) {
+for (const p of onlyDomains ? [] : take(pairs)) {
   await writeCard(`og/compare/${p.slug}.jpg`, {
     eyebrow: p.kind === 'theme' ? 'Theme compare' : 'App compare',
     title: `${shortCompareName(p.a_name, p.a_slug)} vs ${shortCompareName(p.b_name, p.b_slug)}`,
@@ -484,7 +504,7 @@ for (const p of take(pairs)) {
     shots: [entityShot(p.kind, p.a_slug), entityShot(p.kind, p.b_slug)].filter(Boolean),
   });
 }
-await writeCard('og/compare.jpg', {
+if (!onlyDomains) await writeCard('og/compare.jpg', {
   eyebrow: 'Compare',
   title: 'Apps and themes, side by side.',
   meta: `${fmt(pairs.length)} curated comparisons on real stores`,

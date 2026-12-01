@@ -119,7 +119,7 @@ export async function buildCoreSitemap(db: Db, origin: string): Promise<string> 
     ),
     db.all<{ slug: string }>(
       `SELECT DISTINCT s.section_type AS slug FROM sections s
-       JOIN screenshots sh ON sh.id = s.screenshot_id AND sh.is_current = 1
+       JOIN screenshots sh ON sh.id = s.screenshot_id AND sh.is_current = 1 AND sh.is_placeholder = 0
        JOIN stores st ON st.id = s.store_id AND st.status = 'active'
        ORDER BY s.section_type`,
     ),
@@ -209,7 +209,7 @@ export async function buildSectionsSitemap(db: Db, origin: string): Promise<stri
   const rows = await db.all<{ id: number; section_type: string; lastmod: string | null }>(
     `SELECT s.id, s.section_type, COALESCE(sh.captured_at, st.last_seen) AS lastmod
      FROM sections s
-     JOIN screenshots sh ON sh.id = s.screenshot_id AND sh.is_current = 1
+     JOIN screenshots sh ON sh.id = s.screenshot_id AND sh.is_current = 1 AND sh.is_placeholder = 0
      JOIN stores st ON st.id = s.store_id AND st.status = 'active'
      ORDER BY s.id`,
   );

@@ -171,7 +171,7 @@ function appMatrix(ctx: Ctx, a: AppDetail, b: AppDetail): MatrixRow[] {
     }),
     row(
       'sections',
-      'Sections in the library',
+      'Sections',
       a.seen_on.section_total,
       b.seen_on.section_total,
       SOURCE_IDS.capturePlan,
@@ -197,11 +197,11 @@ function themeMatrix(ctx: Ctx, a: ThemeDetail, b: ThemeDetail): MatrixRow[] {
       better: 'higher',
       fmt: fmtPct,
     }),
-    row('versions', 'Versions seen', a.versions.length, b.versions.length, scan),
-    row('curated', 'Curated example stores', x.curated_store_count, y.curated_store_count, scan),
+    row('versions', 'Versions', a.versions.length, b.versions.length, scan),
+    row('curated', 'Curated stores', x.curated_store_count, y.curated_store_count, scan),
     row(
       'sections',
-      'Sections in the library',
+      'Sections',
       a.sections.total,
       b.sections.total,
       SOURCE_IDS.capturePlan,

@@ -45,9 +45,19 @@ describe('XML sitemaps', () => {
     }
   });
 
+  async function markCaptured(db: ReturnType<typeof seededDb>, limit = 150) {
+    // The seed plans many sections as placeholders. Sitemap entries are for real captures only.
+    await db.run(
+      `UPDATE screenshots SET is_placeholder = 0
+       WHERE is_current = 1 AND id IN (SELECT screenshot_id FROM sections LIMIT ?)`,
+      [limit],
+    );
+  }
+
   it('includes indexable core routes and excludes noindex, private and detected-only stores', async () => {
     const db = seededDb();
     try {
+      await markCaptured(db);
       const xml = await buildCoreSitemap(db, ORIGIN);
       const locs = extractLocs(xml);
       expect(new Set(locs).size).toBe(locs.length);
@@ -87,6 +97,7 @@ describe('XML sitemaps', () => {
   it('builds the sections sitemap for current sections on active stores only', async () => {
     const db = seededDb();
     try {
+      await markCaptured(db);
       const xml = await buildSectionsSitemap(db, ORIGIN);
       const locs = extractLocs(xml);
       expect(locs.length).toBeGreaterThan(100);
@@ -95,7 +106,7 @@ describe('XML sitemaps', () => {
       ).toBe(true);
       const sample = await db.first<{ id: number; section_type: string; store_id: number }>(
         `SELECT s.id, s.section_type, s.store_id FROM sections s
-         JOIN screenshots sh ON sh.id = s.screenshot_id AND sh.is_current = 1
+         JOIN screenshots sh ON sh.id = s.screenshot_id AND sh.is_current = 1 AND sh.is_placeholder = 0
          JOIN stores st ON st.id = s.store_id AND st.status = 'active'
          LIMIT 1`,
       );
@@ -106,6 +117,22 @@ describe('XML sitemaps', () => {
       await db.run("UPDATE stores SET status = 'opted_out' WHERE id = ?", [sample!.store_id]);
       const after = extractLocs(await buildSectionsSitemap(db, ORIGIN));
       expect(after).not.toContain(target);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('omits placeholder-only section types from the core sitemap', async () => {
+    const db = seededDb();
+    try {
+      const before = extractLocs(await buildCoreSitemap(db, ORIGIN));
+      expect(before).not.toContain(`${ORIGIN}/sections/hero`);
+      await db.run(
+        `UPDATE screenshots SET is_placeholder = 0
+         WHERE id IN (SELECT screenshot_id FROM sections WHERE section_type = 'hero' LIMIT 3)`,
+      );
+      const after = extractLocs(await buildCoreSitemap(db, ORIGIN));
+      expect(after).toContain(`${ORIGIN}/sections/hero`);
     } finally {
       db.close();
     }
