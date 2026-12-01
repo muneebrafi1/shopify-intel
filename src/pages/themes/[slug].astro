@@ -25,6 +25,8 @@ import ChipRow from '~/components/ui/ChipRow.astro';
 import EmptyState from '~/components/ui/EmptyState.astro';
 import AffiliateCta from '~/components/domain/AffiliateCta.astro';
 import SaveButton from '~/components/domain/SaveButton.astro';
+import LocalSave from '~/components/domain/LocalSave.astro';
+import ShareLink from '~/components/domain/ShareLink.astro';
 import ThemeCard from '~/components/domain/ThemeCard.astro';
 import SectionCard from '~/components/domain/SectionCard.astro';
 import type { FullPageSection } from '~/components/media/FullPage.astro';
@@ -37,7 +39,7 @@ import { detailHref, latestVersion, readPlateState } from '~/components/themes/p
 import { api, isApiError, orNotFound } from '~/server/api';
 import type { StoreListItem } from '~/server/api/v1/types';
 import { CORE_PAGE_TYPES, PAGE_TYPES, type PageType } from '~/lib/taxonomy';
-import { THEME_LEADS } from '~/lib/theme-leads';
+import { THEME_LEADS, leadThumbs } from '~/lib/theme-leads';
 import { formatCount, formatDate } from '~/lib/format';
 
 const STORES_PAGE = 24;
@@ -143,6 +145,8 @@ const cta =
     : null);
 const similar = detail.similar.slice(0, 3);
 const comparisons = detail.comparisons;
+const themeThumb = leadThumbs(slug)[0]?.image.src ?? null;
+
 const compareHref =
   similar.length > 0 || comparisons.length > 0 ? '#compare' : `/alternatives/${slug}`;
 
@@ -259,9 +263,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
           <span class="th-chips__by">
             by <a href={theme.vendor_info.href}>{theme.vendor_info.name}</a>
           </span>
-        ) : (
-          <span class="th-chips__by">Vendor unknown</span>
-        )}
+        ) : null}
         <Badge tone={theme.price.is_free ? 'positive' : 'neutral'}>{priceText}</Badge>
         {latest && (
           <Badge tone="outline" mono title="Latest version seen on stores in our scan">
@@ -273,6 +275,16 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         <Button href={compareHref} variant="secondary" icon="scales" class="th-act">
           Compare
         </Button>
+        <LocalSave
+          kind="theme"
+          id={slug}
+          name={theme.name}
+          href={theme.href}
+          thumb={themeThumb}
+          size="md"
+          class="th-act"
+        />
+        <ShareLink title={theme.name} size="md" class="th-act" />
         <SaveButton itemType="theme" itemId={slug} size="md" class="th-act" />
         {cta && (
           <AffiliateCta

@@ -152,6 +152,11 @@ const SECONDARY_NAV = [
   )}
 </header>
 
+<div class="saved-toast" data-saved-toast hidden>
+  <span class="saved-toast__label">Saved</span>
+  <a class="saved-toast__view" href="/saved">View</a>
+</div>
+
 <script>
   // Public pages are cached for everyone, so "signed in" is read from the readable vt_in flag
   // cookie (no credential in it) and the header link is swapped here.
@@ -225,11 +230,26 @@ const SECONDARY_NAV = [
 
 <script>
   import { readSaved, SAVED_EVENT } from '~/components/domain/client/saved';
-  const sync = () => {
+
+  const toast = document.querySelector<HTMLElement>('[data-saved-toast]');
+  let toastTimer = 0;
+  const hideToast = () => {
+    if (toast) toast.hidden = true;
+  };
+  const showToast = () => {
+    if (!toast || location.pathname === '/saved' || location.pathname.startsWith('/saved/')) return;
+    toast.hidden = false;
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(hideToast, 2800);
+  };
+
+  const sync = (event?: Event) => {
     const on = readSaved().length > 0;
     document.querySelectorAll<HTMLElement>('[data-saved-nav]').forEach((el) => {
       el.dataset.hasSaved = on ? 'true' : 'false';
     });
+    const detail = (event as CustomEvent<{ on?: boolean }> | undefined)?.detail;
+    if (detail?.on) showToast();
   };
   sync();
   document.addEventListener(SAVED_EVENT, sync);
@@ -544,5 +564,50 @@ const SECONDARY_NAV = [
     padding-block: var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom));
     border-top: 1px solid var(--line);
     background: var(--bg);
+  }
+
+  .saved-toast {
+    position: fixed;
+    z-index: var(--z-toast);
+    left: 50%;
+    bottom: calc(var(--space-6) + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: 10px 6px 10px 16px;
+    border-radius: 999px;
+    background: var(--ink);
+    color: var(--bg);
+    box-shadow: var(--shadow-md);
+    transform: translateX(-50%);
+  }
+  .saved-toast[hidden] {
+    display: none;
+  }
+  .saved-toast__label {
+    font-size: var(--text-ui);
+    font-weight: var(--weight-medium);
+  }
+  .saved-toast__view {
+    padding: 4px 10px;
+    border-radius: 999px;
+    color: inherit;
+    font-size: var(--text-ui);
+    font-weight: var(--weight-semibold);
+  }
+  .saved-toast__view:hover {
+    background: color-mix(in srgb, var(--bg) 16%, transparent);
+  }
+  .saved-toast__view:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .saved-toast__view:active {
+    transform: scale(0.98);
+  }
+  @media (max-width: 1023px) {
+    .saved-toast {
+      bottom: calc(56px + var(--space-3) + env(safe-area-inset-bottom, 0px));
+    }
   }
 </style>
