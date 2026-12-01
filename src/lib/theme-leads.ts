@@ -1,0 +1,133 @@
+/**
+ * Hand-picked home/desktop captures per theme, so catalogue tiles are not sale-led first screens.
+ * Replacing previews is idempotent. Does not change /stores order.
+ */
+import catalog from '../../data/curation/theme-leads.json' with { type: 'json' };
+
+export type ThemeLeadShot = {
+  domain: string;
+  id: number;
+  r2: string;
+  width: number;
+  height: number;
+  captured_at: string | null;
+};
+
+const leads = (catalog as { leads: Record<string, ThemeLeadShot[]> }).leads;
+const avoid = new Set((catalog as { avoid: string[] }).avoid);
+
+export const THEME_LEADS = leads;
+export const THEME_LEAD_AVOID = avoid;
+
+type Thumb = {
+  id: number;
+  page_type: string;
+  device: string;
+  is_placeholder: boolean;
+  captured_at: string | null;
+  image: { src: string; width: number; height: number; is_placeholder: boolean };
+};
+
+type ThemeListish = {
+  slug?: string;
+  previews?: Thumb[];
+};
+
+type CuratedStore = {
+  store: { domain: string };
+  pages?: unknown;
+};
+
+function mediaSrc(r2: string, sampleSrc?: string): string {
+  const clean = r2.replace(/^\/+/, '');
+  if (sampleSrc && sampleSrc.startsWith('http')) {
+    const origin = sampleSrc.split('/media/')[0];
+    if (origin) return `${origin}/media/${clean}`;
+  }
+  return `/media/${clean}`;
+}
+
+export function leadThumbs(slug: string, sampleSrc?: string): Thumb[] {
+  return (leads[slug] ?? []).map((s) => ({
+    id: s.id,
+    page_type: 'home',
+    device: 'desktop',
+    is_placeholder: false,
+    captured_at: s.captured_at,
+    image: {
+      src: mediaSrc(s.r2, sampleSrc),
+      width: s.width,
+      height: s.height,
+      is_placeholder: false,
+    },
+  }));
+}
+
+export function leadRank(slug: string, domain: string): number {
+  const i = (leads[slug] ?? []).findIndex((s) => s.domain === domain);
+  return i === -1 ? 1000 : i;
+}
+
+export function isAvoidedLead(domain: string): boolean {
+  return avoid.has(domain);
+}
+
+function applyThemeListItem<T extends ThemeListish>(theme: T): T {
+  const slug = theme.slug;
+  if (!slug || !leads[slug]?.length) return theme;
+  const sample = theme.previews?.find((p) => p.image?.src)?.image.src;
+  return { ...theme, previews: leadThumbs(slug, sample) };
+}
+
+function applyCuratedStores<T extends CuratedStore>(slug: string, stores: T[]): T[] {
+  const preferred = leads[slug] ?? [];
+  const leadSet = new Set(preferred.map((s) => s.domain));
+  const filtered = stores.filter((s) => !avoid.has(s.store.domain) || leadSet.has(s.store.domain));
+  return filtered.sort((a, b) => {
+    const ra = leadRank(slug, a.store.domain);
+    const rb = leadRank(slug, b.store.domain);
+    if (ra !== rb) return ra - rb;
+    return 0;
+  });
+}
+
+/** Apply lead captures to a listThemes or getTheme envelope (or unwrapped data). Idempotent. */
+export function applyThemeLeadCuration(method: string, payload: unknown): unknown {
+  if (!payload || typeof payload !== 'object') return payload;
+  const root = payload as Record<string, unknown>;
+  const data = (root.data ?? root) as Record<string, unknown> | undefined;
+  if (!data || typeof data !== 'object') return payload;
+
+  if (method === 'listThemes' && Array.isArray(data.items)) {
+    const items = (data.items as ThemeListish[]).map(applyThemeListItem);
+    if (root.data && typeof root.data === 'object') {
+      return { ...root, data: { ...(root.data as object), items } };
+    }
+    return { ...root, items };
+  }
+
+  if (method === 'getTheme') {
+    const theme = data.theme as ThemeListish | undefined;
+    const slug = theme?.slug;
+    if (!slug) return payload;
+    const next: Record<string, unknown> = {
+      ...data,
+      theme: applyThemeListItem(theme),
+    };
+    if (Array.isArray(data.curated_stores)) {
+      next.curated_stores = applyCuratedStores(slug, data.curated_stores as CuratedStore[]);
+    }
+    if (Array.isArray(data.similar)) {
+      next.similar = (data.similar as { theme: ThemeListish }[]).map((s) => ({
+        ...s,
+        theme: applyThemeListItem(s.theme),
+      }));
+    }
+    if (root.data && typeof root.data === 'object') {
+      return { ...root, data: next };
+    }
+    return { ...root, ...next };
+  }
+
+  return payload;
+}

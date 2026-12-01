@@ -11,6 +11,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type { MediaStore } from './admin/actions.ts';
 import type { ApiClient } from './api/v1/client.ts';
 import type { CallOptions } from './api/v1/client.ts';
+import { applyThemeLeadCuration } from '../lib/theme-leads.ts';
 
 const MANIFEST_KEY = 'page-cache/manifest.json';
 const CACHE_ORIGIN = 'https://page-cache.vitrine.internal';
@@ -192,11 +193,11 @@ export function withPageCache(inner: ApiClient, media: () => MediaStore | null):
       const ref = pageCacheRef(String(method), input ?? {});
       if (ref) {
         const hit = await readPageCache(media(), ref.type, ref.key);
-        if (hit !== null) return hit;
+        if (hit !== null) return applyThemeLeadCuration(String(method), hit);
         notePageCache('miss');
       }
       const fn = inner[method] as (i?: unknown, o?: CallOptions) => Promise<unknown>;
-      return fn(input, opts);
+      return applyThemeLeadCuration(String(method), await fn(input, opts));
     }) as ApiClient[typeof method];
   }
   return client;
