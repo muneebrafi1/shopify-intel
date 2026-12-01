@@ -177,7 +177,7 @@ void SectionFocus;
       return { list, i };
     };
 
-    async function show(href: string, mode: 'push' | 'replace' | 'none') {
+    async function show(href: string, mode: 'push' | 'replace' | 'none', dir: -1 | 0 | 1 = 0) {
       current = href;
       const { list, i } = syncNav();
       pageLink.href = href;
@@ -199,7 +199,9 @@ void SectionFocus;
         return;
       }
       const node = adopt(el);
-      body.classList.remove('is-in');
+      body.classList.remove('is-in', 'is-from-left', 'is-from-right');
+      if (dir === 1) body.classList.add('is-from-right');
+      else if (dir === -1) body.classList.add('is-from-left');
       body.replaceChildren(node);
       body.removeAttribute('aria-busy');
       body.scrollTop = 0;
@@ -215,7 +217,7 @@ void SectionFocus;
     function step(dir: -1 | 1) {
       const { list, i } = syncNav();
       const target = list[i + dir];
-      if (target) return void show(target, 'replace');
+      if (target) return void show(target, 'replace', dir);
       if (dir === 1 && grid!.querySelector('[data-sgrid-more]')) {
         nextBtns.forEach((b) => (b.disabled = true));
         document.dispatchEvent(
@@ -300,6 +302,15 @@ void SectionFocus;
       } else if (event.key === 'ArrowRight') {
         event.preventDefault();
         step(1);
+      } else if (event.key === 'Home') {
+        event.preventDefault();
+        const first = links()[0];
+        if (first && first !== current) void show(first, 'replace', -1);
+      } else if (event.key === 'End') {
+        event.preventDefault();
+        const list = links();
+        const last = list[list.length - 1];
+        if (last && last !== current) void show(last, 'replace', 1);
       }
     });
 
@@ -450,6 +461,14 @@ void SectionFocus;
     background: var(--surface-2);
     color: var(--ink);
   }
+  .lb__close:focus-visible,
+  .lb__nav:focus-visible,
+  .lb__page:focus-visible,
+  .lb__strip :global(.lb__thumb:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    color: var(--ink);
+  }
   .lb__frame {
     position: relative;
     flex: 1;
@@ -473,6 +492,12 @@ void SectionFocus;
   .lb__body > :global(*) {
     opacity: 0;
     transform: translateY(6px);
+  }
+  .lb__body.is-from-right > :global(*) {
+    transform: translateX(28px);
+  }
+  .lb__body.is-from-left > :global(*) {
+    transform: translateX(-28px);
   }
   .lb__body.is-in > :global(*) {
     opacity: 1;

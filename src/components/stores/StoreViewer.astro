@@ -12,7 +12,7 @@ import Badge from '~/components/ui/Badge.astro';
 import Window from '~/components/ui/Window.astro';
 import FullPage, { type FullPageSection } from '~/components/media/FullPage.astro';
 import type { ScreenshotDetail, StorePage } from '~/server/api/v1/types';
-import type { Device } from '~/lib/taxonomy';
+import { PAGE_TYPES, type Device } from '~/lib/taxonomy';
 import { formatDate } from '~/lib/format';
 import { plateHref } from './plates';
 
@@ -25,11 +25,15 @@ interface Props {
   device: Device;
 }
 const { basePath, domain, storeLabel, pages, page, device } = Astro.props;
+const pageOrder = PAGE_TYPES.map((p) => p.slug);
+const ordered = [...pages].sort(
+  (a, b) => pageOrder.indexOf(a.page_type.slug) - pageOrder.indexOf(b.page_type.slug),
+);
 
-const current = pages.find((p) => p.page_type.slug === page) ?? pages[0]!;
+const current = ordered.find((p) => p.page_type.slug === page) ?? ordered[0]!;
 const shot: ScreenshotDetail | null = current.screenshots[device];
 
-const tabs = pages.map((p) => ({
+const tabs = ordered.map((p) => ({
   label: p.page_type.name,
   href: plateHref(basePath, p.page_type.slug, device, '#plates'),
   selected: p.page_type.slug === current.page_type.slug,

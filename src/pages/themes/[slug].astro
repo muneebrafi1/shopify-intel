@@ -33,11 +33,11 @@ import ThemeStores from '~/components/themes/ThemeStores.astro';
 import VersionList from '~/components/themes/VersionList.astro';
 import ThemeApps from '~/components/themes/ThemeApps.astro';
 import CompareList from '~/components/themes/CompareList.astro';
-import { detailHref, latestVersion, rankLabel, readPlateState } from '~/components/themes/params';
+import { detailHref, latestVersion, readPlateState } from '~/components/themes/params';
 import { api, isApiError, orNotFound } from '~/server/api';
 import type { StoreListItem } from '~/server/api/v1/types';
 import { CORE_PAGE_TYPES, PAGE_TYPES, type PageType } from '~/lib/taxonomy';
-import { formatCount, formatDate, formatPercent } from '~/lib/format';
+import { formatCount, formatDate } from '~/lib/format';
 
 const STORES_PAGE = 24;
 const slug = (Astro.params.slug ?? '').toLowerCase();
@@ -75,10 +75,7 @@ const leadShot = curated
   .map((c) => c.pages.find((p) => p.page_type === plate.page)?.[plate.device])
   .find(Boolean);
 
-const [shotRes, metaRes] = await Promise.all([
-  leadShot ? api.getScreenshot({ id: leadShot.id }).catch(() => null) : null,
-  api.getMeta({}),
-]);
+const shotRes = leadShot ? await api.getScreenshot({ id: leadShot.id }).catch(() => null) : null;
 const leadSections: FullPageSection[] = (shotRes?.data.sections ?? []).map((s) => ({
   id: s.id,
   type: s.type.slug,
@@ -101,9 +98,6 @@ const sourceLabel = (source?.label ?? 'Our scan').replace(/ of .*$/, '');
 const priceText = theme.price.is_free ? 'Free' : (theme.price.label ?? 'Price not listed');
 const latest = latestVersion(detail.versions.map((v) => v.version));
 const latestStores = detail.versions.find((v) => v.version === latest)?.stores ?? 0;
-const sharePct = formatPercent(usage.share * 100);
-const themeCount = metaRes.data.counts.themes;
-const rank = usage.stores > 0 ? usage.rank : null;
 
 // Published on the theme's Theme Store page (read on store.checked_at).
 const store = detail.theme_store;
@@ -268,11 +262,6 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
             v{latest}
           </Badge>
         )}
-        {rank && (
-          <Badge tone="outline" title="Rank by stores using it; equal usage shares a rank">
-            {rankLabel(rank)} most used
-          </Badge>
-        )}
       </div>
       <div slot="actions" class="th-actions">
         <Button href={compareHref} variant="secondary" icon="scales" class="th-act">
@@ -306,23 +295,6 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 
       <aside class="th-side" aria-label={`${theme.name} facts`}>
         <FactsCard title="Theme facts" items={facts} sticky>
-          <div class="facts__row">
-            <dt>Stores using it</dt>
-            <dd class="th-fact">
-              <span class="num">
-                {formatCount(usage.stores)} of {formatCount(usage.denominator)}
-              </span>
-              <span class="th-fact__note num">{sharePct}</span>
-            </dd>
-          </div>
-          {rank && (
-            <div class="facts__row">
-              <dt>Rank by usage</dt>
-              <dd class="num" title="Equal usage shares a rank">
-                {rankLabel(rank)} of {themeCount} themes
-              </dd>
-            </div>
-          )}
           <div class="facts__row">
             <dt>Latest version seen</dt>
             <dd class="th-fact">
