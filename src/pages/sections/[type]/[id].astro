@@ -14,6 +14,7 @@ import SectionFocus from '~/components/sections/SectionFocus.astro';
 import { cropSource, pageLabel, pagePhrase } from '~/components/sections/library';
 import { api, orNotFound } from '~/server/api';
 import { isPlaceholderSrc } from '~/lib/media';
+import { MORE_TARGET, refillMoreLikeThis } from '~/lib/related-rails';
 
 const { type, id } = Astro.params;
 if (!id || !/^[1-9]\d{0,9}$/.test(id)) return Astro.rewrite('/404');
@@ -25,9 +26,16 @@ const s = detail.section;
 if (s.type.slug !== type) return Astro.redirect(s.href, 301);
 
 // The store's list entry carries the theme version, storefront URL and scan dates.
-const stores = await api
-  .listStores({ q: s.store.domain, scope: 'all', limit: 5 })
-  .catch(() => null);
+// If more_like_this was emptied on a cache HIT, refill from the (already cached) mixed type list.
+const needMore = detail.more_like_this.length < MORE_TARGET;
+const [stores, listed] = await Promise.all([
+  api.listStores({ q: s.store.domain, scope: 'all', limit: 5 }).catch(() => null),
+  needMore
+    ? api
+        .listSections({ type: s.type.slug, sort: 'mixed', limit: 24, facets: false })
+        .catch(() => null)
+    : null,
+]);
 const store = stores?.data.items.find((x) => x.domain === s.store.domain) ?? null;
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
@@ -39,7 +47,10 @@ const source = cropSource(meta, [s]);
 const phrase = pagePhrase(s.page_type, s.device);
 const fullPageHref = `${s.store.href}?page=${s.page_type}&device=${s.device}#section-${s.id}`;
 // Two rows on the 4-column desktop grid; remainder is fine on 2- and 1-col.
-const more = detail.more_like_this.slice(0, 8);
+const more = refillMoreLikeThis(detail.more_like_this, listed?.data.items ?? [], {
+  id: s.id,
+  storeDomain: s.store.domain,
+}).slice(0, MORE_TARGET);
 
 const title = `${s.type.name} section on ${s.store.display_name} (${phrase})`;
 const description = `The ${s.type.name.toLowerCase()} section on ${s.store.display_name}'s ${phrase}${

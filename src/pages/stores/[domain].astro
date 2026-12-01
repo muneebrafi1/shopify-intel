@@ -30,6 +30,7 @@ import { themeName } from '~/components/stores/query';
 import { shareOgSrc } from '~/lib/share-og';
 import { canonicalStoreDomain } from '~/lib/store-aliases';
 import { storeLogoSrc } from '~/lib/icons';
+import { refillSimilarStores, SIMILAR_TARGET } from '~/lib/related-rails';
 
 const param = (Astro.params.domain ?? '').trim();
 const aliasTo = param ? canonicalStoreDomain(param) : null;
@@ -83,7 +84,47 @@ const allFacts: Fact[] = [
 ];
 // Facts we have no value for are left out rather than shown as a dash.
 const facts = allFacts.filter((f) => f.value !== '—');
-const hasSimilar = detail.similar.length > 0;
+
+const themeSlug = store.theme.theme?.slug ?? null;
+const categorySlug = store.category?.slug ?? null;
+let similar = detail.similar;
+if (similar.length < SIMILAR_TARGET) {
+  const [themeRes, categoryRes] = await Promise.all([
+    themeSlug
+      ? api
+          .listStores({
+            theme: themeSlug,
+            scope: 'curated',
+            sort: 'best',
+            limit: 24,
+            facets: false,
+          })
+          .catch(() => null)
+      : null,
+    categorySlug
+      ? api
+          .listStores({
+            category: categorySlug,
+            scope: 'curated',
+            sort: 'best',
+            limit: 24,
+            facets: false,
+          })
+          .catch(() => null)
+      : null,
+  ]);
+  const themeItems = themeRes?.data.items ?? [];
+  const categoryItems = categoryRes?.data.items ?? [];
+  const both = themeSlug
+    ? categoryItems.filter((item) => item.theme.theme?.slug === themeSlug)
+    : [];
+  similar = refillSimilarStores(
+    similar,
+    { both, category: categoryItems, theme: themeItems },
+    { domain: store.domain, themeSlug },
+  );
+}
+const hasSimilar = similar.length > 0;
 
 // ---- SEO ----------------------------------------------------------------------------------
 const site = Astro.site ?? Astro.url;
@@ -274,7 +315,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
             </a>
           )}
         </SectionHeader>
-        <SimilarStores items={detail.similar} />
+        <SimilarStores items={similar} />
       </section>
     )}
   </div>

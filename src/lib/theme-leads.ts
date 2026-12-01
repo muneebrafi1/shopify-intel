@@ -52,7 +52,9 @@ function mediaSrc(r2: string, sampleSrc?: string): string {
   return `/media/${clean}`;
 }
 
-function applyStorePreview<T extends { domain?: string; preview?: Thumb | null }>(item: T): T {
+export function applyStorePreview<T extends { domain?: string; preview?: Thumb | null }>(
+  item: T,
+): T {
   const domain = item.domain;
   const ov = domain ? storePreviews[domain] : undefined;
   if (!ov) return item;
