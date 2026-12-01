@@ -19,6 +19,7 @@ import StoreMark from '~/components/ui/StoreMark.astro';
 import AppIcon from '~/components/ui/AppIcon.astro';
 import SaveButton from '~/components/domain/SaveButton.astro';
 import LocalSave from '~/components/domain/LocalSave.astro';
+import { storeDisplayName } from '~/lib/format';
 import ShareLink from '~/components/domain/ShareLink.astro';
 import StoreViewer from '~/components/stores/StoreViewer.astro';
 import NotCaptured from '~/components/stores/NotCaptured.astro';
@@ -58,7 +59,7 @@ const { page, device } = parsePlate(
   Astro.url,
   detail.pages.map((p) => p.page_type.slug),
 );
-const title = store.name ?? store.domain;
+const title = storeDisplayName(store.name, store.domain);
 let regionName: string | null = null;
 if (store.country) {
   try {
@@ -191,7 +192,9 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
           <div class="sid__text">
             <h1 class="sid__name display-md">{title}</h1>
             <p class="sid__meta">
-              {store.name && <span class="sid__domain mono">{store.domain}</span>}
+              {title.toLowerCase() !== store.domain.toLowerCase() && (
+                <span class="sid__domain mono">{store.domain}</span>
+              )}
               {store.theme.theme ? (
                 <a class="sid__chip" href={store.theme.theme.href}>
                   <Icon name="paint-brush" size={14} />

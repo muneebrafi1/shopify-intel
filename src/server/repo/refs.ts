@@ -10,7 +10,7 @@ import {
   type PageType,
   type SectionType,
 } from '../../lib/taxonomy.ts';
-import { tidyAppName } from '../../lib/format.ts';
+import { storeDisplayName, tidyAppName } from '../../lib/format.ts';
 import { appLogoSrc } from '../../lib/icons.ts';
 import { hrefs } from '../api/v1/hrefs.ts';
 import type { Ctx } from '../api/v1/context.ts';
@@ -45,7 +45,7 @@ export interface StoreRefRow {
 export const storeRef = (r: StoreRefRow): StoreRef => ({
   domain: r.domain,
   name: r.name,
-  display_name: r.name ?? r.domain,
+  display_name: storeDisplayName(r.name, r.domain),
   href: hrefs.store(r.domain),
   is_curated: bool(r.is_curated),
 });

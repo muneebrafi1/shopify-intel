@@ -13,6 +13,7 @@ import type { ApiClient } from './api/v1/client.ts';
 import type { CallOptions } from './api/v1/client.ts';
 import { applyThemeLeadCuration } from '../lib/theme-leads.ts';
 import { applyStoresCatalogCuration } from '../lib/stores-catalog.ts';
+import { applyStoreDisplayNames } from '../lib/format.ts';
 import { applySectionLeadCuration } from '../lib/section-leads.ts';
 
 const MANIFEST_KEY = 'page-cache/manifest.json';
@@ -199,23 +200,27 @@ export function withPageCache(inner: ApiClient, media: () => MediaStore | null):
       if (ref) {
         const hit = await readPageCache(media(), ref.type, ref.key);
         if (hit !== null)
-          return applySectionLeadCuration(
-            String(method),
-            applyStoresCatalogCuration(
+          return applyStoreDisplayNames(
+            applySectionLeadCuration(
               String(method),
-              applyThemeLeadCuration(String(method), hit, input),
-              input,
+              applyStoresCatalogCuration(
+                String(method),
+                applyThemeLeadCuration(String(method), hit, input),
+                input,
+              ),
             ),
           );
         notePageCache('miss');
       }
       const fn = inner[method] as (i?: unknown, o?: CallOptions) => Promise<unknown>;
-      return applySectionLeadCuration(
-        String(method),
-        applyStoresCatalogCuration(
+      return applyStoreDisplayNames(
+        applySectionLeadCuration(
           String(method),
-          applyThemeLeadCuration(String(method), await fn(input, opts), input),
-          input,
+          applyStoresCatalogCuration(
+            String(method),
+            applyThemeLeadCuration(String(method), await fn(input, opts), input),
+            input,
+          ),
         ),
       );
     }) as ApiClient[typeof method];

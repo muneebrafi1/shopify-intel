@@ -127,6 +127,18 @@ function uniqueExisting(paths) {
   return out;
 }
 
+async function isUsableOgShot(path) {
+  if (!path || !existsSync(path)) return false;
+  try {
+    const s = await sharp(path).stats();
+    const std = s.channels.reduce((a, c) => a + c.stdev, 0) / s.channels.length;
+    // Flat interstitials (WAF "Restricted Access", blank errors) have very low contrast.
+    return std >= 18;
+  } catch {
+    return false;
+  }
+}
+
 function latestShot(domain) {
   const dir = join(captureRoot, 'shots', domain, 'home', 'desktop');
   if (!existsSync(dir)) return null;
@@ -174,8 +186,8 @@ function markSvg(x, y, scale = 2) {
     </g>`;
 }
 
-function textPanel({ eyebrow, title, meta, footer, hasLogo }) {
-  const titleLines = wrapText(title, 18);
+function textPanel({ eyebrow, title, meta, footer, hasLogo, width = LEFT }) {
+  const titleLines = wrapText(title, width > LEFT ? 28 : 18);
   const titleSize = titleLines.some((l) => l.length > 16) ? 42 : titleLines.length > 2 ? 40 : 48;
   const titleStart = hasLogo ? 272 : 210;
   const titleSvg = titleLines
@@ -193,7 +205,7 @@ function textPanel({ eyebrow, title, meta, footer, hasLogo }) {
     )
     .join('\n');
   return `
-    <rect width="${LEFT}" height="${H}" fill="${BG}"/>
+    <rect width="${width}" height="${H}" fill="${BG}"/>
     <rect x="0" y="0" width="6" height="${H}" fill="${ACCENT}"/>
     ${markSvg(56, 52, 1.8)}
     <text x="104" y="84" font-family="${FONT}" font-size="26" font-weight="600" letter-spacing="-0.02em" fill="${INK}">${esc(SITE_NAME)}</text>
@@ -205,10 +217,19 @@ function textPanel({ eyebrow, title, meta, footer, hasLogo }) {
 }
 
 async function compositeCard({ key, eyebrow, title, meta, footer, logo, shots, out }) {
+  const usable = [];
+  for (const shot of uniqueExisting(shots).slice(0, 4)) {
+    if (await isUsableOgShot(shot)) usable.push(shot);
+  }
+  const shotList = usable;
+  const panelW = shotList.length ? LEFT : W;
+  const divider = shotList.length
+    ? `<line x1="${LEFT}" y1="0" x2="${LEFT}" y2="${H}" stroke="${LINE}" stroke-width="1"/>`
+    : '';
   const svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
     <rect width="${W}" height="${H}" fill="${BG}"/>
-    ${textPanel({ eyebrow, title, meta, footer, hasLogo: !!(logo && existsSync(logo)) })}
-    <line x1="${LEFT}" y1="0" x2="${LEFT}" y2="${H}" stroke="${LINE}" stroke-width="1"/>
+    ${textPanel({ eyebrow, title, meta, footer, hasLogo: !!(logo && existsSync(logo)), width: panelW })}
+    ${divider}
   </svg>`;
   const base = sharp(Buffer.from(svg)).resize(W, H).jpeg({ quality: 88, mozjpeg: true });
   const composites = [];
@@ -227,7 +248,6 @@ async function compositeCard({ key, eyebrow, title, meta, footer, logo, shots, o
   }
 
   const rightW = W - LEFT;
-  const shotList = uniqueExisting(shots).slice(0, 4);
   if (shotList.length === 1) {
     const buf = await sharp(shotList[0])
       .resize(rightW, H, { fit: 'cover', position: 'top' })

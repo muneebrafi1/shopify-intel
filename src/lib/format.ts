@@ -93,3 +93,67 @@ export function tidyAppName(name: string | null | undefined, slug: string): stri
   if (digits) return `App ${digits[1]}`;
   return slug.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
+
+/** Host labels that are public suffixes, dropped when deriving a brand title. */
+const PUBLIC_LABELS = new Set([
+  'com', 'org', 'net', 'io', 'co', 'shop', 'store', 'app', 'dev', 'edu', 'gov', 'us', 'uk',
+  'au', 'ca', 'de', 'fr', 'es', 'it', 'nl', 'dk', 'se', 'no', 'fi', 'jp', 'in', 'nz', 'eu',
+  'me', 'tv', 'cc', 'gg', 'to', 'fm', 'so', 'ai', 'xyz', 'ch', 'ie', 'sg', 'za', 'info', 'biz',
+]);
+
+function isRawDomainLabel(name: string, domain: string): boolean {
+  const host = displayDomain(domain).toLowerCase();
+  const lower = name.toLowerCase();
+  if (lower !== host && lower !== domain.toLowerCase() && lower !== `www.${host}`) return false;
+  // Stylized brands that include the TLD ("Nuts.com", "RAGS.com") keep their name.
+  if (name !== name.toLowerCase() && /[A-Z]/.test(name) && name.includes('.')) return false;
+  return true;
+}
+
+function titleCaseWord(word: string): string {
+  if (word.length <= 3 && word === word.toUpperCase()) return word;
+  return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+}
+
+/** "auraframes.com" → "Auraframes"; "domum-design.com" → "Domum Design". */
+export function brandTitleFromDomain(domain: string): string {
+  const host = displayDomain(domain);
+  const labels = host.split('.').filter(Boolean);
+  while (labels.length > 1 && PUBLIC_LABELS.has(labels[labels.length - 1]!.toLowerCase())) {
+    labels.pop();
+  }
+  const sld = labels[labels.length - 1] ?? host;
+  const words = sld.split(/[-_]+/).filter(Boolean).map(titleCaseWord);
+  return words.join(' ') || host;
+}
+
+/**
+ * Visible store title: a real name when we have one, otherwise a brand-style title
+ * derived from the domain. Raw domain strings ("auraframes.com") are not used as H1s.
+ */
+export function storeDisplayName(name: string | null | undefined, domain: string): string {
+  const trimmed = (name ?? '').trim();
+  if (trimmed && !isRawDomainLabel(trimmed, domain)) return trimmed;
+  return brandTitleFromDomain(domain);
+}
+
+/** Retitle store refs on a cached payload so list/detail HTML picks up brand titles. */
+export function applyStoreDisplayNames<T>(payload: T): T {
+  const seen = new Set<object>();
+  const walk = (value: unknown): void => {
+    if (!value || typeof value !== 'object' || seen.has(value)) return;
+    seen.add(value);
+    if (Array.isArray(value)) {
+      for (const item of value) walk(item);
+      return;
+    }
+    const rec = value as Record<string, unknown>;
+    if (typeof rec.domain === 'string' && typeof rec.display_name === 'string') {
+      const name = typeof rec.name === 'string' ? rec.name : rec.display_name;
+      rec.display_name = storeDisplayName(name, rec.domain);
+    }
+    for (const item of Object.values(rec)) walk(item);
+  };
+  walk(payload);
+  return payload;
+}
