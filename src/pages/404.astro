@@ -29,11 +29,10 @@ const WAYS: { href: string; label: string; icon: IconName }[] = [
 <BaseLayout title="Page not found" description="This page isn’t here." noindex>
   <div class="nf container">
     <div class="nf__intro">
-      <p class="eyebrow">Error 404</p>
-      <h1 class="display-md nf__title">We can’t find that page.</h1>
-      <p class="lead nf__sub">Search for it, or start from one of these.</p>
+      <h1 class="display-md nf__title">This page isn’t here.</h1>
+      <p class="lead nf__sub">Search, or start from one of these.</p>
 
-      <form class="nf__search" action="/search" method="get" role="search">
+      <form class="nf__search" action="/search" method="get" role="search" data-nf-search>
         <label class="visually-hidden" for="nf-q">
           Search stores, themes, apps and sections
         </label>
@@ -69,6 +68,21 @@ const WAYS: { href: string; label: string; icon: IconName }[] = [
   </div>
 </BaseLayout>
 
+<script>
+  // On desktop, the field opens the command palette (same as the header and home search).
+  const form = document.querySelector<HTMLFormElement>('[data-nf-search]');
+  const input = form?.querySelector<HTMLInputElement>('input');
+  const open = (q: string) =>
+    !document.dispatchEvent(new CustomEvent('palette:open', { cancelable: true, detail: { q } }));
+  input?.addEventListener('pointerdown', (e) => {
+    if (window.matchMedia('(min-width: 640px)').matches && open(input.value)) e.preventDefault();
+  });
+  input?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === 'Escape') return;
+    if (window.matchMedia('(min-width: 640px)').matches && open(input.value)) e.preventDefault();
+  });
+</script>
+
 <style>
   .nf {
     display: grid;
@@ -76,12 +90,17 @@ const WAYS: { href: string; label: string; icon: IconName }[] = [
     gap: var(--space-10);
     padding-block: var(--space-12) var(--section-y);
   }
+  @media (min-width: 1024px) {
+    .nf {
+      padding-top: var(--space-20);
+    }
+  }
   .nf__intro {
     min-width: 0;
     max-width: 560px;
   }
   .nf__title {
-    margin-top: var(--space-3);
+    margin-top: 0;
   }
   .nf__sub {
     margin-top: var(--space-4);
