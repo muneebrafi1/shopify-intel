@@ -72,13 +72,9 @@ interface Props {
 }
 const {
   apps,
-  appsTotal,
   themes,
-  themesTotal,
   sections,
-  sectionCounts,
   compare,
-  comparisonsTotal,
   teardown,
   source,
 } = Astro.props;
@@ -97,7 +93,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
         Apps, <span class="tone-muted">ranked by the stores that run them.</span>
       </h3>
       <a class="bento__more" href="/apps">
-        All {appsTotal} apps <span aria-hidden="true">→</span>
+        All apps <span aria-hidden="true">→</span>
       </a>
     </div>
     <div class="bento__ui">
@@ -136,10 +132,10 @@ const pad = (n: number) => String(n).padStart(2, '0');
   >
     <div class="bento__text">
       <h3 class="bento__title">
-        Themes, <span class="tone-muted">counted on live stores.</span>
+        Themes, <span class="tone-muted">on the stores that run them.</span>
       </h3>
       <a class="bento__more" href="/themes">
-        All {themesTotal} themes <span aria-hidden="true">→</span>
+        All themes <span aria-hidden="true">→</span>
       </a>
     </div>
     <div class="bento__ui">
@@ -188,7 +184,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
           Compare, <span class="tone-muted">two apps on the same stores.</span>
         </h3>
         <a class="bento__more" href="/compare">
-          {comparisonsTotal} pairs <span aria-hidden="true">→</span>
+          All comparisons <span aria-hidden="true">→</span>
         </a>
       </div>
       <div class="bento__ui">
@@ -213,9 +209,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
           ))}
         </dl>
         {compare.shared != null && compare.shared > 0 && (
-          <p class="pair__shared">
-            Both detected on <span class="num">{compare.shared}</span> stores
-          </p>
+          <p class="pair__shared">Both run on the same stores</p>
         )}
         <SourceNote
           class="bento__source"
@@ -238,9 +232,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
     <div class="bento__text">
       <h3 class="bento__title">
         Sections,{' '}
-        <span class="tone-muted">
-          {sectionCounts.sections.toLocaleString('en-US')} tagged in {sectionCounts.types} types.
-        </span>
+        <span class="tone-muted">by type, on real pages.</span>
       </h3>
       <a class="bento__more" href="/sections">
         Sections library <span aria-hidden="true">→</span>
@@ -680,7 +672,9 @@ const pad = (n: number) => String(n).padStart(2, '0');
     border-radius: var(--radius-well);
     background: var(--surface-2);
     box-shadow: inset 0 0 0 1px var(--line);
-    transition: box-shadow var(--dur-base) var(--ease-out);
+    transition:
+      transform var(--dur-base) var(--ease-out),
+      box-shadow var(--dur-base) var(--ease-out);
   }
   :global([data-theme='dark']) .crops__well {
     box-shadow: inset 0 0 0 1px var(--line-strong);
@@ -699,10 +693,19 @@ const pad = (n: number) => String(n).padStart(2, '0');
     transition: transform var(--dur-slow) var(--ease-out);
   }
   .crops__link:hover .crops__well {
-    box-shadow: inset 0 0 0 1.5px var(--accent);
+    transform: translateY(-2px);
+    box-shadow:
+      inset 0 0 0 1px var(--line-strong),
+      var(--shadow-md);
   }
   .crops__link:hover img {
-    transform: scale(1.015);
+    transform: scale(1.03);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .crops__link:hover .crops__well,
+    .crops__link:hover img {
+      transform: none;
+    }
   }
   .crops__tag {
     position: absolute;

@@ -41,7 +41,7 @@ const pick = (s: GalleryTile['desktop'], device: 'desktop' | 'mobile') =>
     {tiles.map((t, i) => (
       <li class="gal__item">
         <a class="gal__card" href={t.href}>
-          <span class="gal__shot" data-theme="light">
+          <span class:list={['gal__shot', { 'gal__shot--eager': i < 3 }]} data-theme="light">
             <picture>
               <source media="(min-width: 640px)" srcset={pick(t.desktop, 'desktop')} />
               <img
@@ -142,6 +142,11 @@ const pick = (s: GalleryTile['desktop'], device: 'desktop' | 'mobile') =>
     animation: gal-in 0.45s var(--ease-out) forwards;
     transform-origin: top center;
     transition: transform var(--dur-slow) var(--ease-out);
+  }
+  /* LCP tiles must be visible on first paint — a fade-in delays Largest Contentful Paint. */
+  .gal__shot--eager :global(img) {
+    opacity: 1;
+    animation: none;
   }
   .gal__card:hover .gal__shot {
     transform: translateY(-3px);

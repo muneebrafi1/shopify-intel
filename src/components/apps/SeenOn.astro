@@ -63,13 +63,8 @@ const ratio = mobile ? 9 / 16 : 4 / 3;
 // capture (often 400–650 KB) so LCP stays under 2.5s. ?seen= still wins.
 const active =
   shown.find((s) => s.id === selected) ?? shown.find((s) => pinFitsTopThumb(s, ratio)) ?? shown[0];
-const storesWithSections = seen.stores.filter((s) => s.sections.length > 0);
 const variant = all.length > 0 ? 'pinned' : seen.stores.length > 0 ? 'installed' : 'unseen';
 const appSectionsHref = `/sections?app=${encodeURIComponent(app.slug)}`;
-// Distinct stores among the pinned sections; the curated-store list above is only its first 12
-// stores by position, which need not be the ones with a pinned section.
-const storeCount = new Set(all.map((s) => s.store.domain)).size || storesWithSections.length;
-const partial = seen.section_total > all.length;
 const altFor = (s: (typeof all)[number]) =>
   `${name}: ${s.type.name.toLowerCase()} section on ${s.store.display_name}, ${pageName(s.page_type).toLowerCase()} page, ${s.device} (layout preview)`;
 ---
@@ -80,15 +75,13 @@ const altFor = (s: (typeof all)[number]) =>
       {variant === 'pinned' && (
         <>
           <h2 class="seen__title" id="where-title">
-            {partial
-              ? `Seen in ${seen.section_total.toLocaleString('en-US')} sections`
-              : `Seen on ${storeCount} ${storeCount === 1 ? 'store' : 'stores'}`}
+            Seen on
           </h2>
         </>
       )}
       {variant === 'installed' && (
         <h2 class="seen__title" id="where-title">
-          Seen on {seen.stores.length} {seen.stores.length === 1 ? 'store' : 'stores'}
+          Seen on
         </h2>
       )}
       {variant === 'unseen' && (
@@ -109,7 +102,6 @@ const altFor = (s: (typeof all)[number]) =>
             icon: 'desktop',
             href: deviceHref('desktop'),
             selected: activeDevice === 'desktop',
-            count: byDevice.desktop.length,
           },
           {
             label: 'Mobile',
@@ -117,7 +109,6 @@ const altFor = (s: (typeof all)[number]) =>
             icon: 'device-mobile',
             href: deviceHref('mobile'),
             selected: activeDevice === 'mobile',
-            count: byDevice.mobile.length,
           },
         ]}
       />
