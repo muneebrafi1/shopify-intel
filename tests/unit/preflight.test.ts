@@ -53,7 +53,7 @@ describe('launch preflight', () => {
         });
       }
       if (path === '/sitemaps/core.xml' || path === '/sitemaps/sections.xml') {
-        return new Response('<urlset></urlset>', {
+        return new Response('<urlset><url><loc>https://example.test/</loc></url></urlset>', {
           status: 200,
           headers: { 'content-type': 'application/xml; charset=utf-8' },
         });
@@ -68,7 +68,25 @@ describe('launch preflight', () => {
         return Response.json({ data: { counts: { stores_curated: 50 } } });
       }
       if (path === '/mcp' && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body ?? '{}')) as { method?: string };
+        if (body.method === 'tools/call') {
+          return Response.json({
+            result: { content: [{ type: 'text', text: '{"counts":{"stores_curated":50}}' }] },
+          });
+        }
         return Response.json({ result: { tools: Array.from({ length: 22 }, (_, i) => ({ i })) } });
+      }
+      if (path === '/api/v1') {
+        return Response.json({ data: { openapi: '/api/v1/openapi.json', endpoints: ['getMeta'] } });
+      }
+      if (path === '/api/v1/openapi.json') {
+        return Response.json({ openapi: '3.1.0', paths: { '/api/v1/meta': {} } });
+      }
+      if (path === '/api/v1/stores' || path === '/api/v1/search') {
+        return Response.json({ data: { items: [] } });
+      }
+      if (path === '/api/v1/themes/dawn') {
+        return Response.json({ data: { theme: { slug: 'dawn' } } });
       }
       if (path === '/pro') {
         return new Response('<script type="application/ld+json">{"@type":"FAQPage"}</script>', {

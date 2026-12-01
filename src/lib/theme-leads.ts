@@ -18,7 +18,7 @@ export type ThemeLeadShot = {
 const leads = (catalog as { leads: Record<string, ThemeLeadShot[]> }).leads;
 const avoid = new Set((catalog as { avoid: string[] }).avoid);
 const storePreviews =
-  (catalog as { storePreviews?: Record<string, ThemeLeadShot> }).storePreviews ?? {};
+  (catalog as unknown as { storePreviews?: Record<string, ThemeLeadShot> }).storePreviews ?? {};
 
 export const THEME_LEADS = leads;
 export const THEME_LEAD_AVOID = avoid;

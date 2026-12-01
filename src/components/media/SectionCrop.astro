@@ -39,11 +39,19 @@ const long = height / width > (device === 'mobile' ? 2.4 : 1);
 // Announcement bars and other very wide, short crops: tighten vertical inset so the
 // strip fills the short well instead of floating in padding.
 const strip = !long && width / Math.max(height, 1) >= 8;
+// Thin bars (announcement bars, ~1440×34) stay unreadable even when they fill the width:
+// show their centre at 2x, so the message reads, and clip the edges.
+const bar = strip && width / Math.max(height, 1) >= 16;
 ---
 
 <Tag
   href={href}
-  class:list={['crop', `crop--${device}`, { 'crop--tall': tall, 'crop--strip': strip }, className]}
+  class:list={[
+    'crop',
+    `crop--${device}`,
+    { 'crop--tall': tall, 'crop--strip': strip, 'crop--bar': bar },
+    className,
+  ]}
   style={ratio ? `--ratio:${ratio}` : undefined}
 >
   <span class:list={['crop__frame', { 'crop__frame--long': long }]}>
@@ -76,6 +84,29 @@ const strip = !long && width / Math.max(height, 1) >= 8;
   :global([data-theme='dark']) .crop {
     box-shadow: inset 0 0 0 1px var(--line-strong);
   }
+  .crop::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        90deg,
+        transparent 0%,
+        color-mix(in srgb, var(--surface) 55%, transparent) 45%,
+        transparent 80%
+      )
+      0 0 / 240% 100%;
+    animation: crop-shimmer 1.25s var(--ease-in-out) infinite;
+    pointer-events: none;
+  }
+  .crop:has(img.is-ready)::before {
+    content: none;
+    animation: none;
+  }
+  @keyframes crop-shimmer {
+    to {
+      background-position: -300% 0;
+    }
+  }
   .crop img {
     opacity: 0;
     transition: opacity 280ms var(--ease-out);
@@ -87,6 +118,9 @@ const strip = !long && width / Math.max(height, 1) >= 8;
     .crop img {
       opacity: 1;
       transition: none;
+    }
+    .crop::before {
+      animation: none;
     }
   }
   .crop__frame {
@@ -137,6 +171,25 @@ const strip = !long && width / Math.max(height, 1) >= 8;
     width: 100%;
     height: auto;
     max-height: 100%;
+  }
+  .crop--bar .crop__frame {
+    inset: 50% 8px auto;
+    transform: translateY(-50%);
+    overflow: hidden;
+    border-radius: var(--radius-xs);
+    box-shadow: var(--shadow-shot);
+  }
+  .crop--bar .crop__img--wide {
+    flex: none;
+    width: 200%;
+    max-width: none;
+    max-height: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  a.crop--bar:hover img {
+    transform: scale(1.02);
+    transform-origin: center;
   }
   a.crop:hover {
     background: var(--surface-3);

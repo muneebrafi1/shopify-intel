@@ -214,7 +214,7 @@ export function appPairLine(a: AppListItem, b: AppListItem): string {
   if (ba !== null && bb !== null && ba !== bb)
     return `Built for Shopify on ${ba ? a.short_name : b.short_name} only`;
   if (a.rating !== null && b.rating !== null)
-    return `${a.rating.toFixed(1)} and ${b.rating.toFixed(1)}`;
+    return `★ ${a.rating.toFixed(1)} vs ★ ${b.rating.toFixed(1)}`;
   if (a.developer && b.developer && a.developer !== b.developer)
     return `By ${a.developer} and ${b.developer}`;
   return '';
