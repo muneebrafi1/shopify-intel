@@ -22,12 +22,16 @@ interface Props {
 }
 const { section: s, tag = 'type', ratio, eager = false, class: className } = Astro.props;
 const page = pageLabel(s.page_type);
+const tagBottom = s.type.slug === 'announcement-bar' || s.type.slug === 'shipping-bar';
 const device = s.device === 'mobile' ? 'Mobile' : 'Desktop';
 const theme = s.theme?.name ?? 'Custom theme';
 const sameName = s.store.display_name === s.store.domain;
 ---
 
-<article class:list={['ccard', `ccard--${s.device}`, className]} data-ccard>
+<article
+  class:list={['ccard', `ccard--${s.device}`, { 'ccard--tag-bottom': tagBottom }, className]}
+  data-ccard
+>
   <SectionCrop
     src={s.crop.src}
     width={s.crop.width}
@@ -143,6 +147,12 @@ const sameName = s.store.display_name === s.store.domain;
   }
   .ccard__dev {
     color: var(--btn-fg-2);
+  }
+  /* Typographic and zoomed announcement/shipping crops fill the well; keep the
+     pinned tag off the message by sitting it on the bottom edge. */
+  .ccard--tag-bottom .ccard__tag {
+    top: auto;
+    bottom: 8px;
   }
 
   .ccard__body {

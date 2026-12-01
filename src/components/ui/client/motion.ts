@@ -53,8 +53,33 @@ if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
   );
 }
 
-// Keep the browser's back/forward scroll position even when view transitions run.
+// Keep the browser's back/forward scroll position even when view transitions run,
+// and re-apply it after late images shift the page (catalogue grids especially).
 if ('scrollRestoration' in history) history.scrollRestoration = 'auto';
+const scrollKey = () => `vitrine:scroll:${location.pathname}${location.search}`;
+window.addEventListener('pagehide', () => {
+  try {
+    sessionStorage.setItem(scrollKey(), String(Math.round(scrollY)));
+  } catch {
+    /* private mode */
+  }
+});
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) return;
+  let y = 0;
+  try {
+    y = Number(sessionStorage.getItem(scrollKey()) ?? 0);
+  } catch {
+    y = 0;
+  }
+  if (!y) return;
+  const restore = () => {
+    if (Math.abs(scrollY - y) > 2) scrollTo(0, y);
+  };
+  restore();
+  requestAnimationFrame(restore);
+  window.setTimeout(restore, 160);
+});
 
 // Prefetch in-site catalogue pages on hover or focus of chrome links, skipped on a
 // data-saving connection so we don't spend bandwidth for a card someone never opens.

@@ -297,12 +297,36 @@ const hidden = Object.entries(search?.hidden ?? {}).filter(
       pills().forEach((p) => (p.open = false));
   });
   document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape') return;
-    const open = pills().find((p) => p.open);
-    if (open) {
-      open.open = false;
-      open.querySelector('summary')?.focus();
+    if (event.key === 'Escape') {
+      const open = pills().find((p) => p.open);
+      if (open) {
+        open.open = false;
+        open.querySelector('summary')?.focus();
+      }
+      return;
     }
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)
+      return;
+    const bar = (event.target as HTMLElement | null)?.closest?.('[data-filterbar]');
+    if (!bar) return;
+    const items = [
+      ...bar.querySelectorAll<HTMLElement>(
+        '.fbar__pills a, .fpill > summary, .fbar__right a, .fbar__right button, .fbar__mobile',
+      ),
+    ].filter((el) => !el.hasAttribute('disabled') && el.tabIndex !== -1);
+    const i = items.indexOf(event.target as HTMLElement);
+    if (i < 0 || items.length === 0) return;
+    event.preventDefault();
+    const next =
+      event.key === 'ArrowRight'
+        ? (i + 1) % items.length
+        : event.key === 'ArrowLeft'
+          ? (i - 1 + items.length) % items.length
+          : event.key === 'Home'
+            ? 0
+            : items.length - 1;
+    items[next]?.focus();
   });
   // Dialog open/close for the mobile sheet (same convention as <Dialog>).
   document.addEventListener('click', (event) => {

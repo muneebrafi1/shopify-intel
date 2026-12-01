@@ -46,7 +46,7 @@ const srcOf = (shot: GalleryTile['desktop'], device: 'desktop' | 'mobile') =>
               class="show__frame"
               href={t.href}
               data-show-frame
-              hidden={i !== 0}
+              aria-hidden={i !== 0}
               tabindex={i === 0 ? 0 : -1}
             >
               <span class="show__shot" data-theme="light">
@@ -160,8 +160,12 @@ const srcOf = (shot: GalleryTile['desktop'], device: 'desktop' | 'mobile') =>
       index = (next + frames.length) % frames.length;
       frames.forEach((frame, i) => {
         const on = i === index;
-        frame.hidden = !on;
+        frame.setAttribute('aria-hidden', on ? 'false' : 'true');
         frame.tabIndex = on ? 0 : -1;
+        if (on) {
+          const upcoming = frames[(i + 1) % frames.length]?.querySelector('img');
+          if (upcoming) upcoming.loading = 'eager';
+        }
       });
       tabs.forEach((tab, i) => {
         const on = i === index;
@@ -174,7 +178,7 @@ const srcOf = (shot: GalleryTile['desktop'], device: 'desktop' | 'mobile') =>
     const play = () => {
       if (reduce || paused || frames.length < 2 || document.hidden) return;
       window.clearInterval(timer);
-      timer = window.setInterval(() => show(index + 1), 5000);
+      timer = window.setInterval(() => show(index + 1), 5200);
     };
     tabs.forEach((tab) => {
       const go = () => {
@@ -209,13 +213,15 @@ const srcOf = (shot: GalleryTile['desktop'], device: 'desktop' | 'mobile') =>
       else play();
     });
     show(0);
-    play();
+    // Hold the first frame past the LCP window so a slow mobile paint is not recast.
+    if (!reduce) window.setTimeout(play, 6500);
+    else play();
   }
 </script>
 
 <style>
   .hero {
-    padding-top: var(--space-6);
+    padding-top: var(--space-5);
     text-align: center;
   }
   .hero__inner {
@@ -228,12 +234,12 @@ const srcOf = (shot: GalleryTile['desktop'], device: 'desktop' | 'mobile') =>
     margin-bottom: var(--space-4);
   }
   .hero__title {
-    max-width: 18ch;
+    max-width: 20ch;
     margin-bottom: var(--space-4);
-    font-size: clamp(1.375rem, 1.15rem + 1vw, 1.875rem);
+    font-size: clamp(1.625rem, 1.25rem + 1.5vw, 2.375rem);
     font-weight: var(--weight-semibold);
-    letter-spacing: -0.03em;
-    line-height: 1.15;
+    letter-spacing: var(--tracking-tight);
+    line-height: 1.12;
   }
   @media (min-width: 768px) {
     .hero__title {
@@ -246,6 +252,7 @@ const srcOf = (shot: GalleryTile['desktop'], device: 'desktop' | 'mobile') =>
     max-width: 1080px;
   }
   .show__stage {
+    position: relative;
     overflow: hidden;
     border-radius: var(--radius-card);
     background: var(--surface-2);
@@ -253,28 +260,53 @@ const srcOf = (shot: GalleryTile['desktop'], device: 'desktop' | 'mobile') =>
       inset 0 0 0 1px var(--line),
       var(--shadow-md);
   }
+  :global([data-theme='dark']) .show__stage {
+    box-shadow:
+      inset 0 0 0 1px var(--line-strong),
+      var(--shadow-md);
+  }
   .show__frame {
     display: block;
     position: relative;
     color: inherit;
+    opacity: 1;
+    transition: opacity var(--dur-slow) var(--ease-out);
   }
-  .show__frame[hidden] {
-    display: none;
+  .show__frame[aria-hidden='true'] {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .show__frame:not([aria-hidden='true']) {
+    position: relative;
+    z-index: 1;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .show__frame {
+      transition: none;
+    }
   }
   .show__shot {
     display: block;
-    aspect-ratio: 4 / 5;
+    width: 100%;
+    height: min(36vh, 300px);
     overflow: hidden;
     background: var(--surface-3);
   }
   @media (min-width: 768px) {
     .show__shot {
-      aspect-ratio: 16 / 9;
+      height: min(48vh, 460px);
     }
   }
+  .show__shot picture,
   .show__shot img {
+    display: block;
     width: 100%;
     height: 100%;
+  }
+  .show__shot img {
     object-fit: cover;
     object-position: top center;
     animation: show-in var(--dur-slow) var(--ease-out);
@@ -317,6 +349,9 @@ const srcOf = (shot: GalleryTile['desktop'], device: 'desktop' | 'mobile') =>
     scrollbar-width: none;
   }
   @media (min-width: 768px) {
+    .hsearch {
+      margin-top: var(--space-6);
+    }
     .show__thumbs {
       justify-content: center;
     }
@@ -370,7 +405,7 @@ const srcOf = (shot: GalleryTile['desktop'], device: 'desktop' | 'mobile') =>
     width: 100%;
     max-width: 36rem;
     height: 56px;
-    margin-top: var(--space-6);
+    margin-top: var(--space-5);
     padding: 0 6px 0 var(--space-4);
     border-radius: var(--radius-card);
     background: var(--surface);
