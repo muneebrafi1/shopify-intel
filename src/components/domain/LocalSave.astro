@@ -13,6 +13,8 @@ interface Props {
   href?: string;
   thumb?: string | null;
   size?: 'sm' | 'md';
+  /** Icon only; the label stays in the accessible name. */
+  iconOnly?: boolean;
   class?: string;
 }
 const {
@@ -22,13 +24,14 @@ const {
   href = Astro.url.pathname,
   thumb = null,
   size = 'md',
+  iconOnly = false,
   class: className,
 } = Astro.props;
 ---
 
 <button
   type="button"
-  class:list={['lsave', `lsave--${size}`, className]}
+  class:list={['lsave', `lsave--${size}`, { 'lsave--icon': iconOnly }, className]}
   data-local-save
   data-kind={kind}
   data-id={String(id)}
@@ -44,7 +47,9 @@ const {
   <span class="lsave__on" aria-hidden="true">
     <Icon name="bookmark-simple-fill" size={size === 'sm' ? 16 : 18} />
   </span>
-  <span class="lsave__label" data-lsave-label>Save</span>
+  {!iconOnly && (
+    <span class="lsave__label" data-lsave-label>Save</span>
+  )}
 </button>
 
 <script>
@@ -104,6 +109,15 @@ const {
   .lsave--sm {
     height: 30px;
     padding: 0 10px;
+  }
+  .lsave--icon {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+  }
+  .lsave--icon.lsave--sm {
+    width: 28px;
+    height: 28px;
   }
   .lsave:hover {
     border-color: var(--line-strong);

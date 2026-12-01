@@ -20,6 +20,7 @@ import SourceNote from '~/components/ui/SourceNote.astro';
 import FactsCard from '~/components/ui/FactsCard.astro';
 import Badge from '~/components/ui/Badge.astro';
 import Button from '~/components/ui/Button.astro';
+import Tabs from '~/components/ui/Tabs.astro';
 import Chip from '~/components/ui/Chip.astro';
 import ChipRow from '~/components/ui/ChipRow.astro';
 import EmptyState from '~/components/ui/EmptyState.astro';
@@ -298,6 +299,22 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       </div>
     </PageHeader>
 
+    <div class="th-tabs">
+      <Tabs
+        items={[
+          { label: 'Seen on', href: '#seen-on', selected: true },
+          { label: 'Stores', href: '#stores' },
+          ...(detail.top_apps.length > 0 ? [{ label: 'Apps', href: '#apps' }] : []),
+          ...(similar.length > 0 || comparisons.length > 0
+            ? [{ label: 'Compare', href: '#compare' }]
+            : []),
+        ]}
+        label={`${theme.name} sections`}
+        size="sm"
+        class="th-tabs__tabs"
+      />
+    </div>
+
     <div class="th-layout">
       <SeenOn
         slug={slug}
@@ -397,7 +414,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       </section>
 
       {detail.top_apps.length > 0 && (
-        <section class="th-main th-block" aria-labelledby="th-apps-title">
+        <section class="th-main th-block" id="apps" aria-labelledby="th-apps-title">
           <SectionHeader
             id="th-apps-title"
             title={`Apps most used with ${theme.name}`}
@@ -757,4 +774,49 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     padding-block: var(--space-4);
     border-top: 1px solid var(--line);
   }
+
+  .th-tabs {
+    position: sticky;
+    top: var(--header-h);
+    z-index: var(--z-sticky);
+    margin-inline: calc(var(--page-gutter) * -1);
+    padding-inline: var(--page-gutter);
+    background: var(--bg);
+    box-shadow: inset 0 -1px 0 var(--line);
+  }
+  @supports (backdrop-filter: blur(1px)) {
+    .th-tabs {
+      background: var(--header-bg);
+      backdrop-filter: saturate(1.6) blur(16px);
+    }
+  }
+  @media (max-width: 639px) {
+    .th-tabs :global(.th-tabs__tabs) {
+      margin-right: calc(var(--page-gutter) * -1);
+      padding-right: var(--page-gutter);
+      -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent);
+      mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent);
+    }
+  }
 </style>
+
+<script>
+  const tabs = Array.from(document.querySelectorAll<HTMLAnchorElement>('.th-tabs .tabs__item'));
+  const targets = tabs.map((tab) => document.querySelector<HTMLElement>(tab.hash));
+  const bar = document.querySelector<HTMLElement>('.th-tabs');
+  const mark = () => {
+    const line = (bar?.getBoundingClientRect().bottom ?? 80) + 8;
+    let current = 0;
+    targets.forEach((el, i) => {
+      if (el && el.getBoundingClientRect().top <= line) current = i;
+    });
+    tabs.forEach((tab, i) => {
+      if (i === current) tab.setAttribute('aria-current', 'page');
+      else tab.removeAttribute('aria-current');
+    });
+  };
+  if (tabs.length > 1) {
+    mark();
+    document.addEventListener('scroll', mark, { passive: true });
+  }
+</script>

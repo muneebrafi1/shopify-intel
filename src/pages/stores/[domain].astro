@@ -16,6 +16,7 @@ import Button from '~/components/ui/Button.astro';
 import Badge from '~/components/ui/Badge.astro';
 import Icon from '~/components/ui/Icon.astro';
 import StoreMark from '~/components/ui/StoreMark.astro';
+import AppIcon from '~/components/ui/AppIcon.astro';
 import SaveButton from '~/components/domain/SaveButton.astro';
 import LocalSave from '~/components/domain/LocalSave.astro';
 import ShareLink from '~/components/domain/ShareLink.astro';
@@ -205,7 +206,19 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
                   {themeName(store.theme)}
                 </span>
               ) : null}
-              {store.app_count > 0 && (
+              {store.top_apps.slice(0, 3).map((a) => (
+                <a class="sid__chip sid__chip--app" href={a.href}>
+                  <AppIcon src={a.icon_url} name={a.short_name} size={14} />
+                  {a.short_name}
+                </a>
+              ))}
+              {store.app_count > 3 && (
+                <a class="sid__chip" href="#apps">
+                  <Icon name="puzzle-piece" size={14} />
+                  All apps
+                </a>
+              )}
+              {store.app_count > 0 && store.top_apps.length === 0 && (
                 <a class="sid__chip" href="#apps">
                   <Icon name="puzzle-piece" size={14} />
                   Apps
@@ -436,11 +449,25 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     font-size: var(--text-xs);
     font-weight: 400;
   }
+  .sid__chip--app :global(.app-icon),
+  .sid__chip--app :global(img) {
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+  }
   .sid__actions {
     display: flex;
     flex: none;
     flex-wrap: wrap;
     gap: var(--space-2);
+  }
+  @media (max-width: 639px) {
+    .sid__actions :global(.sid__visit) {
+      flex: 1 1 100%;
+    }
+    .sid__actions :global(.sid__visit) ~ * {
+      flex: 1 1 0;
+    }
   }
 
   /* Main column + sticky facts (≥1024). Below that: viewer, facts, apps. */

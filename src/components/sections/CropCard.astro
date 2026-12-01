@@ -8,6 +8,7 @@
  */
 import SectionCrop from '~/components/media/SectionCrop.astro';
 import AppIcon from '~/components/ui/AppIcon.astro';
+import LocalSave from '~/components/domain/LocalSave.astro';
 import type { SectionCard } from '~/server/api/v1/types';
 import { pageLabel } from './library';
 
@@ -47,6 +48,16 @@ const sameName = s.store.display_name === s.store.domain;
       {s.device === 'mobile' && <span class="ccard__dev">· Mobile</span>}
     </span>
   </SectionCrop>
+  <LocalSave
+    kind="section"
+    id={s.id}
+    name={`${s.type.name} · ${s.store.display_name}`}
+    href={s.href}
+    thumb={s.crop.is_placeholder ? null : s.crop.src}
+    size="sm"
+    iconOnly
+    class="ccard__save"
+  />
   <div class="ccard__body">
     <div class="ccard__text">
       <h3 class="ccard__title">
@@ -153,6 +164,27 @@ const sameName = s.store.display_name === s.store.domain;
   .ccard--tag-bottom .ccard__tag {
     top: auto;
     bottom: 8px;
+  }
+  .ccard :global(.ccard__save) {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 3;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    box-shadow: inset 0 0 0 1px var(--line);
+    backdrop-filter: blur(8px);
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--ease-out);
+  }
+  .ccard:hover :global(.ccard__save),
+  .ccard:focus-within :global(.ccard__save),
+  .ccard :global(.ccard__save[aria-pressed='true']) {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    .ccard :global(.ccard__save) {
+      opacity: 1;
+    }
   }
 
   .ccard__body {

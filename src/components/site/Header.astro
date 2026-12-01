@@ -121,6 +121,10 @@ const SECONDARY_NAV = [
       </div>
       <div class="menu__scroll">
         <nav class="menu__body container" aria-label="Main">
+          <button type="button" class="menu__search" data-menu-search>
+            <Icon name="magnifying-glass" size={18} />
+            <span>Search</span>
+          </button>
           <ul class="menu__primary">
             {PRIMARY_NAV.map((item) => (
               <li>
@@ -218,15 +222,25 @@ const SECONDARY_NAV = [
   // Mobile sheet. showModal() makes the page inert (focus stays inside) and Esc closes it.
   const menu = document.querySelector<HTMLDialogElement>('[data-menu]');
   const opener = document.querySelector<HTMLButtonElement>('[data-menu-open]');
+  let menuHandoff = false;
   opener?.addEventListener('click', () => {
     menu?.showModal();
     opener.setAttribute('aria-expanded', 'true');
   });
   menu?.addEventListener('close', () => {
     opener?.setAttribute('aria-expanded', 'false');
+    if (menuHandoff) {
+      menuHandoff = false;
+      return;
+    }
     opener?.focus();
   });
   menu?.querySelector('[data-menu-close]')?.addEventListener('click', () => menu.close());
+  menu?.querySelector('[data-menu-search]')?.addEventListener('click', () => {
+    menuHandoff = true;
+    menu?.close();
+    document.dispatchEvent(new CustomEvent('palette:open', { cancelable: true, detail: { q: '' } }));
+  });
   menu?.addEventListener('click', (event) => {
     if (event.target === menu) menu.close();
   });
@@ -510,6 +524,31 @@ const SECONDARY_NAV = [
   }
   .menu__body {
     padding-block: var(--space-2) var(--space-8);
+  }
+  .menu__search {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    width: 100%;
+    height: 48px;
+    margin-bottom: var(--space-5);
+    padding: 0 var(--space-4);
+    border: 0;
+    border-radius: var(--radius-card);
+    background: var(--surface-2);
+    box-shadow: inset 0 0 0 1px var(--line);
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    text-align: left;
+    cursor: pointer;
+  }
+  .menu__search:hover {
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+  .menu__search:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
   .menu__primary a {
     display: flex;

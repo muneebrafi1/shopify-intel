@@ -218,8 +218,13 @@ import Skeleton from '~/components/ui/Skeleton.astro';
     };
 
     // ---------- open / close ----------
+    let lastFocus: HTMLElement | null = null;
     function open(q = '') {
-      if (!dialog.open) dialog.showModal();
+      if (!dialog.open) {
+        lastFocus =
+          document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        dialog.showModal();
+      }
       input.value = q;
       input.focus();
       input.setSelectionRange(q.length, q.length);
@@ -232,6 +237,12 @@ import Skeleton from '~/components/ui/Skeleton.astro';
       controller?.abort();
       clearTimeout(timer);
       clearTimeout(slowTimer);
+      const back = lastFocus;
+      lastFocus = null;
+      queueMicrotask(() => {
+        const active = document.activeElement;
+        if (back && (active === document.body || active === dialog || !active)) back.focus();
+      });
     });
     // Clicking the backdrop (the dialog box itself, outside the panel content) closes.
     dialog.addEventListener('click', (event) => {
