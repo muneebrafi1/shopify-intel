@@ -17,6 +17,9 @@ import { applySectionLeadCuration } from '../lib/section-leads.ts';
 
 const MANIFEST_KEY = 'page-cache/manifest.json';
 const CACHE_ORIGIN = 'https://page-cache.vitrine.internal';
+// Cache API keys include the worker build so in-place R2 refreshes at the same
+// data_version are picked up on deploy instead of serving a 1-hour stale envelope.
+const CACHE_BUILD = String(import.meta.env.VITRINE_BUILD ?? '0');
 
 type PageCacheSource = 'cache' | 'r2' | 'miss';
 const pageCacheAls = new AsyncLocalStorage<{ sources: PageCacheSource[] }>();
@@ -167,7 +170,7 @@ export async function readPageCache<T>(
   const man = await readManifest(store);
   if (!man) return null;
   const r2Key = r2ObjectKey(man.version, type, key);
-  const cacheUrl = `${CACHE_ORIGIN}/${man.version}/${type}/${encodeURIComponent(safeCacheKey(key))}`;
+  const cacheUrl = `${CACHE_ORIGIN}/${CACHE_BUILD}/${man.version}/${type}/${encodeURIComponent(safeCacheKey(key))}`;
   const cached = await cacheGet<T>(cacheUrl);
   if (cached) {
     notePageCache('cache');
