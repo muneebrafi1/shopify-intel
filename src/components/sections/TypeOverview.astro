@@ -1,10 +1,11 @@
 ---
 /**
- * "Browse by type": every section type as a card with a real crop and its count, in taxonomy
- * order (roughly top of a page to bottom). An aligned grid on wide screens; below 640px a
+ * "Browse by type": every section type as a card with a real crop and its count, hero-first
+ * like the explorer and type chips. An aligned grid on wide screens; below 640px a
  * two-row sideways scroller so the whole map stays one swipe away.
  */
 import type { SectionTypeInfo } from '~/server/api/v1/types';
+import { FEATURED_SECTION_TYPE_ORDER } from '~/lib/taxonomy';
 import TypeCard from './TypeCard.astro';
 
 interface Props {
@@ -13,7 +14,17 @@ interface Props {
   class?: string;
 }
 const { types, groupCount, class: className } = Astro.props;
-const shown = types.filter((t) => t.count > 0);
+const featured = FEATURED_SECTION_TYPE_ORDER as readonly string[];
+const shown = types
+  .filter((t) => t.count > 0)
+  .slice()
+  .sort((a, b) => {
+    const ia = featured.indexOf(a.slug);
+    const ib = featured.indexOf(b.slug);
+    const ra = ia === -1 ? featured.length : ia;
+    const rb = ib === -1 ? featured.length : ib;
+    return ra - rb || a.name.localeCompare(b.name);
+  });
 ---
 
 <section class:list={['tov', className]} aria-labelledby="tov-title">
