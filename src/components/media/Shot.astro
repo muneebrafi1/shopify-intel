@@ -58,7 +58,7 @@ const Tag = href ? 'a' : 'div';
   data-shot
 >
   <img
-    class="shot__img"
+    class:list={['shot__img', { 'is-ready': eager || priority }]}
     src={thumb}
     alt={alt}
     width={width}
@@ -66,6 +66,7 @@ const Tag = href ? 'a' : 'div';
     loading={eager || priority ? 'eager' : 'lazy'}
     decoding="async"
     fetchpriority={priority ? 'high' : undefined}
+    onload="this.classList.add('is-ready')"
   />
   {tag && <span class="shot__tag">{tag}</span>}
   <slot />
@@ -81,7 +82,8 @@ const Tag = href ? 'a' : 'div';
     aspect-ratio: var(--ratio);
     overflow: hidden;
     border-radius: var(--radius-well);
-    background: var(--surface-2);
+    background:
+      linear-gradient(180deg, var(--surface-3), var(--surface-2));
     box-shadow: inset 0 0 0 1px var(--line);
     isolation: isolate;
     transition:
@@ -112,20 +114,18 @@ const Tag = href ? 'a' : 'div';
     border-radius: var(--radius-sm) var(--radius-sm) 0 0;
     box-shadow: var(--shadow-shot);
     background: var(--capture-bg);
-    transition: transform var(--dur-slow) var(--ease-out);
-    animation: shot-in 0.4s var(--ease-out) both;
+    opacity: 0;
+    transition:
+      opacity 280ms var(--ease-out),
+      transform var(--dur-slow) var(--ease-out);
   }
-  @keyframes shot-in {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
+  .shot__img.is-ready {
+    opacity: 1;
   }
   @media (prefers-reduced-motion: reduce) {
     .shot__img {
-      animation: none;
+      opacity: 1;
+      transition: transform var(--dur-slow) var(--ease-out);
     }
   }
   .shot--mobile .shot__img {

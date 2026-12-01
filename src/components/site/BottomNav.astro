@@ -1,0 +1,134 @@
+---
+/**
+ * Thumb-reach browse bar on small screens. Header keeps logo, search and the menu;
+ * this is just the five main catalogues, plus Search which opens the command palette.
+ * Hidden from 1024px up, and while a dialog (palette, filters, menu) is open.
+ */
+import Icon from '~/components/ui/Icon.astro';
+import type { IconName } from '~/components/ui/icons';
+
+const path = Astro.url.pathname;
+type Item = {
+  href: string;
+  label: string;
+  icon: IconName;
+  current?: boolean;
+  search?: boolean;
+};
+const starts = (p: string, prefix: string) => p === prefix || p.startsWith(`${prefix}/`);
+const items: Item[] = [
+  {
+    href: '/stores',
+    label: 'Stores',
+    icon: 'storefront',
+    current: starts(path, '/stores'),
+  },
+  {
+    href: '/sections',
+    label: 'Sections',
+    icon: 'stack',
+    current: starts(path, '/sections'),
+  },
+  { href: '/search', label: 'Search', icon: 'magnifying-glass', search: true },
+  {
+    href: '/apps',
+    label: 'Apps',
+    icon: 'puzzle-piece',
+    current: starts(path, '/apps'),
+  },
+  {
+    href: '/themes',
+    label: 'Themes',
+    icon: 'paint-brush',
+    current: starts(path, '/themes'),
+  },
+];
+---
+
+<nav class="bnav" aria-label="Browse">
+  {items.map((item) =>
+    item.search ? (
+      <button type="button" class="bnav__item" data-bnav-search>
+        <Icon name={item.icon} size={20} />
+        <span>{item.label}</span>
+      </button>
+    ) : (
+      <a
+        class="bnav__item"
+        href={item.href}
+        aria-current={item.current ? 'page' : undefined}
+      >
+        <Icon name={item.icon} size={20} />
+        <span>{item.label}</span>
+      </a>
+    ),
+  )}
+</nav>
+
+<script>
+  document.querySelector('[data-bnav-search]')?.addEventListener('click', () => {
+    document.dispatchEvent(new CustomEvent('palette:open', { cancelable: true, detail: { q: '' } }));
+  });
+</script>
+
+<style>
+  .bnav {
+    display: none;
+  }
+  @media (max-width: 1023px) {
+    .bnav {
+      position: fixed;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      z-index: var(--z-header);
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      height: calc(56px + env(safe-area-inset-bottom));
+      padding-bottom: env(safe-area-inset-bottom);
+      border-top: 1px solid var(--line);
+      background: var(--header-bg);
+      backdrop-filter: saturate(1.6) blur(20px);
+      -webkit-backdrop-filter: saturate(1.6) blur(20px);
+    }
+  }
+  :global(html:has(dialog[open])) .bnav {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .bnav__item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ink-3);
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: var(--weight-medium);
+    letter-spacing: 0.01em;
+    line-height: 1.2;
+    text-decoration: none;
+  }
+  .bnav__item :global(.icon) {
+    flex: none;
+  }
+  .bnav__item[aria-current='page'] {
+    color: var(--ink);
+  }
+  .bnav__item:hover,
+  .bnav__item:focus-visible {
+    color: var(--ink);
+  }
+  .bnav__item span {
+    overflow: hidden;
+    max-width: 100%;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+</style>

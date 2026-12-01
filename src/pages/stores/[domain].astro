@@ -162,7 +162,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       <Breadcrumbs items={[{ label: 'Stores', href: '/stores' }, { label: title }]} />
       <div class="sid__row">
         <div class="sid__main">
-          <StoreMark domain={store.domain} name={store.name} size={52} class="sid__mark" />
+          <StoreMark domain={store.domain} name={store.name} size={56} class="sid__mark" />
           <div class="sid__text">
             <h1 class="sid__name display-md">{title}</h1>
             <p class="sid__meta">
@@ -181,11 +181,12 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
                   {themeName(store.theme)}
                 </span>
               ) : null}
-              <a class="sid__chip" href="#apps">
-                <Icon name="puzzle-piece" size={14} />
-                <span class="num">{store.app_count}</span>
-                {store.app_count === 1 ? 'app' : 'apps'}
-              </a>
+              {store.app_count > 0 && (
+                <a class="sid__chip" href="#apps">
+                  <Icon name="puzzle-piece" size={14} />
+                  Apps
+                </a>
+              )}
               {store.is_curated ? (
                 <Badge tone="accent" title="Mapped page by page, section by section">
                   Curated
@@ -268,7 +269,6 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         <SectionHeader
           id="similar-title"
           title="Similar stores"
-          count={detail.similar.length}
           href={store.theme.theme ? `${store.theme.theme.href}/stores` : undefined}
           linkLabel={store.theme.theme ? `Stores using ${store.theme.theme.name}` : undefined}
           rule
@@ -300,11 +300,21 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 
   /* Identity row */
   .sid {
-    padding-block: var(--space-6) var(--space-6);
+    position: relative;
+    padding-block: var(--space-6) var(--space-8);
+  }
+  .sid::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 1px;
+    background: var(--line);
   }
   @media (min-width: 1024px) {
     .sid {
-      padding-block: var(--space-8);
+      padding-block: var(--space-8) var(--space-10);
     }
   }
   .sid__row {
