@@ -246,10 +246,15 @@ export function storeDisplayName(name: string | null | undefined, domain: string
  * separately in displayThemeName.
  */
 const INTERNAL_THEME_NAME =
-  /^\[|\b(production|staging|uat|bfcm|black friday|cyber|post[- ]sale|copy of|backup|refs\/|branch|github|live|form submit|untitled|draft)\b|\d{1,2}[/-]\d{1,2}\b|^main\b|\/main$/i;
+  /^\[|\b(production|staging|uat|bfcm|black friday|cyber|post[- ]sale|copy of|backup|refs\/|branch|github|live|form submit|untitled|draft|deploy)\b|\d{1,2}[/-]\d{1,2}\b|^main\b|\/main$/i;
 const THEME_PATH_HANDLE = /^[a-z0-9._-]+(?:\/[a-z0-9._-]+){1,}\/?$/i;
 const THEME_REF_PREFIX = /^(release|hotfix|feature|bugfix|develop|refs)[\/:]/i;
 const THEME_VERSION_LED = /^v?\d+\.\d+(?:\.\d+)*(?:\s|$| - )/i;
+// Merchant titles like "cultiver-usa/2026-Master - Living" or "thread/main | BOGO".
+const THEME_INTERNAL_PATH =
+  /\/(?:main|master|develop|release|hotfix|deploy)(?:[\/\s\-|]|$)|\/\d{4}[-]?master\b/i;
+// Pipe-separated working titles ("GIFT GUIDE + MINI | NZ-Deploy-Nov-18") are never a theme product.
+const THEME_PIPE = /\|/;
 
 export function isInternalThemeName(raw: string | null | undefined): boolean {
   const name = raw?.trim() ?? '';
@@ -258,6 +263,8 @@ export function isInternalThemeName(raw: string | null | undefined): boolean {
   if (THEME_PATH_HANDLE.test(name)) return true;
   if (THEME_REF_PREFIX.test(name)) return true;
   if (THEME_VERSION_LED.test(name)) return true;
+  if (THEME_INTERNAL_PATH.test(name)) return true;
+  if (THEME_PIPE.test(name)) return true;
   return false;
 }
 

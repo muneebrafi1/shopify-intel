@@ -75,6 +75,16 @@ describe('displayThemeName', () => {
     expect(displayThemeName({ rawName: 'secretlab-store/store/us' })).toBe('Custom theme');
     expect(displayThemeName({ rawName: '1.8.4 - UK Specific' })).toBe('Custom theme');
     expect(displayThemeName({ rawName: 'shopify/shopify' })).toBe('Custom theme');
+    expect(displayThemeName({ rawName: 'GIFT GUIDE + MINI | NZ-Deploy-Nov-18' })).toBe(
+      'Custom theme',
+    );
+    expect(
+      displayThemeName({ rawName: 'cultiver-usa/2026-Master - Living & Easter Dining' }),
+    ).toBe('Custom theme');
+    expect(displayThemeName({ rawName: 'thread/main | BOGO Wallets v10' })).toBe('Custom theme');
+    expect(
+      displayThemeName({ rawName: 'Eytys | Private Boot Sale Hero | Review 27 Nov' }),
+    ).toBe('Custom theme');
     expect(isInternalThemeName('BURGA_THEME/v2/expansion/ROW-CONTEXT')).toBe(true);
   });
 
@@ -94,6 +104,8 @@ describe('displayThemeName', () => {
     expect(displayThemeName({ rawName: 'Luxe', isCustom: false })).toBe('Luxe');
     expect(displayThemeName({ rawName: 'Palo Alto' })).toBe('Palo Alto');
     expect(displayThemeName({ rawName: 'Pipeline' })).toBe('Pipeline');
+    expect(displayThemeName({ rawName: 'on/Sight Base Theme' })).toBe('on/Sight Base Theme');
+    expect(displayThemeName({ rawName: 'Masterbuilt 2021' })).toBe('Masterbuilt 2021');
     expect(tidyStoreSubtitle('release/1.45.1 theme · 4 apps')).toBe('Custom theme · 4 apps');
   });
 });

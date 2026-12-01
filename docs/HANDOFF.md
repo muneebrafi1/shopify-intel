@@ -12,17 +12,19 @@ and production launch are still deferred. Do not provision a second preview D1 o
 - **Preview:** https://vitrine-preview.iammuneebrafi.workers.dev (`PUBLIC_NOINDEX=1`, Worker name
   `vitrine-preview`, D1 `vitrine-preview`, R2 `vitrine-preview-media`). Pushes go to
   `feat/19-launch-prep` only, never `main`.
-- **Current preview data (2 Dec 2026, after Round 49 content and leftover title/OG/chip-scroller fixes):** live `/api/v1/meta`
-  is 1,641 stores scanned, 1,002 curated, 1,003 captured, 5,927 screenshots, 43,324 sections, 531 apps,
+- **Current preview data (2 Dec 2026, after Round 50 theme-name, logo, and overlay-capture fixes):** live `/api/v1/meta`
+  is 1,641 stores scanned, 1,002 curated, 1,003 captured, 5,927 screenshots, 43,322 sections, 531 apps,
   20 official themes, 84 comparisons, 12 teardowns. `data_version` is `1f30fcb71000`. Remote
   `crawl_last_at` is kept by `d1-sync --keep-remote-crawl`. Branch `feat/19-launch-prep` (do not merge to `main`). Latest
-  snapshots: `/home/box/preview/p49/p49-r49.sqlite` (R49 content batch of 20 stores) and
+  snapshots: `/home/box/preview/p50/p50-r50.sqlite` (R50 recapture of Kowtow and Soulland),
+  `/home/box/preview/p49/p49-r49.sqlite` (R49 content batch of 20 stores) and
   `/home/box/preview/p37/p37-r37.sqlite` (R37 content batch of 25 stores). `p16-r16.sqlite`
-  and `p36-r36.sqlite` must stay untouched. Letter tiles remain for kinto-usa.com, goodhoodstore.com,
-  percivalclo.com, alaglow.com, collectivco.com, cultiver.com and margarethowell.co.uk. Round 49
-  also splits hyphen-less derived titles (Magic Spoon, Beam Minerals), shows a display category
-  on store OG images instead of a slug, and gives theme chips their own scroller on a phone so
-  they no longer share one with “Usually on”.
+  and `p36-r36.sqlite` must stay untouched. Letter tiles remain only for alaglow.com and
+  collectivco.com (typographic header text, no image mark). Verified wordmarks are in use for
+  kinto-usa.com, goodhoodstore.com, percivalclo.com, cultiver.com and margarethowell.co.uk.
+  Deploy/branch/version and pipe-separated working titles (The Row `release/1.45.1`, Kowtow
+  `GIFT GUIDE + MINI | NZ-Deploy-Nov-18`, Cultiver `cultiver-usa/2026-Master…`) show as Custom
+  theme or are hidden; official and real third-party names stay.
 - **User-facing (preview):** Mobbin-style curation on theme store galleries, mixed section-type
   grids, the home “Latest captures” wall, similar-stores rails, and section more-like-this rails
   (sale-led first screens hidden or swapped to a collection/product capture; short rails refill
