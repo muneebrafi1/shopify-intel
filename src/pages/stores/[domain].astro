@@ -23,7 +23,7 @@ import StackSheet from '~/components/stores/StackSheet.astro';
 import SimilarStores from '~/components/stores/SimilarStores.astro';
 import StoreTeardown from '~/components/stores/StoreTeardown.astro';
 import { api, orNotFound } from '~/server/api';
-import { formatCount, formatDate } from '~/lib/format';
+import { formatDate } from '~/lib/format';
 import { parsePlate } from '~/components/stores/plates';
 import { themeName } from '~/components/stores/query';
 import { shareOgSrc } from '~/lib/share-og';
@@ -55,10 +55,7 @@ const { page, device } = parsePlate(
 );
 const title = store.name ?? store.domain;
 const source = meta.sources[detail.detection.source];
-const sourceLabel = source?.label ?? detail.detection.source;
 const asOf = formatDate(source?.as_of ?? detail.detection.last_seen);
-const firstSeen = formatDate(detail.detection.first_seen);
-const lastSeen = formatDate(detail.detection.last_seen);
 
 let regionName: string | null = null;
 if (store.country) {
@@ -73,12 +70,12 @@ if (store.country) {
 const allFacts: Fact[] = [
   {
     label: 'Theme',
-    value: store.theme.label,
+    value: themeName(store.theme),
     ...(store.theme.theme ? { href: store.theme.theme.href } : {}),
   },
   {
     label: 'Apps',
-    value: `${store.app_count} detected`,
+    value: `${store.app_count} ${store.app_count === 1 ? 'app' : 'apps'}`,
     href: '#apps',
   },
   {
@@ -88,24 +85,9 @@ const allFacts: Fact[] = [
   },
   { label: 'Country', value: regionName ?? '—' },
   { label: 'Currency', value: store.currency ?? '—', mono: !!store.currency },
-  {
-    label: 'Tranco rank',
-    value: store.tranco_rank ? formatCount(store.tranco_rank) : 'Not ranked',
-    mono: !!store.tranco_rank,
-    title: 'Position in the Tranco top-sites list',
-  },
-  {
-    label: 'Pixels',
-    value: detail.pixels.length ? detail.pixels.map((p) => p.name).join(', ') : 'None detected',
-  },
-  {
-    label: 'Detected',
-    value: firstSeen === lastSeen ? firstSeen : `${firstSeen} – ${lastSeen}`,
-    mono: true,
-  },
 ];
 // Facts we have no value for are left out rather than shown as a dash.
-const facts = allFacts.filter((f) => f.value !== '—' && f.value !== 'Not ranked');
+const facts = allFacts.filter((f) => f.value !== '—');
 const hasSimilar = detail.similar.length > 0;
 
 // ---- SEO ----------------------------------------------------------------------------------
@@ -193,12 +175,12 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
                     <span class="sid__chip-mono mono">{store.theme.version}</span>
                   )}
                 </a>
-              ) : (
+              ) : themeName(store.theme) !== 'Custom theme' ? (
                 <span class="sid__chip sid__chip--static">
                   <Icon name="paint-brush" size={14} />
-                  {store.theme.label}
+                  {themeName(store.theme)}
                 </span>
-              )}
+              ) : null}
               <a class="sid__chip" href="#apps">
                 <Icon name="puzzle-piece" size={14} />
                 <span class="num">{store.app_count}</span>
@@ -262,13 +244,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       </div>
 
       <aside class="store__aside" aria-label="Store facts">
-        <FactsCard title="Store facts" items={facts} source={sourceLabel}>
-          <p slot="footer" class="store__optout">
-            Your store?{' '}
-            <a href={`/opt-out?domain=${encodeURIComponent(store.domain)}`}>Request removal</a> or a
-            correction.
-          </p>
-        </FactsCard>
+        <FactsCard title="Store facts" items={facts} />
         {detail.teardown && (
           <StoreTeardown
             href={detail.teardown.href}

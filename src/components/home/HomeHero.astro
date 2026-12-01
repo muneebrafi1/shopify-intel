@@ -15,7 +15,7 @@ import type { IconName } from '~/components/ui/icons';
 interface Props {
   announcement: { href: string; text: string } | null;
   lead: string;
-  paths: { href: string; label: string; count: string; icon: IconName }[];
+  paths: { href: string; label: string; count?: string; icon: IconName }[];
   asOf: string;
 }
 const { announcement, lead, paths, asOf } = Astro.props;
@@ -60,7 +60,7 @@ const { announcement, lead, paths, asOf } = Astro.props;
           <a class="paths__item" href={p.href}>
             <Icon name={p.icon} size={18} />
             <span class="paths__label">{p.label}</span>
-            <span class="paths__count num">{p.count}</span>
+            {p.count && <span class="paths__count num">{p.count}</span>}
           </a>
         </li>
       ))}
@@ -223,10 +223,20 @@ const { announcement, lead, paths, asOf } = Astro.props;
     box-shadow:
       inset 0 0 0 1px var(--line),
       var(--shadow-xs, none);
-    transition: box-shadow var(--dur-fast) var(--ease-out);
+    transition:
+      box-shadow var(--dur-base) var(--ease-out),
+      transform var(--dur-base) var(--ease-out);
   }
   .paths__item:hover {
-    box-shadow: inset 0 0 0 1px var(--ink-4);
+    box-shadow:
+      inset 0 0 0 1px var(--line-strong),
+      var(--shadow-sm);
+    transform: translateY(-1px);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .paths__item:hover {
+      transform: none;
+    }
   }
   .paths__item :global(.icon) {
     color: var(--ink-3);

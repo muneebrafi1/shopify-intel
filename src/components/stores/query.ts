@@ -128,11 +128,15 @@ export const themeName = (t: {
   theme?: { name: string } | null;
 }) => {
   if (t.theme?.name) return t.theme.name;
-  // Raw theme names are often a merchant's working label ("[Production] BFCM 11/26", "UAT"):
-  // show those as a custom theme instead of leaking the label.
-  const raw = t.name?.trim();
-  if (!raw || INTERNAL_THEME_LABEL.test(raw)) return raw ? 'Custom theme' : t.label;
-  return raw;
+  // Raw theme names are often a merchant's working label ("[Production] BFCM 11/26",
+  // "Nov 14 — Form submit 10"): show those as a custom theme instead of leaking the label.
+  const pick = (value?: string | null) => {
+    const raw = value?.trim();
+    if (!raw) return null;
+    if (INTERNAL_THEME_LABEL.test(raw)) return 'Custom theme';
+    return raw;
+  };
+  return pick(t.name) ?? pick(t.label) ?? 'Custom theme';
 };
 const INTERNAL_THEME_LABEL =
-  /^\[|\b(production|staging|uat|bfcm|black friday|cyber|post[- ]sale|copy of|backup|refs\/|branch|github|live)\b|\d{1,2}[/-]\d{1,2}\b|^main\b|\/main$/i;
+  /^\[|\b(production|staging|uat|bfcm|black friday|cyber|post[- ]sale|copy of|backup|refs\/|branch|github|live|form submit|untitled|draft)\b|\d{1,2}[/-]\d{1,2}\b|^main\b|\/main$/i;
