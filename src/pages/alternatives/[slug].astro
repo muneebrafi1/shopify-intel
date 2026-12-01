@@ -71,6 +71,9 @@ if (isApp && alt.category) {
     }
   }
 }
+const hasPlates = isApp
+  ? alt.items.some((i) => i.app && crops.has(i.app.slug))
+  : alt.items.some((i) => (i.theme?.previews?.length ?? 0) > 0);
 const own = crops.get(alt.slug) ?? null;
 const ownPreview = theme?.previews[0] ?? null;
 
@@ -112,7 +115,7 @@ const facts = [
       ]),
   {
     label: 'Seen on',
-    value: `${formatCount(usage.stores)} of ${formatCount(usage.denominator)} stores (${sharePct(usage.share)})`,
+    value: `${formatCount(usage.stores)} stores (${sharePct(usage.share)})`,
   },
   ...(usage.rank ? [{ label: 'Usage rank', value: `#${usage.rank}`, mono: true }] : []),
 ].map((f) => (f.href ? f : { ...f, href: undefined }));
@@ -226,7 +229,7 @@ const eyebrow = ['Alternatives', isApp ? (alt.category?.name ?? 'Apps') : 'Theme
         <ul class="altp__chips" aria-label={`${name} at a glance`}>
           <li>
             <Badge tone="neutral">
-              {`Seen on ${formatCount(usage.stores)} of ${formatCount(usage.denominator)} stores`}
+              {`Seen on ${formatCount(usage.stores)} stores`}
             </Badge>
           </li>
           {app?.rating != null && (
@@ -313,14 +316,14 @@ const eyebrow = ['Alternatives', isApp ? (alt.category?.name ?? 'Apps') : 'Theme
         count={count}
       />
       {count > 0 ? (
-        <div class="altp__table">
+        <div class:list={['altp__table', { 'altp__table--noplate': !hasPlates }]}>
           <div class="altp__lhead" aria-hidden="true">
             <span>#</span>
             <span>{isApp ? 'App' : 'Theme'}</span>
             <span>{isApp ? 'Rating' : 'Why it’s here'}</span>
             <span>Price</span>
             <span>Seen on</span>
-            <span>{isApp ? 'Where it renders' : 'Home page'}</span>
+            {hasPlates && <span>{isApp ? 'Where it renders' : 'Home page'}</span>}
             <span />
           </div>
           <ol class="altp__list" aria-label={`Alternatives to ${name}`}>
@@ -336,6 +339,7 @@ const eyebrow = ['Alternatives', isApp ? (alt.category?.name ?? 'Apps') : 'Theme
                 reasons={i.reasons}
                 crop={i.app ? (crops.get(i.app.slug) ?? null) : null}
                 ratingSource={ratingSource}
+                showPlate={hasPlates}
               />
             ))}
           </ol>
@@ -501,6 +505,7 @@ const eyebrow = ['Alternatives', isApp ? (alt.category?.name ?? 'Apps') : 'Theme
   }
   .altp__table {
     --alt-cols: 28px minmax(0, 1.7fr) 132px minmax(0, 1fr) 176px 132px 120px;
+    --alt-cols-noplate: 28px minmax(0, 1.7fr) 132px minmax(0, 1fr) 176px 120px;
     border-radius: var(--radius-card);
     background: var(--surface);
     box-shadow:
@@ -549,6 +554,9 @@ const eyebrow = ['Alternatives', isApp ? (alt.category?.name ?? 'Apps') : 'Theme
     }
     .altp__block {
       padding-top: var(--space-16);
+    }
+    .altp__table--noplate {
+      --alt-cols: var(--alt-cols-noplate);
     }
     .altp__lhead {
       position: sticky;

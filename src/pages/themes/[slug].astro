@@ -106,7 +106,7 @@ const asOf = formatDate(usage.as_of);
 const sourceLabel = (source?.label ?? 'Our scan').replace(/ of .*$/, '');
 const priceText = theme.price.is_free ? 'Free' : (theme.price.label ?? 'Price not listed');
 const latest = latestVersion(detail.versions.map((v) => v.version));
-const latestStores = detail.versions.find((v) => v.version === latest)?.stores ?? 0;
+const _latestStores = detail.versions.find((v) => v.version === latest)?.stores ?? 0;
 
 // Published on the theme's Theme Store page (read on store.checked_at).
 const store = detail.theme_store;
@@ -120,7 +120,7 @@ const facts = [
     ? { label: 'Vendor', value: theme.vendor_info.name, href: theme.vendor_info.href }
     : { label: 'Vendor', value: 'Unknown' },
 ];
-const moreFacts = [
+const _moreFacts = [
   ...(theme.theme_store_id
     ? [{ label: 'Theme Store ID', value: String(theme.theme_store_id) }]
     : []),
@@ -331,32 +331,11 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       <aside class="th-side" aria-label={`${theme.name} facts`}>
         <FactsCard title="Theme facts" items={facts} sticky>
           <div class="facts__row">
-            <dt>Latest version seen</dt>
+            <dt>Latest version</dt>
             <dd class="th-fact">
-              {latest ? (
-                <>
-                  <span class="num">{latest}</span>
-                  <span class="th-fact__note">
-                    on {latestStores} {latestStores === 1 ? 'store' : 'stores'} · {asOf}
-                  </span>
-                </>
-              ) : (
-                <span class="th-fact__muted">Not recorded</span>
-              )}
+              {latest ? <span class="num">{latest}</span> : <span class="th-fact__muted">Not recorded</span>}
             </dd>
           </div>
-          {moreFacts.map((f) => (
-            <div class="facts__row">
-              <dt>{f.label}</dt>
-              <dd
-                class:list={[
-                  { mono: f.label === 'Theme Store ID' || f.label === 'Theme Store version' },
-                ]}
-              >
-                {f.value}
-              </dd>
-            </div>
-          ))}
         </FactsCard>
       </aside>
 

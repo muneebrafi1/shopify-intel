@@ -12,6 +12,8 @@ import { ftsPrefixQuery } from './fts.ts';
 import { jsonIds } from './refs.ts';
 import { tidyStoreSubtitle } from '~/lib/format';
 import { appLogoSrc } from '~/lib/icons';
+import catalog from '../../../data/curation/stores-catalog.json' with { type: 'json' };
+import { applyStorePreview } from '~/lib/theme-leads.ts';
 
 export const SEARCH_KINDS: ReadonlyArray<{ kind: SearchKind; label: string }> = [
   { kind: 'theme', label: 'Themes' },
@@ -126,6 +128,11 @@ async function visuals(ctx: Ctx, rows: IndexRow[]) {
     );
   }
   await Promise.all(tasks);
+  for (const domain of refs('store')) {
+    const current = thumbs.get(key('store', domain));
+    const swapped = applyStorePreview({ domain, preview: current ? { image: current } : null });
+    if (swapped.preview?.image) thumbs.set(key('store', domain), swapped.preview.image);
+  }
   return (r: IndexRow): Pick<SearchHit, 'icon_url' | 'thumbnail'> => ({
     icon_url: icons.get(key(r.kind, r.ref)) ?? null,
     thumbnail: thumbs.get(key(r.kind, r.ref)) ?? null,
@@ -185,6 +192,31 @@ async function fuzzyRows(ctx: Ctx, q: string, kinds: SearchKind[], limit: number
     .map((x) => x.r);
 }
 
+
+const leadOrder = (catalog as { leadOrder?: string[] }).leadOrder ?? [];
+const demote = new Set((catalog as { demote?: string[] }).demote ?? []);
+const leadRank = new Map(leadOrder.map((domain, i) => [domain, i]));
+
+function sortStoreRows<T extends { kind: string; ref: string }>(rows: T[]): T[] {
+  const stores = rows.filter((r) => r.kind === 'store');
+  if (stores.length < 2) return rows;
+  const order = new Map(
+    [...stores].sort((a, b) => {
+      const da = demote.has(a.ref) ? 1 : 0;
+      const db = demote.has(b.ref) ? 1 : 0;
+      if (da !== db) return da - db;
+      const la = leadRank.has(a.ref) ? leadRank.get(a.ref)! : 1000;
+      const lb = leadRank.has(b.ref) ? leadRank.get(b.ref)! : 1000;
+      if (la !== lb) return la - lb;
+      return 0;
+    }).map((r, i) => [r.ref, i]),
+  );
+  return rows
+    .map((r, i) => ({ r, i, k: r.kind === 'store' ? 1_000_000 + (order.get(r.ref) ?? i) : i }))
+    .sort((a, b) => a.k - b.k)
+    .map((x) => x.r);
+}
+
 export async function search(
   ctx: Ctx,
   input: { q: string; kinds?: SearchKind[] | undefined; limit: number },
@@ -220,6 +252,7 @@ export async function search(
     [...params, input.limit],
   );
   if (fts && rows.length === 0) rows = await fuzzyRows(ctx, q, kinds, input.limit);
+  rows = sortStoreRows(rows);
   const visual = await visuals(ctx, rows);
   const groups = SEARCH_KINDS.filter((k) => kinds.includes(k.kind)).flatMap((k) => {
     const items = rows

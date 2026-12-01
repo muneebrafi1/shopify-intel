@@ -138,21 +138,6 @@ export function factSentences(cmp: ComparisonDetail): string[] {
   if (cmp.apps) {
     const x = cmp.apps.a.app;
     const y = cmp.apps.b.app;
-    const price = (app: typeof x) => {
-      const free = app.pricing.free_plan;
-      const from = app.pricing.from_cents;
-      if (free === null && from === null) return `${app.short_name} lists no pricing we could read`;
-      const parts = [
-        free === true ? 'has a free plan' : free === false ? 'has no free plan' : null,
-        from ? `paid plans from ${formatPrice(from)}/mo` : null,
-      ].filter(Boolean);
-      return `${app.short_name} ${parts.join('; ')}`;
-    };
-    out.push(`${price(x)}. ${price(y)}.`);
-    if (x.rating !== null && y.rating !== null)
-      out.push(
-        `On the App Store, ${x.short_name} is rated ${x.rating.toFixed(1)} from ${formatCount(x.reviews ?? 0)} reviews and ${y.short_name} ${y.rating.toFixed(1)} from ${formatCount(y.reviews ?? 0)}.`,
-      );
     if (x.built_for_shopify !== null && y.built_for_shopify !== null) {
       out.push(
         x.built_for_shopify && y.built_for_shopify
@@ -162,11 +147,7 @@ export function factSentences(cmp: ComparisonDetail): string[] {
             : `${x.built_for_shopify ? x.short_name : y.short_name} carries the Built for Shopify badge; ${x.built_for_shopify ? y.short_name : x.short_name} does not.`,
       );
     }
-    out.push(
-      cmp.shared_stores.total > 0
-        ? 'Some stores in the scan run both.'
-        : 'No store in the scan runs both.',
-    );
+    out.push(cmp.shared_stores.total > 0 ? 'Some stores run both.' : 'No store runs both.');
     return out;
   }
   const ta = cmp.themes!.a;
@@ -184,9 +165,7 @@ export function factSentences(cmp: ComparisonDetail): string[] {
       : `${a.name} is ${pa} and ${b.name} is ${pb} at list price.`,
   );
   out.push(
-    cmp.shared_stores.total > 0
-      ? 'Some stores in the scan have run both.'
-      : 'No store in the scan has run both.',
+    cmp.shared_stores.total > 0 ? 'Some stores have run both.' : 'No store has run both.',
   );
   if (cmp.shared_apps.length > 0)
     out.push(`They share apps, including ${cmp.shared_apps[0]!.app.short_name}.`);
@@ -248,7 +227,7 @@ export function matrixCell(row: MatrixRow, side: Side, denominator: number): Cel
     case 'languages':
       return { text: `${shown} ${v === 1 ? 'language' : 'languages'}` };
     case 'stores':
-      return { text: `${shown} of ${formatCount(denominator)}` };
+      return { text: shown };
     default:
       return { text: shown };
   }
@@ -266,8 +245,8 @@ export const ROW_HELP: Record<string, string> = {
   built_for_shopify: 'Shopify’s badge on the listing',
   launched_on: 'When the listing went live',
   languages: 'Languages the app is offered in',
-  stores: 'Scanned stores where we detect it now',
-  share: 'Those stores as a share of all scanned',
+  stores: 'Stores where it is detected',
+  share: 'Share of stores',
   sections: 'Sections attributed on captured pages',
   vendor: 'Who makes and sells the theme',
   price: 'One-time list price from the vendor',
@@ -286,7 +265,7 @@ export interface MatrixGroup {
 
 const SOURCE_SHORT: Array<[RegExp, string]> = [
   [/^shopify-app-store/, 'App Store listing'],
-  [/^storepeek-scan/, 'Our scan'],
+  [/^storepeek-scan/, 'Usage'],
   [/^capture-plan/, 'Section library'],
   [/^editorial/, 'Listing'],
 ];

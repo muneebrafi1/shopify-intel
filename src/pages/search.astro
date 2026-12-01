@@ -10,7 +10,7 @@ import BaseLayout from '~/layouts/BaseLayout.astro';
 import SearchForm from '~/components/search/SearchForm.astro';
 import SearchHitRow from '~/components/search/SearchHitRow.astro';
 import { queryWords } from '~/components/search/highlight';
-import { KIND, ORDER, isKind, shortQuery } from '~/components/search/kinds';
+import { KIND, isKind, leadKinds, shortQuery } from '~/components/search/kinds';
 import Tabs from '~/components/ui/Tabs.astro';
 import EmptyState from '~/components/ui/EmptyState.astro';
 import Button from '~/components/ui/Button.astro';
@@ -50,8 +50,8 @@ try {
   if (!isApiError(err) || err.status >= 500) failed = true;
 }
 
-const byOrder = <T extends { kind: SearchKind }>(list: T[]) =>
-  [...list].sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
+const byOrder = <T extends { kind: SearchKind; items: { title: string }[] }>(list: T[]) =>
+  leadKinds(q, list);
 const groups = byOrder(result.groups).filter((g) => g.items.length > 0);
 const total = groups.reduce((n, g) => n + g.items.length, 0);
 const capped = groups.some((g) => g.items.length >= LIMIT);

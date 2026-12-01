@@ -82,16 +82,37 @@ export const KIND: Record<SearchKind, KindInfo> = {
   },
 };
 
-/** Page and tab order: the things people search for most first. */
+/** Page and tab order: products first, then stores and the rest. */
 export const ORDER: SearchKind[] = [
-  'store',
   'theme',
   'app',
-  'app-category',
+  'store',
   'section-type',
   'vendor',
   'teardown',
+  'app-category',
 ];
+
+/** Kinds with an exact title match lead; everything else follows ORDER. */
+export function leadKinds<T extends { kind: SearchKind; items: { title: string }[] }>(
+  q: string,
+  groups: T[],
+): T[] {
+  const needle = q.trim().toLowerCase();
+  const exact = new Set(
+    needle
+      ? groups
+          .filter((g) => g.items.some((i) => i.title.toLowerCase() === needle))
+          .map((g) => g.kind)
+      : [],
+  );
+  const rank = (k: SearchKind) => {
+    const exactBoost = exact.has(k) ? 0 : 10;
+    const i = ORDER.indexOf(k);
+    return exactBoost + (i === -1 ? 50 : i);
+  };
+  return [...groups].sort((a, b) => rank(a.kind) - rank(b.kind));
+}
 
 export const isKind = (value: string | null): value is SearchKind =>
   !!value && (ORDER as string[]).includes(value);
