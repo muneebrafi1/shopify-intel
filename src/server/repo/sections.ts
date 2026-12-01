@@ -137,7 +137,11 @@ async function precomputedFacets(
   );
 }
 
-async function sectionFacets(ctx: Ctx, f: SectionFilters, hideHidden = false): Promise<ListSectionsOutput['facets']> {
+async function sectionFacets(
+  ctx: Ctx,
+  f: SectionFilters,
+  hideHidden = false,
+): Promise<ListSectionsOutput['facets']> {
   const scope = hideHidden ? null : facetScope(f);
   if (scope !== null) {
     const pre = await precomputedFacets(ctx, scope);
@@ -571,7 +575,7 @@ export async function getSectionDetail(ctx: Ctx, id: number): Promise<SectionDet
         card.device,
       ],
       `ORDER BY (s.app_id IS ?) DESC, (s.theme_id IS ?) DESC, (s.device = ?) DESC,
-        st.list_position, s.id LIMIT 12`,
+        st.list_position, s.id LIMIT 48`,
     ),
     typeNeighbours(ctx, card.type.slug, id),
   ]);

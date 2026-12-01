@@ -16,6 +16,8 @@ import HomeGallery, { type GalleryTile } from '~/components/home/HomeGallery.ast
 import Looks, { type LookTile } from '~/components/home/Looks.astro';
 import looksManifest from '../../data/curation/home-looks.json';
 import galleryManifest from '../../data/curation/home-gallery.json';
+import wallManifest from '../../data/curation/home-wall.json';
+import { THEME_LEAD_AVOID, THEME_STORE_PREVIEWS } from '~/lib/theme-leads';
 import ProductWindow, {
   type WindowPage,
   type WindowShot,
@@ -63,7 +65,7 @@ const [
   // One header section per captured home page, in catalogue order: each carries its full
   // screenshot and store, so this one query gives the strip and the gallery (desktop + phone).
   // Items only: the facet counts are not shown here.
-  api.listSections({ type: 'header', page_type: 'home', limit: 40, facets: false }),
+  api.listSections({ type: 'header', page_type: 'home', limit: 60, facets: false }),
   // The gallery under the hero: the stores we cut tiles for (data/curation/home-gallery.json).
   api.listStores({
     domains: galleryManifest.tiles.map((t) => t.domain),
@@ -328,19 +330,52 @@ galleryTiles.sort((a, b) => {
 
 // ---- Strip + gallery: every curated store's home page, desktop and phone.
 const homeItems = homeShots.items.filter((s) => s.store.is_curated);
-const toTile = (s: (typeof homeItems)[number]): WallTile => ({
-  domain: s.store.domain,
-  name: s.store.display_name,
-  href: `${s.store.href}?page=${s.page_type}&device=${s.device}`,
-  pageType: s.page_type,
-  device: s.device,
-  src: s.screenshot.image.src,
-  width: s.screenshot.width,
-  height: s.screenshot.height,
-  isPlaceholder: s.screenshot.image.is_placeholder,
+const wallHide = new Set((wallManifest as { hideDomains: string[] }).hideDomains);
+const previewSrc = (r2: string, sample?: string) => {
+  const clean = r2.replace(/^\/+/, '');
+  if (sample?.startsWith('http')) {
+    const origin = sample.split('/media/')[0];
+    if (origin) return `${origin}/media/${clean}`;
+  }
+  return `/media/${clean}`;
+};
+const toTile = (s: (typeof homeItems)[number]): WallTile => {
+  const ov = THEME_STORE_PREVIEWS[s.store.domain];
+  if (ov && (ov.device ?? 'desktop') === s.device) {
+    return {
+      domain: s.store.domain,
+      name: s.store.display_name,
+      href: `${s.store.href}?page=${ov.page_type ?? s.page_type}&device=${ov.device ?? s.device}`,
+      pageType: ov.page_type ?? s.page_type,
+      device: s.device,
+      src: previewSrc(ov.r2, s.screenshot.image.src),
+      width: ov.width,
+      height: ov.height,
+      isPlaceholder: false,
+    };
+  }
+  return {
+    domain: s.store.domain,
+    name: s.store.display_name,
+    href: `${s.store.href}?page=${s.page_type}&device=${s.device}`,
+    pageType: s.page_type,
+    device: s.device,
+    src: s.screenshot.image.src,
+    width: s.screenshot.width,
+    height: s.screenshot.height,
+    isPlaceholder: s.screenshot.image.is_placeholder,
+  };
+};
+const wallVisible = homeItems.filter((s) => {
+  const domain = s.store.domain;
+  if (wallHide.has(domain)) return false;
+  if (THEME_LEAD_AVOID.has(domain) && !THEME_STORE_PREVIEWS[domain]) return false;
+  const ov = THEME_STORE_PREVIEWS[domain];
+  if (ov && (ov.device ?? 'desktop') !== s.device) return false;
+  return true;
 });
-const wallDesktop = homeItems.filter((s) => s.device === 'desktop').map(toTile);
-const wallMobile = homeItems.filter((s) => s.device === 'mobile').map(toTile);
+const wallDesktop = wallVisible.filter((s) => s.device === 'desktop').map(toTile);
+const wallMobile = wallVisible.filter((s) => s.device === 'mobile').map(toTile);
 
 const siteUrl = new URL('/', Astro.site ?? Astro.url).href.replace(/\/$/, '');
 const jsonLd = [
@@ -372,8 +407,6 @@ const lookTiles: LookTile[] = looksManifest.tiles.map((t) => ({
   height: t.height,
   lead: !!t.lead,
 }));
-
-
 ---
 
 <BaseLayout

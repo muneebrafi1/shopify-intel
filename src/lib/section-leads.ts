@@ -3,6 +3,7 @@
  * leading grids. Idempotent. Does not delete data.
  */
 import catalog from '../../data/curation/section-leads.json' with { type: 'json' };
+import { THEME_LEAD_AVOID } from './theme-leads.ts';
 
 export type SectionTypePreview = {
   id: number;
@@ -30,9 +31,9 @@ function mediaSrc(r2: string, sampleSrc?: string): string {
   return `/media/${clean}`;
 }
 
-function applyTypePreview<T extends { slug?: string; href?: string; preview?: Record<string, unknown> | null }>(
-  item: T,
-): T {
+function applyTypePreview<
+  T extends { slug?: string; href?: string; preview?: Record<string, unknown> | null },
+>(item: T): T {
   const slug = item.slug;
   const lead = slug ? typePreviews[slug] : undefined;
   if (!lead) return item;
@@ -42,10 +43,9 @@ function applyTypePreview<T extends { slug?: string; href?: string; preview?: Re
       ? (existing.crop as { src?: string }).src
       : undefined;
   const sectionHref = `${item.href ?? `/sections/${slug}`}/${lead.id}`;
-  const store = (existing.store && typeof existing.store === 'object' ? existing.store : {}) as Record<
-    string,
-    unknown
-  >;
+  const store = (
+    existing.store && typeof existing.store === 'object' ? existing.store : {}
+  ) as Record<string, unknown>;
   return {
     ...item,
     preview: {
@@ -71,7 +71,7 @@ function applyTypePreview<T extends { slug?: string; href?: string; preview?: Re
   };
 }
 
-/** Apply type-preview swaps and hidden-id filters to listSectionTypes / listSections envelopes. */
+/** Apply type-preview swaps and hidden-id filters to listSectionTypes / listSections, and drop hidden or sale-led stores from getSection more_like_this. */
 export function applySectionLeadCuration(method: string, payload: unknown): unknown {
   if (!payload || typeof payload !== 'object') return payload;
   const root = payload as Record<string, unknown>;
@@ -92,6 +92,22 @@ export function applySectionLeadCuration(method: string, payload: unknown): unkn
       return { ...root, data: { ...(root.data as object), items } };
     }
     return { ...root, items };
+  }
+
+  if (method === 'getSection' && Array.isArray(data.more_like_this)) {
+    const more = (data.more_like_this as { id?: number; store?: { domain?: string } }[]).filter(
+      (it) => {
+        if (hideIds.has(Number(it.id))) return false;
+        const domain = it.store?.domain;
+        if (domain && THEME_LEAD_AVOID.has(domain)) return false;
+        return true;
+      },
+    );
+    const next = { ...data, more_like_this: more };
+    if (root.data && typeof root.data === 'object') {
+      return { ...root, data: next };
+    }
+    return { ...root, ...next };
   }
 
   return payload;

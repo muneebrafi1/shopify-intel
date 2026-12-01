@@ -17,7 +17,8 @@ export type ThemeLeadShot = {
 
 const leads = (catalog as { leads: Record<string, ThemeLeadShot[]> }).leads;
 const avoid = new Set((catalog as { avoid: string[] }).avoid);
-const storePreviews = (catalog as { storePreviews?: Record<string, ThemeLeadShot> }).storePreviews ?? {};
+const storePreviews =
+  (catalog as { storePreviews?: Record<string, ThemeLeadShot> }).storePreviews ?? {};
 
 export const THEME_LEADS = leads;
 export const THEME_LEAD_AVOID = avoid;
@@ -124,7 +125,13 @@ function applyThemeStoreGallery<T extends StoreListish>(slug: string, items: T[]
   const preferred = leads[slug] ?? [];
   const leadSet = new Set(preferred.map((s) => s.domain));
   return items
-    .filter((s) => !s.domain || !avoid.has(s.domain) || leadSet.has(s.domain) || Boolean(s.domain && storePreviews[s.domain]))
+    .filter(
+      (s) =>
+        !s.domain ||
+        !avoid.has(s.domain) ||
+        leadSet.has(s.domain) ||
+        Boolean(s.domain && storePreviews[s.domain]),
+    )
     .sort((a, b) => {
       const ra = leadRank(slug, a.domain ?? '');
       const rb = leadRank(slug, b.domain ?? '');
@@ -133,7 +140,7 @@ function applyThemeStoreGallery<T extends StoreListish>(slug: string, items: T[]
     .map((s) => applyStorePreview(s));
 }
 
-/** Apply lead captures to listThemes / getTheme, and hide/reorder sale-led tiles on a theme's store gallery. Idempotent. Does not change /stores catalogue order. */
+/** Apply lead captures to listThemes / getTheme, hide/reorder sale-led tiles on a theme's store gallery, and run getStore similar through the same avoid/preview lists. Idempotent. Does not change /stores catalogue order. */
 export function applyThemeLeadCuration(method: string, payload: unknown, input?: unknown): unknown {
   if (!payload || typeof payload !== 'object') return payload;
   const root = payload as Record<string, unknown>;
@@ -160,6 +167,21 @@ export function applyThemeLeadCuration(method: string, payload: unknown, input?:
       return { ...root, data: { ...(root.data as object), items } };
     }
     return { ...root, items };
+  }
+
+  if (method === 'getStore' && Array.isArray(data.similar)) {
+    const similar = (data.similar as { store?: StoreListish & { preview?: Thumb | null } }[])
+      .filter((s) => {
+        const domain = s.store?.domain;
+        if (!domain) return true;
+        return !avoid.has(domain) || Boolean(storePreviews[domain]);
+      })
+      .map((s) => (s.store ? { ...s, store: applyStorePreview(s.store) } : s));
+    const next = { ...data, similar };
+    if (root.data && typeof root.data === 'object') {
+      return { ...root, data: next };
+    }
+    return { ...root, ...next };
   }
 
   if (method === 'getTheme') {
