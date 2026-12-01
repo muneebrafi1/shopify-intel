@@ -11,7 +11,20 @@ interface Props {
   size?: 'sm' | 'md';
   class?: string;
 }
-const { title, url = Astro.url.href, size = 'md', class: className } = Astro.props;
+const { title, size = 'md', class: className } = Astro.props;
+const DROP = new Set(['cb', 'fbclid', 'gclid', 'gbraid', 'wbraid', 'msclkid']);
+const shareUrl = (() => {
+  const raw = Astro.props.url ?? Astro.url.href;
+  try {
+    const u = new URL(raw, Astro.url);
+    for (const key of [...u.searchParams.keys()]) {
+      if (DROP.has(key) || key.startsWith('utm_')) u.searchParams.delete(key);
+    }
+    return u.href;
+  } catch {
+    return raw;
+  }
+})();
 ---
 
 <button
@@ -19,7 +32,7 @@ const { title, url = Astro.url.href, size = 'md', class: className } = Astro.pro
   class:list={['share', `share--${size}`, className]}
   data-share
   data-share-title={title}
-  data-share-url={url}
+  data-share-url={shareUrl}
   aria-label={`Share ${title}`}
 >
   <Icon name="share-network" size={size === 'sm' ? 16 : 18} />
@@ -33,6 +46,37 @@ const { title, url = Astro.url.href, size = 'md', class: className } = Astro.pro
     const label = btn.querySelector<HTMLElement>('[data-share-label]');
     const url = btn.dataset.shareUrl || location.href;
     const title = btn.dataset.shareTitle || document.title;
+    const copied = (ok: boolean) => {
+      if (!label) return;
+      const prev = label.textContent;
+      label.textContent = ok ? 'Copied' : 'Copy failed';
+      btn.classList.toggle('is-copied', ok);
+      window.setTimeout(() => {
+        label.textContent = prev;
+        btn.classList.remove('is-copied');
+      }, 1600);
+    };
+    const write = async () => {
+      try {
+        await navigator.clipboard.writeText(url);
+        return true;
+      } catch {
+        /* Permissions Policy or insecure context — fall through. */
+      }
+      try {
+        const el = document.createElement('textarea');
+        el.value = url;
+        el.setAttribute('readonly', '');
+        el.style.cssText = 'position:fixed;left:-9999px;top:0';
+        document.body.appendChild(el);
+        el.select();
+        const ok = document.execCommand('copy');
+        el.remove();
+        return ok;
+      } catch {
+        return false;
+      }
+    };
     btn.addEventListener('click', async () => {
       try {
         if (navigator.share) {
@@ -42,20 +86,7 @@ const { title, url = Astro.url.href, size = 'md', class: className } = Astro.pro
       } catch (err) {
         if ((err as DOMException).name === 'AbortError') return;
       }
-      try {
-        await navigator.clipboard.writeText(url);
-        if (label) {
-          const prev = label.textContent;
-          label.textContent = 'Copied';
-          btn.classList.add('is-copied');
-          window.setTimeout(() => {
-            label.textContent = prev;
-            btn.classList.remove('is-copied');
-          }, 1600);
-        }
-      } catch {
-        /* ignore */
-      }
+      copied(await write());
     });
   };
   document.querySelectorAll<HTMLButtonElement>('[data-share]').forEach(bind);

@@ -41,7 +41,6 @@ const fullPageHref = `${s.store.href}?page=${s.page_type}&device=${s.device}#sec
 const captured = shot.captured_at && !s.is_placeholder ? formatDate(shot.captured_at) : null;
 const themeLabel = store?.theme.label ?? s.theme?.name ?? 'Custom theme';
 const themeHref = store?.theme.theme?.href ?? s.theme?.href;
-const scanned = store?.last_seen ? formatDate(store.last_seen) : null;
 const storeUrl = store?.url ?? `https://${s.store.domain}`;
 const plateStyle = `--ar:${s.crop.width} / ${s.crop.height};--native:${s.crop.width}px`;
 // Long sections (a desktop product grid, a mobile footer) would shrink to a sliver if fitted to
@@ -172,31 +171,23 @@ const long = s.crop.height / s.crop.width > (s.device === 'mobile' ? 2.4 : 1);
         { label: 'Size', value: `${s.crop.width} × ${s.crop.height} px`, mono: true },
       ]}
     >
-      <div class="facts__row">
-        <dt>App</dt>
-        <dd>
-          {s.app ? (
+      {s.app && (
+        <div class="facts__row">
+          <dt>App</dt>
+          <dd>
             <a href={s.app.href} class="sf__app">
               <AppIcon src={s.app.icon_url} name={s.app.short_name} size={16} />
               <span>{s.app.short_name}</span>
             </a>
-          ) : (
-            <span class="sf__muted">Theme</span>
-          )}
-        </dd>
-      </div>
+          </dd>
+        </div>
+      )}
       <div class="facts__row">
         <dt>Captured</dt>
         <dd>
           {captured ? <span class="mono">{captured}</span> : <span class="sf__muted">—</span>}
         </dd>
       </div>
-      {scanned && (
-        <div class="facts__row">
-          <dt>Store scanned</dt>
-          <dd class="mono">{scanned}</dd>
-        </div>
-      )}
       <Button
         slot="actions"
         href={storeUrl}
@@ -213,28 +204,46 @@ const long = s.crop.height / s.crop.width > (s.device === 'mobile' ? 2.4 : 1);
 
 <style>
   .sf {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-6);
-  }
-
-  /* Identity row */
-  .sf__head {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'id'
+      'figure'
+      'actions'
+      'facts';
     gap: var(--space-4);
   }
   @media (min-width: 1024px) {
-    .sf__head {
-      flex-direction: row;
-      align-items: flex-end;
-      justify-content: space-between;
-      gap: var(--space-8);
+    .sf {
+      grid-template-columns: minmax(0, 1fr) 320px;
+      grid-template-areas:
+        'id actions'
+        'figure facts';
+      column-gap: var(--space-8);
+      row-gap: var(--space-6);
+      align-items: start;
     }
   }
+  .sf__head,
+  .sf__main {
+    display: contents;
+  }
   .sf__id {
+    grid-area: id;
     min-width: 0;
   }
+  .sf__actions {
+    grid-area: actions;
+  }
+  .sf__figure {
+    grid-area: figure;
+    min-width: 0;
+  }
+  .sf__facts {
+    grid-area: facts;
+  }
+
+  /* Identity row */
   .sf__title {
     font-size: var(--text-display-md);
     font-weight: var(--weight-semibold);
@@ -270,6 +279,12 @@ const long = s.crop.height / s.crop.width > (s.device === 'mobile' ? 2.4 : 1);
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
+  }
+  @media (min-width: 1024px) {
+    .sf__actions {
+      justify-self: end;
+      align-self: end;
+    }
   }
   .sf__actions :global(.sf__open) {
     flex: 1 1 auto;
@@ -334,21 +349,7 @@ const long = s.crop.height / s.crop.width > (s.device === 'mobile' ? 2.4 : 1);
     }
   }
 
-  /* Main: crop in a window + facts */
-  .sf__main {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-6);
-  }
-  @media (min-width: 1024px) {
-    .sf__main {
-      grid-template-columns: minmax(0, 1fr) 320px;
-      gap: var(--space-8);
-      align-items: start;
-    }
-  }
   .sf__figure {
-    min-width: 0;
     margin: 0;
   }
   .sf__dims {

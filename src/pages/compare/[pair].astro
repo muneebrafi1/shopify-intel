@@ -282,12 +282,26 @@ const board = [a, b].map((s) => ({
   rating: isApp ? cmp.apps![s.side].app.rating : null,
   reviews: isApp ? cmp.apps![s.side].app.reviews : null,
 }));
+const sharedThemes = (() => {
+  if (!cmp.apps) return [];
+  const other = new Map(cmp.apps.b.themes.map((row) => [row.theme.slug, row]));
+  return cmp.apps.a.themes
+    .flatMap((row) => {
+      const match = other.get(row.theme.slug);
+      return match
+        ? [{ theme: row.theme, a_stores: row.stores, b_stores: match.stores }]
+        : [];
+    })
+    .sort((x, y) => y.a_stores + y.b_stores - (x.a_stores + x.b_stores))
+    .slice(0, 8);
+})();
 const sections: Array<[string, string]> = [
   ['summary', 'In short'],
   ['stage', 'Seen on'],
   ['facts', 'Facts'],
   ['overlap', 'Overlap'],
   ...(cmp.themes && cmp.shared_apps.length > 0 ? [['stacks', 'Apps'] as [string, string]] : []),
+  ...(sharedThemes.length > 0 ? [['themes', 'Themes'] as [string, string]] : []),
   ['pricing', isApp ? 'Plans' : 'Price'],
 ];
 ---
@@ -435,6 +449,44 @@ const sections: Array<[string, string]> = [
                 <td class="cmp__opt cmp__muted">{s.app.category?.name ?? '—'}</td>
                 <td class="is-num num">{formatCount(s.a_stores)}</td>
                 <td class="is-num num">{formatCount(s.b_stores)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <SourceNote source={scan?.label ?? 'Our scan'} class="cmp__note" />
+      </section>
+    )}
+
+    {sharedThemes.length > 0 && (
+      <section class="cmp__block" id="themes" aria-labelledby="themes-title">
+        <SectionHeader
+          id="themes-title"
+          title="Themes used with both"
+        />
+        <table class="table cmp__apps">
+          <caption class="visually-hidden">{`Themes used with both ${a.name} and ${b.name}`}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Theme</th>
+              <th scope="col" class="is-num">
+                {`With ${a.name}`}
+              </th>
+              <th scope="col" class="is-num">
+                {`With ${b.name}`}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {sharedThemes.map((row) => (
+              <tr>
+                <td>
+                  <a href={row.theme.href} class="cmp__app">
+                    <ThemeMark slug={row.theme.slug} name={row.theme.name} size={24} />
+                    <span>{row.theme.name}</span>
+                  </a>
+                </td>
+                <td class="is-num num">{formatCount(row.a_stores)}</td>
+                <td class="is-num num">{formatCount(row.b_stores)}</td>
               </tr>
             ))}
           </tbody>
