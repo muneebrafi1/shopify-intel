@@ -1,9 +1,9 @@
 ---
 /**
  * Home: value on the first screen. Centred hero (newest teardown pill, headline, search field,
- * three paths: stores / apps / compare) → a gallery of real store captures → the store viewer in
- * a product window →
- * "How it works" dark band → feature bento of real UI → latest captures → Pro band.
+ * three paths: stores / apps / compare) → a gallery of real store captures → a Looks mosaic of
+ * distinctive section designs → the store viewer in a product window → feature bento of real UI
+ * → latest captures → Pro band.
  *
  * Every number and capture comes from the in-process API (the same one behind /api/v1). The page
  * stays inside D1's 50-queries-per-request budget (`npm run budget:queries`): one teardown detail
@@ -13,13 +13,13 @@
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import HomeHero from '~/components/home/HomeHero.astro';
 import HomeGallery, { type GalleryTile } from '~/components/home/HomeGallery.astro';
+import Looks, { type LookTile } from '~/components/home/Looks.astro';
+import looksManifest from '../../data/curation/home-looks.json';
 import galleryManifest from '../../data/curation/home-gallery.json';
 import ProductWindow, {
   type WindowPage,
   type WindowShot,
 } from '~/components/home/ProductWindow.astro';
-import HowItWorks from '~/components/home/HowItWorks.astro';
-import type { HowData, CompareSide } from '~/components/home/HowVisual.astro';
 import FeatureBento, {
   type BentoApp,
   type BentoCompare,
@@ -47,7 +47,7 @@ import { shareOgSrc } from '~/lib/share-og';
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 
 const [
-  { data: meta, meta: env },
+  { data: meta },
   { data: teardownList },
   themes,
   apps,
@@ -73,9 +73,6 @@ const [
 ]);
 
 const c = meta.counts;
-const asOf = formatDate(meta.source.as_of ?? meta.data_as_of);
-const scanShort = `${env.sources[meta.source.id] ? 'StorePeek scan' : meta.source.label} of ${formatCount(c.stores_scanned)} stores`;
-const appStoreLabel = env.sources['shopify-app-store']?.label ?? 'Shopify App Store listing';
 
 // ---- Newest teardown: the hero pill, and (with its store) the window, the steps and its card.
 const lead =
@@ -148,99 +145,6 @@ const initialPage = windowPages.some((p) => p.slug === 'product')
 const mobileShot = detail?.pages.find((p) => p.page_type.slug === initialPage)?.screenshots.mobile;
 const windowMobile =
   mobileShot && store ? toShot(mobileShot, store.href, initialPage, 'pwm-') : null;
-
-// ---- How it works: another page of the same store, the one whose first screen has the most
-// app-rendered sections (then the most sections), so "Tag" shows apps on it.
-const VIEW = 900;
-const stepPage = detail
-  ? detail.pages
-      .filter((p) => p.screenshots.desktop && p.page_type.slug !== initialPage)
-      .map((p) => {
-        const s = p.screenshots.desktop!;
-        const top = s.sections.filter((x) => x.rect.y < VIEW - 80);
-        return { p, s, apps: top.filter((x) => x.app).length, n: top.length };
-      })
-      .sort((a, b) => b.apps - a.apps || b.n - a.n)[0]
-  : undefined;
-
-let pair: HowData['pair'] = null;
-if (detail && store) {
-  const own = new Set(detail.apps.groups.flatMap((g) => g.apps.map((a) => a.slug)));
-  const best = [...detail.similar]
-    .map((sim) => ({ sim, overlap: sim.store.top_apps.filter((a) => own.has(a.slug)).length }))
-    .sort((x, y) => y.overlap - x.overlap || y.sim.shared_apps - x.sim.shared_apps)[0];
-  if (best && best.overlap > 0) {
-    const theirs = new Set(best.sim.store.top_apps.map((a) => a.slug));
-    const allOwn = detail.apps.groups.flatMap((g) => g.apps);
-    const ownShown = [
-      ...allOwn.filter((a) => theirs.has(a.slug)),
-      ...allOwn.filter((a) => !theirs.has(a.slug)),
-    ].slice(0, 5);
-    const side = (
-      s: { domain: string; display_name: string; href: string },
-      theme: string,
-      appCount: number,
-      list: { slug: string; short_name: string; icon_url: string | null }[],
-      other: Set<string>,
-    ): CompareSide => ({
-      name: s.display_name,
-      domain: s.domain,
-      href: s.href,
-      theme,
-      appCount,
-      apps: list.map((a) => ({
-        name: a.short_name,
-        iconUrl: a.icon_url,
-        shared: other.has(a.slug),
-      })),
-    });
-    pair = {
-      a: side(store, store.theme.label, store.app_count, ownShown, theirs),
-      b: side(
-        best.sim.store,
-        best.sim.store.theme.label,
-        best.sim.store.app_count,
-        best.sim.store.top_apps.slice(0, 5),
-        own,
-      ),
-      shared: best.sim.shared_apps,
-    };
-  }
-}
-
-const how: HowData | null =
-  stepPage && store
-    ? {
-        store: { name: store.display_name, domain: store.domain, theme: store.theme.label },
-        page: stepPage.p.page_type.name,
-        isPlaceholder: stepPage.s.is_placeholder,
-        desktop: {
-          src: stepPage.s.image.src,
-          width: stepPage.s.width,
-          height: stepPage.s.height,
-          regions: [...stepPage.s.sections]
-            .sort((a, b) => a.order_index - b.order_index)
-            .map((s) => ({
-              key: s.id,
-              y: s.rect.y,
-              h: s.rect.h,
-              x: s.rect.x,
-              w: s.rect.w,
-              label: s.app ? `${s.type.name} · ${s.app.short_name}` : s.type.name,
-              active: !!s.app,
-            })),
-        },
-        mobile: stepPage.p.screenshots.mobile
-          ? {
-              src: stepPage.p.screenshots.mobile.image.src,
-              width: stepPage.p.screenshots.mobile.width,
-              height: stepPage.p.screenshots.mobile.height,
-            }
-          : null,
-        view: VIEW,
-        pair,
-      }
-    : null;
 
 // ---- Bento: apps ranking (ranks from usage.rank: ties share a rank), top themes, a curated pair.
 const bentoApps: BentoApp[] = apps.data.items.slice(0, 6).map((a) => ({
@@ -437,7 +341,6 @@ const toTile = (s: (typeof homeItems)[number]): WallTile => ({
 });
 const wallDesktop = homeItems.filter((s) => s.device === 'desktop').map(toTile);
 const wallMobile = homeItems.filter((s) => s.device === 'mobile').map(toTile);
-const allPlaceholders = [...wallDesktop, ...wallMobile].every((t) => t.isPlaceholder);
 
 const siteUrl = new URL('/', Astro.site ?? Astro.url).href.replace(/\/$/, '');
 const jsonLd = [
@@ -458,6 +361,19 @@ const jsonLd = [
     logo: `${siteUrl}/favicon.svg`,
   },
 ];
+const lookTiles: LookTile[] = looksManifest.tiles.map((t) => ({
+  id: t.id,
+  domain: t.domain,
+  name: t.name,
+  type: t.type,
+  href: t.href,
+  r2: t.r2,
+  width: t.width,
+  height: t.height,
+  lead: !!t.lead,
+}));
+
+
 ---
 
 <BaseLayout
@@ -490,6 +406,8 @@ const jsonLd = [
 
       {galleryTiles.length > 0 && <HomeGallery tiles={galleryTiles} total={c.stores_curated} />}
 
+      {lookTiles.length > 0 && <Looks tiles={lookTiles} />}
+
       {store && windowPages.length > 0 && (
         <div class="home__window">
           <div class="home__grid bg-grid" aria-hidden="true"></div>
@@ -515,15 +433,10 @@ const jsonLd = [
       <section class="home__block" aria-labelledby="home-features">
         <FeatureBento
           apps={bentoApps}
-          appsTotal={apps.meta.pagination?.total ?? c.apps}
           themes={bentoThemes}
-          themesTotal={themes.meta.pagination?.total ?? c.themes}
           sections={bentoSections}
-          sectionCounts={{ sections: c.sections, types: c.section_types }}
           compare={compare}
-          comparisonsTotal={c.comparisons}
           teardown={benteardown}
-          source={{ scan: scanShort, appStore: appStoreLabel, asOf }}
         />
       </section>
 
@@ -533,11 +446,6 @@ const jsonLd = [
             id="home-captures"
             size="lg"
             title="Latest captures"
-            description={
-              allPlaceholders
-                ? 'Layout previews drawn from each page’s detected sections until the first capture run.'
-                : undefined
-            }
             href="/stores"
             linkLabel="Browse all stores"
           />
@@ -591,6 +499,10 @@ const jsonLd = [
   .home__window {
     content-visibility: auto;
     contain-intrinsic-size: auto 760px;
+  }
+  :global(.looks) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 720px;
   }
   .home__block--last {
     padding-bottom: var(--section-y);
