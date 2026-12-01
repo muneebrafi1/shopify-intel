@@ -1,7 +1,7 @@
 ---
 /**
  * One section in focus: an identity row (type on store, page/device/app badges, prev/next in
- * the type, Save, Open in full page), the crop large in a product Window, and a facts card.
+ * the type, Save, Open page), the crop large in a product Window, and a facts card.
  * The detail page renders it as its hero; the library's lightbox fetches the same markup
  * (`[data-section-focus]`) from the detail page, so there is one source of truth for both.
  */
@@ -17,7 +17,7 @@ import Kbd from '~/components/ui/Kbd.astro';
 import Window from '~/components/ui/Window.astro';
 import { formatDate } from '~/lib/format';
 import type { SectionDetail, StoreListItem } from '~/server/api/v1/types';
-import { fmt, pageLabel, pagePhrase } from './library';
+import { pageLabel, pagePhrase } from './library';
 
 interface Props {
   detail: SectionDetail;
@@ -65,13 +65,11 @@ const long = s.crop.height / s.crop.width > (s.device === 'mobile' ? 2.4 : 1);
         <Badge tone="outline" icon={s.device === 'mobile' ? 'device-mobile' : 'desktop'}>
           {deviceLabel} · {shot.viewport_w}px
         </Badge>
-        {s.app ? (
+        {s.app && (
           <a href={s.app.href} class="sf__app-badge">
             <AppIcon src={s.app.icon_url} name={s.app.short_name} size={16} />
             {s.app.short_name}
           </a>
-        ) : (
-          <Badge tone="neutral">Rendered by the theme</Badge>
         )}
       </div>
     </div>
@@ -88,11 +86,6 @@ const long = s.crop.height / s.crop.width > (s.device === 'mobile' ? 2.4 : 1);
             <Icon name="arrow-left" size={16} />
           </span>
         )}
-        <span class="sf__count">
-          <span class="num">{fmt(seq.position)}</span>
-          <span class="sf__of">of</span>
-          <span class="num">{fmt(seq.total)}</span>
-        </span>
         {seq.next ? (
           <a class="sf__step" href={seq.next.href} rel="next" data-sf-next>
             <Icon name="arrow-right" size={16} />
@@ -112,10 +105,14 @@ const long = s.crop.height / s.crop.width > (s.device === 'mobile' ? 2.4 : 1);
         thumb={s.crop.src}
         size="md"
       />
-      <ShareLink title={`${s.type.name} section on ${s.store.display_name}`} url={new URL(s.href, Astro.url).href} size="md" />
+      <ShareLink
+        title={`${s.type.name} section on ${s.store.display_name}`}
+        url={new URL(s.href, Astro.url).href}
+        size="md"
+      />
       <SaveButton itemType="section" itemId={s.id} size="md" />
       <Button href={fullPageHref} variant="primary" arrow class="sf__open">
-        Open in full page
+        Open page
       </Button>
     </div>
   </header>
@@ -138,6 +135,7 @@ const long = s.crop.height / s.crop.width > (s.device === 'mobile' ? 2.4 : 1);
             alt={`${s.type.name} section on ${s.store.display_name}, ${pagePhrase(s.page_type, s.device)}`}
             width={s.crop.width}
             height={s.crop.height}
+            loading="eager"
             decoding="async"
             fetchpriority="high"
           />
@@ -145,13 +143,13 @@ const long = s.crop.height / s.crop.width > (s.device === 'mobile' ? 2.4 : 1);
       </Window>
       <figcaption class="sf__cap">
         <span>
-          Section <span class="num">{index + 1}</span> of <span class="num">{ordered.length}</span>{' '}
-          on the {page.toLowerCase()}
-          {long && <span class="sf__scroll-hint"> · scroll the crop to see all of it</span>}
+          <span class="num">{index + 1}</span>
+          <span class="sf__of">/</span>
+          <span class="num">{ordered.length}</span> on the {page.toLowerCase()}
         </span>
         <span class="sf__keys" data-sf-seq>
           <Kbd>←</Kbd>
-          <Kbd>→</Kbd> more {s.type.name.toLowerCase()} sections
+          <Kbd>→</Kbd>
         </span>
       </figcaption>
     </figure>
@@ -183,18 +181,14 @@ const long = s.crop.height / s.crop.width > (s.device === 'mobile' ? 2.4 : 1);
               <span>{s.app.short_name}</span>
             </a>
           ) : (
-            <span class="sf__muted">None (theme section)</span>
+            <span class="sf__muted">Theme</span>
           )}
         </dd>
       </div>
       <div class="facts__row">
         <dt>Captured</dt>
         <dd>
-          {captured ? (
-            <span class="mono">{captured}</span>
-          ) : (
-            <span class="sf__muted">Not yet, layout preview</span>
-          )}
+          {captured ? <span class="mono">{captured}</span> : <span class="sf__muted">—</span>}
         </dd>
       </div>
       {scanned && (
@@ -312,21 +306,20 @@ const long = s.crop.height / s.crop.width > (s.device === 'mobile' ? 2.4 : 1);
   a.sf__step:hover {
     background: var(--surface-2);
   }
+  a.sf__step:active {
+    background: var(--surface-3);
+  }
+  a.sf__step:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
   .sf__step.is-off {
     color: var(--ink-4);
-  }
-  .sf__count {
-    display: inline-flex;
-    gap: 4px;
-    padding: 0 6px;
-    color: var(--ink);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
-    white-space: nowrap;
   }
   .sf__of {
     color: var(--ink-3);
     font-weight: var(--weight-regular);
+    padding: 0 2px;
   }
   @media (max-width: 1023px) {
     .sf__step {
@@ -411,14 +404,6 @@ const long = s.crop.height / s.crop.width > (s.device === 'mobile' ? 2.4 : 1);
       width: min(100%, 880px);
     }
   }
-  .sf__scroll-hint {
-    display: none;
-  }
-  @media (min-width: 768px) {
-    .sf__scroll-hint {
-      display: inline;
-    }
-  }
   .sf__plate:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
@@ -432,6 +417,7 @@ const long = s.crop.height / s.crop.width > (s.device === 'mobile' ? 2.4 : 1);
     margin-top: var(--space-3);
     color: var(--ink-3);
     font-size: var(--text-sm);
+    line-height: 1.4;
   }
   .sf__keys {
     display: none;

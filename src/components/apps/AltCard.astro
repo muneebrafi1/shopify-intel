@@ -1,16 +1,15 @@
 ---
 /**
- * An alternative app as a card: icon, name, developer and category rank, then rating, stores
- * and price, and a footer with how many stores run both. "Compare" links to the head-to-head
- * page only when the pair is a curated comparison (`compare_available`); otherwise the card
- * just opens the app's own page.
+ * An alternative app as a card: icon, name, developer and category, then rating and price.
+ * "Compare" links to the head-to-head page only when the pair is a curated comparison
+ * (`compare_available`); otherwise the card just opens the app's own page.
  */
 import AppIcon from '~/components/ui/AppIcon.astro';
 import Card from '~/components/ui/Card.astro';
 import Icon from '~/components/ui/Icon.astro';
 import Rating from '~/components/ui/Rating.astro';
 import type { AppListItem } from '~/server/api/v1/types';
-import { priceFrom, rankLabel, sharePct } from './helpers';
+import { priceFrom } from './helpers';
 
 interface Props {
   app: AppListItem;
@@ -23,12 +22,9 @@ interface Props {
   ratingSource?: string;
   class?: string;
 }
-const { app, compareHref, versus, sharedStores, ratingSource, class: className } = Astro.props;
+const { app, compareHref, ratingSource, class: className } = Astro.props;
 const price = priceFrom(app.pricing);
-const rankLine =
-  app.category_rank && app.category
-    ? `${rankLabel(app.category_rank)} in ${app.category.name}`
-    : app.category?.name;
+const subLine = [app.developer, app.category?.name].filter(Boolean).join(' · ');
 ---
 
 <Card as="article" interactive padding="none" class:list={['alt', className]}>
@@ -41,7 +37,7 @@ const rankLine =
             {app.short_name}
           </a>
         </h3>
-        <p class="alt__sub">{[app.developer, rankLine].filter(Boolean).join(' · ')}</p>
+        <p class="alt__sub">{subLine}</p>
       </div>
     </div>
     <dl class="alt__stats">
@@ -52,29 +48,15 @@ const rankLine =
         </dd>
       </div>
       <div>
-        <dt>Stores</dt>
-        <dd class="num">
-          {app.usage.stores.toLocaleString('en-US')}
-          <span class="alt__muted">{sharePct(app.usage.share)}</span>
-        </dd>
-      </div>
-      <div>
         <dt>Price from</dt>
         <dd class:list={[{ alt__muted: !price }]}>{price ?? 'Not listed'}</dd>
       </div>
     </dl>
   </div>
   <div class="alt__foot">
-    <span class="alt__both">
-      {typeof sharedStores === 'number'
-        ? sharedStores > 0
-          ? `${sharedStores} ${sharedStores === 1 ? 'store runs' : 'stores run'} both`
-          : 'No store runs both'
-        : (app.category?.name ?? '')}
-    </span>
     {compareHref ? (
       <a href={compareHref} class="alt__compare">
-        Compare with {versus}
+        Compare
         <Icon name="arrow-right" size={14} />
       </a>
     ) : (
@@ -102,8 +84,8 @@ const rankLine =
     white-space: nowrap;
     font-size: var(--text-h4);
     font-weight: var(--weight-semibold);
-    letter-spacing: -0.01em;
-    line-height: 1.3;
+    letter-spacing: -0.015em;
+    line-height: 1.25;
   }
   .alt__name a:focus-visible {
     outline: none;
@@ -121,7 +103,7 @@ const rankLine =
   }
   .alt__stats {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-3);
     margin-top: var(--space-4);
   }
@@ -147,7 +129,7 @@ const rankLine =
   .alt__foot {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     gap: var(--space-3);
     margin-top: auto;
     min-height: 44px;
@@ -155,12 +137,6 @@ const rankLine =
     border-top: 1px solid var(--line);
     color: var(--ink-3);
     font-size: var(--text-sm);
-  }
-  .alt__both {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .alt__compare {
     display: inline-flex;

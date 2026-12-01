@@ -11,7 +11,7 @@ import SectionHeader from '~/components/ui/SectionHeader.astro';
 import CropCard from '~/components/sections/CropCard.astro';
 import PageContext from '~/components/sections/PageContext.astro';
 import SectionFocus from '~/components/sections/SectionFocus.astro';
-import { cropSource, fmt, pageLabel, pagePhrase } from '~/components/sections/library';
+import { cropSource, pageLabel, pagePhrase } from '~/components/sections/library';
 import { api, orNotFound } from '~/server/api';
 import { isPlaceholderSrc } from '~/lib/media';
 
@@ -38,14 +38,8 @@ const index = ordered.findIndex((x) => x.id === s.id);
 const source = cropSource(meta, [s]);
 const phrase = pagePhrase(s.page_type, s.device);
 const fullPageHref = `${s.store.href}?page=${s.page_type}&device=${s.device}#section-${s.id}`;
-// Whole rows on the 4-column grid.
-const more =
-  detail.more_like_this.length >= 4
-    ? detail.more_like_this.slice(
-        0,
-        detail.more_like_this.length - (detail.more_like_this.length % 4),
-      )
-    : detail.more_like_this;
+// Two rows on the 4-column desktop grid; remainder is fine on 2- and 1-col.
+const more = detail.more_like_this.slice(0, 8);
 
 const title = `${s.type.name} section on ${s.store.display_name} (${phrase})`;
 const description = `The ${s.type.name.toLowerCase()} section on ${s.store.display_name}'s ${phrase}${
@@ -144,11 +138,11 @@ const jsonLd = [
           id="more-like-this"
           title={`Similar ${s.type.name.toLowerCase()} sections`}
           href={s.type.href}
-          linkLabel={`All ${fmt(detail.in_type.total)}`}
+          linkLabel={`All ${s.type.name.toLowerCase()}`}
         />
         <div class="dx__more">
-          {more.map((m) => (
-            <CropCard section={m} tag="page" />
+          {more.map((m, i) => (
+            <CropCard section={m} tag="page" eager={i < 4} />
           ))}
         </div>
       </section>
@@ -159,18 +153,20 @@ const jsonLd = [
 <script>
   const go = (href: string) => {
     if ('startViewTransition' in document) {
-      (document as Document & { startViewTransition: (cb: () => void) => void }).startViewTransition(
-        () => {
-          location.href = href;
-        },
-      );
+      (
+        document as Document & { startViewTransition: (cb: () => void) => void }
+      ).startViewTransition(() => {
+        location.href = href;
+      });
       return;
     }
     location.href = href;
   };
 
   const step = (dir: -1 | 1) => {
-    const link = document.querySelector<HTMLAnchorElement>(dir < 0 ? '[data-sf-prev]' : '[data-sf-next]');
+    const link = document.querySelector<HTMLAnchorElement>(
+      dir < 0 ? '[data-sf-prev]' : '[data-sf-next]',
+    );
     if (link) go(link.href);
   };
 
@@ -231,7 +227,7 @@ const jsonLd = [
   .dx__more {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
+    gap: var(--space-5);
   }
   @media (min-width: 560px) {
     .dx__more {
