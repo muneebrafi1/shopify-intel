@@ -194,11 +194,11 @@ export function withPageCache(inner: ApiClient, media: () => MediaStore | null):
       const ref = pageCacheRef(String(method), input ?? {});
       if (ref) {
         const hit = await readPageCache(media(), ref.type, ref.key);
-        if (hit !== null) return applySectionLeadCuration(String(method), applyThemeLeadCuration(String(method), hit));
+        if (hit !== null) return applySectionLeadCuration(String(method), applyThemeLeadCuration(String(method), hit, input));
         notePageCache('miss');
       }
       const fn = inner[method] as (i?: unknown, o?: CallOptions) => Promise<unknown>;
-      return applySectionLeadCuration(String(method), applyThemeLeadCuration(String(method), await fn(input, opts)));
+      return applySectionLeadCuration(String(method), applyThemeLeadCuration(String(method), await fn(input, opts), input));
     }) as ApiClient[typeof method];
   }
   return client;

@@ -17,9 +17,11 @@ export type ThemeLeadShot = {
 
 const leads = (catalog as { leads: Record<string, ThemeLeadShot[]> }).leads;
 const avoid = new Set((catalog as { avoid: string[] }).avoid);
+const storePreviews = (catalog as { storePreviews?: Record<string, ThemeLeadShot> }).storePreviews ?? {};
 
 export const THEME_LEADS = leads;
 export const THEME_LEAD_AVOID = avoid;
+export const THEME_STORE_PREVIEWS = storePreviews;
 
 type Thumb = {
   id: number;
@@ -47,6 +49,29 @@ function mediaSrc(r2: string, sampleSrc?: string): string {
     if (origin) return `${origin}/media/${clean}`;
   }
   return `/media/${clean}`;
+}
+
+function applyStorePreview<T extends { domain?: string; preview?: Thumb | null }>(item: T): T {
+  const domain = item.domain;
+  const ov = domain ? storePreviews[domain] : undefined;
+  if (!ov) return item;
+  const sample = item.preview?.image?.src;
+  return {
+    ...item,
+    preview: {
+      id: ov.id,
+      page_type: ov.page_type ?? 'collection',
+      device: ov.device ?? 'desktop',
+      is_placeholder: false,
+      captured_at: ov.captured_at ?? null,
+      image: {
+        src: mediaSrc(ov.r2, sample),
+        width: ov.width,
+        height: ov.height,
+        is_placeholder: false,
+      },
+    },
+  };
 }
 
 export function leadThumbs(slug: string, sampleSrc?: string): Thumb[] {
@@ -93,12 +118,41 @@ function applyCuratedStores<T extends CuratedStore>(slug: string, stores: T[]): 
   });
 }
 
-/** Apply lead captures to a listThemes or getTheme envelope (or unwrapped data). Idempotent. */
-export function applyThemeLeadCuration(method: string, payload: unknown): unknown {
+type StoreListish = { domain?: string };
+
+function applyThemeStoreGallery<T extends StoreListish>(slug: string, items: T[]): T[] {
+  const preferred = leads[slug] ?? [];
+  const leadSet = new Set(preferred.map((s) => s.domain));
+  return items
+    .filter((s) => !s.domain || !avoid.has(s.domain) || leadSet.has(s.domain) || Boolean(s.domain && storePreviews[s.domain]))
+    .sort((a, b) => {
+      const ra = leadRank(slug, a.domain ?? '');
+      const rb = leadRank(slug, b.domain ?? '');
+      return ra - rb;
+    })
+    .map((s) => applyStorePreview(s));
+}
+
+/** Apply lead captures to listThemes / getTheme, and hide/reorder sale-led tiles on a theme's store gallery. Idempotent. Does not change /stores catalogue order. */
+export function applyThemeLeadCuration(method: string, payload: unknown, input?: unknown): unknown {
   if (!payload || typeof payload !== 'object') return payload;
   const root = payload as Record<string, unknown>;
   const data = (root.data ?? root) as Record<string, unknown> | undefined;
   if (!data || typeof data !== 'object') return payload;
+
+  const themeSlug =
+    input && typeof input === 'object' && 'theme' in input
+      ? String((input as { theme?: unknown }).theme ?? '')
+          .trim()
+          .toLowerCase()
+      : '';
+  if (method === 'listStores' && themeSlug && Array.isArray(data.items)) {
+    const items = applyThemeStoreGallery(themeSlug, data.items as StoreListish[]);
+    if (root.data && typeof root.data === 'object') {
+      return { ...root, data: { ...(root.data as object), items } };
+    }
+    return { ...root, items };
+  }
 
   if (method === 'listThemes' && Array.isArray(data.items)) {
     const items = (data.items as ThemeListish[]).map(applyThemeListItem);
