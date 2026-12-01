@@ -101,9 +101,6 @@ export function sides(cmp: ComparisonDetail): [SideInfo, SideInfo] {
 /** One line under the page title. */
 export function summary(cmp: ComparisonDetail): string {
   const [a, b] = sides(cmp);
-  const usage =
-    `${a.name} is detected on ${formatCount(a.stores)} of ${formatCount(a.denominator)} scanned stores, ` +
-    `${b.name} on ${formatCount(b.stores)}`;
   if (cmp.apps) {
     const ca = cmp.apps.a.app.category?.name;
     const cb = cmp.apps.b.app.category?.name;
@@ -113,8 +110,8 @@ export function summary(cmp: ComparisonDetail): string {
         : `${a.name} is ${ca ? `a ${ca} app` : 'an app'}; ${b.name} is ${cb ? `a ${cb} app` : 'an app'}.`;
     const both = cmp.shared_stores.total;
     const tail =
-      both > 0 ? `; ${pluralStores(both)} run both.` : '; no store in the scan runs both.';
-    return `${what} ${usage}${tail}`;
+      both > 0 ? ' Compared on real storefronts, including stores that run both.' : ' Compared on real storefronts.';
+    return `${what}${tail}`;
   }
   const ta = cmp.themes!.a.theme;
   const tb = cmp.themes!.b.theme;
@@ -128,7 +125,7 @@ export function summary(cmp: ComparisonDetail): string {
     pa === pb
       ? `, ${pa === 'free' ? 'both free' : `both ${pa}`}.`
       : `; ${a.name} is ${pa}, ${b.name} ${pb}.`;
-  return `${maker}${price} ${usage}.`;
+  return `${maker}${price} Compared on real storefronts.`;
 }
 
 const priceWords = (label: string | null, free: boolean | null) =>
@@ -166,14 +163,10 @@ export function factSentences(cmp: ComparisonDetail): string[] {
       );
     }
     out.push(
-      `${a.name} is on ${formatCount(a.stores)} stores, ${b.name} on ${formatCount(b.stores)}; ${cmp.shared_stores.total > 0 ? `${pluralStores(cmp.shared_stores.total)} run both` : 'none run both'}.`,
+      cmp.shared_stores.total > 0
+        ? 'Some stores in the scan run both.'
+        : 'No store in the scan runs both.',
     );
-    const sa = cmp.apps.a.seen_on.section_total;
-    const sb = cmp.apps.b.seen_on.section_total;
-    if (sa + sb > 0)
-      out.push(
-        `${formatCount(sa)} ${sa === 1 ? 'section' : 'sections'} on stores running ${a.name}, ${formatCount(sb)} on ${b.name}.`,
-      );
     return out;
   }
   const ta = cmp.themes!.a;
@@ -191,15 +184,12 @@ export function factSentences(cmp: ComparisonDetail): string[] {
       : `${a.name} is ${pa} and ${b.name} is ${pb} at list price.`,
   );
   out.push(
-    `${a.name} is on ${formatCount(a.stores)} stores, ${b.name} on ${formatCount(b.stores)}; ${cmp.shared_stores.total > 0 ? `${pluralStores(cmp.shared_stores.total)} have run both` : 'none have run both'}.`,
-  );
-  out.push(
-    `${ta.versions.length} ${ta.versions.length === 1 ? 'version' : 'versions'} of ${a.name}, ${tb.versions.length} of ${b.name}.`,
+    cmp.shared_stores.total > 0
+      ? 'Some stores in the scan have run both.'
+      : 'No store in the scan has run both.',
   );
   if (cmp.shared_apps.length > 0)
-    out.push(
-      `${cmp.shared_apps.length} ${cmp.shared_apps.length === 1 ? 'app is' : 'apps are'} common on both, led by ${cmp.shared_apps[0]!.app.short_name}.`,
-    );
+    out.push(`They share apps, including ${cmp.shared_apps[0]!.app.short_name}.`);
   return out;
 }
 

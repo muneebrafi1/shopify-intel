@@ -1,24 +1,30 @@
 ---
 /**
- * Home hero: what the site is in one line, a search field, and three clear paths (stores, apps,
- * compare), with the real store gallery right under it (HomeGallery). Compact on purpose: on a
- * phone the gallery starts inside the first screen.
- *
- * The field is a plain GET form to /search (works without JS). With JS, pressing or typing in it
- * hands over to the command palette, which holds the instant results (`palette:open`).
+ * Home hero: a live showcase of featured store designs, then a compact search
+ * and three paths. The first showcase image is the LCP. Keyboard or pointer
+ * moves between stores; it auto-advances unless the user prefers reduced motion.
  */
 import AnnouncementPill from '~/components/ui/AnnouncementPill.astro';
 import Icon from '~/components/ui/Icon.astro';
 import Kbd from '~/components/ui/Kbd.astro';
 import type { IconName } from '~/components/ui/icons';
+import { thumbUrl } from '~/lib/media';
+import type { GalleryTile } from './HomeGallery.astro';
 
 interface Props {
   announcement: { href: string; text: string } | null;
-  lead: string;
   paths: { href: string; label: string; count?: string; icon: IconName }[];
-  asOf: string;
+  tiles?: GalleryTile[];
 }
-const { announcement, lead, paths, asOf } = Astro.props;
+const { announcement, paths, tiles = [] } = Astro.props;
+const show = tiles.slice(0, 8);
+const srcOf = (shot: GalleryTile['desktop'], device: 'desktop' | 'mobile') =>
+  shot.tile
+    ? shot.src
+    : thumbUrl(shot.src, {
+        cropHeight: Math.min(shot.height, device === 'desktop' ? 900 : 844),
+        width: device === 'desktop' ? 1200 : 390,
+      });
 ---
 
 <section class="hero" aria-labelledby="home-title">
@@ -28,10 +34,65 @@ const { announcement, lead, paths, asOf } = Astro.props;
         {announcement.text}
       </AnnouncementPill>
     )}
-    <h1 id="home-title" class="hero__title display-xl">
+    <h1 id="home-title" class="hero__title">
       Themes and apps, <span class="tone-muted">on the stores that run them.</span>
     </h1>
-    <p class="hero__lead lead">{lead}</p>
+
+    {show.length > 0 && (
+      <div class="show" data-showcase>
+        <div class="show__stage">
+          {show.map((t, i) => (
+            <a
+              class="show__frame"
+              href={t.href}
+              data-show-frame
+              hidden={i !== 0}
+              tabindex={i === 0 ? 0 : -1}
+            >
+              <span class="show__shot" data-theme="light">
+                <picture>
+                  <source media="(min-width: 768px)" srcset={srcOf(t.desktop, 'desktop')} />
+                  <img
+                    src={srcOf(t.mobile, 'mobile')}
+                    alt={`${t.name} home page`}
+                    width={t.desktop.width}
+                    height={t.desktop.height}
+                    loading={i === 0 ? 'eager' : 'lazy'}
+                    fetchpriority={i === 0 ? 'high' : undefined}
+                    decoding="async"
+                  />
+                </picture>
+              </span>
+              <span class="show__name">{t.name}</span>
+            </a>
+          ))}
+        </div>
+        {show.length > 1 && (
+          <div class="show__thumbs" role="tablist" aria-label="Featured stores">
+            {show.map((t, i) => (
+              <button
+                type="button"
+                class="show__thumb"
+                role="tab"
+                aria-selected={i === 0 ? 'true' : 'false'}
+                aria-label={t.name}
+                data-show-tab
+                data-index={String(i)}
+              >
+                <img
+                  src={srcOf(t.mobile, 'mobile')}
+                  alt=""
+                  width="72"
+                  height="96"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    )}
 
     <form class="hsearch" action="/search" method="get" role="search" data-home-search>
       <label for="home-q" class="visually-hidden">Search stores, themes, apps and sections</label>
@@ -69,7 +130,6 @@ const { announcement, lead, paths, asOf } = Astro.props;
 </section>
 
 <script>
-  // Hand the field to the command palette (instant results). Without it, the form submits.
   const form = document.querySelector<HTMLFormElement>('[data-home-search]');
   const input = form?.querySelector<HTMLInputElement>('input');
   const open = (q: string) =>
@@ -86,11 +146,53 @@ const { announcement, lead, paths, asOf } = Astro.props;
       open('');
     }
   });
+
+  const root = document.querySelector<HTMLElement>('[data-showcase]');
+  if (root) {
+    const frames = [...root.querySelectorAll<HTMLElement>('[data-show-frame]')];
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>('[data-show-tab]')];
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let index = 0;
+    let timer = 0;
+    let paused = false;
+    const show = (next: number) => {
+      index = (next + frames.length) % frames.length;
+      frames.forEach((frame, i) => {
+        const on = i === index;
+        frame.hidden = !on;
+        frame.tabIndex = on ? 0 : -1;
+      });
+      tabs.forEach((tab, i) => tab.setAttribute('aria-selected', i === index ? 'true' : 'false'));
+    };
+    const play = () => {
+      if (reduce || paused || frames.length < 2) return;
+      window.clearInterval(timer);
+      timer = window.setInterval(() => show(index + 1), 5000);
+    };
+    tabs.forEach((tab) => {
+      const go = () => {
+        paused = true;
+        window.clearInterval(timer);
+        show(Number(tab.dataset.index));
+      };
+      tab.addEventListener('pointerenter', go);
+      tab.addEventListener('focus', go);
+      tab.addEventListener('click', (event) => {
+        event.preventDefault();
+        go();
+      });
+    });
+    root.addEventListener('pointerleave', () => {
+      paused = false;
+      play();
+    });
+    play();
+  }
 </script>
 
 <style>
   .hero {
-    padding-top: var(--space-8);
+    padding-top: var(--space-6);
     text-align: center;
   }
   .hero__inner {
@@ -100,23 +202,131 @@ const { announcement, lead, paths, asOf } = Astro.props;
   }
   .hero :global(.hero__pill) {
     max-width: min(100%, 420px);
-    margin-bottom: var(--space-5);
+    margin-bottom: var(--space-4);
   }
   .hero__title {
-    max-width: 15ch;
+    max-width: 18ch;
+    margin-bottom: var(--space-5);
+    font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2rem);
+    font-weight: var(--weight-semibold);
+    letter-spacing: -0.03em;
+    line-height: 1.15;
   }
-  /* Two-tone: from 768px the muted continuation gets its own line. */
   @media (min-width: 768px) {
     .hero__title {
       max-width: none;
     }
-    .hero__title .tone-muted {
-      display: block;
+  }
+
+  .show {
+    width: 100%;
+    max-width: 1080px;
+  }
+  .show__stage {
+    overflow: hidden;
+    border-radius: var(--radius-card);
+    background: var(--surface-2);
+    box-shadow:
+      inset 0 0 0 1px var(--line),
+      var(--shadow-md);
+  }
+  .show__frame {
+    display: block;
+    position: relative;
+    color: inherit;
+  }
+  .show__frame[hidden] {
+    display: none;
+  }
+  .show__shot {
+    display: block;
+    aspect-ratio: 4 / 5;
+    overflow: hidden;
+    background: var(--surface-3);
+  }
+  @media (min-width: 768px) {
+    .show__shot {
+      aspect-ratio: 16 / 9;
     }
   }
-  .hero__lead {
-    max-width: 34rem;
-    margin-top: var(--space-4);
+  .show__shot img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top center;
+    animation: show-in var(--dur-slow) var(--ease-out);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .show__shot img {
+      animation: none;
+    }
+  }
+  @keyframes show-in {
+    from {
+      opacity: 0.55;
+      transform: scale(1.025);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .show__name {
+    position: absolute;
+    left: var(--space-4);
+    bottom: var(--space-4);
+    padding: 6px 12px;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    box-shadow: inset 0 0 0 1px var(--line);
+    color: var(--ink);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    backdrop-filter: blur(8px);
+  }
+  .show__thumbs {
+    display: flex;
+    justify-content: center;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .show__thumbs::-webkit-scrollbar {
+    display: none;
+  }
+  .show__thumb {
+    flex: 0 0 auto;
+    width: 44px;
+    height: 56px;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: 8px;
+    background: var(--surface-2);
+    box-shadow: inset 0 0 0 1px var(--line);
+    cursor: pointer;
+    opacity: 0.7;
+    transition:
+      opacity var(--dur-fast) var(--ease-out),
+      box-shadow var(--dur-fast) var(--ease-out),
+      transform var(--dur-fast) var(--ease-out);
+  }
+  .show__thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top center;
+    pointer-events: none;
+  }
+  .show__thumb:hover,
+  .show__thumb:focus-visible {
+    opacity: 1;
+    transform: translateY(-1px);
+  }
+  .show__thumb[aria-selected='true'] {
+    opacity: 1;
+    box-shadow: inset 0 0 0 2px var(--accent);
   }
 
   .hsearch {

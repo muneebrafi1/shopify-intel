@@ -1,0 +1,207 @@
+---
+/**
+ * A live explorer for section types: one large crop on a stage, with type
+ * names underneath. Hover, focus or click a name to cross-fade the preview.
+ * Auto-advances quietly, and pauses for reduced motion or while the user is
+ * interacting. Each type still links through to its catalogue.
+ */
+import SectionCrop from '~/components/media/SectionCrop.astro';
+import type { SectionTypeInfo } from '~/server/api/v1/types';
+
+interface Props {
+  types: SectionTypeInfo[];
+  class?: string;
+}
+const { types, class: className } = Astro.props;
+const items = types.filter((t) => t.preview && t.count > 0).slice(0, 10);
+---
+
+{items.length > 1 && (
+  <section class:list={['tex', className]} data-type-explorer aria-labelledby="tex-title">
+    <div class="tex__head">
+      <h2 id="tex-title" class="tex__title">Explore sections</h2>
+      <p class="tex__lede">A different kind of design in every type.</p>
+    </div>
+    <div class="tex__stage">
+      {items.map((t, i) => (
+        <a
+          class="tex__frame"
+          href={t.href}
+          data-tex-frame
+          hidden={i !== 0}
+          tabindex={i === 0 ? 0 : -1}
+        >
+          <SectionCrop
+            src={t.preview!.crop.src}
+            width={t.preview!.crop.width}
+            height={t.preview!.crop.height}
+            device={t.preview!.device}
+            alt={`${t.name} section`}
+            eager={i === 0}
+            class="tex__crop"
+          />
+          <span class="tex__caption">{t.name}</span>
+        </a>
+      ))}
+    </div>
+    <div class="tex__tabs" role="tablist" aria-label="Section types">
+      {items.map((t, i) => (
+        <button
+          type="button"
+          class="tex__tab"
+          role="tab"
+          aria-selected={i === 0 ? 'true' : 'false'}
+          data-tex-tab
+          data-index={String(i)}
+        >
+          {t.name}
+        </button>
+      ))}
+    </div>
+  </section>
+)}
+
+<script>
+  const root = document.querySelector<HTMLElement>('[data-type-explorer]');
+  if (root) {
+    const frames = [...root.querySelectorAll<HTMLElement>('[data-tex-frame]')];
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>('[data-tex-tab]')];
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let index = 0;
+    let timer = 0;
+    let paused = false;
+
+    const show = (next: number) => {
+      index = (next + frames.length) % frames.length;
+      frames.forEach((frame, i) => {
+        const on = i === index;
+        frame.hidden = !on;
+        frame.tabIndex = on ? 0 : -1;
+      });
+      tabs.forEach((tab, i) => tab.setAttribute('aria-selected', i === index ? 'true' : 'false'));
+    };
+
+    const play = () => {
+      if (reduce || paused || frames.length < 2) return;
+      window.clearInterval(timer);
+      timer = window.setInterval(() => show(index + 1), 4200);
+    };
+
+    tabs.forEach((tab) => {
+      const go = () => {
+        paused = true;
+        window.clearInterval(timer);
+        show(Number(tab.dataset.index));
+      };
+      tab.addEventListener('pointerenter', go);
+      tab.addEventListener('focus', go);
+      tab.addEventListener('click', go);
+    });
+    root.addEventListener('pointerleave', () => {
+      paused = false;
+      play();
+    });
+    play();
+  }
+</script>
+
+<style>
+  .tex {
+    margin-bottom: var(--space-8);
+  }
+  .tex__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-4);
+    margin-bottom: var(--space-4);
+  }
+  .tex__title {
+    font-size: var(--text-h3);
+    font-weight: var(--weight-semibold);
+    letter-spacing: -0.015em;
+  }
+  .tex__lede {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .tex__stage {
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    box-shadow:
+      inset 0 0 0 1px var(--line),
+      var(--shadow-sm);
+  }
+  .tex__frame {
+    display: block;
+    color: inherit;
+  }
+  .tex__frame[hidden] {
+    display: none;
+  }
+  .tex :global(.tex__crop) {
+    border-radius: 0;
+    aspect-ratio: 16 / 9;
+  }
+  .tex :global(.tex__crop img) {
+    object-fit: cover;
+    object-position: top center;
+    animation: tex-in var(--dur-slow) var(--ease-out);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tex :global(.tex__crop img) {
+      animation: none;
+    }
+  }
+  @keyframes tex-in {
+    from {
+      opacity: 0.6;
+      transform: scale(1.02);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .tex__caption {
+    display: none;
+  }
+  .tex__tabs {
+    display: flex;
+    gap: 2px;
+    margin-top: var(--space-3);
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .tex__tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .tex__tab {
+    flex: 0 0 auto;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    cursor: pointer;
+    white-space: nowrap;
+    transition:
+      color var(--dur-fast) var(--ease-out),
+      background var(--dur-fast) var(--ease-out);
+  }
+  .tex__tab:hover,
+  .tex__tab:focus-visible {
+    color: var(--ink);
+  }
+  .tex__tab[aria-selected='true'] {
+    background: var(--surface-2);
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+</style>

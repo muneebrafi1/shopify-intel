@@ -1,0 +1,147 @@
+---
+/**
+ * /saved — items this browser has bookmarked (localStorage only, no account).
+ * The list is drawn on the client; the server always ships the empty shell so
+ * the page stays cacheable and private.
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import EmptyState from '~/components/ui/EmptyState.astro';
+import Button from '~/components/ui/Button.astro';
+import PageHeader from '~/components/ui/PageHeader.astro';
+
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+---
+
+<BaseLayout
+  title="Saved"
+  description="Designs you saved in this browser. They stay on this device."
+  canonical="/saved"
+  noindex
+>
+  <div class="container saved">
+    <PageHeader title="Saved" />
+    <div data-saved-empty>
+      <EmptyState title="Nothing saved yet" body="Save a store or a section and it will show up here, on this device.">
+        <Button href="/stores" variant="secondary">Browse stores</Button>
+        <Button href="/sections" variant="secondary">Browse sections</Button>
+      </EmptyState>
+    </div>
+    <ul class="saved__list" role="list" data-saved-list hidden></ul>
+  </div>
+</BaseLayout>
+
+<script>
+  import { readSaved, toggleSaved, SAVED_EVENT } from '~/components/domain/client/saved';
+
+  const list = document.querySelector<HTMLElement>('[data-saved-list]');
+  const empty = document.querySelector<HTMLElement>('[data-saved-empty]');
+  if (list && empty) {
+    const escape = (value: string) =>
+      value.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]!));
+
+    const render = () => {
+      const items = readSaved();
+      const nav = document.querySelector<HTMLElement>('[data-saved-nav]');
+      if (nav) nav.dataset.hasSaved = items.length ? 'true' : 'false';
+      empty.hidden = items.length > 0;
+      list.hidden = items.length === 0;
+      if (!items.length) {
+        list.innerHTML = '';
+        return;
+      }
+      list.innerHTML = items
+        .map((item) => {
+          const thumb = item.thumb
+            ? `<img class="saved__thumb" src="${escape(item.thumb)}" alt="" width="72" height="96" loading="lazy" decoding="async" />`
+            : `<span class="saved__thumb saved__thumb--empty" aria-hidden="true"></span>`;
+          return `<li class="saved__item">
+            <a class="saved__link" href="${escape(item.href)}">${thumb}<span class="saved__text"><span class="saved__name">${escape(item.name)}</span><span class="saved__kind">${escape(item.kind)}</span></span></a>
+            <button type="button" class="saved__remove" data-saved-remove data-kind="${escape(item.kind)}" data-id="${escape(item.id)}" aria-label="Remove ${escape(item.name)}">Remove</button>
+          </li>`;
+        })
+        .join('');
+      list.querySelectorAll<HTMLButtonElement>('[data-saved-remove]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          toggleSaved({
+            kind: btn.dataset.kind as 'store' | 'section' | 'app' | 'theme',
+            id: btn.dataset.id || '',
+            href: '',
+            name: '',
+          });
+        });
+      });
+    };
+
+    render();
+    document.addEventListener(SAVED_EVENT, render);
+  }
+</script>
+
+<style>
+  .saved {
+    padding-bottom: var(--space-16);
+  }
+  .saved :global(.saved__list) {
+    display: grid;
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .saved :global(.saved__item) {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    padding: var(--space-3);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line), var(--shadow-xs);
+  }
+  .saved :global(.saved__link) {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-width: 0;
+    flex: 1;
+    color: inherit;
+  }
+  .saved :global(.saved__thumb) {
+    flex: none;
+    width: 72px;
+    height: 56px;
+    object-fit: cover;
+    object-position: top center;
+    border-radius: 8px;
+    background: var(--surface-2);
+  }
+  .saved :global(.saved__thumb--empty) {
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .saved :global(.saved__text) {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .saved :global(.saved__name) {
+    font-weight: var(--weight-semibold);
+  }
+  .saved :global(.saved__kind) {
+    color: var(--ink-3);
+    font-size: var(--text-xs);
+    text-transform: capitalize;
+  }
+  .saved :global(.saved__remove) {
+    flex: none;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+  .saved :global(.saved__remove:hover) {
+    color: var(--ink);
+  }
+</style>

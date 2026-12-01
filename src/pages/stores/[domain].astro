@@ -17,13 +17,14 @@ import Badge from '~/components/ui/Badge.astro';
 import Icon from '~/components/ui/Icon.astro';
 import StoreMark from '~/components/ui/StoreMark.astro';
 import SaveButton from '~/components/domain/SaveButton.astro';
+import LocalSave from '~/components/domain/LocalSave.astro';
+import ShareLink from '~/components/domain/ShareLink.astro';
 import StoreViewer from '~/components/stores/StoreViewer.astro';
 import NotCaptured from '~/components/stores/NotCaptured.astro';
 import StackSheet from '~/components/stores/StackSheet.astro';
 import SimilarStores from '~/components/stores/SimilarStores.astro';
 import StoreTeardown from '~/components/stores/StoreTeardown.astro';
 import { api, orNotFound } from '~/server/api';
-import { formatDate } from '~/lib/format';
 import { parsePlate } from '~/components/stores/plates';
 import { themeName } from '~/components/stores/query';
 import { shareOgSrc } from '~/lib/share-og';
@@ -54,9 +55,6 @@ const { page, device } = parsePlate(
   detail.pages.map((p) => p.page_type.slug),
 );
 const title = store.name ?? store.domain;
-const source = meta.sources[detail.detection.source];
-const asOf = formatDate(source?.as_of ?? detail.detection.last_seen);
-
 let regionName: string | null = null;
 if (store.country) {
   try {
@@ -118,23 +116,10 @@ const jsonLd = [
 // A short factual intro built only from this store's own data.
 const joinList = (xs: string[]) =>
   xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
-const allApps = detail.apps.groups.flatMap((g) => g.apps);
 const topNames = store.top_apps.slice(0, 3).map((a) => a.short_name);
-const placed = allApps
-  .filter((a) => a.seen_in.length > 0)
-  .slice(0, 3)
-  .map((a) => `${a.short_name} (${a.seen_in[0]!.name.toLowerCase()})`);
-const introParts = [
-  `${title} runs ${themeName(store.theme)}${store.app_count ? ` and ${store.app_count} ${store.app_count === 1 ? 'app' : 'apps'}${topNames.length ? `, including ${joinList(topNames)}` : ''}` : ''}.`,
-  placed.length ? `On its captured pages we can place ${joinList(placed)} in the layout.` : null,
-  hasPlates
-    ? `${detail.pages.length} ${detail.pages.length === 1 ? 'page type is' : 'page types are'} mapped section by section, on desktop and mobile.`
-    : null,
-].filter(Boolean) as string[];
-const intro = introParts.join(' ');
 const description = hasPlates
-  ? `${title} runs ${themeName(store.theme)} with ${store.app_count} ${store.app_count === 1 ? 'app' : 'apps'}${topNames.length ? `, including ${joinList(topNames)}` : ''}. See its home, collection and product pages on desktop and mobile, section by section.`
-  : `${store.domain} runs ${themeName(store.theme)} with ${store.app_count} ${store.app_count === 1 ? 'app' : 'apps'} (scan of ${asOf}). Screenshots are not captured yet.`;
+  ? `${title} on ${themeName(store.theme)}${topNames.length ? `, with ${joinList(topNames)}` : ''}. See its home, collection and product pages on desktop and mobile.`
+  : `${store.domain} on ${themeName(store.theme)}. Screenshots are not captured yet.`;
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 ---
@@ -203,6 +188,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
           >
             Visit store
           </Button>
+          <LocalSave kind="store" id={store.domain} name={title} href={basePath} size="md" />
+          <ShareLink title={title} size="md" />
           <SaveButton itemType="store" itemId={store.domain} size="md" />
           {hasSimilar && (
             <Button

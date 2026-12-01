@@ -28,6 +28,7 @@ const path = Astro.url.pathname;
 const isActive = (href: string) => path === href || path.startsWith(`${href}/`);
 
 const SECONDARY_NAV = [
+  { href: '/saved', label: 'Saved' },
   { href: '/alternatives', label: 'Alternatives' },
   { href: '/apps/categories', label: 'App categories' },
   { href: '/developers', label: 'Developers' },
@@ -68,6 +69,11 @@ const SECONDARY_NAV = [
             <Kbd>⌘</Kbd>
             <Kbd>K</Kbd>
           </span>
+        </a>
+      )}
+      {!minimal && (
+        <a href="/saved" class="header__saved" aria-label="Saved" data-saved-nav>
+          <Icon name="bookmark-simple" size={18} />
         </a>
       )}
       <ThemeToggle class="header__desktop" />
@@ -217,6 +223,18 @@ const SECONDARY_NAV = [
   });
 </script>
 
+<script>
+  import { readSaved, SAVED_EVENT } from '~/components/domain/client/saved';
+  const sync = () => {
+    const on = readSaved().length > 0;
+    document.querySelectorAll<HTMLElement>('[data-saved-nav]').forEach((el) => {
+      el.dataset.hasSaved = on ? 'true' : 'false';
+    });
+  };
+  sync();
+  document.addEventListener(SAVED_EVENT, sync);
+</script>
+
 <style>
   .header {
     position: sticky;
@@ -310,6 +328,19 @@ const SECONDARY_NAV = [
       background-color var(--dur-fast) var(--ease-out),
       box-shadow var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out);
+  }
+  .header__saved {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-control);
+    color: var(--ink-2);
+  }
+  .header__saved:hover,
+  .header__saved[data-has-saved='true'] {
+    color: var(--ink);
   }
   .search-trigger:hover {
     background: var(--surface-2);
