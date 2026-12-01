@@ -1,12 +1,23 @@
 # Handoff
 
-_Last updated: 26 Nov 2026, M7 Launch prep (PR #19). Update this file before stopping for any
+_Last updated: 1 Dec 2026 (preview live on `feat/19-launch-prep`). Update this file before stopping for any
 reason._
 
 ## Status
 
-**All build milestones (M1–M7) are feature-complete.** Nothing is merged to `main` after #11,
-nothing is deployed, no cloud resources exist, and no money has been spent.
+**All build milestones (M1–M7) are feature-complete.** Nothing is merged to `main` after #11.
+A noindex `workers.dev` preview is live (owner-approved Workers Paid, D1, and R2). Brand, domain,
+and production launch are still deferred. Do not provision a second preview D1 or R2.
+
+- **Preview:** https://vitrine-preview.iammuneebrafi.workers.dev (`PUBLIC_NOINDEX=1`, Worker name
+  `vitrine-preview`, D1 `vitrine-preview`, R2 `vitrine-preview-media`). Pushes go to
+  `feat/19-launch-prep` only, never `main`.
+- **User-facing (preview):** Mobbin-style curation on theme store galleries, mixed section-type
+  grids, the home “Latest captures” wall, similar-stores rails, and section more-like-this rails
+  (sale-led first screens hidden or swapped to a collection/product capture; short rails refill
+  from curated same-category / same-theme neighbours). Local save/share on stores, sections, apps,
+  and themes. No Shopify in visible H1s or the brand; no leftover count tallies on rails or
+  compare rows. Capture preview notice is already off.
 
 - **Launch prep (M7):** in **PR #19** (`feat/19-launch-prep`, stacked on #18).
   - Baseline security headers (`X-Content-Type-Options: nosniff`, `Referrer-Policy`,
@@ -106,10 +117,12 @@ Merge **bottom-up** in exact stack order so each PR lands cleanly on `main`. Do 
 ## Owner approval & decision checklist (waiting only on Muneeb)
 
 1. **Merge the PR stack (`#12` → `#19`)** on GitHub (or approve merging them in order).
-2. **`workers.dev` preview deploy:** yes/no to create a free Cloudflare D1 database + deploy a
-   preview Worker URL before custom-domain launch.
-3. **R2 storage & public real captures:** yes/no to create the R2 `shopify-intel-media` bucket,
-   ingest real store screenshots into production R2, and set `SHOW_CAPTURE_PREVIEW_NOTICE = false`.
+2. **`workers.dev` preview deploy:** done. Preview is live at
+   https://vitrine-preview.iammuneebrafi.workers.dev (D1 `vitrine-preview`, R2
+   `vitrine-preview-media`). Do not create a second preview database or bucket.
+3. **R2 storage & public real captures:** preview R2 (`vitrine-preview-media`) already holds real
+   captures and `SHOW_CAPTURE_PREVIEW_NOTICE` is already `false`. Production still needs a final
+   `shopify-intel-media` bucket (or a decision to reuse the preview bucket) at custom-domain launch.
 4. **Final brand name & domain:** replace placeholder `SITE_NAME = 'Vitrine'` and `SITE_DOMAIN =
 'vitrine.example'` in `src/config/site.ts` (must not contain "Shopify"), then rerun
    `node scripts/build-og.mjs`.
@@ -136,7 +149,10 @@ Merge **bottom-up** in exact stack order so each PR lands cleanly on `main`. Do 
 
 See `docs/LAUNCH.md` for full explanations, Cloudflare Access setup, and Whop sandbox steps.
 
-### Option A — Free `workers.dev` preview deploy (after Muneeb approves D1 + preview)
+### Option A — Free `workers.dev` preview deploy
+
+A preview Worker is already live (see Status). Use the commands below only for a **production**
+preview cut from `main` after merge — do not create another D1 or R2 alongside `vitrine-preview`.
 
 ```bash
 git checkout main && git pull

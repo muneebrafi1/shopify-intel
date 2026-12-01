@@ -1,7 +1,13 @@
 # Launch Runbook
 
-Nothing in this repo has been deployed or provisioned yet. Follow these steps **only after**
-merging the PR stack to `main` and confirming the owner approvals in `docs/HANDOFF.md`.
+Follow these steps **only after** merging the PR stack to `main` and confirming the remaining
+owner approvals in `docs/HANDOFF.md`.
+
+A noindex `workers.dev` preview is already live at
+https://vitrine-preview.iammuneebrafi.workers.dev (Worker `vitrine-preview`, D1 `vitrine-preview`,
+R2 `vitrine-preview-media`, `PUBLIC_NOINDEX=1`). Real captures are in that bucket and
+`SHOW_CAPTURE_PREVIEW_NOTICE` is already `false` on `feat/19-launch-prep`. Do not provision a
+second preview D1 or R2. The steps below are for the production cut after merge.
 
 ## 1. Pre-launch config & brand (skip for a temporary `workers.dev` preview)
 
@@ -106,10 +112,11 @@ Service Token and send `CF-Access-Client-Id` + `CF-Access-Client-Secret` alongsi
 ## 6. Build & deploy the Worker
 
 For a `workers.dev` preview (before setting a custom domain), pass `PUBLIC_SITE_URL` so canonicals,
-`robots.txt`, and sitemaps match the preview origin:
+`robots.txt`, and sitemaps match the preview origin. The current preview is
+`https://vitrine-preview.iammuneebrafi.workers.dev` (redeploy that Worker; do not create a new one):
 
 ```bash
-PUBLIC_SITE_URL="https://shopify-intel.<your-subdomain>.workers.dev" npm run build
+PUBLIC_NOINDEX=1 PUBLIC_SITE_URL="https://vitrine-preview.iammuneebrafi.workers.dev" npm run build
 npx wrangler deploy
 ```
 
