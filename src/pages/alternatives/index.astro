@@ -15,7 +15,6 @@ import EmptyState from '~/components/ui/EmptyState.astro';
 import Icon from '~/components/ui/Icon.astro';
 import Shot from '~/components/media/Shot.astro';
 import { api } from '~/server/api';
-import { formatCount } from '~/lib/format';
 
 const params = Astro.url.searchParams;
 const kindParam = params.get('kind');
@@ -229,7 +228,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       <section class="alti__kind" aria-labelledby="alti-apps">
         <div class="alti__kind-head">
           <h2 id="alti-apps" class="h2">
-            Apps<span class="alti__kind-n num">{data.apps.length}</span>
+            Apps
           </h2>
         </div>
         {appGroups.map((g) => (
@@ -238,7 +237,6 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
               <h3 id={`cat-${g.key}`} class="alti__gtitle">
                 {g.label}
               </h3>
-              <p class="alti__gnote">{`${g.apps.length} ${g.apps.length === 1 ? 'app' : 'apps'}`}</p>
               {g.href && (
                 <a class="alti__glink" href={g.href}>
                   Category page
@@ -249,7 +247,6 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
             <ul class="alti__grid">
               {g.apps.map((a) => {
                 const instead = insteadOf(a);
-                const named = Math.min(2, instead.length);
                 return (
                   <li>
                     <Card interactive padding="sm" class="acard">
@@ -262,10 +259,6 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
                               {a.app.short_name}
                             </a>
                           </h4>
-                          <p class="acard__meta">
-                            <span class="num">{formatCount(a.stores)}</span> stores ·{' '}
-                            {a.alternatives} alternatives
-                          </p>
                         </div>
                       </div>
                       {instead.length > 0 && (
@@ -280,7 +273,6 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
                               .slice(0, 2)
                               .map((o) => o.app.short_name)
                               .join(', ')}
-                            {a.alternatives > named && ` +${a.alternatives - named}`}
                           </span>
                         </p>
                       )}
@@ -298,7 +290,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       <section class="alti__kind" aria-labelledby="alti-themes">
         <div class="alti__kind-head">
           <h2 id="alti-themes" class="h2">
-            Themes<span class="alti__kind-n num">{data.themes.length}</span>
+            Themes
           </h2>
         </div>
         <ul class="alti__grid alti__grid--themes">
@@ -328,10 +320,6 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
                   </h3>
                   <p class="acard__meta">
                     {[info?.vendor, info?.price.label].filter(Boolean).join(' · ') || 'Theme'}
-                  </p>
-                  <p class="acard__meta acard__meta--n">
-                    <span class="num">{formatCount(t.stores)}</span> stores · {t.alternatives} close{' '}
-                    {t.alternatives === 1 ? 'match' : 'matches'}
                   </p>
                 </Card>
               </li>

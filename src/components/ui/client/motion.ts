@@ -87,7 +87,7 @@ document.addEventListener(
   'pointerenter',
   (event) => {
     const a = (event.target as Element | null)?.closest?.(
-      '.header a[href], .bnav a[href], .pager a[href], .paths a[href], a[data-prefetch]',
+      '.header a[href], .bnav a[href], .pager a[href], .paths a[href], main a[href^="/"], a[data-prefetch]',
     ) as HTMLAnchorElement | null;
     if (a) prefetchHref(a.href);
   },
@@ -95,7 +95,7 @@ document.addEventListener(
 );
 document.addEventListener('focusin', (event) => {
   const a = (event.target as Element | null)?.closest?.(
-    '.header a[href], .bnav a[href], .pager a[href], .paths a[href], a[data-prefetch]',
+    '.header a[href], .bnav a[href], .pager a[href], .paths a[href], main a[href^="/"], a[data-prefetch]',
   ) as HTMLAnchorElement | null;
   if (a) prefetchHref(a.href);
 });

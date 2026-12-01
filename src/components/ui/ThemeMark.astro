@@ -12,8 +12,10 @@ interface Props {
   name: string;
   size?: number;
   class?: string;
+  /** Unique view-transition name (identity only; never two on one page). */
+  vt?: string;
 }
-const { slug, name, size = 32, class: className } = Astro.props;
+const { slug, name, size = 32, class: className, vt } = Astro.props;
 const t = toneFor(slug);
 const initial = name.trim().charAt(0).toUpperCase();
 const logo = themeLogo(slug);
@@ -22,7 +24,7 @@ const radius = Math.max(4, Math.round(size * 0.2));
 
 <span
   class:list={['theme-mark', className]}
-  style={`--s:${size}px;--r:${radius}px;--mark-bg:${t.mark};--mark-fg:${t.markInk}`}
+  style={`--s:${size}px;--r:${radius}px;--mark-bg:${t.mark};--mark-fg:${t.markInk}${vt ? `;view-transition-name:vt-${vt.replace(/[^a-zA-Z0-9_-]/g, '')}` : ''}`}
   aria-hidden="true"
 >
   {initial}

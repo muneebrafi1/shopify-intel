@@ -282,6 +282,17 @@ export const SECTION_TYPES = [
 }>;
 export type SectionType = (typeof SECTION_TYPES)[number]['slug'];
 
+/** First-fold types a designer usually wants, ahead of sale-led announcement bars. */
+export const FEATURED_SECTION_TYPE_ORDER: readonly SectionType[] = [
+  'hero',
+  'header',
+  'slideshow',
+  'image-with-text',
+  'featured-collection',
+  'product-grid',
+  'buy-box',
+];
+
 /**
  * Where apps from a category usually render on a storefront. Used to attribute placeholder
  * sections to a detected app and to explain "where this app shows up". The first entry is the

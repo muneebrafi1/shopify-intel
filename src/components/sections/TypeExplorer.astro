@@ -6,6 +6,7 @@
  * interacting. Each type still links through to its catalogue.
  */
 import SectionCrop from '~/components/media/SectionCrop.astro';
+import { FEATURED_SECTION_TYPE_ORDER } from '~/lib/taxonomy';
 import type { SectionTypeInfo } from '~/server/api/v1/types';
 
 interface Props {
@@ -13,11 +14,10 @@ interface Props {
   class?: string;
 }
 const { types, class: className } = Astro.props;
-const preferred = ['hero', 'header', 'slideshow', 'image-with-text', 'featured-collection', 'product-grid', 'buy-box'];
 const withPreview = types.filter((t) => t.preview && t.count > 0);
 const items = [
-  ...preferred.flatMap((slug) => withPreview.filter((t) => t.slug === slug)),
-  ...withPreview.filter((t) => !preferred.includes(t.slug)),
+  ...FEATURED_SECTION_TYPE_ORDER.flatMap((slug) => withPreview.filter((t) => t.slug === slug)),
+  ...withPreview.filter((t) => !FEATURED_SECTION_TYPE_ORDER.includes(t.slug)),
 ].slice(0, 10);
 ---
 

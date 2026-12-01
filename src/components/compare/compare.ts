@@ -207,17 +207,17 @@ export function appPairLine(a: AppListItem, b: AppListItem): string {
   const pb = b.pricing.from_cents;
   if (pa && pb)
     return pa === pb
-      ? `Both from ${perMonth(pa)}/mo`
-      : `Paid plans from ${perMonth(pa)} and ${perMonth(pb)}/mo`;
+      ? `Both ${perMonth(pa)}/mo`
+      : `From ${perMonth(pa)} and ${perMonth(pb)}/mo`;
   const ba = a.built_for_shopify;
   const bb = b.built_for_shopify;
   if (ba !== null && bb !== null && ba !== bb)
-    return `Built for Shopify badge on ${ba ? a.short_name : b.short_name} only`;
+    return `Built for Shopify on ${ba ? a.short_name : b.short_name} only`;
   if (a.rating !== null && b.rating !== null)
-    return `Rated ${a.rating.toFixed(1)} and ${b.rating.toFixed(1)} on the App Store`;
+    return `${a.rating.toFixed(1)} and ${b.rating.toFixed(1)}`;
   if (a.developer && b.developer && a.developer !== b.developer)
     return `By ${a.developer} and ${b.developer}`;
-  return 'Usage from our scan; listing details not collected yet';
+  return '';
 }
 
 export function themePairLine(a: ThemeListItem, b: ThemeListItem): string {
