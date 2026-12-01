@@ -25,7 +25,6 @@ const items = [
   <section class:list={['tex', className]} data-type-explorer aria-labelledby="tex-title">
     <div class="tex__head">
       <h2 id="tex-title" class="tex__title">Explore sections</h2>
-      <p class="tex__lede">A different kind of design in every type.</p>
     </div>
     <div class="tex__stage">
       {items.map((t, i) => (
@@ -56,6 +55,7 @@ const items = [
           class="tex__tab"
           role="tab"
           aria-selected={i === 0 ? 'true' : 'false'}
+          tabindex={i === 0 ? 0 : -1}
           data-tex-tab
           data-index={String(i)}
         >
@@ -76,18 +76,24 @@ const items = [
     let timer = 0;
     let paused = false;
 
-    const show = (next: number) => {
+    const show = (next: number, focusTab = false) => {
       index = (next + frames.length) % frames.length;
       frames.forEach((frame, i) => {
         const on = i === index;
         frame.hidden = !on;
         frame.tabIndex = on ? 0 : -1;
       });
-      tabs.forEach((tab, i) => tab.setAttribute('aria-selected', i === index ? 'true' : 'false'));
+      tabs.forEach((tab, i) => {
+        const on = i === index;
+        tab.setAttribute('aria-selected', on ? 'true' : 'false');
+        tab.tabIndex = on ? 0 : -1;
+        if (on) tab.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+      });
+      if (focusTab) tabs[index]?.focus();
     };
 
     const play = () => {
-      if (reduce || paused || frames.length < 2) return;
+      if (reduce || paused || frames.length < 2 || document.hidden) return;
       window.clearInterval(timer);
       timer = window.setInterval(() => show(index + 1), 4200);
     };
@@ -102,10 +108,26 @@ const items = [
       tab.addEventListener('focus', go);
       tab.addEventListener('click', go);
     });
+    root.addEventListener('keydown', (event) => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      if (!root.contains(document.activeElement)) return;
+      event.preventDefault();
+      paused = true;
+      window.clearInterval(timer);
+      if (event.key === 'ArrowRight') show(index + 1, true);
+      else if (event.key === 'ArrowLeft') show(index - 1, true);
+      else if (event.key === 'Home') show(0, true);
+      else show(frames.length - 1, true);
+    });
     root.addEventListener('pointerleave', () => {
       paused = false;
       play();
     });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) window.clearInterval(timer);
+      else play();
+    });
+    show(0);
     play();
   }
 </script>
@@ -126,10 +148,6 @@ const items = [
     font-size: var(--text-h3);
     font-weight: var(--weight-semibold);
     letter-spacing: -0.015em;
-  }
-  .tex__lede {
-    color: var(--ink-3);
-    font-size: var(--text-sm);
   }
   .tex__stage {
     position: relative;
@@ -205,13 +223,16 @@ const items = [
       color var(--dur-fast) var(--ease-out),
       background var(--dur-fast) var(--ease-out);
   }
-  .tex__tab:hover,
-  .tex__tab:focus-visible {
+  .tex__tab:hover {
     color: var(--ink);
   }
-  .tex__tab[aria-selected='true'] {
-    background: var(--surface-2);
+  .tex__tab:focus-visible {
     color: var(--ink);
-    box-shadow: inset 0 0 0 1px var(--line);
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .tex__tab[aria-selected='true'] {
+    background: var(--accent-soft);
+    color: var(--ink);
   }
 </style>

@@ -301,8 +301,8 @@ function logoCandidates(html: string, base: string): Array<{ url: string; score:
     if ((prop === 'og:image' || prop === 'og:image:url') && /logo/i.test(content)) add(content, 1500);
   }
 
-  const head = html.slice(0, 250_000);
-  for (const m of head.matchAll(/<img\b[^>]*>/gi)) {
+  // Header markup can sit well past <head> (theme CSS/JSON), so scan the whole slice.
+  for (const m of html.matchAll(/<img\b[^>]*>/gi)) {
     const tag = m[0];
     const src =
       attr(tag, 'src') ??
@@ -310,6 +310,25 @@ function logoCandidates(html: string, base: string): Array<{ url: string; score:
       (attr(tag, 'srcset') ?? attr(tag, 'data-srcset') ?? '').split(/[\s,]/).find(Boolean);
     const blob = `${src ?? ''} ${attr(tag, 'alt') ?? ''} ${attr(tag, 'class') ?? ''} ${attr(tag, 'id') ?? ''}`;
     if (src && /logo|brandmark|site-title|wordmark/i.test(blob)) add(src, 1300);
+  }
+
+  // Official header marks whose file is not named "logo" (e.g. Brent_Neale_Jewelry.png).
+  for (const m of html.matchAll(
+    /<(?:div|a|h1|span)[^>]*class="[^"]*(?:header__logo|regular-logo|header-logo|site-header__logo|header__heading-logo)[^"]*"[^>]*>[\s\S]{0,4000}?<img\b[^>]*>/gi,
+  )) {
+    const tag = m[0].match(/<img\b[^>]*>/i)?.[0];
+    if (!tag) continue;
+    const src =
+      attr(tag, 'src') ??
+      attr(tag, 'data-src') ??
+      (attr(tag, 'srcset') ?? attr(tag, 'data-srcset') ?? '').split(/[\s,]/).find(Boolean);
+    if (src) add(src, 1400);
+  }
+
+  // CSS custom properties used as the header mark (e.g. --default-logo-desktop: url(...)).
+  for (const m of html.matchAll(/--[\w-]*logo[\w-]*\s*:\s*url\(([^)]+)\)/gi)) {
+    const href = m[1]!.trim().replace(/^[\'"]|[\'"]$/g, '');
+    if (href) add(href, 1350);
   }
 
   // Filenames in the HTML (srcset, CSS, JSON) often carry the real wordmark when the
@@ -330,6 +349,24 @@ function logoCandidates(html: string, base: string): Array<{ url: string; score:
     .filter((x) => (seen.has(x.url) ? false : (seen.add(x.url), true)));
 }
 
+
+/** Inline SVGs in a header logo (no <img src>, so logoCandidates misses them). */
+function extractInlineLogoSvgs(html: string): string[] {
+  const out: string[] = [];
+  const blocks = html.matchAll(
+    /<(?:div|a|span|h1)[^>]*class="[^"]*\blogo\b[^"]*"[^>]*>[\s\S]{0,4000}?<svg\b[\s\S]*?<\/svg>/gi,
+  );
+  for (const m of blocks) {
+    const svg = m[0].match(/<svg\b[\s\S]*?<\/svg>/i)?.[0];
+    if (!svg) continue;
+    // Skip huge decorative drawings; header wordmarks are compact.
+    if (svg.length > 12_000) continue;
+    const colored = svg.replace(/currentColor/g, '#191816');
+    out.push(colored);
+  }
+  return out;
+}
+
 async function storeLogo(domain: string, url: string | null): Promise<string | null> {
   const home = url ?? `https://${domain}/`;
   const robotsRes = await get(new URL('/robots.txt', home).href).catch(() => null);
@@ -337,8 +374,24 @@ async function storeLogo(domain: string, url: string | null): Promise<string | n
   if (robots && !robots.allows(new URL(home).pathname || '/')) return null;
   const res = await get(home, 'text/html').catch(() => null);
   if (!res?.ok) return null;
-  const html = (await res.text()).slice(0, 400_000);
+  // Header logos often sit after a large inline CSS/JSON payload, so take enough of the document.
+  const html = (await res.text()).slice(0, 1_200_000);
   const base = res.url || home;
+  for (const svg of extractInlineLogoSvgs(html)) {
+    try {
+      const out = await toWebp(Buffer.from(svg));
+      if (!out) continue;
+      manifest.stores[domain] = {
+        from: `${base}#logo-svg`,
+        key: save('stores', domain, out.data),
+        w: out.w,
+        h: out.h,
+      };
+      return `${base}#logo-svg`;
+    } catch {
+      /* try the next inline mark, then URL candidates */
+    }
+  }
   const scored = logoCandidates(html, base);
   const manifestLink = scored.find((x) => x.score === -1);
   const cands = scored.filter((x) => x.score >= 0).map((x) => x.url);
