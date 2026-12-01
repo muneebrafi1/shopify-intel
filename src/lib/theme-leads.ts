@@ -11,6 +11,8 @@ export type ThemeLeadShot = {
   width: number;
   height: number;
   captured_at: string | null;
+  page_type?: string;
+  device?: string;
 };
 
 const leads = (catalog as { leads: Record<string, ThemeLeadShot[]> }).leads;
@@ -50,8 +52,8 @@ function mediaSrc(r2: string, sampleSrc?: string): string {
 export function leadThumbs(slug: string, sampleSrc?: string): Thumb[] {
   return (leads[slug] ?? []).map((s) => ({
     id: s.id,
-    page_type: 'home',
-    device: 'desktop',
+    page_type: s.page_type ?? 'home',
+    device: s.device ?? 'desktop',
     is_placeholder: false,
     captured_at: s.captured_at,
     image: {

@@ -37,6 +37,7 @@ import { detailHref, latestVersion, readPlateState } from '~/components/themes/p
 import { api, isApiError, orNotFound } from '~/server/api';
 import type { StoreListItem } from '~/server/api/v1/types';
 import { CORE_PAGE_TYPES, PAGE_TYPES, type PageType } from '~/lib/taxonomy';
+import { THEME_LEADS } from '~/lib/theme-leads';
 import { formatCount, formatDate } from '~/lib/format';
 
 const STORES_PAGE = 24;
@@ -68,7 +69,12 @@ const nextCursor = storesRes.meta.pagination?.next_cursor ?? null;
 // ---- Seen on: page types with captures, the current view and its lead capture's sections ----
 const curated = detail.curated_stores;
 const pageSet = new Set(curated.flatMap((c) => c.pages.map((p) => p.page_type)));
+const leadPage = THEME_LEADS[slug]?.[0]?.page_type;
 const pages: PageType[] = PAGE_TYPES.map((p) => p.slug).filter((p) => pageSet.has(p));
+if (leadPage && pages.includes(leadPage as PageType)) {
+  const rest = pages.filter((p) => p !== leadPage);
+  pages.splice(0, pages.length, leadPage as PageType, ...rest);
+}
 const plate = readPlateState(sp, pages.length ? pages : CORE_PAGE_TYPES);
 const keep = { cursor: cursor ?? null, p: listPage };
 const leadShot = curated

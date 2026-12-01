@@ -16,6 +16,7 @@ import { categoriesForSection } from './apps.ts';
 import { resolveAppId } from './stores.ts';
 import { jsonIds, pageTypeRef, sectionTypeRef } from './refs.ts';
 import { hasQualityFlags, SECTION_VISIBLE } from './quality.ts';
+import { HIDDEN_SECTION_IDS } from '../../lib/section-leads.ts';
 import {
   rankedCardsSql,
   screenshotDetails,
@@ -336,7 +337,8 @@ export async function listSections(ctx: Ctx, p: ListSectionsParams) {
     withFacets ? sectionFacets(ctx, f, quality) : Promise.resolve(noFacets()),
     p.type && withFacets ? sectionTypeInfos(ctx, [p.type]) : Promise.resolve([]),
   ]);
-  const page = items.slice(0, p.limit);
+  const visible = items.filter((it) => !HIDDEN_SECTION_IDS.has(it.id));
+  const page = visible.slice(0, p.limit);
   const last = page[page.length - 1];
   let nextCursor: string | null = null;
   if (items.length > p.limit && last) {

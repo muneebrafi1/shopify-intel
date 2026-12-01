@@ -1,0 +1,98 @@
+/**
+ * Section library curation: swap sale-led type tiles and drop sale-led crops from
+ * leading grids. Idempotent. Does not delete data.
+ */
+import catalog from '../../data/curation/section-leads.json' with { type: 'json' };
+
+export type SectionTypePreview = {
+  id: number;
+  domain: string;
+  name: string;
+  page_type: string;
+  device: 'desktop' | 'mobile';
+  r2: string;
+  width: number;
+  height: number;
+};
+
+const typePreviews = (catalog as { typePreviews: Record<string, SectionTypePreview> }).typePreviews;
+const hideIds = new Set((catalog as { hideSectionIds: number[] }).hideSectionIds);
+
+export const SECTION_TYPE_PREVIEWS = typePreviews;
+export const HIDDEN_SECTION_IDS = hideIds;
+
+function mediaSrc(r2: string, sampleSrc?: string): string {
+  const clean = r2.replace(/^\/+/, '');
+  if (sampleSrc && sampleSrc.startsWith('http')) {
+    const origin = sampleSrc.split('/media/')[0];
+    if (origin) return `${origin}/media/${clean}`;
+  }
+  return `/media/${clean}`;
+}
+
+function applyTypePreview<T extends { slug?: string; href?: string; preview?: Record<string, unknown> | null }>(
+  item: T,
+): T {
+  const slug = item.slug;
+  const lead = slug ? typePreviews[slug] : undefined;
+  if (!lead) return item;
+  const existing = (item.preview ?? {}) as Record<string, unknown>;
+  const sample =
+    existing.crop && typeof existing.crop === 'object'
+      ? (existing.crop as { src?: string }).src
+      : undefined;
+  const sectionHref = `${item.href ?? `/sections/${slug}`}/${lead.id}`;
+  const store = (existing.store && typeof existing.store === 'object' ? existing.store : {}) as Record<
+    string,
+    unknown
+  >;
+  return {
+    ...item,
+    preview: {
+      ...existing,
+      id: lead.id,
+      page_type: lead.page_type,
+      device: lead.device,
+      is_placeholder: false,
+      href: sectionHref,
+      store: {
+        ...store,
+        domain: lead.domain,
+        name: lead.name,
+        display_name: lead.name,
+      },
+      crop: {
+        src: mediaSrc(lead.r2, sample),
+        width: lead.width,
+        height: lead.height,
+        is_placeholder: false,
+      },
+    },
+  };
+}
+
+/** Apply type-preview swaps and hidden-id filters to listSectionTypes / listSections envelopes. */
+export function applySectionLeadCuration(method: string, payload: unknown): unknown {
+  if (!payload || typeof payload !== 'object') return payload;
+  const root = payload as Record<string, unknown>;
+  const data = (root.data ?? root) as Record<string, unknown> | undefined;
+  if (!data || typeof data !== 'object') return payload;
+
+  if (method === 'listSectionTypes' && Array.isArray(data.items)) {
+    const items = (data.items as { slug?: string }[]).map(applyTypePreview);
+    if (root.data && typeof root.data === 'object') {
+      return { ...root, data: { ...(root.data as object), items } };
+    }
+    return { ...root, items };
+  }
+
+  if (method === 'listSections' && Array.isArray(data.items)) {
+    const items = (data.items as { id?: number }[]).filter((it) => !hideIds.has(Number(it.id)));
+    if (root.data && typeof root.data === 'object') {
+      return { ...root, data: { ...(root.data as object), items } };
+    }
+    return { ...root, items };
+  }
+
+  return payload;
+}
