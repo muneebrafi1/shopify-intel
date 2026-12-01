@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 1 Dec 2026 (preview live on `feat/19-launch-prep`). Update this file before stopping for any
+_Last updated: 2 Dec 2026 (preview live on `feat/19-launch-prep`). Update this file before stopping for any
 reason._
 
 ## Status
@@ -12,16 +12,17 @@ and production launch are still deferred. Do not provision a second preview D1 o
 - **Preview:** https://vitrine-preview.iammuneebrafi.workers.dev (`PUBLIC_NOINDEX=1`, Worker name
   `vitrine-preview`, D1 `vitrine-preview`, R2 `vitrine-preview-media`). Pushes go to
   `feat/19-launch-prep` only, never `main`.
-- **Current preview data (1 Dec 2026, after Round 37 content, Round 38 polish, and Round 39 launch-readiness):** live `/api/v1/meta`
-  is 1,621 stores scanned, 982 curated, 983 captured, 5,807 screenshots, 42,594 sections, 531 apps,
+- **Current preview data (2 Dec 2026, after Round 49 content and leftover title/OG/chip-scroller fixes):** live `/api/v1/meta`
+  is 1,641 stores scanned, 1,002 curated, 1,003 captured, 5,927 screenshots, 43,324 sections, 531 apps,
   20 official themes, 84 comparisons, 12 teardowns. `data_version` is `1f30fcb71000`. Remote
-  `crawl_last_at` is kept at 2026-11-27 18:40 PKT (`2026-11-27T13:40:32.498Z`) by
-  `d1-sync --keep-remote-crawl`. Branch `feat/19-launch-prep` (do not merge to `main`). Latest
-  snapshots: `/home/box/preview/p38/p38-r38.sqlite` (search index includes official theme names)
-  and `/home/box/preview/p37/p37-r37.sqlite` (R37 content batch of 25 stores). `p16-r16.sqlite`
-  and `p36-r36.sqlite` must stay untouched. Visible official-theme galleries after hide lists
-  include Dawn 43 (still short of 48). Letter tiles remain for kinto-usa.com, goodhoodstore.com,
-  percivalclo.com, alaglow.com and collectivco.com. Round 39 did not change counts: it tightens SEO/a11y/perf, extends `npm run ops:smoke`, and adds a brand/domain switch checklist in `docs/LAUNCH.md` so a rename is a `src/config/site.ts` change (plus OG regenerate), not a code hunt. HTTP `X-Vitrine-*` header names stay as operational telemetry.
+  `crawl_last_at` is kept by `d1-sync --keep-remote-crawl`. Branch `feat/19-launch-prep` (do not merge to `main`). Latest
+  snapshots: `/home/box/preview/p49/p49-r49.sqlite` (R49 content batch of 20 stores) and
+  `/home/box/preview/p37/p37-r37.sqlite` (R37 content batch of 25 stores). `p16-r16.sqlite`
+  and `p36-r36.sqlite` must stay untouched. Letter tiles remain for kinto-usa.com, goodhoodstore.com,
+  percivalclo.com, alaglow.com, collectivco.com, cultiver.com and margarethowell.co.uk. Round 49
+  also splits hyphen-less derived titles (Magic Spoon, Beam Minerals), shows a display category
+  on store OG images instead of a slug, and gives theme chips their own scroller on a phone so
+  they no longer share one with “Usually on”.
 - **User-facing (preview):** Mobbin-style curation on theme store galleries, mixed section-type
   grids, the home “Latest captures” wall, similar-stores rails, and section more-like-this rails
   (sale-led first screens hidden or swapped to a collection/product capture; short rails refill

@@ -30,6 +30,38 @@ const INK3 = '#71717a';
 const LINE = '#e4e4e7';
 const BG = '#ffffff';
 const FONT = 'Inter, Instrument Sans, sans-serif';
+
+const CATEGORY_NAMES = {
+  apparel: 'Apparel',
+  'home-and-garden': 'Home & garden',
+  'food-and-drink': 'Food & drink',
+  beauty: 'Beauty',
+  jewelry: 'Jewelry',
+  'bags-and-accessories': 'Bags & accessories',
+  'health-and-wellness': 'Health & wellness',
+  footwear: 'Footwear',
+  'sports-and-outdoors': 'Sports & outdoors',
+  'kids-and-baby': 'Kids & baby',
+  'toys-and-hobbies': 'Toys & hobbies',
+  pets: 'Pets',
+  activewear: 'Activewear',
+  electronics: 'Electronics',
+};
+
+function categoryDisplayName(slugOrName) {
+  if (!slugOrName) return '';
+  const raw = String(slugOrName).trim();
+  if (!raw) return '';
+  const mapped = CATEGORY_NAMES[raw.toLowerCase()];
+  if (mapped) return mapped;
+  if (!raw.includes('-') && /[A-Z&]/.test(raw)) return raw;
+  return raw
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((w) => (w === 'and' ? '&' : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()))
+    .join(' ');
+}
+
 const MONO = 'Geist, Geist Mono, IBM Plex Mono, DejaVu Sans Mono, monospace';
 
 const { values } = parseArgs({
@@ -378,7 +410,7 @@ for (const s of storeList) {
   await writeCard(`og/store/${s.domain}.jpg`, {
     eyebrow: 'Store',
     title: s.name || s.domain,
-    meta: [s.category, s.country, s.domain].filter(Boolean).join('  ·  '),
+    meta: [categoryDisplayName(s.category), s.country, s.domain].filter(Boolean).join('  ·  '),
     footer: s.domain.toUpperCase(),
     logo: latestIcon('store', s.domain),
     shots: [latestShot(s.domain)].filter(Boolean),

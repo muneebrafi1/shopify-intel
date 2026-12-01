@@ -115,7 +115,76 @@ function titleCaseWord(word: string): string {
   return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
 }
 
-/** "auraframes.com" → "Auraframes"; "domum-design.com" → "Domum Design". */
+/** Short connectors allowed only between longer words. */
+const SHORT_WORDS = new Set(['and', 'the', 'for', 'with', 'in', 'of', 'by']);
+
+/**
+ * Dictionary used to split concatenated domain labels ("magicspoon" → "Magic Spoon").
+ * Length-4+ English words plus a few brand-common stems; unknown labels stay one word.
+ */
+const COMPOUND_WORDS = new Set([
+  ...SHORT_WORDS,
+  'active', 'agent', 'all', 'aura', 'bar', 'bare', 'base', 'beam', 'beauty', 'bell',
+  'blue', 'bone', 'bones', 'book', 'books', 'bottle', 'box', 'bright', 'brook',
+  'camp', 'candle', 'care', 'car', 'cars', 'city', 'clean', 'cloth', 'club', 'coffee',
+  'common', 'cook', 'cookware', 'cozy', 'craft', 'cream', 'dark', 'design', 'door',
+  'drink', 'drinks', 'dry', 'east', 'element', 'elements', 'estate', 'farm', 'field',
+  'fire', 'folk', 'food', 'form', 'frame', 'frames', 'free', 'fresh', 'friend',
+  'friends', 'full', 'garden', 'gate', 'gold', 'good', 'goods', 'green', 'grove',
+  'hair', 'hand', 'happy', 'hard', 'head', 'heart', 'hello', 'high', 'hill', 'home',
+  'honey', 'house', 'howdy', 'iron', 'island', 'kind', 'king', 'kitchen', 'lab',
+  'labs', 'land', 'leaf', 'life', 'light', 'line', 'linen', 'little', 'live', 'long',
+  'love', 'made', 'magazine', 'magic', 'mark', 'market', 'matcha', 'mellow', 'mill',
+  'mineral', 'minerals', 'momentous', 'moon', 'nest', 'new', 'night', 'north',
+  'ocean', 'official', 'open', 'other', 'others', 'outdoor', 'outdoors', 'over',
+  'paper', 'park', 'period', 'petite', 'plant', 'play', 'plus', 'point', 'port',
+  'press', 'pride', 'prime', 'protein', 'proteins', 'pure', 'rain', 'rare', 'real',
+  'rich', 'ridge', 'rise', 'river', 'road', 'room', 'rose', 'sacred', 'salt', 'sand',
+  'sea', 'seed', 'self', 'shop', 'side', 'skin', 'sky', 'snow', 'soft', 'south',
+  'space', 'spoon', 'star', 'state', 'steel', 'stone', 'store', 'story', 'studio',
+  'supply', 'tea', 'textile', 'theory', 'time', 'tree', 'true', 'twine', 'valley',
+  'view', 'vital', 'voice', 'voices', 'ware', 'water', 'wear', 'well', 'west',
+  'white', 'wide', 'wild', 'wind', 'wine', 'wood', 'work', 'works', 'world', 'yard',
+]);
+
+/** Split "magicspoon" into ["magic", "spoon"] when every part is in the dictionary. */
+export function splitCompoundLabel(label: string): string[] {
+  const s = label.toLowerCase();
+  if (s.length < 8) return [s];
+  const memo = new Map<number, string[] | null>();
+  const walk = (i: number): string[] | null => {
+    if (i === s.length) return [];
+    const hit = memo.get(i);
+    if (hit !== undefined) return hit;
+    let best: string[] | null = null;
+    for (let j = i + 1; j <= s.length; j++) {
+      const part = s.slice(i, j);
+      const ok =
+        COMPOUND_WORDS.has(part) &&
+        (part.length >= 4 || SHORT_WORDS.has(part));
+      if (!ok) continue;
+      const rest = walk(j);
+      if (!rest) continue;
+      const next = [part, ...rest];
+      if (
+        !best ||
+        next.length < best.length ||
+        (next.length === best.length && part.length > best[0]!.length)
+      ) {
+        best = next;
+      }
+    }
+    memo.set(i, best);
+    return best;
+  };
+  const parts = walk(0);
+  if (!parts || parts.length < 2) return [s];
+  const long = parts.filter((p) => p.length >= 4).length;
+  if (long === 0) return [s];
+  return parts;
+}
+
+/** "magicspoon.com" → "Magic Spoon"; "domum-design.com" → "Domum Design". */
 export function brandTitleFromDomain(domain: string): string {
   const host = displayDomain(domain);
   const labels = host.split('.').filter(Boolean);
@@ -123,8 +192,42 @@ export function brandTitleFromDomain(domain: string): string {
     labels.pop();
   }
   const sld = labels[labels.length - 1] ?? host;
-  const words = sld.split(/[-_]+/).filter(Boolean).map(titleCaseWord);
+  const chunks = sld.split(/[-_]+/).filter(Boolean);
+  const words = chunks.flatMap((chunk) => splitCompoundLabel(chunk)).map(titleCaseWord);
   return words.join(' ') || host;
+}
+
+/** "toys-and-hobbies" or "Toys & hobbies" → "Toys & hobbies". */
+const CATEGORY_NAMES: Record<string, string> = {
+  apparel: 'Apparel',
+  'home-and-garden': 'Home & garden',
+  'food-and-drink': 'Food & drink',
+  beauty: 'Beauty',
+  jewelry: 'Jewelry',
+  'bags-and-accessories': 'Bags & accessories',
+  'health-and-wellness': 'Health & wellness',
+  footwear: 'Footwear',
+  'sports-and-outdoors': 'Sports & outdoors',
+  'kids-and-baby': 'Kids & baby',
+  'toys-and-hobbies': 'Toys & hobbies',
+  pets: 'Pets',
+  activewear: 'Activewear',
+  electronics: 'Electronics',
+};
+
+export function categoryDisplayName(slugOrName: string | null | undefined): string | null {
+  if (!slugOrName) return null;
+  const raw = slugOrName.trim();
+  if (!raw) return null;
+  const mapped = CATEGORY_NAMES[raw.toLowerCase()];
+  if (mapped) return mapped;
+  if (!raw.includes('-') && /[A-Z&]/.test(raw)) return raw;
+  return raw
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((w) => (w === 'and' ? '&' : titleCaseWord(w)))
+    .join(' ')
+    .replace('& ', '& ');
 }
 
 /**
