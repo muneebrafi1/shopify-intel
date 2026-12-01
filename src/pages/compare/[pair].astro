@@ -283,12 +283,12 @@ const board = [a, b].map((s) => ({
   reviews: isApp ? cmp.apps![s.side].app.reviews : null,
 }));
 const sections: Array<[string, string]> = [
+  ['summary', 'In short'],
   ['stage', 'Seen on'],
   ['facts', 'Facts'],
   ['overlap', 'Overlap'],
   ...(cmp.themes && cmp.shared_apps.length > 0 ? [['stacks', 'Apps'] as [string, string]] : []),
   ['pricing', isApp ? 'Plans' : 'Price'],
-  ['summary', 'In short'],
 ];
 ---
 
@@ -310,6 +310,72 @@ const sections: Array<[string, string]> = [
       ]}
     />
     <CompareHead cmp={cmp} meta={meta} sections={sections} />
+    <section class="cmp__block cmp__summary" id="summary" aria-labelledby="summary-title">
+      <div class="cmp__summary-main">
+        <SectionHeader id="summary-title" title="In short" />
+        <div class="cmp__board">
+          {board.map((s, i) => (
+            <>
+              {i === 1 && (
+                <span class="cmp__board-vs" aria-hidden="true">
+                  vs
+                </span>
+              )}
+              <a class="cmp__board-side" href={s.href}>
+                {s.kind === 'theme' ? (
+                  <ThemeMark slug={s.slug} name={s.name} size={28} />
+                ) : (
+                  <AppIcon src={s.iconUrl} name={s.name} size={28} eager />
+                )}
+                <span class="cmp__board-id">
+                  <span class="cmp__board-name">{s.name}</span>
+                  <span class="cmp__board-facts">
+                    {s.rating != null && (
+                      <span>★ {s.rating.toFixed(1)}</span>
+                    )}
+                    <span>{s.price}</span>
+                    <span class="num">{formatCount(s.stores)} stores</span>
+                  </span>
+                </span>
+              </a>
+            </>
+          ))}
+        </div>
+        <ul class="cmp__facts">
+          {factSentences(cmp).map((f) => (
+            <li>
+              <span class="cmp__dot" aria-hidden="true" />
+              <span>{f}</span>
+            </li>
+          ))}
+        </ul>
+        <SourceNote
+          class="cmp__note"
+          source={
+            isApp
+              ? `${scan?.label ?? 'our scan'}; ratings, plans and prices from each Shopify App Store listing${appStoreChecked ? `, checked ${formatDate(appStoreChecked)}` : ''}`
+              : `${scan?.label ?? 'our scan'}; prices and vendors are editorial, from each theme’s listing`
+          }
+        />
+      </div>
+      <nav class="cmp__alts" aria-label="Alternatives">
+        <p class="eyebrow">Looking for a replacement?</p>
+        {[a, b].map((s) => (
+          <a href={s.alternativesHref} class="cmp__alt">
+            {s.kind === 'theme' ? (
+              <ThemeMark slug={s.slug} name={s.name} size={32} />
+            ) : (
+              <AppIcon src={s.iconUrl} name={s.name} size={32} />
+            )}
+            <span class="cmp__alt-text">
+              <span class="cmp__alt-k">Alternatives to</span>
+              <span class="cmp__alt-name">{s.name}</span>
+            </span>
+            <Icon name="arrow-right" size={16} />
+          </a>
+        ))}
+      </nav>
+    </section>
   </div>
 
   <div class="cmp__stage">
@@ -396,72 +462,6 @@ const sections: Array<[string, string]> = [
       </Diptych>
     </section>
 
-    <section class="cmp__block cmp__summary" id="summary" aria-labelledby="summary-title">
-      <div class="cmp__summary-main">
-        <SectionHeader id="summary-title" title="In short" />
-        <div class="cmp__board">
-          {board.map((s, i) => (
-            <>
-              {i === 1 && (
-                <span class="cmp__board-vs" aria-hidden="true">
-                  vs
-                </span>
-              )}
-              <a class="cmp__board-side" href={s.href}>
-                {s.kind === 'theme' ? (
-                  <ThemeMark slug={s.slug} name={s.name} size={28} />
-                ) : (
-                  <AppIcon src={s.iconUrl} name={s.name} size={28} eager />
-                )}
-                <span class="cmp__board-id">
-                  <span class="cmp__board-name">{s.name}</span>
-                  <span class="cmp__board-facts">
-                    {s.rating != null && (
-                      <span>★ {s.rating.toFixed(1)}</span>
-                    )}
-                    <span>{s.price}</span>
-                    <span class="num">{formatCount(s.stores)} stores</span>
-                  </span>
-                </span>
-              </a>
-            </>
-          ))}
-        </div>
-        <ul class="cmp__facts">
-          {factSentences(cmp).map((f) => (
-            <li>
-              <span class="cmp__dot" aria-hidden="true" />
-              <span>{f}</span>
-            </li>
-          ))}
-        </ul>
-        <SourceNote
-          class="cmp__note"
-          source={
-            isApp
-              ? `${scan?.label ?? 'our scan'}; ratings, plans and prices from each Shopify App Store listing${appStoreChecked ? `, checked ${formatDate(appStoreChecked)}` : ''}`
-              : `${scan?.label ?? 'our scan'}; prices and vendors are editorial, from each theme’s listing`
-          }
-        />
-      </div>
-      <nav class="cmp__alts" aria-label="Alternatives">
-        <p class="eyebrow">Looking for a replacement?</p>
-        {[a, b].map((s) => (
-          <a href={s.alternativesHref} class="cmp__alt">
-            {s.kind === 'theme' ? (
-              <ThemeMark slug={s.slug} name={s.name} size={32} />
-            ) : (
-              <AppIcon src={s.iconUrl} name={s.name} size={32} />
-            )}
-            <span class="cmp__alt-text">
-              <span class="cmp__alt-k">Alternatives to</span>
-              <span class="cmp__alt-name">{s.name}</span>
-            </span>
-            <Icon name="arrow-right" size={16} />
-          </a>
-        ))}
-      </nav>
-    </section>
 
     <section class="cmp__block" aria-labelledby="next-title">
       <SectionHeader
@@ -557,6 +557,7 @@ const sections: Array<[string, string]> = [
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-8);
+    padding-top: var(--space-6);
   }
   .cmp__block:not(#facts) {
     content-visibility: auto;
