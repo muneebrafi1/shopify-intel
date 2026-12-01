@@ -70,8 +70,7 @@ export function tidyStoreSubtitle(subtitle: string | null | undefined): string |
   const tail = split ? split[2] : '';
   let name = head.replace(/\s+theme\s+theme$/i, ' theme');
   const core = name.replace(/\s+theme$/i, '').trim();
-  const isHandle = /^[a-z0-9._-]+(?:\/[a-z0-9._-]+)*\/?$/i.test(core) && /[-/]/.test(core);
-  if (isHandle) name = 'Custom theme';
+  if (isInternalThemeName(core)) name = 'Custom theme';
   return name + tail;
 }
 
@@ -238,6 +237,48 @@ export function storeDisplayName(name: string | null | undefined, domain: string
   const trimmed = (name ?? '').trim();
   if (trimmed && !isRawDomainLabel(trimmed, domain)) return trimmed;
   return brandTitleFromDomain(domain);
+}
+
+/**
+ * Merchant deploy labels that should not appear as a theme name: git refs
+ * (`release/1.45.1`, `repo/main`), working titles (`[Production] BFCM 11/26`),
+ * and version-led strings (`1.8.4 - UK Specific`). Official theme names win
+ * separately in displayThemeName.
+ */
+const INTERNAL_THEME_NAME =
+  /^\[|\b(production|staging|uat|bfcm|black friday|cyber|post[- ]sale|copy of|backup|refs\/|branch|github|live|form submit|untitled|draft)\b|\d{1,2}[/-]\d{1,2}\b|^main\b|\/main$/i;
+const THEME_PATH_HANDLE = /^[a-z0-9._-]+(?:\/[a-z0-9._-]+){1,}\/?$/i;
+const THEME_REF_PREFIX = /^(release|hotfix|feature|bugfix|develop|refs)[\/:]/i;
+const THEME_VERSION_LED = /^v?\d+\.\d+(?:\.\d+)*(?:\s|$| - )/i;
+
+export function isInternalThemeName(raw: string | null | undefined): boolean {
+  const name = raw?.trim() ?? '';
+  if (!name) return true;
+  if (INTERNAL_THEME_NAME.test(name)) return true;
+  if (THEME_PATH_HANDLE.test(name)) return true;
+  if (THEME_REF_PREFIX.test(name)) return true;
+  if (THEME_VERSION_LED.test(name)) return true;
+  return false;
+}
+
+/** Visible theme label: official name, else a real theme name, else "Custom theme". */
+export function displayThemeName(opts: {
+  officialName?: string | null;
+  rawName?: string | null;
+  label?: string | null;
+  isCustom?: boolean;
+}): string {
+  const official = opts.officialName?.trim();
+  if (official) return official;
+  if (opts.isCustom) return 'Custom theme';
+  for (const value of [opts.rawName, opts.label]) {
+    const raw = value?.trim();
+    if (!raw) continue;
+    if (raw === 'Custom theme' || raw === 'Theme not detected') return raw;
+    if (isInternalThemeName(raw)) return 'Custom theme';
+    return raw;
+  }
+  return 'Custom theme';
 }
 
 /** Retitle store refs on a cached payload so list/detail HTML picks up brand titles. */

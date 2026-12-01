@@ -80,6 +80,10 @@ const DISMISS_SELECTORS = [
   '.privy-dismiss-content',
   '.modal [aria-label*="close" i]',
   'button.popup-close',
+  '[class*="sleeknote" i] button',
+  '[class*="sleeknote" i] [aria-label*="close" i]',
+  '[class*="announcement" i] button[aria-label*="close" i]',
+  '[class*="announcement" i] [aria-label="Close"]',
 ];
 
 /** Third-party widgets that float over the page; hidden, never interacted with. */
@@ -92,7 +96,9 @@ const HIDE_CSS = `
   .fb_dialog, #smile-ui-container, #smile-ui-lite-launcher-frame-container, #ps__widget,
   #shopify-section-popup, .geolocation-popup, #recover-popup, [id*="cookie-banner" i],
   pandectes-cmp, #pandectes-banner, #cmplz-cookiebanner-container, .termly-styles-root,
-  #truste-consent-track, #cookie-law-info-bar, .cky-consent-container, #ccc {
+  #truste-consent-track, #cookie-law-info-bar, .cky-consent-container, #ccc,
+  iframe[src*="sleeknote" i], [class*="sleeknote" i], [id*="sleeknote" i],
+  [class*="sn-popup" i], [id*="sn_overlay" i] {
     display: none !important;
   }
   html, body { overflow: visible !important; }
@@ -104,23 +110,99 @@ async function dismissOverlays(page: Page) {
     if (await el.isVisible().catch(() => false)) await el.click({ timeout: 1500 }).catch(() => {});
   }
   await page.keyboard.press('Escape').catch(() => {});
+  // Sleeknote and similar geo dialogs often live in a cross-origin or same-origin iframe.
+  for (const frame of page.frames()) {
+    if (frame === page.mainFrame()) continue;
+    for (const sel of [
+      '[aria-label*="close" i]',
+      'button[aria-label*="close" i]',
+      'button:has-text("×")',
+      'button:has-text("✕")',
+      '[class*="close" i]',
+    ]) {
+      const el = frame.locator(sel).first();
+      if (await el.isVisible().catch(() => false)) await el.click({ timeout: 1500 }).catch(() => {});
+    }
+    await frame.evaluate(() => {
+      const re = /your location is set|select location|update your location|we think you.?re in/i;
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>('button, [role="button"], a, div'))) {
+        const r = el.getBoundingClientRect();
+        if (r.width < 16 || r.height < 16 || r.width > 80 || r.height > 80) continue;
+        const label = `${el.getAttribute('aria-label') ?? ''} ${el.textContent ?? ''}`.trim();
+        if (/close|×|✕/i.test(label)) {
+          (el as HTMLElement).click();
+          return;
+        }
+      }
+      for (const el of Array.from(document.body?.querySelectorAll<HTMLElement>('*') ?? [])) {
+        if (re.test((el.innerText || '').slice(0, 400))) {
+          const root = el.closest('[role="dialog"], [class*="popup" i], [class*="modal" i], body');
+          (root as HTMLElement | null)?.style.setProperty('display', 'none', 'important');
+        }
+      }
+    }).catch(() => {});
+  }
   await page.addStyleTag({ content: HIDE_CSS }).catch(() => {});
+  // Hide large fixed/absolute iframes that cover the first fold (Sleeknote, similar widgets).
+  await page.evaluate(() => {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    for (const iframe of Array.from(document.querySelectorAll('iframe'))) {
+      const r = iframe.getBoundingClientRect();
+      const cs = getComputedStyle(iframe);
+      const covers = r.width * r.height > vw * vh * 0.15;
+      const overlay =
+        (cs.position === 'fixed' || cs.position === 'absolute') && r.height > 120 && r.width > 200;
+      if (covers || overlay) iframe.style.setProperty('display', 'none', 'important');
+    }
+  }).catch(() => {});
   // Anything else that floats over the page outside the theme's header: chat bubbles, promo
   // modals, geo popups. Fixed elements inside header-group sections (sticky headers) stay.
   await page.evaluate(() => {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
+    const locRe = /select location|your location is set|update your location|we think you.?re in/i;
     for (const el of Array.from(document.body.querySelectorAll<HTMLElement>('*'))) {
       const cs = getComputedStyle(el);
-      if (cs.position !== 'fixed') continue;
-      if (el.closest('.shopify-section-group-header-group, header')) continue;
+      if (cs.position !== 'fixed' && cs.position !== 'absolute' && cs.position !== 'sticky') continue;
+      const inHeader = !!el.closest('.shopify-section-group-header-group, header');
       const r = el.getBoundingClientRect();
       const z = Number.parseInt(cs.zIndex, 10) || 0;
+      const text = (el.innerText || '').slice(0, 400);
+      // Location / geo sheets are often position:absolute and sit over the first fold.
+      if (locRe.test(text) && r.height > 80) {
+        el.style.setProperty('display', 'none', 'important');
+        continue;
+      }
+      if (inHeader || cs.position === 'sticky') continue;
       // Consent tools often mount a zero-size custom element whose shadow root draws the dialog.
       if ((r.width === 0 || r.height === 0) && !(el.shadowRoot && z >= 1000)) continue;
       const covers = (r.width * r.height) / (vw * vh) > 0.15;
-      if (covers || z >= 1000 || r.width < vw * 0.6)
+      if (covers || z >= 1000 || (cs.position === 'fixed' && r.width < vw * 0.6))
         el.style.setProperty('display', 'none', 'important');
+    }
+    // Sleeknote (and similar) mounts a 0×0 custom-element host; the dialog is painted
+    // from an open shadow root, so light-DOM querySelectorAll never sees it. Its
+    // :host { display:block !important } also beats an inline display:none, so remove.
+    for (const el of Array.from(document.body.querySelectorAll<HTMLElement>('*'))) {
+      if (/^sleeknote/i.test(el.tagName)) {
+        el.remove();
+        continue;
+      }
+      if (!el.shadowRoot) continue;
+      const hr = el.getBoundingClientRect();
+      if (hr.width >= 8 && hr.height >= 8) continue;
+      for (const child of Array.from(el.shadowRoot.querySelectorAll<HTMLElement>('*'))) {
+        const childCs = getComputedStyle(child);
+        const cr = child.getBoundingClientRect();
+        if (
+          (childCs.position === 'fixed' || childCs.position === 'absolute') &&
+          cr.width * cr.height > vw * vh * 0.15
+        ) {
+          el.remove();
+          break;
+        }
+      }
     }
     document.documentElement.style.setProperty('overflow', 'visible', 'important');
     document.body.style.setProperty('overflow', 'visible', 'important');

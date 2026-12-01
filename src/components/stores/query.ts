@@ -10,6 +10,8 @@
  *  - all: always the table. Most detected stores have no capture, so a card grid would be a
  *    wall of empty wells; `view` is ignored.
  */
+import { displayThemeName } from '~/lib/format';
+
 export const STORE_SORTS = [
   { value: 'best', label: 'Best' },
   { value: 'rank', label: 'Tranco rank' },
@@ -126,17 +128,11 @@ export const themeName = (t: {
   name: string | null;
   label: string;
   theme?: { name: string } | null;
-}) => {
-  if (t.theme?.name) return t.theme.name;
-  // Raw theme names are often a merchant's working label ("[Production] BFCM 11/26",
-  // "Nov 14 — Form submit 10"): show those as a custom theme instead of leaking the label.
-  const pick = (value?: string | null) => {
-    const raw = value?.trim();
-    if (!raw) return null;
-    if (INTERNAL_THEME_LABEL.test(raw)) return 'Custom theme';
-    return raw;
-  };
-  return pick(t.name) ?? pick(t.label) ?? 'Custom theme';
-};
-const INTERNAL_THEME_LABEL =
-  /^\[|\b(production|staging|uat|bfcm|black friday|cyber|post[- ]sale|copy of|backup|refs\/|branch|github|live|form submit|untitled|draft)\b|\d{1,2}[/-]\d{1,2}\b|^main\b|\/main$/i;
+  is_custom?: boolean;
+}) =>
+  displayThemeName({
+    officialName: t.theme?.name,
+    rawName: t.name,
+    label: t.label,
+    isCustom: t.is_custom,
+  });

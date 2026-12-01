@@ -4,8 +4,11 @@ import {
   brandTitleFromDomain,
   categoryDisplayName,
   displayDomain,
+  displayThemeName,
+  isInternalThemeName,
   splitCompoundLabel,
   storeDisplayName,
+  tidyStoreSubtitle,
 } from '../../src/lib/format.ts';
 
 describe('storeDisplayName', () => {
@@ -61,5 +64,36 @@ describe('storeDisplayName', () => {
     expect(categoryDisplayName('Apparel')).toBe('Apparel');
     expect(categoryDisplayName('Home & garden')).toBe('Home & garden');
     expect(categoryDisplayName(null)).toBeNull();
+  });
+});
+
+describe('displayThemeName', () => {
+  it('hides release, branch, and version-led deploy names', () => {
+    expect(displayThemeName({ rawName: 'release/1.45.1' })).toBe('Custom theme');
+    expect(displayThemeName({ rawName: 'iron-heart-superco/main-ci' })).toBe('Custom theme');
+    expect(displayThemeName({ rawName: 'nootrotheme/master' })).toBe('Custom theme');
+    expect(displayThemeName({ rawName: 'secretlab-store/store/us' })).toBe('Custom theme');
+    expect(displayThemeName({ rawName: '1.8.4 - UK Specific' })).toBe('Custom theme');
+    expect(displayThemeName({ rawName: 'shopify/shopify' })).toBe('Custom theme');
+    expect(isInternalThemeName('BURGA_THEME/v2/expansion/ROW-CONTEXT')).toBe(true);
+  });
+
+  it('prefers the official theme name even when the deploy label is messy', () => {
+    expect(displayThemeName({ officialName: 'Dawn', rawName: 'theme-palomawool/main-dawn' })).toBe(
+      'Dawn',
+    );
+    expect(displayThemeName({ officialName: 'Prestige', rawName: 'flamingo-estate-web/master' })).toBe(
+      'Prestige',
+    );
+  });
+
+  it('hides a custom-theme deploy label and keeps a real third-party name', () => {
+    expect(displayThemeName({ rawName: 'Jade Trau 2025 | OPTIMIZATION | Webinopoly', isCustom: true })).toBe(
+      'Custom theme',
+    );
+    expect(displayThemeName({ rawName: 'Luxe', isCustom: false })).toBe('Luxe');
+    expect(displayThemeName({ rawName: 'Palo Alto' })).toBe('Palo Alto');
+    expect(displayThemeName({ rawName: 'Pipeline' })).toBe('Pipeline');
+    expect(tidyStoreSubtitle('release/1.45.1 theme · 4 apps')).toBe('Custom theme · 4 apps');
   });
 });
