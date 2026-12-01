@@ -13,7 +13,12 @@ interface Props {
   class?: string;
 }
 const { types, class: className } = Astro.props;
-const items = types.filter((t) => t.preview && t.count > 0).slice(0, 10);
+const preferred = ['hero', 'header', 'slideshow', 'image-with-text', 'featured-collection', 'product-grid', 'buy-box'];
+const withPreview = types.filter((t) => t.preview && t.count > 0);
+const items = [
+  ...preferred.flatMap((slug) => withPreview.filter((t) => t.slug === slug)),
+  ...withPreview.filter((t) => !preferred.includes(t.slug)),
+].slice(0, 10);
 ---
 
 {items.length > 1 && (
