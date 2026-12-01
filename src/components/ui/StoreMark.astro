@@ -22,13 +22,16 @@ const initial = (name || domain)
   .trim()
   .charAt(0)
   .toUpperCase();
-const logo = storeLogo(domain);
+const raw = storeLogo(domain);
+// A very tall mark (e.g. a vertical wordmark) shrinks to an unreadable
+// sliver inside a 32–56px-tall tile; fall back to the initial instead.
+const logo = raw && raw.w / raw.h >= 0.5 ? raw : null;
 const aspect = logo ? logo.w / logo.h : 1;
 const wide = aspect > 1.35;
 const tileW = wide ? Math.round(size * Math.min(1.85, Math.max(1.35, aspect))) : size;
 const tileH = size;
 const radius = Math.max(4, Math.round(Math.min(tileW, tileH) * 0.2));
-const pad = wide ? '6%' : aspect < 0.75 ? '8%' : '12%';
+const pad = wide ? '6%' : '12%';
 ---
 
 <span

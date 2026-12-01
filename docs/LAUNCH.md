@@ -7,7 +7,9 @@ A noindex `workers.dev` preview is already live at
 https://vitrine-preview.iammuneebrafi.workers.dev (Worker `vitrine-preview`, D1 `vitrine-preview`,
 R2 `vitrine-preview-media`, `PUBLIC_NOINDEX=1`). Real captures are in that bucket and
 `SHOW_CAPTURE_PREVIEW_NOTICE` is already `false` on `feat/19-launch-prep`. Do not provision a
-second preview D1 or R2. The steps below are for the production cut after merge.
+second preview D1 or R2. As of 1 Dec 2026 the preview `/api/v1/meta` counts are 1,621 scanned /
+982 curated / 983 captured / 5,807 screenshots / 42,594 sections (see `docs/HANDOFF.md` for
+branch, snapshots, and leftovers). The steps below are for the production cut after merge.
 
 ## 1. Pre-launch config & brand (skip for a temporary `workers.dev` preview)
 
