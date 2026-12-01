@@ -3,16 +3,21 @@
  * Uses already-cached listStores / listSections envelopes (theme galleries, category grids,
  * mixed type lists) so a page-cache HIT can still show a healthy rail after hides.
  */
+import rails from '../../data/curation/related-rails.json' with { type: 'json' };
 import { applyStorePreview, THEME_LEAD_AVOID, THEME_STORE_PREVIEWS } from './theme-leads.ts';
 import { HIDDEN_SECTION_IDS } from './section-leads.ts';
 import type { SectionCard, SimilarStore, StoreListItem } from '../server/api/v1/types.ts';
+
+const SALE_LED_HOMES = new Set((rails as { saleLedHomes: string[] }).saleLedHomes);
 
 export const SIMILAR_TARGET = 6;
 export const MORE_TARGET = 8;
 
 export function isShowableStore(domain: string | undefined | null): boolean {
   if (!domain) return false;
-  return !THEME_LEAD_AVOID.has(domain) || Boolean(THEME_STORE_PREVIEWS[domain]);
+  if (THEME_STORE_PREVIEWS[domain]) return true;
+  if (THEME_LEAD_AVOID.has(domain) || SALE_LED_HOMES.has(domain)) return false;
+  return true;
 }
 
 function asSimilar(store: StoreListItem, themeSlug?: string | null): SimilarStore {
@@ -34,13 +39,16 @@ export function refillSimilarStores(
   current: { domain: string; themeSlug?: string | null },
   target = SIMILAR_TARGET,
 ): SimilarStore[] {
+  const kept = existing.filter(
+    (s) => isShowableStore(s.store.domain) && s.store.is_curated && s.store.preview,
+  );
   const seen = new Set(
-    existing
+    kept
       .map((s) => s.store.domain)
       .filter(Boolean)
       .concat(current.domain),
   );
-  const out = [...existing];
+  const out = [...kept];
   const push = (item: StoreListItem) => {
     if (out.length >= target) return;
     if (!isShowableStore(item.domain) || seen.has(item.domain)) return;
