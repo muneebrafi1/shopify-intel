@@ -201,15 +201,10 @@ for (const c of detail.comparisons) {
   seenPairs.add(c.href);
   const other = c.a.slug === app.slug ? c.b : c.a;
   const otherItem = altItems.find((i) => i.app?.slug === other.slug);
-  const shared = c.shared_stores ?? otherItem?.shared_stores;
   pairs.push({
     href: c.href,
     a: { name, iconUrl: app.icon_url },
     b: { name: otherItem?.app?.short_name ?? other.name, iconUrl: other.icon_url },
-    note:
-      typeof shared === 'number'
-        ? `${shared} ${shared === 1 ? 'store runs' : 'stores run'} both`
-        : c.reason || null,
   });
 }
 
@@ -321,7 +316,13 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 
     <header class="head">
       <div class="head__id">
-        <AppIcon src={app.icon_url} name={name} size={64} class="head__icon" vt={`app-${app.slug}`} />
+        <AppIcon
+          src={app.icon_url}
+          name={name}
+          size={64}
+          class="head__icon"
+          vt={`app-${app.slug}`}
+        />
         <div class="head__names">
           <h1 class="display-md head__name">{name}</h1>
           {full && <p class="head__full">{full}</p>}
