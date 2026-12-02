@@ -7,6 +7,7 @@
 import { identify } from '../crawl/robots.ts';
 import type { Browser, BrowserContextOptions, Page } from '@playwright/test';
 import type { RawSection } from './classify.ts';
+import sharp from 'sharp';
 
 export type CaptureDevice = 'desktop' | 'mobile';
 
@@ -150,6 +151,13 @@ async function dismissOverlays(page: Page) {
     for (const iframe of Array.from(document.querySelectorAll('iframe'))) {
       const r = iframe.getBoundingClientRect();
       const cs = getComputedStyle(iframe);
+      const z = Number.parseInt(cs.zIndex, 10) || 0;
+      // Hero and section videos (Shopify, Vimeo, etc.) often sit in an iframe inside the
+      // theme section. Hiding every large iframe blanks those first folds.
+      const inContent = !!iframe.closest(
+        'main, #MainContent, .shopify-section, [class*="video" i], [class*="hero" i], [class*="slideshow" i], [class*="banner" i]',
+      );
+      if (inContent && z < 100) continue;
       const covers = r.width * r.height > vw * vh * 0.15;
       const overlay =
         (cs.position === 'fixed' || cs.position === 'absolute') && r.height > 120 && r.width > 200;
@@ -177,7 +185,15 @@ async function dismissOverlays(page: Page) {
       if (inHeader || cs.position === 'sticky') continue;
       // Consent tools often mount a zero-size custom element whose shadow root draws the dialog.
       if ((r.width === 0 || r.height === 0) && !(el.shadowRoot && z >= 1000)) continue;
+      const inContent = !!el.closest(
+        'main, #MainContent, .shopify-section:not(.shopify-section-group-header-group)',
+      );
+      const overlayish = /dialog|popup|modal|consent|cookie|newsletter|overlay|drawer|geolocation/i.test(
+        `${el.className} ${el.id} ${el.getAttribute('role') ?? ''}`,
+      );
       const covers = (r.width * r.height) / (vw * vh) > 0.15;
+      // Large absolute/fixed media inside a theme section is the hero, not an overlay.
+      if (inContent && !overlayish && z < 100) continue;
       if (covers || z >= 1000 || (cs.position === 'fixed' && r.width < vw * 0.6))
         el.style.setProperty('display', 'none', 'important');
     }
@@ -209,6 +225,18 @@ async function dismissOverlays(page: Page) {
   });
 }
 
+
+/** Overlay a pre-scroll first viewport onto a full-page shot so hero media survives lazy-scroll. */
+async function compositeFirstFold(full: Buffer, fold: Buffer): Promise<Buffer> {
+  const foldMeta = await sharp(fold).metadata();
+  const fullMeta = await sharp(full).metadata();
+  if (!foldMeta.width || !foldMeta.height || foldMeta.width !== fullMeta.width) return full;
+  return sharp(full)
+    .composite([{ input: fold, top: 0, left: 0 }])
+    .png()
+    .toBuffer();
+}
+
 /** Scrolls to the bottom in viewport steps so lazy images and scroll animations fire. */
 async function loadLazyContent(page: Page, maxHeight: number) {
   await page.evaluate(async (limit) => {
@@ -223,7 +251,17 @@ async function loadLazyContent(page: Page, maxHeight: number) {
       await sleep(220);
     }
     window.scrollTo(0, 0);
-    await sleep(300);
+    // Hero videos and slideshows often go blank after the scroll pass; show a still frame
+    // and give them a moment to paint before we screenshot from the top.
+    document.querySelectorAll('video').forEach((v) => {
+      try {
+        v.pause();
+        if (v.readyState >= 1 && v.currentTime < 0.05) v.currentTime = 0.15;
+      } catch {
+        /* autoplay / CORS can refuse a seek */
+      }
+    });
+    await sleep(1200);
     const pending = Array.from(document.images).filter((i) => !i.complete);
     await Promise.race([
       Promise.all(
@@ -549,6 +587,16 @@ export async function capturePage(
     if (!probe.shopify) throw new CaptureError('not-shopify', 'no window.Shopify on the page');
 
     await dismissOverlays(page);
+    await page.waitForTimeout(800);
+    // Take the first viewport now, before the lazy-scroll pass. Slideshows, hero videos, and
+    // background images often go blank once the page has been scrolled to the bottom and back.
+    const firstFold = await page.screenshot({
+      fullPage: false,
+      animations: 'allow',
+      caret: 'hide',
+      type: 'png',
+      timeout: 60_000,
+    });
     await loadLazyContent(page, profile.maxHeight);
     await page.waitForTimeout(1500);
     await dismissOverlays(page); // popups that open on scroll or after a delay
@@ -562,14 +610,18 @@ export async function capturePage(
     const shot = opts.stitch
       ? { tiles: await captureTiles(page, height, profile) }
       : {
-          png: await page.screenshot({
-            fullPage: true,
-            clip: { x: 0, y: 0, width: profile.viewport.width, height },
-            animations: 'disabled',
-            caret: 'hide',
-            type: 'png',
-            timeout: 60_000,
-          }),
+          png: await compositeFirstFold(
+            await page.screenshot({
+              fullPage: true,
+              clip: { x: 0, y: 0, width: profile.viewport.width, height },
+              // 'disabled' freezes CSS slideshows at opacity 0, so first folds go blank.
+              animations: 'allow',
+              caret: 'hide',
+              type: 'png',
+              timeout: 60_000,
+            }),
+            firstFold,
+          ),
         };
     return {
       url: page.url(),

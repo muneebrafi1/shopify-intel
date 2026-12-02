@@ -60,13 +60,19 @@ const settings = JSON.parse(readFileSync(join(ROOT, 'data/curation/capture.json'
 const stitchSet = new Set(settings.stitch);
 
 const local = await openLocalEnv();
-let browser = await chromium.launch();
+/** System Chrome paints hero video/backgrounds that bundled Chromium leaves blank. */
+const launchCaptureBrowser = () =>
+  chromium.launch({
+    executablePath: process.env.CAPTURE_CHROME || '/usr/bin/google-chrome',
+    args: ['--no-sandbox', '--disable-dev-shm-usage'],
+  });
+let browser = await launchCaptureBrowser();
 /** Chromium can crash on very long pages; relaunch instead of failing every later store. */
 const liveBrowser = async () => {
   if (!browser.isConnected()) {
     console.log('  (browser crashed; relaunching)');
     await browser.close().catch(() => undefined);
-    browser = await chromium.launch();
+    browser = await launchCaptureBrowser();
   }
   return browser;
 };
