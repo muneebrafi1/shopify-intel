@@ -65,7 +65,7 @@ export const StoreRefSchema = named(
   z.object({
     domain: z.string(),
     name: z.string().nullable().describe('Editorial name; null when unknown.'),
-    display_name: z.string().describe('name, or the domain when the name is unknown.'),
+    display_name: z.string().describe('name, or a brand-style title derived from the domain when the name is missing or is the raw domain.'),
     href: z.string(),
     is_curated: z.boolean(),
   }),

@@ -10,6 +10,10 @@ import type { SqlValue } from '../db/types.ts';
 import { screenshotImage, sectionCropImage } from '../media/urls.ts';
 import { ftsPrefixQuery } from './fts.ts';
 import { jsonIds } from './refs.ts';
+import { tidyStoreSubtitle } from '~/lib/format';
+import { appLogoSrc } from '~/lib/icons';
+import { applyStorePreview } from '~/lib/theme-leads.ts';
+import { SEARCH_LEAD_DOMAINS, storeSearchRank } from '~/lib/stores-catalog.ts';
 
 export const SEARCH_KINDS: ReadonlyArray<{ kind: SearchKind; label: string }> = [
   { kind: 'theme', label: 'Themes' },
@@ -68,7 +72,9 @@ async function visuals(ctx: Ctx, rows: IndexRow[]) {
           'SELECT slug, icon_url FROM apps WHERE slug IN (SELECT value FROM json_each(?))',
           [jsonIds(apps)],
         )
-        .then((r) => r.forEach((a) => icons.set(key('app', a.slug), a.icon_url))),
+        .then((r) =>
+          r.forEach((a) => icons.set(key('app', a.slug), appLogoSrc(a.slug) ?? a.icon_url)),
+        ),
     );
   }
   const addShots = (kind: SearchKind, sql: string, ids: string[]) => {
@@ -122,9 +128,92 @@ async function visuals(ctx: Ctx, rows: IndexRow[]) {
     );
   }
   await Promise.all(tasks);
+  for (const domain of refs('store')) {
+    const current = thumbs.get(key('store', domain));
+    const swapped = applyStorePreview({ domain, preview: current ? { image: current } : null });
+    if (swapped.preview?.image) thumbs.set(key('store', domain), swapped.preview.image);
+  }
   return (r: IndexRow): Pick<SearchHit, 'icon_url' | 'thumbnail'> => ({
     icon_url: icons.get(key(r.kind, r.ref)) ?? null,
     thumbnail: thumbs.get(key(r.kind, r.ref)) ?? null,
+  });
+}
+
+function lev(a: string, b: string): number {
+  const prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    let diag = prev[0]!;
+    prev[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const up = prev[j]!;
+      prev[j] = Math.min(up + 1, prev[j - 1]! + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1));
+      diag = up;
+    }
+  }
+  return prev[b.length]!;
+}
+
+const words = (v: string) =>
+  v
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+
+/** Typo-tolerant fallback for a query that matched nothing: one or two letters off a title word. */
+async function fuzzyRows(ctx: Ctx, q: string, kinds: SearchKind[], limit: number) {
+  const term = words(q).sort((a, b) => b.length - a.length)[0] ?? '';
+  if (term.length < 4) return [];
+  const pool = await ctx.db.all<IndexRow>(
+    `SELECT kind, ref, title, subtitle FROM search_index
+     WHERE kind IN (SELECT value FROM json_each(?)) AND search_index MATCH ?
+     ORDER BY CAST(boost AS REAL) DESC LIMIT 600`,
+    [JSON.stringify(kinds), `{title keywords} : "${term.slice(0, 3)}"*`],
+  );
+  const max = term.length <= 5 ? 1 : 2;
+  const scored = pool
+    .map((r) => {
+      let d = 9;
+      for (const w of words(r.title)) {
+        d = Math.min(d, lev(term, w), lev(term, w.slice(0, term.length)));
+      }
+      return { r, d };
+    })
+    .filter((x) => x.d <= max)
+    .sort((a, b) => a.d - b.d);
+  const perKind = new Map<string, number>();
+  return scored
+    .filter(({ r }) => {
+      const n = (perKind.get(r.kind) ?? 0) + 1;
+      perKind.set(r.kind, n);
+      return n <= limit;
+    })
+    .map((x) => x.r);
+}
+
+
+
+function sortStoreRows<T extends { kind: string; ref: string }>(rows: T[]): T[] {
+  const stores = rows.filter((r) => r.kind === 'store');
+  if (stores.length < 2) return rows;
+  const order = new Map(
+    [...stores]
+      .sort((a, b) => storeSearchRank(a.ref) - storeSearchRank(b.ref))
+      .map((r, i) => [r.ref, i]),
+  );
+  return rows
+    .map((r, i) => ({ r, i, k: r.kind === 'store' ? 1_000_000 + (order.get(r.ref) ?? i) : i }))
+    .sort((a, b) => a.k - b.k)
+    .map((x) => x.r);
+}
+
+function trimKinds<T extends { kind: string }>(rows: T[], limit: number): T[] {
+  const n = new Map<string, number>();
+  return rows.filter((r) => {
+    const c = (n.get(r.kind) ?? 0) + 1;
+    n.set(r.kind, c);
+    return c <= limit;
   });
 }
 
@@ -155,13 +244,27 @@ export async function search(
       JSON.stringify(input.kinds?.length ? kinds : ['theme', 'app', 'store', 'teardown']),
     );
   }
-  const rows = await ctx.db.all<IndexRow>(
+  let rows = await ctx.db.all<IndexRow>(
     `SELECT kind, ref, title, subtitle FROM (
        SELECT kind, ref, title, subtitle, ROW_NUMBER() OVER (PARTITION BY kind ORDER BY ${order}) AS rn
        FROM search_index WHERE ${where.join(' AND ')}
      ) WHERE rn <= ?`,
     [...params, input.limit],
   );
+  if (fts && rows.length === 0) rows = await fuzzyRows(ctx, q, kinds, input.limit);
+  if (kinds.includes('store') && SEARCH_LEAD_DOMAINS.length) {
+    const have = new Set(rows.filter((r) => r.kind === 'store').map((r) => r.ref));
+    const leadParams: SqlValue[] = [jsonIds([...SEARCH_LEAD_DOMAINS])];
+    let leadSql =
+      "SELECT kind, ref, title, subtitle FROM search_index WHERE kind = 'store' AND ref IN (SELECT value FROM json_each(?))";
+    if (fts) {
+      leadSql += ' AND search_index MATCH ?';
+      leadParams.push(fts);
+    }
+    const extra = await ctx.db.all<IndexRow>(leadSql, leadParams);
+    rows = [...rows, ...extra.filter((r) => !have.has(r.ref))];
+  }
+  rows = trimKinds(sortStoreRows(rows), input.limit);
   const visual = await visuals(ctx, rows);
   const groups = SEARCH_KINDS.filter((k) => kinds.includes(k.kind)).flatMap((k) => {
     const items = rows
@@ -170,7 +273,7 @@ export async function search(
         kind: r.kind,
         ref: r.ref,
         title: r.title,
-        subtitle: r.subtitle,
+        subtitle: r.kind === 'store' ? tidyStoreSubtitle(r.subtitle) : r.subtitle,
         href: HREF[r.kind](r.ref),
         ...visual(r),
       }));

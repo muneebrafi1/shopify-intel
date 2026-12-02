@@ -10,7 +10,10 @@
  *  - all: always the table. Most detected stores have no capture, so a card grid would be a
  *    wall of empty wells; `view` is ignored.
  */
+import { displayThemeName } from '~/lib/format';
+
 export const STORE_SORTS = [
+  { value: 'best', label: 'Best' },
   { value: 'rank', label: 'Tranco rank' },
   { value: 'apps', label: 'Most apps' },
   { value: 'recent', label: 'Recently seen' },
@@ -64,7 +67,7 @@ export function parseStoreQuery(url: URL): StoreQuery {
   const q = clean(sp.get('q'), 100) ?? null;
   const scope: StoreScope = sp.get('scope') === 'all' ? 'all' : 'curated';
   const sortParam = sp.get('sort');
-  const sort = (STORE_SORTS.find((s) => s.value === sortParam)?.value ?? 'rank') as StoreSort;
+  const sort = (STORE_SORTS.find((s) => s.value === sortParam)?.value ?? 'best') as StoreSort;
   const v = sp.get('view');
   const viewParam: StoreView | null = v === 'grid' || v === 'index' ? v : null;
   const view: StoreView = scope === 'all' ? 'index' : (viewParam ?? defaultView(scope));
@@ -125,4 +128,11 @@ export const themeName = (t: {
   name: string | null;
   label: string;
   theme?: { name: string } | null;
-}) => t.theme?.name ?? t.name ?? t.label;
+  is_custom?: boolean;
+}) =>
+  displayThemeName({
+    officialName: t.theme?.name,
+    rawName: t.name,
+    label: t.label,
+    isCustom: t.is_custom,
+  });

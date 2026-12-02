@@ -9,9 +9,11 @@ import sharp from 'sharp';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const siteConfig = readFileSync(join(ROOT, 'src/config/site.ts'), 'utf8');
-const brand = /SITE_NAME = '([^']+)'/.exec(siteConfig)?.[1] ?? 'Vitrine';
-const tagline =
-  /SITE_TAGLINE = '([^']+)'/.exec(siteConfig)?.[1] ?? 'Real Shopify stores, page by page';
+const brand = /SITE_NAME = '([^']+)'/.exec(siteConfig)?.[1];
+const tagline = /SITE_TAGLINE = '([^']+)'/.exec(siteConfig)?.[1];
+if (!brand || !tagline) {
+  throw new Error('SITE_NAME / SITE_TAGLINE not found in src/config/site.ts');
+}
 
 const esc = (s) =>
   s

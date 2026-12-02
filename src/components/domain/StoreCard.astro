@@ -28,6 +28,7 @@ interface Props {
   /** @deprecated v1 specimen number; ignored. */
   n?: number;
   eager?: boolean;
+  priority?: boolean;
   class?: string;
 }
 const {
@@ -39,6 +40,7 @@ const {
   tag,
   badges = [],
   eager,
+  priority,
   class: className,
 } = Astro.props;
 const title = name || domain;
@@ -54,6 +56,7 @@ const title = name || domain;
         device={shot.device ?? 'desktop'}
         alt={`${title} ${shot.device === 'mobile' ? 'mobile' : 'desktop'} home page`}
         eager={eager}
+        priority={priority}
         tag={tag}
         ratio="16 / 10"
         flush
@@ -94,6 +97,8 @@ const title = name || domain;
     display: flex;
     flex-direction: column;
     min-width: 0;
+    content-visibility: auto;
+    contain-intrinsic-size: 280px 220px;
     border-radius: var(--radius-card);
     background: var(--surface);
     box-shadow:
@@ -104,15 +109,30 @@ const title = name || domain;
       box-shadow var(--dur-base) var(--ease-out),
       transform var(--dur-base) var(--ease-out);
   }
-  .store-card:hover {
-    box-shadow:
-      inset 0 0 0 1px var(--line-strong),
-      var(--shadow-md),
-      var(--highlight);
-    transform: translateY(-2px);
+  @media (hover: hover) and (pointer: fine) {
+    .store-card:hover {
+      box-shadow:
+        inset 0 0 0 1px var(--line-strong),
+        var(--shadow-md),
+        var(--highlight);
+      transform: translateY(-2px);
+    }
+    .store-card:active {
+      transform: translateY(-1px);
+    }
+    .store-card:hover :global(.shot__img) {
+      transform: translateX(-50%) scale(1.03);
+      transform-origin: top center;
+    }
   }
-  .store-card:hover :global(.shot__img) {
-    transform: translateX(-50%) translateY(-3px);
+  @media (prefers-reduced-motion: reduce) {
+    .store-card:hover,
+    .store-card:active {
+      transform: none;
+    }
+    .store-card:hover :global(.shot__img) {
+      transform: translateX(-50%);
+    }
   }
   .store-card:has(.stretched-link:focus-visible) {
     outline: 2px solid var(--accent);
@@ -166,7 +186,19 @@ const title = name || domain;
     align-items: center;
     justify-content: center;
     gap: 4px;
-    aspect-ratio: 16 / 10;
+    aspect-ratio: 4 / 3;
+    background:
+      linear-gradient(var(--surface-2), var(--surface-2)),
+      linear-gradient(90deg, var(--line) 1px, transparent 1px),
+      linear-gradient(var(--line) 1px, transparent 1px);
+    background-size:
+      auto,
+      16px 16px,
+      16px 16px;
+    background-position:
+      0 0,
+      -1px -1px,
+      -1px -1px;
   }
   .store-card__empty-domain {
     color: var(--ink-2);

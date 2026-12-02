@@ -4,8 +4,10 @@
  * the section boxes from the DOM. No logins, no form submissions, no bypassing of bot checks:
  * a page that does not render plainly is reported as failed.
  */
+import { identify } from '../crawl/robots.ts';
 import type { Browser, BrowserContextOptions, Page } from '@playwright/test';
 import type { RawSection } from './classify.ts';
+import sharp from 'sharp';
 
 export type CaptureDevice = 'desktop' | 'mobile';
 
@@ -27,13 +29,13 @@ export const DEVICE_PROFILES: Record<CaptureDevice, DeviceProfile> = {
     viewport: { width: 1440, height: 900 },
     deviceScaleFactor: 1,
     maxHeight: 14000,
-    context: { userAgent: CHROME_UA },
+    context: { userAgent: identify(CHROME_UA) },
   },
   mobile: {
     viewport: { width: 390, height: 844 },
     deviceScaleFactor: 2,
     maxHeight: 8000,
-    context: { userAgent: IPHONE_UA, isMobile: true, hasTouch: true },
+    context: { userAgent: identify(IPHONE_UA), isMobile: true, hasTouch: true },
   },
 };
 
@@ -79,6 +81,10 @@ const DISMISS_SELECTORS = [
   '.privy-dismiss-content',
   '.modal [aria-label*="close" i]',
   'button.popup-close',
+  '[class*="sleeknote" i] button',
+  '[class*="sleeknote" i] [aria-label*="close" i]',
+  '[class*="announcement" i] button[aria-label*="close" i]',
+  '[class*="announcement" i] [aria-label="Close"]',
 ];
 
 /** Third-party widgets that float over the page; hidden, never interacted with. */
@@ -91,7 +97,9 @@ const HIDE_CSS = `
   .fb_dialog, #smile-ui-container, #smile-ui-lite-launcher-frame-container, #ps__widget,
   #shopify-section-popup, .geolocation-popup, #recover-popup, [id*="cookie-banner" i],
   pandectes-cmp, #pandectes-banner, #cmplz-cookiebanner-container, .termly-styles-root,
-  #truste-consent-track, #cookie-law-info-bar, .cky-consent-container, #ccc {
+  #truste-consent-track, #cookie-law-info-bar, .cky-consent-container, #ccc,
+  iframe[src*="sleeknote" i], [class*="sleeknote" i], [id*="sleeknote" i],
+  [class*="sn-popup" i], [id*="sn_overlay" i] {
     display: none !important;
   }
   html, body { overflow: visible !important; }
@@ -103,27 +111,130 @@ async function dismissOverlays(page: Page) {
     if (await el.isVisible().catch(() => false)) await el.click({ timeout: 1500 }).catch(() => {});
   }
   await page.keyboard.press('Escape').catch(() => {});
+  // Sleeknote and similar geo dialogs often live in a cross-origin or same-origin iframe.
+  for (const frame of page.frames()) {
+    if (frame === page.mainFrame()) continue;
+    for (const sel of [
+      '[aria-label*="close" i]',
+      'button[aria-label*="close" i]',
+      'button:has-text("×")',
+      'button:has-text("✕")',
+      '[class*="close" i]',
+    ]) {
+      const el = frame.locator(sel).first();
+      if (await el.isVisible().catch(() => false)) await el.click({ timeout: 1500 }).catch(() => {});
+    }
+    await frame.evaluate(() => {
+      const re = /your location is set|select location|update your location|we think you.?re in/i;
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>('button, [role="button"], a, div'))) {
+        const r = el.getBoundingClientRect();
+        if (r.width < 16 || r.height < 16 || r.width > 80 || r.height > 80) continue;
+        const label = `${el.getAttribute('aria-label') ?? ''} ${el.textContent ?? ''}`.trim();
+        if (/close|×|✕/i.test(label)) {
+          (el as HTMLElement).click();
+          return;
+        }
+      }
+      for (const el of Array.from(document.body?.querySelectorAll<HTMLElement>('*') ?? [])) {
+        if (re.test((el.innerText || '').slice(0, 400))) {
+          const root = el.closest('[role="dialog"], [class*="popup" i], [class*="modal" i], body');
+          (root as HTMLElement | null)?.style.setProperty('display', 'none', 'important');
+        }
+      }
+    }).catch(() => {});
+  }
   await page.addStyleTag({ content: HIDE_CSS }).catch(() => {});
+  // Hide large fixed/absolute iframes that cover the first fold (Sleeknote, similar widgets).
+  await page.evaluate(() => {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    for (const iframe of Array.from(document.querySelectorAll('iframe'))) {
+      const r = iframe.getBoundingClientRect();
+      const cs = getComputedStyle(iframe);
+      const z = Number.parseInt(cs.zIndex, 10) || 0;
+      // Hero and section videos (Shopify, Vimeo, etc.) often sit in an iframe inside the
+      // theme section. Hiding every large iframe blanks those first folds.
+      const inContent = !!iframe.closest(
+        'main, #MainContent, .shopify-section, [class*="video" i], [class*="hero" i], [class*="slideshow" i], [class*="banner" i]',
+      );
+      if (inContent && z < 100) continue;
+      const covers = r.width * r.height > vw * vh * 0.15;
+      const overlay =
+        (cs.position === 'fixed' || cs.position === 'absolute') && r.height > 120 && r.width > 200;
+      if (covers || overlay) iframe.style.setProperty('display', 'none', 'important');
+    }
+  }).catch(() => {});
   // Anything else that floats over the page outside the theme's header: chat bubbles, promo
   // modals, geo popups. Fixed elements inside header-group sections (sticky headers) stay.
   await page.evaluate(() => {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
+    const locRe = /select location|your location is set|update your location|we think you.?re in/i;
     for (const el of Array.from(document.body.querySelectorAll<HTMLElement>('*'))) {
       const cs = getComputedStyle(el);
-      if (cs.position !== 'fixed') continue;
-      if (el.closest('.shopify-section-group-header-group, header')) continue;
+      if (cs.position !== 'fixed' && cs.position !== 'absolute' && cs.position !== 'sticky') continue;
+      const inHeader = !!el.closest('.shopify-section-group-header-group, header');
       const r = el.getBoundingClientRect();
       const z = Number.parseInt(cs.zIndex, 10) || 0;
+      const text = (el.innerText || '').slice(0, 400);
+      // Location / geo sheets are often position:absolute and sit over the first fold.
+      if (locRe.test(text) && r.height > 80) {
+        el.style.setProperty('display', 'none', 'important');
+        continue;
+      }
+      if (inHeader || cs.position === 'sticky') continue;
       // Consent tools often mount a zero-size custom element whose shadow root draws the dialog.
       if ((r.width === 0 || r.height === 0) && !(el.shadowRoot && z >= 1000)) continue;
+      const inContent = !!el.closest(
+        'main, #MainContent, .shopify-section:not(.shopify-section-group-header-group)',
+      );
+      const overlayish = /dialog|popup|modal|consent|cookie|newsletter|overlay|drawer|geolocation/i.test(
+        `${el.className} ${el.id} ${el.getAttribute('role') ?? ''}`,
+      );
       const covers = (r.width * r.height) / (vw * vh) > 0.15;
-      if (covers || z >= 1000 || r.width < vw * 0.6)
+      // Large absolute/fixed media inside a theme section is the hero, not an overlay.
+      if (inContent && !overlayish && z < 100) continue;
+      if (covers || z >= 1000 || (cs.position === 'fixed' && r.width < vw * 0.6))
         el.style.setProperty('display', 'none', 'important');
+    }
+    // Sleeknote (and similar) mounts a 0×0 custom-element host; the dialog is painted
+    // from an open shadow root, so light-DOM querySelectorAll never sees it. Its
+    // :host { display:block !important } also beats an inline display:none, so remove.
+    for (const el of Array.from(document.body.querySelectorAll<HTMLElement>('*'))) {
+      if (/^sleeknote/i.test(el.tagName)) {
+        el.remove();
+        continue;
+      }
+      if (!el.shadowRoot) continue;
+      const hr = el.getBoundingClientRect();
+      if (hr.width >= 8 && hr.height >= 8) continue;
+      for (const child of Array.from(el.shadowRoot.querySelectorAll<HTMLElement>('*'))) {
+        const childCs = getComputedStyle(child);
+        const cr = child.getBoundingClientRect();
+        if (
+          (childCs.position === 'fixed' || childCs.position === 'absolute') &&
+          cr.width * cr.height > vw * vh * 0.15
+        ) {
+          el.remove();
+          break;
+        }
+      }
     }
     document.documentElement.style.setProperty('overflow', 'visible', 'important');
     document.body.style.setProperty('overflow', 'visible', 'important');
   });
+}
+
+
+/** Overlay a pre-scroll first viewport onto a full-page shot so hero media survives lazy-scroll. */
+async function compositeFirstFold(full: Buffer, fold: Buffer): Promise<Buffer> {
+  const foldMeta = await sharp(fold).metadata();
+  const fullMeta = await sharp(full).metadata();
+  if (!foldMeta.width || !foldMeta.height || foldMeta.width !== fullMeta.width) return full;
+  return sharp(full)
+    .composite([{ input: fold, top: 0, left: 0 }])
+    .png()
+    .toBuffer();
 }
 
 /** Scrolls to the bottom in viewport steps so lazy images and scroll animations fire. */
@@ -140,7 +251,17 @@ async function loadLazyContent(page: Page, maxHeight: number) {
       await sleep(220);
     }
     window.scrollTo(0, 0);
-    await sleep(300);
+    // Hero videos and slideshows often go blank after the scroll pass; show a still frame
+    // and give them a moment to paint before we screenshot from the top.
+    document.querySelectorAll('video').forEach((v) => {
+      try {
+        v.pause();
+        if (v.readyState >= 1 && v.currentTime < 0.05) v.currentTime = 0.15;
+      } catch {
+        /* autoplay / CORS can refuse a seek */
+      }
+    });
+    await sleep(1200);
     const pending = Array.from(document.images).filter((i) => !i.complete);
     await Promise.race([
       Promise.all(
@@ -219,22 +340,110 @@ function readSections(page: Page): Promise<RawSection[]> {
         text: (sec.innerText || '').replace(/\s+/g, ' ').trim().length,
       };
     };
-    return Array.from(
-      document.querySelectorAll<HTMLElement>('.shopify-section[id^="shopify-section-"]'),
-    )
-      .filter((el) => !el.parentElement?.closest('.shopify-section'))
-      .map((el) => {
+    const shopify = Array.from(
+      document.querySelectorAll<HTMLElement>('[id^="shopify-section-"], .shopify-section'),
+    ).filter((el) => !el.parentElement?.closest('[id^="shopify-section-"], .shopify-section'));
+    // Hidden or zero-size wrappers must not block the landmark fallback.
+    const usefulShopify = shopify.filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width >= 40 && r.height >= 40;
+    });
+
+    const landmarks = () => {
+      const out: HTMLElement[] = [];
+      const seen = new Set<HTMLElement>();
+      const add = (el: Element | null | undefined) => {
+        if (!el || !(el instanceof HTMLElement) || seen.has(el)) return;
+        if ([...seen].some((s) => s.contains(el))) return;
+        const tag = el.tagName;
+        if (['SCRIPT', 'STYLE', 'NOSCRIPT', 'LINK', 'META', 'TEMPLATE'].includes(tag)) return;
         const r = el.getBoundingClientRect();
-        return {
-          id: el.id,
-          className: el.className,
-          y: r.top + window.scrollY,
-          height: r.height,
-          appBlocks: Array.from(el.querySelectorAll('.shopify-app-block[id]')).map((b) => b.id),
-          split: productSplit(el),
-          features: features(el),
-        };
-      });
+        if (r.width < 40 || r.height < 40) return;
+        const st = getComputedStyle(el);
+        if (st.display === 'none' || st.visibility === 'hidden' || st.opacity === '0') return;
+        if (st.position === 'fixed' && r.height < window.innerHeight * 0.45) return;
+        // Don't nest a later parent over an already-added child.
+        for (const s of [...seen]) {
+          if (el.contains(s)) return;
+        }
+        seen.add(el);
+        out.push(el);
+      };
+      add(
+        document.querySelector(
+          'header, [role="banner"], .site-header, #header, #shopify-section-header, [id*="announcement" i]',
+        ),
+      );
+      const main = document.querySelector(
+        'main, [role="main"], #MainContent, #main, #main-content, .main-content, #PageContainer, #page-content',
+      );
+      if (main) {
+        const useful = Array.from(main.children).filter((c): c is HTMLElement => {
+          if (!(c instanceof HTMLElement)) return false;
+          if (['SCRIPT', 'STYLE', 'NOSCRIPT', 'LINK', 'META', 'TEMPLATE'].includes(c.tagName))
+            return false;
+          const r = c.getBoundingClientRect();
+          return r.width >= 40 && r.height >= 40;
+        });
+        if (useful.length) useful.forEach(add);
+        else add(main);
+      } else {
+        document
+          .querySelectorAll('body > section, #PageContainer > section, #MainContent > section')
+          .forEach(add);
+      }
+      add(
+        document.querySelector(
+          'footer, [role="contentinfo"], .site-footer, #footer, #shopify-section-footer',
+        ),
+      );
+      return out;
+    };
+
+    const handleFor = (el: HTMLElement, i: number) => {
+      const id = (el.id || '').toLowerCase();
+      const cls = String(el.className || '').toLowerCase();
+      const tag = el.tagName.toLowerCase();
+      const role = (el.getAttribute('role') || '').toLowerCase();
+      const blob = `${id} ${cls} ${tag} ${role}`;
+      if (/announce/.test(blob)) return 'announcement-bar';
+      if (tag === 'header' || role === 'banner' || /(^|[-_\s])header($|[-_\s])/.test(blob))
+        return 'header';
+      if (tag === 'footer' || role === 'contentinfo' || /footer/.test(blob)) return 'footer';
+      if (/hero|masthead|slideshow|banner/.test(blob)) return 'hero';
+      if (/newsletter|subscribe|signup|sign-up/.test(blob)) return 'newsletter';
+      if (/review|testimonial/.test(blob)) return 'reviews';
+      if (/product-grid|featured-collection|featured-product/.test(blob)) return 'featured-collection';
+      if (/collection-list|collections/.test(blob)) return 'collection-list';
+      if (/faq|accordion/.test(blob)) return 'faq';
+      return `block-${i}`;
+    };
+
+    const els = usefulShopify.length ? usefulShopify : landmarks();
+    return els.map((el, i) => {
+      const r = el.getBoundingClientRect();
+      const handle = handleFor(el, i);
+      const isHeader = handle === 'header' || handle === 'announcement-bar';
+      const isFooter = handle === 'footer';
+      const id =
+        el.id && el.id.startsWith('shopify-section-')
+          ? el.id
+          : `shopify-section-${isHeader || isFooter ? 'sections' : 'template'}--dom__${handle}`;
+      const groupClass = isHeader
+        ? ' shopify-section-group-header-group'
+        : isFooter
+          ? ' shopify-section-group-footer-group'
+          : '';
+      return {
+        id,
+        className: `${el.className}${groupClass}`,
+        y: r.top + window.scrollY,
+        height: r.height,
+        appBlocks: Array.from(el.querySelectorAll('.shopify-app-block[id]')).map((b) => b.id),
+        split: productSplit(el),
+        features: features(el),
+      };
+    });
   });
 }
 
@@ -293,41 +502,6 @@ export async function discoverPages(browser: Browser, homeUrl: string): Promise<
   } finally {
     await context.close();
   }
-}
-
-/**
- * Puts one item in the cart so the cart page shows its real layout. This uses the storefront
- * cart API exactly like the theme's own "Add to cart" button: no checkout, no account, nothing
- * personal; the cart lives only in this throwaway browser context.
- */
-async function addOneToCart(page: Page, productUrl: string) {
-  await page.goto(productUrl, { waitUntil: 'domcontentloaded', timeout: 60_000 });
-  const ok = await page.evaluate(async (path) => {
-    type V = { id: number; available: boolean };
-    const add = async (v: V | undefined) => {
-      if (!v) return false;
-      const r = await fetch('/cart/add.js', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ items: [{ id: v.id, quantity: 1 }] }),
-      }).catch(() => null);
-      return !!r && r.ok;
-    };
-    const json = async <T>(url: string) => {
-      const r = await fetch(url).catch(() => null);
-      return r && r.ok ? ((await r.json().catch(() => null)) as T | null) : null;
-    };
-    const p = await json<{ variants?: V[] }>(`${path.replace(/\/$/, '')}.js`);
-    if (await add(p?.variants?.find((x) => x.available))) return true;
-    // The featured product is sold out (or its variant is restricted): any product in stock.
-    const list = await json<{ products?: Array<{ variants?: V[] }> }>('/products.json?limit=30');
-    for (const item of list?.products ?? []) {
-      const v = item.variants?.find((x) => x.available);
-      if (v) return add(v);
-    }
-    return add(p?.variants?.[0]);
-  }, new URL(productUrl).pathname);
-  if (!ok) throw new CaptureError('empty', 'could not put an item in the cart');
 }
 
 /**
@@ -391,10 +565,9 @@ export async function capturePage(
   });
   try {
     const page = await context.newPage();
-    if (opts.pageType === 'cart') {
-      if (!opts.productUrl) throw new CaptureError('empty', 'no product to put in the cart');
-      await addOneToCart(page, opts.productUrl);
-    }
+    // Cart pages are not captured: filling a cart needs POST /cart/add.js, which Shopify's
+    // robots.txt disallows (owner decision, docs/HANDOFF.md).
+    if (opts.pageType === 'cart') throw new CaptureError('empty', 'cart captures are disabled');
     const res = await page.goto(url, { waitUntil: 'load', timeout: 60_000 }).catch(async (e) => {
       // Pages with endless trackers never fire `load`; the DOM is enough to go on.
       if (!String(e).includes('Timeout')) throw e;
@@ -414,13 +587,21 @@ export async function capturePage(
     if (!probe.shopify) throw new CaptureError('not-shopify', 'no window.Shopify on the page');
 
     await dismissOverlays(page);
+    await page.waitForTimeout(800);
+    // Take the first viewport now, before the lazy-scroll pass. Slideshows, hero videos, and
+    // background images often go blank once the page has been scrolled to the bottom and back.
+    const firstFold = await page.screenshot({
+      fullPage: false,
+      animations: 'allow',
+      caret: 'hide',
+      type: 'png',
+      timeout: 60_000,
+    });
     await loadLazyContent(page, profile.maxHeight);
     await page.waitForTimeout(1500);
     await dismissOverlays(page); // popups that open on scroll or after a delay
     await page.waitForTimeout(2500);
     await dismissOverlays(page); // consent tools that mount late (seen ~6 s after load)
-    // Themes open their cart drawer after an add; the page behind it is what we want.
-    if (opts.pageType === 'cart') await page.keyboard.press('Escape').catch(() => {});
 
     const fullHeight = await page.evaluate(() => document.documentElement.scrollHeight);
     if (fullHeight < 300) throw new CaptureError('empty', `page is ${fullHeight}px tall`);
@@ -429,14 +610,18 @@ export async function capturePage(
     const shot = opts.stitch
       ? { tiles: await captureTiles(page, height, profile) }
       : {
-          png: await page.screenshot({
-            fullPage: true,
-            clip: { x: 0, y: 0, width: profile.viewport.width, height },
-            animations: 'disabled',
-            caret: 'hide',
-            type: 'png',
-            timeout: 60_000,
-          }),
+          png: await compositeFirstFold(
+            await page.screenshot({
+              fullPage: true,
+              clip: { x: 0, y: 0, width: profile.viewport.width, height },
+              // 'disabled' freezes CSS slideshows at opacity 0, so first folds go blank.
+              animations: 'allow',
+              caret: 'hide',
+              type: 'png',
+              timeout: 60_000,
+            }),
+            firstFold,
+          ),
         };
     return {
       url: page.url(),

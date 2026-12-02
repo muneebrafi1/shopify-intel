@@ -5,16 +5,15 @@
  * row with the legal entity, the data date and the Shopify disclaimer.
  */
 import { LEGAL_ENTITY } from '~/config/site';
+import { PRO_ENABLED } from '~/config/flags';
 import Logo from './Logo.astro';
 import ThemeSwitch from '~/components/ui/ThemeSwitch.astro';
 
 interface Props {
-  /** Data freshness line, e.g. "930 stores scanned · data as of 17 Nov 2026". */
-  dataNote?: string;
   /** Align with gallery pages (1440 content) instead of 1200. */
   wide?: boolean;
 }
-const { dataNote, wide = false } = Astro.props;
+const { wide = false } = Astro.props;
 
 const COLUMNS = [
   {
@@ -26,6 +25,7 @@ const COLUMNS = [
       { href: '/sections', label: 'Sections' },
       { href: '/teardowns', label: 'Teardowns' },
       { href: '/search', label: 'Search' },
+      { href: '/saved', label: 'Saved' },
     ],
   },
   {
@@ -39,7 +39,7 @@ const COLUMNS = [
   {
     title: 'Product',
     links: [
-      { href: '/pro', label: 'Pro' },
+      ...(PRO_ENABLED ? [{ href: '/pro', label: 'Pro' }] : []),
       { href: '/developers', label: 'Developers' },
       { href: '/methodology', label: 'Methodology' },
     ],
@@ -69,9 +69,6 @@ const year = new Date().getFullYear();
       <a href="/" aria-label="Home" class="footer__logo">
         <Logo />
       </a>
-      <p class="footer__pitch">
-        Shopify themes, apps and sections, shown on the live stores that use them.
-      </p>
       <ThemeSwitch class="footer__theme" />
     </div>
     {COLUMNS.map((col) => (
@@ -91,18 +88,26 @@ const year = new Date().getFullYear();
     <p>
       © {year} {LEGAL_ENTITY}
     </p>
-    {dataNote && <p class="footer__data num">{dataNote}</p>}
     <p class="footer__disclaimer">Not affiliated with Shopify Inc.</p>
   </div>
 </footer>
 
 <style>
   .footer {
-    margin-top: var(--space-16);
+    margin-top: var(--space-10);
     border-top: 1px solid var(--line);
     background: var(--bg-subtle);
     color: var(--ink-2);
     font-size: var(--text-sm);
+  }
+  @media (max-width: 1023px) {
+    .footer {
+      padding-bottom: calc(var(--space-8) + var(--bnav-h, 0px));
+    }
+    .footer__col a,
+    .footer__legal {
+      scroll-margin-bottom: calc(var(--bnav-h, 0px) + var(--space-4));
+    }
   }
   @media (min-width: 1024px) {
     .footer {
@@ -113,7 +118,12 @@ const year = new Date().getFullYear();
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-8) var(--space-6);
-    padding-block: var(--space-12) var(--space-10);
+    padding-block: var(--space-8);
+  }
+  @media (max-width: 639px) {
+    .footer__grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
   .footer__brand {
     grid-column: 1 / -1;
@@ -129,10 +139,6 @@ const year = new Date().getFullYear();
     margin: -4px;
     border-radius: var(--radius-control);
   }
-  .footer__pitch {
-    color: var(--ink-3);
-    line-height: var(--leading-normal);
-  }
   .footer__brand :global(.footer__theme) {
     margin-top: var(--space-1);
   }
@@ -146,16 +152,24 @@ const year = new Date().getFullYear();
     color: var(--ink-3);
   }
   .footer__col li + li {
-    margin-top: var(--space-1);
+    margin-top: 2px;
   }
   .footer__col a {
     display: inline-flex;
     align-items: center;
-    min-height: 28px;
+    min-height: 32px;
     color: var(--ink-2);
+    line-height: 1.3;
     transition: color var(--dur-fast) var(--ease-out);
   }
-  .footer__col a:hover {
+  .footer__col a:hover,
+  .footer__col a:active {
+    color: var(--ink);
+  }
+  .footer__col a:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 2px;
     color: var(--ink);
   }
   .footer__legal {
@@ -166,6 +180,8 @@ const year = new Date().getFullYear();
     border-top: 1px solid var(--line);
     color: var(--ink-3);
     font-size: var(--text-xs);
+    line-height: 1.5;
+    letter-spacing: 0.01em;
   }
   /* The hairline spans the content width, not the gutters. */
   .footer__legal {
@@ -176,6 +192,7 @@ const year = new Date().getFullYear();
   @media (min-width: 768px) {
     .footer__grid {
       grid-template-columns: minmax(0, 1.6fr) repeat(5, minmax(0, 1fr));
+      padding-block: var(--space-12) var(--space-10);
     }
     .footer__brand {
       grid-column: auto;

@@ -164,14 +164,14 @@ function appMatrix(ctx: Ctx, a: AppDetail, b: AppDetail): MatrixRow[] {
     row('built_for_shopify', 'Built for Shopify', x.built_for_shopify, y.built_for_shopify, store),
     row('launched_on', 'Launched', x.launched_on, y.launched_on, store),
     row('languages', 'Languages', x.languages.length || null, y.languages.length || null, store),
-    row('stores', 'Detected on stores', x.usage.stores, y.usage.stores, scan, { better: 'higher' }),
-    row('share', 'Share of scanned stores', x.usage.share, y.usage.share, scan, {
+    row('stores', 'Stores', x.usage.stores, y.usage.stores, scan, { better: 'higher' }),
+    row('share', 'Share', x.usage.share, y.usage.share, scan, {
       better: 'higher',
       fmt: fmtPct,
     }),
     row(
       'sections',
-      'Sections in the library',
+      'Sections',
       a.seen_on.section_total,
       b.seen_on.section_total,
       SOURCE_IDS.capturePlan,
@@ -192,16 +192,16 @@ function themeMatrix(ctx: Ctx, a: ThemeDetail, b: ThemeDetail): MatrixRow[] {
       bDisplay: y.price.label ?? '—',
     }),
     row('marketplace', 'Sold on', x.marketplace, y.marketplace, ed),
-    row('stores', 'Detected on stores', x.usage.stores, y.usage.stores, scan, { better: 'higher' }),
-    row('share', 'Share of scanned stores', x.usage.share, y.usage.share, scan, {
+    row('stores', 'Stores', x.usage.stores, y.usage.stores, scan, { better: 'higher' }),
+    row('share', 'Share', x.usage.share, y.usage.share, scan, {
       better: 'higher',
       fmt: fmtPct,
     }),
-    row('versions', 'Versions seen', a.versions.length, b.versions.length, scan),
-    row('curated', 'Curated example stores', x.curated_store_count, y.curated_store_count, scan),
+    row('versions', 'Versions', a.versions.length, b.versions.length, scan),
+    row('curated', 'Curated stores', x.curated_store_count, y.curated_store_count, scan),
     row(
       'sections',
-      'Sections in the library',
+      'Sections',
       a.sections.total,
       b.sections.total,
       SOURCE_IDS.capturePlan,

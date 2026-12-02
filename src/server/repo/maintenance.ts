@@ -165,13 +165,20 @@ const SEARCH_INDEX = [
   `INSERT INTO search_index (kind, ref, title, subtitle, keywords, boost)
   SELECT 'store', s.domain, COALESCE(s.name, s.domain),
     CASE
+      WHEN th.name IS NOT NULL THEN th.name || ' theme'
       WHEN s.current_theme_is_custom = 1 THEN 'Custom theme'
-      WHEN s.current_theme_name IS NOT NULL THEN s.current_theme_name || ' theme'
-      ELSE 'Theme not detected'
+      WHEN s.current_theme_name IS NULL THEN 'Theme not detected'
+      WHEN lower(replace(trim(s.current_theme_name, ' /'), '/', '-')) NOT GLOB '*[^a-z0-9._-]*'
+        AND lower(trim(s.current_theme_name, ' /')) GLOB '*[-/]*'
+        THEN 'Custom theme'
+      WHEN lower(trim(s.current_theme_name, ' /')) LIKE '% theme' THEN trim(s.current_theme_name, ' /')
+      ELSE s.current_theme_name || ' theme'
     END || ' · ' || s.app_count || CASE WHEN s.app_count = 1 THEN ' app' ELSE ' apps' END,
-    s.domain || ' ' || COALESCE(sc.name, ''),
+    trim(s.domain || ' ' || COALESCE(sc.name, '') || ' ' || COALESCE(th.name, '') || ' ' || COALESCE(th.slug, '')),
     s.is_curated * 1000 + s.app_count
-  FROM stores s LEFT JOIN store_categories sc ON sc.slug = s.category_slug
+  FROM stores s
+  LEFT JOIN store_categories sc ON sc.slug = s.category_slug
+  LEFT JOIN themes th ON th.id = s.current_theme_id AND th.status = 'active'
   WHERE s.status = 'active'`,
   `INSERT INTO search_index (kind, ref, title, subtitle, keywords, boost)
   SELECT 'theme', t.slug, t.name,

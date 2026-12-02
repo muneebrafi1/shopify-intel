@@ -40,6 +40,8 @@ const ordered = [...list.items].sort(
 const others = ordered.filter((t) => t.slug !== teardown.slug).slice(0, 3);
 
 const body = renderMarkdown(teardown.body_md);
+// Method notes ("How this was written", "Note.") live on /methodology, not in the article.
+body.html = body.html.replace(/<(blockquote|aside)[^>]*>[\s\S]*?<\/\1>\s*/g, '');
 const words =
   teardown.body_md.split(/\s+/).length + notes.reduce((n, x) => n + x.body.split(/\s+/).length, 0);
 const minutes = Math.max(1, Math.round(words / 220));
@@ -58,10 +60,10 @@ const facts: Fact[] = [
     value: store.theme.label,
     ...(store.theme.theme ? { href: store.theme.theme.href } : {}),
   },
-  { label: 'Apps', value: `${store.app_count} detected`, href: '#stack' },
+  { label: 'Apps', value: formatCount(store.app_count), href: '#stack' },
   {
     label: 'Pixels',
-    value: detail.pixels.length ? detail.pixels.map((p) => p.name).join(', ') : 'None detected',
+    value: detail.pixels.length ? detail.pixels.map((p) => p.name).join(', ') : 'None',
   },
   { label: 'Currency', value: store.currency ?? '—', mono: !!store.currency },
   {
@@ -141,8 +143,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
                 </Badge>
               )}
             </p>
-            <h1 class="td__title display-lg">{teardown.title}</h1>
-            {teardown.dek && <p class="td__dek lead">{teardown.dek}</p>}
+            <h1 class="td__title display-lg">{title}</h1>
             <p class="td__byline">
               <span class="td__author">Editorial team</span>
               {teardown.published_at && (
@@ -355,6 +356,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   }
   .td__dek {
     margin-top: var(--space-4);
+    color: var(--ink-2);
   }
   .td__byline {
     display: flex;
@@ -392,6 +394,18 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   }
   .td-prose :global(> * + *) {
     margin-top: var(--space-5);
+  }
+  /* The opening "How this was written" note is a method line, not a pull quote. */
+  .td-prose :global(blockquote) {
+    margin-block: var(--space-6);
+    font-size: var(--text-base);
+    font-weight: var(--weight-regular, 400);
+    line-height: 1.6;
+    letter-spacing: 0;
+    color: var(--ink-2);
+  }
+  .td-prose :global(blockquote strong) {
+    color: var(--ink);
   }
   .td-prose :global(h2) {
     margin-top: var(--space-12);
@@ -505,6 +519,9 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   .td__notes {
     margin-top: var(--space-16);
     scroll-margin-top: var(--header-h);
+  
+    content-visibility: auto;
+    contain-intrinsic-size: auto 900px;
   }
   @media (min-width: 1024px) {
     .td__notes {

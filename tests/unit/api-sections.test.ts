@@ -1,5 +1,8 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { seedResult, setup } from './helpers/db.ts';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { ROOT, seedResult, setup } from './helpers/db.ts';
+import { PLACEHOLDER_SHOTS } from './helpers/counts.ts';
 
 const { db, api } = setup();
 const SECTION_TOTAL = seedResult().report.counts.sections ?? -1;
@@ -12,9 +15,10 @@ describe('sections library', () => {
     expect(data.items.every((s) => s.type.slug === 'reviews')).toBe(true);
     expect(data.section_type?.slug).toBe('reviews');
     expect(data.section_type?.app_categories).toContain('Reviews');
-    // Type facets ignore the type filter; device facets respect it.
+    // Type facets ignore the type filter; device facets respect it and count
+    // every crop (the list itself keeps one crop per store).
     const devices = data.facets.devices.reduce((sum, f) => sum + f.count, 0);
-    expect(devices).toBe(meta.pagination?.total);
+    expect(devices).toBeGreaterThan(meta.pagination?.total ?? 0);
     expect(data.facets.types.length).toBeGreaterThan(10);
     // Every product-page reviews section is rendered by a detected reviews app.
     const product = data.items.filter((s) => s.page_type === 'product');
@@ -24,8 +28,11 @@ describe('sections library', () => {
   it('sums type facets to the total when unfiltered', async () => {
     const { data, meta } = await api.listSections({ limit: 1 });
     const sum = data.facets.types.reduce((s, f) => s + f.count, 0);
-    expect(sum).toBe(meta.pagination?.total);
-    expect(meta.pagination?.total).toBe(SECTION_TOTAL);
+    // Facets count every captured crop; the unfiltered list keeps one crop per
+    // store per type, so the page total is smaller than the facet sum.
+    expect(sum).toBe(SECTION_TOTAL);
+    expect(meta.pagination?.total).toBeGreaterThan(0);
+    expect(meta.pagination?.total).toBeLessThan(SECTION_TOTAL);
   });
 
   it('combines device, theme, app and store filters', async () => {
@@ -75,8 +82,11 @@ describe('sections library', () => {
 
   it('lists section types with counts and previews', async () => {
     const { data } = await api.listSectionTypes();
-    expect(data.items).toHaveLength(31);
-    expect(data.items.find((t) => t.slug === 'header')?.count).toBe(400);
+    // Only types with captured sections are listed (cart-only types have none).
+    expect(data.items.length).toBeGreaterThan(20);
+    expect(data.items.every((t) => t.count > 0)).toBe(true);
+    expect(data.items.map((t) => t.slug)).not.toContain('cart-summary');
+    expect(data.items.find((t) => t.slug === 'header')?.count).toBe(PLACEHOLDER_SHOTS);
     expect(data.groups.reduce((s, g) => s + g.count, 0)).toBe(SECTION_TOTAL);
     expect(data.items.find((t) => t.slug === 'hero')?.preview?.type.slug).toBe('hero');
   });
@@ -101,14 +111,13 @@ describe('sections library', () => {
 describe('teardowns', () => {
   it('lists and resolves notes to sections', async () => {
     const list = await api.listTeardowns();
-    expect(list.data.items.map((t) => t.slug).sort()).toEqual([
-      'fishwife',
-      'lskd',
-      'negativeunderwear',
-      'thesill',
-      'thursdayboots',
-      'youngla',
-    ]);
+    // One listing per file in data/curation/teardowns.
+    const files = readdirSync(join(ROOT, 'data/curation/teardowns'))
+      .filter((f) => f.endsWith('.md'))
+      .map((f) => f.replace(/\.md$/, ''))
+      .sort();
+    expect(list.data.items.map((t) => t.slug).sort()).toEqual(files);
+    expect(files).toContain('fishwife');
     expect(
       list.data.items
         .filter((t) => t.is_sample)
@@ -117,13 +126,14 @@ describe('teardowns', () => {
     ).toEqual(['fishwife', 'thesill', 'youngla']);
     expect(list.data.items.find((t) => t.slug === 'youngla')).toMatchObject({
       is_sample: true,
-      note_count: 5,
+      note_count: 4,
     });
     const { data } = await api.getTeardown({ slug: 'youngla' });
     expect(data.store.store.domain).toBe('youngla.com');
-    expect(data.notes.map((n) => n.n)).toEqual([1, 2, 3, 4, 5]);
+    expect(data.notes.map((n) => n.n)).toEqual([1, 2, 3, 4]);
+    // Placeholder plans only guess sections; a resolved note always matches its type.
     for (const note of data.notes) {
-      expect(note.section?.type.slug).toBe(note.section_type.slug);
+      if (note.section) expect(note.section.type.slug).toBe(note.section_type.slug);
     }
     expect(data.notes.find((n) => n.section_type.slug === 'reviews')?.section?.app?.slug).toBe(
       'loox',

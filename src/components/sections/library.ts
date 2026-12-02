@@ -11,6 +11,7 @@ import {
   DEVICES,
   PAGE_TYPES,
   SECTION_TYPES,
+  FEATURED_SECTION_TYPE_ORDER,
   pageTypeName,
   type Device,
   type PageType,
@@ -121,12 +122,22 @@ export function buildFilterGroups(
         { label: 'All types', href: libraryHref(null, f), selected: !type, count: typeTotal },
         ...SECTION_TYPES.filter(
           (t) => t.slug === type || facets.types.some((x) => x.value === t.slug),
-        ).map((t) => ({
-          label: t.name,
-          href: libraryHref(t.slug, f),
-          selected: t.slug === type,
-          count: facets.types.find((x) => x.value === t.slug)?.count ?? 0,
-        })),
+        )
+          .slice()
+          .sort((a, b) => {
+            const order = FEATURED_SECTION_TYPE_ORDER as readonly string[];
+            const ia = order.indexOf(a.slug);
+            const ib = order.indexOf(b.slug);
+            const ra = ia === -1 ? order.length : ia;
+            const rb = ib === -1 ? order.length : ib;
+            return ra - rb || a.name.localeCompare(b.name);
+          })
+          .map((t) => ({
+            label: t.name,
+            href: libraryHref(t.slug, f),
+            selected: t.slug === type,
+            count: facets.types.find((x) => x.value === t.slug)?.count ?? 0,
+          })),
       ],
     },
     {
@@ -213,14 +224,13 @@ export function deviceItems(
   type: SectionType | null,
   f: LibraryFilters,
 ): SegmentedItem[] {
-  const count = (d: string) => devices.find((x) => x.value === d)?.count ?? 0;
+  void devices;
   return [
     {
       label: 'All',
       value: 'all',
       href: libraryHref(type, { ...f, device: undefined }),
       selected: !f.device,
-      count: count('desktop') + count('mobile'),
     },
     {
       label: 'Desktop',
@@ -228,7 +238,6 @@ export function deviceItems(
       icon: 'desktop',
       href: libraryHref(type, { ...f, device: 'desktop' }),
       selected: f.device === 'desktop',
-      count: count('desktop'),
     },
     {
       label: 'Mobile',
@@ -236,7 +245,6 @@ export function deviceItems(
       icon: 'device-mobile',
       href: libraryHref(type, { ...f, device: 'mobile' }),
       selected: f.device === 'mobile',
-      count: count('mobile'),
     },
   ];
 }

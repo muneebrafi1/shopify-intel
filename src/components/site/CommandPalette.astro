@@ -46,6 +46,10 @@ import Skeleton from '~/components/ui/Skeleton.astro';
   </div>
 
   <div class="palette__body" data-palette-body>
+    <div class="palette__state" hidden data-palette-state>
+      <p class="palette__state-title" data-palette-state-title></p>
+      <p class="palette__state-body" data-palette-state-body></p>
+    </div>
     <div
       id="palette-list"
       role="listbox"
@@ -67,10 +71,6 @@ import Skeleton from '~/components/ui/Skeleton.astro';
         </div>
       ))}
     </div>
-    <div class="palette__state" hidden data-palette-state>
-      <p class="palette__state-title" data-palette-state-title></p>
-      <p class="palette__state-body" data-palette-state-body></p>
-    </div>
   </div>
 
   <footer class="palette__foot">
@@ -86,7 +86,7 @@ import Skeleton from '~/components/ui/Skeleton.astro';
         <Kbd>esc</Kbd> Close
       </span>
     </span>
-    <span class="palette__count" role="status" aria-live="polite" data-palette-count></span>
+    <span class="palette__count visually-hidden" role="status" aria-live="polite" data-palette-count></span>
   </footer>
 
   <template data-palette-icon="clock">
@@ -146,36 +146,12 @@ import Skeleton from '~/components/ui/Skeleton.astro';
     vendor: 'Vendor',
   };
   const JUMP: Row[] = [
-    {
-      href: '/stores',
-      title: 'Stores',
-      subtitle: 'Every scanned store, with its theme and apps',
-      icon: 'arrow',
-    },
-    {
-      href: '/themes',
-      title: 'Themes',
-      subtitle: 'Themes on the stores that run them',
-      icon: 'arrow',
-    },
-    {
-      href: '/apps',
-      title: 'Apps',
-      subtitle: 'Most-installed apps and where they show up',
-      icon: 'arrow',
-    },
-    {
-      href: '/sections',
-      title: 'Sections',
-      subtitle: 'The library, by section type',
-      icon: 'arrow',
-    },
-    {
-      href: '/teardowns',
-      title: 'Teardowns',
-      subtitle: 'One store, read section by section',
-      icon: 'arrow',
-    },
+    { href: '/stores', title: 'Stores', icon: 'arrow' },
+    { href: '/themes', title: 'Themes', icon: 'arrow' },
+    { href: '/apps', title: 'Apps', icon: 'arrow' },
+    { href: '/sections', title: 'Sections', icon: 'arrow' },
+    { href: '/teardowns', title: 'Teardowns', icon: 'arrow' },
+    { href: '/saved', title: 'Saved', icon: 'arrow' },
   ];
   const RECENT_KEY = 'palette:recent';
   const DEBOUNCE = 110;
@@ -242,8 +218,13 @@ import Skeleton from '~/components/ui/Skeleton.astro';
     };
 
     // ---------- open / close ----------
+    let lastFocus: HTMLElement | null = null;
     function open(q = '') {
-      if (!dialog.open) dialog.showModal();
+      if (!dialog.open) {
+        lastFocus =
+          document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        dialog.showModal();
+      }
       input.value = q;
       input.focus();
       input.setSelectionRange(q.length, q.length);
@@ -256,6 +237,12 @@ import Skeleton from '~/components/ui/Skeleton.astro';
       controller?.abort();
       clearTimeout(timer);
       clearTimeout(slowTimer);
+      const back = lastFocus;
+      lastFocus = null;
+      queueMicrotask(() => {
+        const active = document.activeElement;
+        if (back && (active === document.body || active === dialog || !active)) back.focus();
+      });
     });
     // Clicking the backdrop (the dialog box itself, outside the panel content) closes.
     dialog.addEventListener('click', (event) => {
@@ -391,6 +378,7 @@ import Skeleton from '~/components/ui/Skeleton.astro';
     function showState(title: string, text: string) {
       stateTitle.textContent = title;
       stateBody.textContent = text;
+      stateBody.hidden = !text;
       state.hidden = false;
     }
 
@@ -434,11 +422,9 @@ import Skeleton from '~/components/ui/Skeleton.astro';
     function renderResults(q: string, groups: Group[]) {
       const total = groups.reduce((n, g) => n + g.items.length, 0);
       if (!total) {
-        render([], q);
-        showState(
-          `No matches for “${q}”`,
-          'Search matches the start of words. Try a store domain, a theme or an app name, or press ↵ to search every page.',
-        );
+        render([{ label: 'Browse instead', rows: JUMP }], '');
+        showState('No matches', '');
+        setActive(0, false);
         count.textContent = '0 results';
         return;
       }
@@ -747,13 +733,18 @@ import Skeleton from '~/components/ui/Skeleton.astro';
   }
   @supports (backdrop-filter: blur(1px)) {
     .palette::backdrop {
-      backdrop-filter: blur(2px);
+      backdrop-filter: saturate(1.2) blur(16px);
     }
   }
   @keyframes palette-in {
     from {
       opacity: 0;
-      transform: translateY(-6px) scale(0.99);
+      transform: translateY(-8px) scale(0.985);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .palette[open] {
+      animation: none;
     }
   }
   :global(html:has(dialog.palette[open])) {
@@ -888,6 +879,7 @@ import Skeleton from '~/components/ui/Skeleton.astro';
   }
   .palette__list :global(.prow[aria-selected='true']) {
     background: var(--surface-2);
+    box-shadow: inset 0 0 0 1px var(--line);
   }
   .palette__list :global(.prow[aria-selected='true']::before) {
     content: '';
@@ -1048,17 +1040,17 @@ import Skeleton from '~/components/ui/Skeleton.astro';
     margin-top: 0;
   }
   .palette__state {
-    padding: var(--space-10) var(--space-6);
-    text-align: center;
+    padding: var(--space-4) var(--space-5);
+    border-bottom: 1px solid var(--line);
+    background: var(--bg-subtle);
   }
   .palette__state-title {
-    font-size: var(--text-md);
+    font-size: var(--text-ui);
     font-weight: var(--weight-semibold);
     overflow-wrap: anywhere;
   }
   .palette__state-body {
-    max-width: 380px;
-    margin: var(--space-2) auto 0;
+    margin-top: 2px;
     color: var(--ink-3);
     font-size: var(--text-sm);
   }
@@ -1095,7 +1087,7 @@ import Skeleton from '~/components/ui/Skeleton.astro';
     letter-spacing: 0.02em;
   }
 
-  /* Phones: a full-screen sheet */
+  /* Phones: a full-height sheet, input at the top above the keyboard */
   @media (max-width: 639px) {
     .palette {
       width: 100%;
@@ -1105,7 +1097,7 @@ import Skeleton from '~/components/ui/Skeleton.astro';
       border-radius: 0;
     }
     .palette__bar {
-      padding: 0 var(--space-2) 0 var(--space-4);
+      padding: env(safe-area-inset-top) var(--space-2) 0 var(--space-4);
     }
     .palette__close {
       padding: 0 var(--space-2);

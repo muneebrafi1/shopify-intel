@@ -1,23 +1,30 @@
 ---
 /**
- * Home hero (Attio + Stripe), the one centred block on the site: announcement pill for the
- * newest teardown → two-tone display headline → lead → Browse stores + Search ⌘K → live counter.
- *
- * "Search" is a link to /search (works without JS); with JS the header script hands it to the
- * command palette (`data-palette-open`), and the shortcut hint follows the platform.
+ * Home hero: a live showcase of featured store designs, then a compact search
+ * and three paths. The first showcase image is the LCP. Keyboard or pointer
+ * moves between stores; it auto-advances unless the user prefers reduced motion.
  */
 import AnnouncementPill from '~/components/ui/AnnouncementPill.astro';
-import Button from '~/components/ui/Button.astro';
-import Counter from '~/components/ui/Counter.astro';
+import Icon from '~/components/ui/Icon.astro';
 import Kbd from '~/components/ui/Kbd.astro';
+import type { IconName } from '~/components/ui/icons';
+import { thumbUrl } from '~/lib/media';
+import type { GalleryTile } from './HomeGallery.astro';
 
 interface Props {
   announcement: { href: string; text: string } | null;
-  lead: string;
-  counter: { value: number | string; label: string }[];
-  asOf: string;
+  paths: { href: string; label: string; count?: string; icon: IconName }[];
+  tiles?: GalleryTile[];
 }
-const { announcement, lead, counter, asOf } = Astro.props;
+const { announcement, paths, tiles = [] } = Astro.props;
+const show = tiles.slice(0, 8);
+const srcOf = (shot: GalleryTile['desktop'], device: 'desktop' | 'mobile') =>
+  shot.tile
+    ? shot.src
+    : thumbUrl(shot.src, {
+        cropHeight: Math.min(shot.height, device === 'desktop' ? 900 : 844),
+        width: device === 'desktop' ? 1200 : 390,
+      });
 ---
 
 <section class="hero" aria-labelledby="home-title">
@@ -27,36 +34,194 @@ const { announcement, lead, counter, asOf } = Astro.props;
         {announcement.text}
       </AnnouncementPill>
     )}
-    <h1 id="home-title" class="hero__title display-xl">
-      Shopify themes and apps, <span class="tone-muted">on the stores that run them.</span>
+    <h1 id="home-title" class="hero__title">
+      Themes and apps, <span class="tone-muted">on the stores that run them.</span>
     </h1>
-    <p class="hero__lead lead">{lead}</p>
-    <div class="hero__actions">
-      <Button variant="primary" size="lg" href="/stores" arrow>
-        Browse stores
-      </Button>
-      <Button
-        variant="secondary"
-        size="lg"
-        href="/search"
-        icon="magnifying-glass"
-        class="hero__search"
-        data-palette-open
-      >
-        Search
-        <span class="hero__kbd" data-kbd-hint aria-hidden="true">
-          <Kbd>⌘</Kbd>
-          <Kbd>K</Kbd>
-        </span>
-      </Button>
-    </div>
-    <Counter items={counter} asOf={asOf} asOfLabel="scanned" class="hero__counter" />
+
+    {show.length > 0 && (
+      <div class="show" data-showcase>
+        <div class="show__stage">
+          {show.map((t, i) => (
+            <a
+              class="show__frame"
+              href={t.href}
+              data-show-frame
+              aria-hidden={i !== 0}
+              tabindex={i === 0 ? 0 : -1}
+            >
+              <span class="show__shot" data-theme="light">
+                <picture>
+                  <source media="(min-width: 768px)" srcset={srcOf(t.desktop, 'desktop')} />
+                  <img
+                    src={srcOf(t.mobile, 'mobile')}
+                    alt={`${t.name} home page`}
+                    width={t.mobile.width}
+                    height={t.mobile.height}
+                    loading={i === 0 ? 'eager' : 'lazy'}
+                    fetchpriority={i === 0 ? 'high' : undefined}
+                    decoding="async"
+                  />
+                </picture>
+              </span>
+              <span class="show__name">{t.name}</span>
+            </a>
+          ))}
+        </div>
+        {show.length > 1 && (
+          <div class="show__thumbs" role="tablist" aria-label="Featured stores">
+            {show.map((t, i) => (
+              <button
+                type="button"
+                class="show__thumb"
+                role="tab"
+                aria-selected={i === 0 ? 'true' : 'false'}
+                tabindex={i === 0 ? 0 : -1}
+                aria-label={t.name}
+                data-show-tab
+                data-index={String(i)}
+              >
+                <img
+                  src={srcOf(t.mobile, 'mobile')}
+                  alt=""
+                  width="72"
+                  height="96"
+                  loading={i < 2 ? 'eager' : 'lazy'}
+                  decoding="async"
+                />
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    )}
+
+    <form class="hsearch" action="/search" method="get" role="search" data-home-search>
+      <label for="home-q" class="visually-hidden">Search stores, themes, apps and sections</label>
+      <Icon name="magnifying-glass" size={20} class="hsearch__icon" />
+      <input
+        id="home-q"
+        class="hsearch__input"
+        type="search"
+        name="q"
+        placeholder="Search a store, app or theme"
+        autocomplete="off"
+        spellcheck="false"
+        enterkeyhint="search"
+        maxlength="100"
+      />
+      <span class="hsearch__kbd" data-kbd-hint aria-hidden="true">
+        <Kbd>⌘</Kbd>
+        <Kbd>K</Kbd>
+      </span>
+      <button type="submit" class="hsearch__go">Search</button>
+    </form>
+
+    <ul class="paths" role="list">
+      {paths.map((p) => (
+        <li>
+          <a class="paths__item" href={p.href}>
+            <Icon name={p.icon} size={18} />
+            <span class="paths__label">{p.label}</span>
+            {p.count && <span class="paths__count num">{p.count}</span>}
+          </a>
+        </li>
+      ))}
+    </ul>
   </div>
 </section>
 
+<script>
+  const form = document.querySelector<HTMLFormElement>('[data-home-search]');
+  const input = form?.querySelector<HTMLInputElement>('input');
+  const open = (q: string) =>
+    !document.dispatchEvent(new CustomEvent('palette:open', { cancelable: true, detail: { q } }));
+  input?.addEventListener('pointerdown', (e) => {
+    if (open('')) e.preventDefault();
+  });
+  input?.addEventListener('input', () => {
+    if (input.value && open(input.value)) input.value = '';
+  });
+  form?.addEventListener('submit', (e) => {
+    if (!input?.value.trim()) {
+      e.preventDefault();
+      open('');
+    }
+  });
+
+  const root = document.querySelector<HTMLElement>('[data-showcase]');
+  if (root) {
+    const frames = [...root.querySelectorAll<HTMLElement>('[data-show-frame]')];
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>('[data-show-tab]')];
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let index = 0;
+    let timer = 0;
+    let paused = false;
+    const show = (next: number, focusTab = false) => {
+      index = (next + frames.length) % frames.length;
+      frames.forEach((frame, i) => {
+        const on = i === index;
+        frame.setAttribute('aria-hidden', on ? 'false' : 'true');
+        frame.tabIndex = on ? 0 : -1;
+        if (on) {
+          const upcoming = frames[(i + 1) % frames.length]?.querySelector('img');
+          if (upcoming) upcoming.loading = 'eager';
+        }
+      });
+      tabs.forEach((tab, i) => {
+        const on = i === index;
+        tab.setAttribute('aria-selected', on ? 'true' : 'false');
+        tab.tabIndex = on ? 0 : -1;
+        if (on) tab.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+      });
+      if (focusTab) tabs[index]?.focus();
+    };
+    const play = () => {
+      if (reduce || paused || frames.length < 2 || document.hidden) return;
+      window.clearInterval(timer);
+      timer = window.setInterval(() => show(index + 1), 5200);
+    };
+    tabs.forEach((tab) => {
+      const go = () => {
+        paused = true;
+        window.clearInterval(timer);
+        show(Number(tab.dataset.index));
+      };
+      tab.addEventListener('pointerenter', go);
+      tab.addEventListener('focus', go);
+      tab.addEventListener('click', (event) => {
+        event.preventDefault();
+        go();
+      });
+    });
+    root.addEventListener('keydown', (event) => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      if (!root.contains(document.activeElement)) return;
+      event.preventDefault();
+      paused = true;
+      window.clearInterval(timer);
+      if (event.key === 'ArrowRight') show(index + 1, true);
+      else if (event.key === 'ArrowLeft') show(index - 1, true);
+      else if (event.key === 'Home') show(0, true);
+      else show(frames.length - 1, true);
+    });
+    root.addEventListener('pointerleave', () => {
+      paused = false;
+      play();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) window.clearInterval(timer);
+      else play();
+    });
+    show(0);
+    // Hold the first frame past the LCP window so a slow mobile paint is not recast.
+    if (!reduce) window.setTimeout(play, 6500);
+    else play();
+  }
+</script>
+
 <style>
   .hero {
-    padding-top: var(--space-16);
+    padding-top: var(--space-5);
     text-align: center;
   }
   .hero__inner {
@@ -66,67 +231,338 @@ const { announcement, lead, counter, asOf } = Astro.props;
   }
   .hero :global(.hero__pill) {
     max-width: min(100%, 420px);
-    margin-bottom: var(--space-6);
+    margin-bottom: var(--space-4);
   }
   .hero__title {
-    max-width: 15ch;
+    max-width: 20ch;
+    margin-bottom: var(--space-4);
+    font-size: clamp(1.625rem, 1.25rem + 1.5vw, 2.375rem);
+    font-weight: var(--weight-semibold);
+    letter-spacing: var(--tracking-tight);
+    line-height: 1.12;
   }
-  /* Two-tone: from 768px the muted continuation gets its own line. */
   @media (min-width: 768px) {
     .hero__title {
       max-width: none;
     }
-    .hero__title .tone-muted {
-      display: block;
+  }
+
+  .show {
+    width: 100%;
+    max-width: 1080px;
+  }
+  .show__stage {
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--radius-card);
+    background: var(--surface-2);
+    box-shadow:
+      inset 0 0 0 1px var(--line),
+      var(--shadow-md);
+  }
+  :global([data-theme='dark']) .show__stage {
+    box-shadow:
+      inset 0 0 0 1px var(--line-strong),
+      var(--shadow-md);
+  }
+  .show__frame {
+    display: block;
+    position: relative;
+    color: inherit;
+    opacity: 1;
+    transition: opacity var(--dur-slow) var(--ease-out);
+  }
+  .show__frame[aria-hidden='true'] {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .show__frame:not([aria-hidden='true']) {
+    position: relative;
+    z-index: 1;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .show__frame {
+      transition: none;
     }
   }
-  .hero__lead {
-    max-width: 34rem;
-    margin-top: var(--space-5);
+  .show__shot {
+    display: block;
+    width: 100%;
+    height: min(36vh, 300px);
+    overflow: hidden;
+    background: var(--surface-3);
   }
-  .hero__actions {
+  @media (min-width: 768px) {
+    .show__shot {
+      height: min(48vh, 460px);
+    }
+  }
+  .show__shot picture,
+  .show__shot img {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .show__shot img {
+    object-fit: cover;
+    object-position: top center;
+    animation: show-in var(--dur-slow) var(--ease-out);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .show__shot img {
+      animation: none;
+    }
+  }
+  @keyframes show-in {
+    from {
+      opacity: 0.55;
+      transform: scale(1.025);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .show__name {
+    position: absolute;
+    left: var(--space-4);
+    bottom: var(--space-4);
+    padding: 6px 12px;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    box-shadow: inset 0 0 0 1px var(--line);
+    color: var(--ink);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    backdrop-filter: blur(8px);
+  }
+  .show__thumbs {
     display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: var(--space-3);
-    margin-top: var(--space-8);
+    justify-content: flex-start;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+    padding-inline: var(--space-1);
+    overflow-x: auto;
+    scrollbar-width: none;
   }
-  .hero__kbd {
+  @media (min-width: 768px) {
+    .hsearch {
+      margin-top: var(--space-6);
+    }
+    .show__thumbs {
+      justify-content: center;
+    }
+  }
+  .show__thumbs::-webkit-scrollbar {
+    display: none;
+  }
+  .show__thumb {
+    flex: 0 0 auto;
+    width: 44px;
+    height: 56px;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: 8px;
+    background: var(--surface-2);
+    box-shadow: inset 0 0 0 1px var(--line);
+    cursor: pointer;
+    opacity: 0.7;
+    transition:
+      opacity var(--dur-fast) var(--ease-out),
+      box-shadow var(--dur-fast) var(--ease-out),
+      transform var(--dur-fast) var(--ease-out);
+  }
+  .show__thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top center;
+    pointer-events: none;
+  }
+  .show__thumb:hover {
+    opacity: 1;
+    transform: translateY(-1px);
+  }
+  .show__thumb:focus-visible {
+    opacity: 1;
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .show__thumb[aria-selected='true'] {
+    opacity: 1;
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+
+  .hsearch {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    width: 100%;
+    max-width: 36rem;
+    height: 56px;
+    margin-top: var(--space-5);
+    padding: 0 6px 0 var(--space-4);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    text-align: left;
+    box-shadow:
+      inset 0 0 0 1px var(--line-strong),
+      var(--shadow-sm),
+      var(--highlight);
+    transition: box-shadow var(--dur-fast) var(--ease-out);
+  }
+  .hsearch:hover {
+    box-shadow:
+      inset 0 0 0 1px var(--ink-4),
+      var(--shadow-sm),
+      var(--highlight);
+  }
+  .hsearch:focus-within {
+    box-shadow:
+      inset 0 0 0 1.5px var(--accent),
+      var(--shadow-sm),
+      var(--highlight);
+  }
+  .hsearch :global(.hsearch__icon) {
+    flex: none;
+    color: var(--ink-3);
+  }
+  .hsearch__input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    font-size: var(--text-lg);
+    letter-spacing: -0.01em;
+    outline: none;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  .hsearch__input:focus-visible {
+    outline: none;
+    box-shadow: none;
+  }
+  .hsearch__input::placeholder {
+    color: var(--ink-3);
+  }
+  .hsearch__input::-webkit-search-cancel-button {
+    display: none;
+  }
+  .hsearch__kbd {
     display: none;
     gap: 3px;
-    margin-left: var(--space-1);
+    flex: none;
   }
-  .hero :global(.hero__counter) {
-    justify-content: center;
-    margin-top: var(--space-8);
+  .hsearch__go {
+    flex: none;
+    height: 44px;
+    padding: 0 var(--space-4);
+    border-radius: var(--radius-control);
+    background: var(--btn-bg);
+    color: var(--btn-fg);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-medium);
+    transition: background-color var(--dur-fast) var(--ease-out);
   }
-  @media (hover: hover) and (pointer: fine) {
-    .hero__kbd {
+  .hsearch__go:hover {
+    background: var(--btn-bg-hover);
+  }
+  @media (hover: hover) and (pointer: fine) and (min-width: 640px) {
+    .hsearch__kbd {
       display: inline-flex;
     }
   }
-  @media (max-width: 639px) {
-    .hero {
-      padding-top: var(--space-10);
+
+  .paths {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2);
+    width: 100%;
+    max-width: 36rem;
+    margin-top: var(--space-3);
+  }
+  .paths__item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: var(--space-3) var(--space-2);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow:
+      inset 0 0 0 1px var(--line),
+      var(--shadow-xs, none);
+    transition:
+      box-shadow var(--dur-base) var(--ease-out),
+      transform var(--dur-base) var(--ease-out);
+  }
+  .paths__item:hover {
+    box-shadow:
+      inset 0 0 0 1px var(--line-strong),
+      var(--shadow-sm);
+    transform: translateY(-1px);
+  }
+  .paths__item:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .paths__item:hover {
+      transform: none;
     }
-    .hero__actions {
-      width: 100%;
-    }
-    .hero__actions > :global(.btn) {
-      flex: 1 1 0;
-      min-width: 0;
-    }
-    /* The date goes to its own line instead of wrapping behind a separator. */
-    .hero :global(.counter__item:last-child) {
-      flex-basis: 100%;
-    }
-    .hero :global(.counter__item:last-child .counter__sep) {
-      display: none;
+  }
+  .paths__item :global(.icon) {
+    color: var(--ink-3);
+  }
+  .paths__label {
+    font-size: var(--text-ui);
+    font-weight: var(--weight-medium);
+    white-space: nowrap;
+  }
+  .paths__count {
+    color: var(--ink-3);
+    font-size: var(--text-xs);
+  }
+  .hero__asof {
+    margin-top: var(--space-3);
+    color: var(--ink-4);
+    font-size: var(--text-xs);
+  }
+  @media (min-width: 640px) {
+    .paths__item {
+      flex-direction: row;
+      justify-content: center;
+      gap: var(--space-2);
     }
   }
   @media (min-width: 1024px) {
     .hero {
-      padding-top: var(--space-24);
+      padding-top: var(--space-10);
+    }
+    .hero__lead {
+      margin-top: var(--space-5);
+    }
+    .hsearch {
+      height: 60px;
+      max-width: 40rem;
+      margin-top: var(--space-7);
+      padding-left: var(--space-5);
+      padding-right: 10px;
+    }
+    .hsearch__input {
+      font-size: var(--text-xl);
+    }
+    .paths {
+      max-width: 40rem;
     }
   }
 </style>

@@ -7,6 +7,7 @@
  * The position is usage (apps) or closeness (themes), never a score.
  */
 import AppIcon from '~/components/ui/AppIcon.astro';
+import ThemeMark from '~/components/ui/ThemeMark.astro';
 import Badge from '~/components/ui/Badge.astro';
 import Button from '~/components/ui/Button.astro';
 import Rating from '~/components/ui/Rating.astro';
@@ -28,6 +29,8 @@ interface Props {
   reasons?: string[];
   crop?: SectionCard | null;
   ratingSource?: string;
+  /** When false, omit the capture column (no row in the set has a plate). */
+  showPlate?: boolean;
 }
 const {
   n,
@@ -40,6 +43,7 @@ const {
   reasons = [],
   crop,
   ratingSource,
+  showPlate = true,
 } = Astro.props;
 const REASON: Record<string, string> = {
   'same-vendor': 'Same vendor',
@@ -65,7 +69,9 @@ const price = app
   </span>
 
   <div class="alt__id">
-    <AppIcon src={app?.icon_url ?? null} name={name} size={40} />
+    {theme
+      ? <ThemeMark slug={theme.slug} name={name} size={40} />
+      : <AppIcon src={app?.icon_url ?? null} name={name} size={40} />}
     <div class="alt__id-text">
       <h3 class="alt__name">
         <a href={href}>{name}</a>
@@ -111,7 +117,7 @@ const price = app
       <dt>Seen on</dt>
       <dd>
         <span class="alt__usage num">
-          <strong>{formatCount(usage.stores)}</strong> of {formatCount(usage.denominator)}
+          <strong>{formatCount(usage.stores)}</strong> stores
           <span class="alt__share">{sharePct(usage.share)}</span>
         </span>
         <span
@@ -129,29 +135,29 @@ const price = app
     </div>
   </dl>
 
-  <div class:list={['alt__plate', { 'alt__plate--none': !crop && !preview }]}>
-    {crop ? (
-      <SectionCrop
-        src={crop.crop.src}
-        width={crop.crop.width}
-        height={crop.crop.height}
-        device={crop.device}
-        href={crop.href}
-        alt={`${crop.type.name} by ${name} on ${crop.store.display_name}`}
-      />
-    ) : preview ? (
-      <Shot
-        src={preview.image.src}
-        width={preview.image.width}
-        height={preview.image.height}
-        device="desktop"
-        href={href}
-        alt={`${name} on a curated store, home page, desktop`}
-      />
-    ) : (
-      <span class="alt__noplate">No capture yet</span>
-    )}
-  </div>
+  {showPlate && (
+    <div class="alt__plate">
+      {crop ? (
+        <SectionCrop
+          src={crop.crop.src}
+          width={crop.crop.width}
+          height={crop.crop.height}
+          device={crop.device}
+          href={crop.href}
+          alt={`${crop.type.name} by ${name} on ${crop.store.display_name}`}
+        />
+      ) : preview ? (
+        <Shot
+          src={preview.image.src}
+          width={preview.image.width}
+          height={preview.image.height}
+          device="desktop"
+          href={href}
+          alt={`${name} on a curated store, home page, desktop`}
+        />
+      ) : null}
+    </div>
+  )}
 
   <div class="alt__action">
     {compareAvailable ? (
@@ -278,7 +284,7 @@ const price = app
   }
   .alt__share {
     color: var(--ink-3);
-    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
     font-size: var(--text-2xs);
   }
   .alt__meter {

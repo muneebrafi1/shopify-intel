@@ -1,23 +1,27 @@
 ---
 /**
- * Home: the product is the hero visual. Centred hero (newest teardown pill, the headline, two
- * actions, a live counter) → the store viewer in a product window → curated store strip →
- * "How it works" dark band → feature bento of real UI → latest captures → Pro band.
+ * Home: value on the first screen. Centred hero (newest teardown pill, headline, search field,
+ * three paths: stores / apps / compare) → a gallery of real store captures → a Looks mosaic of
+ * distinctive section designs → the store viewer in a product window → feature bento of real UI
+ * → latest captures → Pro band.
  *
  * Every number and capture comes from the in-process API (the same one behind /api/v1). The page
  * stays inside D1's 50-queries-per-request budget (`npm run budget:queries`): one teardown detail
  * (with its store) feeds the window, the steps and the teardown card, and one sections query
- * (items only, no facets) feeds the strip and the gallery.
+ * (items only, no facets) feeds the captures wall; one stores query (domains filter) the gallery.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import HomeHero from '~/components/home/HomeHero.astro';
+import HomeGallery, { type GalleryTile } from '~/components/home/HomeGallery.astro';
+import Looks, { type LookTile } from '~/components/home/Looks.astro';
+import looksManifest from '../../data/curation/home-looks.json';
+import galleryManifest from '../../data/curation/home-gallery.json';
+import wallManifest from '../../data/curation/home-wall.json';
+import { THEME_LEAD_AVOID, THEME_STORE_PREVIEWS } from '~/lib/theme-leads';
 import ProductWindow, {
   type WindowPage,
   type WindowShot,
 } from '~/components/home/ProductWindow.astro';
-import StoreStrip, { type StripStore } from '~/components/home/StoreStrip.astro';
-import HowItWorks from '~/components/home/HowItWorks.astro';
-import type { HowData, CompareSide } from '~/components/home/HowVisual.astro';
 import FeatureBento, {
   type BentoApp,
   type BentoCompare,
@@ -26,6 +30,7 @@ import FeatureBento, {
   type BentoTheme,
 } from '~/components/home/FeatureBento.astro';
 import Wall, { type WallTile } from '~/components/home/Wall.astro';
+import { PRO_ENABLED } from '~/config/flags';
 import ProBand from '~/components/home/ProBand.astro';
 import SectionHeader from '~/components/ui/SectionHeader.astro';
 import type { CropRegion } from '~/components/home/CaptureCrop.astro';
@@ -39,16 +44,18 @@ import type {
 import { SITE_NAME } from '~/config/site';
 import { formatCount, formatDate } from '~/lib/format';
 import { pageTypeName } from '~/lib/taxonomy';
+import { shareOgSrc } from '~/lib/share-og';
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 
 const [
-  { data: meta, meta: env },
+  { data: meta },
   { data: teardownList },
   themes,
   apps,
   { data: comparisons },
   { data: homeShots },
+  galleryStores,
 ] = await Promise.all([
   api.getMeta({}),
   api.listTeardowns({}),
@@ -58,13 +65,16 @@ const [
   // One header section per captured home page, in catalogue order: each carries its full
   // screenshot and store, so this one query gives the strip and the gallery (desktop + phone).
   // Items only: the facet counts are not shown here.
-  api.listSections({ type: 'header', page_type: 'home', limit: 40, facets: false }),
+  api.listSections({ type: 'header', page_type: 'home', limit: 60, facets: false }),
+  // The gallery under the hero: the stores we cut tiles for (data/curation/home-gallery.json).
+  api.listStores({
+    domains: galleryManifest.tiles.map((t) => t.domain),
+    limit: 60,
+    facets: false,
+  }),
 ]);
 
 const c = meta.counts;
-const asOf = formatDate(meta.source.as_of ?? meta.data_as_of);
-const scanShort = `${env.sources[meta.source.id] ? 'StorePeek scan' : meta.source.label} of ${formatCount(c.stores_scanned)} stores`;
-const appStoreLabel = env.sources['shopify-app-store']?.label ?? 'Shopify App Store listing';
 
 // ---- Newest teardown: the hero pill, and (with its store) the window, the steps and its card.
 const lead =
@@ -137,99 +147,6 @@ const initialPage = windowPages.some((p) => p.slug === 'product')
 const mobileShot = detail?.pages.find((p) => p.page_type.slug === initialPage)?.screenshots.mobile;
 const windowMobile =
   mobileShot && store ? toShot(mobileShot, store.href, initialPage, 'pwm-') : null;
-
-// ---- How it works: another page of the same store, the one whose first screen has the most
-// app-rendered sections (then the most sections), so "Tag" shows apps on it.
-const VIEW = 900;
-const stepPage = detail
-  ? detail.pages
-      .filter((p) => p.screenshots.desktop && p.page_type.slug !== initialPage)
-      .map((p) => {
-        const s = p.screenshots.desktop!;
-        const top = s.sections.filter((x) => x.rect.y < VIEW - 80);
-        return { p, s, apps: top.filter((x) => x.app).length, n: top.length };
-      })
-      .sort((a, b) => b.apps - a.apps || b.n - a.n)[0]
-  : undefined;
-
-let pair: HowData['pair'] = null;
-if (detail && store) {
-  const own = new Set(detail.apps.groups.flatMap((g) => g.apps.map((a) => a.slug)));
-  const best = [...detail.similar]
-    .map((sim) => ({ sim, overlap: sim.store.top_apps.filter((a) => own.has(a.slug)).length }))
-    .sort((x, y) => y.overlap - x.overlap || y.sim.shared_apps - x.sim.shared_apps)[0];
-  if (best && best.overlap > 0) {
-    const theirs = new Set(best.sim.store.top_apps.map((a) => a.slug));
-    const allOwn = detail.apps.groups.flatMap((g) => g.apps);
-    const ownShown = [
-      ...allOwn.filter((a) => theirs.has(a.slug)),
-      ...allOwn.filter((a) => !theirs.has(a.slug)),
-    ].slice(0, 5);
-    const side = (
-      s: { domain: string; display_name: string; href: string },
-      theme: string,
-      appCount: number,
-      list: { slug: string; short_name: string; icon_url: string | null }[],
-      other: Set<string>,
-    ): CompareSide => ({
-      name: s.display_name,
-      domain: s.domain,
-      href: s.href,
-      theme,
-      appCount,
-      apps: list.map((a) => ({
-        name: a.short_name,
-        iconUrl: a.icon_url,
-        shared: other.has(a.slug),
-      })),
-    });
-    pair = {
-      a: side(store, store.theme.label, store.app_count, ownShown, theirs),
-      b: side(
-        best.sim.store,
-        best.sim.store.theme.label,
-        best.sim.store.app_count,
-        best.sim.store.top_apps.slice(0, 5),
-        own,
-      ),
-      shared: best.sim.shared_apps,
-    };
-  }
-}
-
-const how: HowData | null =
-  stepPage && store
-    ? {
-        store: { name: store.display_name, domain: store.domain, theme: store.theme.label },
-        page: stepPage.p.page_type.name,
-        isPlaceholder: stepPage.s.is_placeholder,
-        desktop: {
-          src: stepPage.s.image.src,
-          width: stepPage.s.width,
-          height: stepPage.s.height,
-          regions: [...stepPage.s.sections]
-            .sort((a, b) => a.order_index - b.order_index)
-            .map((s) => ({
-              key: s.id,
-              y: s.rect.y,
-              h: s.rect.h,
-              x: s.rect.x,
-              w: s.rect.w,
-              label: s.app ? `${s.type.name} · ${s.app.short_name}` : s.type.name,
-              active: !!s.app,
-            })),
-        },
-        mobile: stepPage.p.screenshots.mobile
-          ? {
-              src: stepPage.p.screenshots.mobile.image.src,
-              width: stepPage.p.screenshots.mobile.width,
-              height: stepPage.p.screenshots.mobile.height,
-            }
-          : null,
-        view: VIEW,
-        pair,
-      }
-    : null;
 
 // ---- Bento: apps ranking (ranks from usage.rank: ties share a rank), top themes, a curated pair.
 const bentoApps: BentoApp[] = apps.data.items.slice(0, 6).map((a) => ({
@@ -371,42 +288,94 @@ const benteardown: BentoTeardown | null = (() => {
   };
 })();
 
+// ---- Hero gallery: real captures only, in the manifest's order.
+const storeByDomain = new Map(galleryStores.data.items.map((i) => [i.domain, i]));
+const galleryTiles: GalleryTile[] = galleryManifest.tiles.flatMap((t) => {
+  const st = storeByDomain.get(t.domain);
+  const shot = st?.preview;
+  if (!st || !shot || shot.is_placeholder) return [];
+  // The cut tiles belong to one specific capture; if the store was re-captured since, use the
+  // regular top thumbnail of the current one instead.
+  const fresh = shot.image.src.endsWith(t.desktop.src);
+  const live = {
+    src: shot.image.src,
+    width: shot.image.width,
+    height: shot.image.height,
+    tile: false,
+  };
+  return [
+    {
+      domain: st.domain,
+      name: st.display_name,
+      href: st.href,
+      theme: st.theme.label,
+      appCount: st.app_count,
+      apps: st.top_apps.map((a) => ({ name: a.short_name, iconUrl: a.icon_url })),
+      desktop: fresh
+        ? { src: `/media/${t.desktop.key}`, width: t.desktop.w, height: t.desktop.h, tile: true }
+        : live,
+      mobile: fresh
+        ? { src: `/media/${t.mobile.key}`, width: t.mobile.w, height: t.mobile.h, tile: true }
+        : live,
+    },
+  ];
+});
+
+// Featured stores (when quality flags exist) float to the front of the wall.
+galleryTiles.sort((a, b) => {
+  const fa = storeByDomain.get(a.domain)?.is_featured ? 1 : 0;
+  const fb = storeByDomain.get(b.domain)?.is_featured ? 1 : 0;
+  return fb - fa;
+});
+
 // ---- Strip + gallery: every curated store's home page, desktop and phone.
 const homeItems = homeShots.items.filter((s) => s.store.is_curated);
-const toTile = (s: (typeof homeItems)[number]): WallTile => ({
-  domain: s.store.domain,
-  name: s.store.display_name,
-  href: `${s.store.href}?page=${s.page_type}&device=${s.device}`,
-  pageType: s.page_type,
-  device: s.device,
-  src: s.screenshot.image.src,
-  width: s.screenshot.width,
-  height: s.screenshot.height,
-  isPlaceholder: s.screenshot.image.is_placeholder,
-});
-const wallDesktop = homeItems.filter((s) => s.device === 'desktop').map(toTile);
-const wallMobile = homeItems.filter((s) => s.device === 'mobile').map(toTile);
-const allPlaceholders = [...wallDesktop, ...wallMobile].every((t) => t.isPlaceholder);
-
-const stripSeen = new Set<string>();
-const stripAll = homeItems
-  .filter((s) => (stripSeen.has(s.store.domain) ? false : (stripSeen.add(s.store.domain), true)))
-  .map((s) => ({
-    named: !!s.store.name,
-    store: {
+const wallHide = new Set((wallManifest as { hideDomains: string[] }).hideDomains);
+const previewSrc = (r2: string, sample?: string) => {
+  const clean = r2.replace(/^\/+/, '');
+  if (sample?.startsWith('http')) {
+    const origin = sample.split('/media/')[0];
+    if (origin) return `${origin}/media/${clean}`;
+  }
+  return `/media/${clean}`;
+};
+const toTile = (s: (typeof homeItems)[number]): WallTile => {
+  const ov = THEME_STORE_PREVIEWS[s.store.domain];
+  if (ov && (ov.device ?? 'desktop') === s.device) {
+    return {
       domain: s.store.domain,
       name: s.store.display_name,
-      href: s.store.href,
-      theme: s.theme?.name ?? null,
-    } satisfies StripStore,
-  }));
-// Stores with an editorial name first (they read better in a strip), catalogue order otherwise.
-const strip: StripStore[] = [
-  ...stripAll.filter((s) => s.named),
-  ...stripAll.filter((s) => !s.named),
-]
-  .slice(0, 10)
-  .map((s) => s.store);
+      href: `${s.store.href}?page=${ov.page_type ?? s.page_type}&device=${ov.device ?? s.device}`,
+      pageType: ov.page_type ?? s.page_type,
+      device: s.device,
+      src: previewSrc(ov.r2, s.screenshot.image.src),
+      width: ov.width,
+      height: ov.height,
+      isPlaceholder: false,
+    };
+  }
+  return {
+    domain: s.store.domain,
+    name: s.store.display_name,
+    href: `${s.store.href}?page=${s.page_type}&device=${s.device}`,
+    pageType: s.page_type,
+    device: s.device,
+    src: s.screenshot.image.src,
+    width: s.screenshot.width,
+    height: s.screenshot.height,
+    isPlaceholder: s.screenshot.image.is_placeholder,
+  };
+};
+const wallVisible = homeItems.filter((s) => {
+  const domain = s.store.domain;
+  if (wallHide.has(domain)) return false;
+  if (THEME_LEAD_AVOID.has(domain) && !THEME_STORE_PREVIEWS[domain]) return false;
+  const ov = THEME_STORE_PREVIEWS[domain];
+  if (ov && (ov.device ?? 'desktop') !== s.device) return false;
+  return true;
+});
+const wallDesktop = wallVisible.filter((s) => s.device === 'desktop').map(toTile);
+const wallMobile = wallVisible.filter((s) => s.device === 'mobile').map(toTile);
 
 const siteUrl = new URL('/', Astro.site ?? Astro.url).href.replace(/\/$/, '');
 const jsonLd = [
@@ -427,22 +396,24 @@ const jsonLd = [
     logo: `${siteUrl}/favicon.svg`,
   },
 ];
-// The layout's chrome numbers, from the meta call above (saves the layout a query).
-const navCounts = {
-  '/stores': c.stores_scanned,
-  '/themes': c.themes,
-  '/apps': c.apps,
-  '/sections': c.sections,
-  '/teardowns': c.teardowns,
-};
-const dataNote = `${formatCount(c.stores_scanned)} stores scanned · ${c.stores_curated} curated · data as of ${formatDate(meta.data_as_of)}`;
+const lookTiles: LookTile[] = looksManifest.tiles.map((t) => ({
+  id: t.id,
+  domain: t.domain,
+  name: t.name,
+  type: t.type,
+  href: t.href,
+  r2: t.r2,
+  width: t.width,
+  height: t.height,
+  lead: !!t.lead,
+}));
 ---
 
 <BaseLayout
-  description={`See which theme and apps ${formatCount(c.stores_scanned)} Shopify stores run, and what ${c.stores_curated} of them look like page by page: home, collection, product and cart, on desktop and mobile.`}
+  ogImage={shareOgSrc('home')}
+  ogImageAlt="Themes and apps, on the stores that run them."
+  description="The theme and apps behind real Shopify stores, shown page by page and section by section, on desktop and mobile."
   jsonLd={jsonLd}
-  navCounts={navCounts}
-  dataNote={dataNote}
   canonical="/"
 >
   <div class="home">
@@ -450,16 +421,28 @@ const dataNote = `${formatCount(c.stores_scanned)} stores scanned · ${c.stores_
     <div class="container guides home__inner">
       <HomeHero
         announcement={announcement}
-        lead={`See which theme and apps ${formatCount(c.stores_scanned)} Shopify stores run, and how ${c.stores_curated} of them are built, section by section, on desktop and mobile.`}
-        counter={[
-          { value: c.stores_scanned, label: 'stores scanned' },
-          { value: c.sections, label: 'sections tagged' },
+        tiles={galleryTiles.slice(0, 8)}
+        paths={[
+          {
+            href: '/stores',
+            label: 'Stores',
+            icon: 'squares-four',
+          },
+          { href: '/apps', label: 'Apps', icon: 'puzzle-piece' },
+          {
+            href: '/compare',
+            label: 'Compare',
+            icon: 'arrows-down-up',
+          },
         ]}
-        asOf={asOf}
       />
 
+      {galleryTiles.length > 0 && <HomeGallery tiles={galleryTiles} total={c.stores_curated} />}
+
+      {lookTiles.length > 0 && <Looks tiles={lookTiles} />}
+
       {store && windowPages.length > 0 && (
-        <div class="home__window">
+        <div class="home__window reveal">
           <div class="home__grid bg-grid" aria-hidden="true"></div>
           <ProductWindow
             store={{
@@ -480,40 +463,13 @@ const dataNote = `${formatCount(c.stores_scanned)} stores scanned · ${c.stores_
         </div>
       )}
 
-      {strip.length > 0 && (
-        <div class="home__strip">
-          <StoreStrip stores={strip} total={c.stores_curated} />
-        </div>
-      )}
-
-      {how && (
-        <div class="home__block reveal">
-          <HowItWorks
-            data={how}
-            counts={{ sections: c.sections, types: c.section_types, stores: c.stores_curated }}
-          />
-        </div>
-      )}
-
-      <section class="home__block" aria-labelledby="home-features">
-        <SectionHeader
-          id="home-features"
-          size="lg"
-          eyebrow="What’s inside"
-          title="Real data, not screenshots of it."
-          titleMuted="Every number has a source and a date."
-        />
+      <section class="home__block reveal" aria-labelledby="home-features">
         <FeatureBento
           apps={bentoApps}
-          appsTotal={apps.meta.pagination?.total ?? c.apps}
           themes={bentoThemes}
-          themesTotal={themes.meta.pagination?.total ?? c.themes}
           sections={bentoSections}
-          sectionCounts={{ sections: c.sections, types: c.section_types }}
           compare={compare}
-          comparisonsTotal={c.comparisons}
           teardown={benteardown}
-          source={{ scan: scanShort, appStore: appStoreLabel, asOf }}
         />
       </section>
 
@@ -522,14 +478,7 @@ const dataNote = `${formatCount(c.stores_scanned)} stores scanned · ${c.stores_
           <SectionHeader
             id="home-captures"
             size="lg"
-            eyebrow="Latest captures"
-            title={`${c.stores_curated} stores, as their customers see them.`}
-            titleMuted="Home pages on desktop and phone."
-            description={
-              allPlaceholders
-                ? 'Layout previews drawn from each page’s detected sections until the first capture run.'
-                : undefined
-            }
+            title="Latest captures"
             href="/stores"
             linkLabel="Browse all stores"
           />
@@ -537,9 +486,7 @@ const dataNote = `${formatCount(c.stores_scanned)} stores scanned · ${c.stores_
         </section>
       )}
 
-      <div class="home__block home__block--last reveal">
-        <ProBand />
-      </div>
+      <div class="home__block home__block--last reveal">{PRO_ENABLED && <ProBand />}</div>
     </div>
   </div>
 </BaseLayout>
@@ -578,6 +525,17 @@ const dataNote = `${formatCount(c.stores_scanned)} stores scanned · ${c.stores_
   }
   .home__block {
     padding-top: var(--section-y);
+    /* Below the fold: skip style and layout work until it is near the viewport. */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 900px;
+  }
+  .home__window {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 760px;
+  }
+  :global(.looks) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 720px;
   }
   .home__block--last {
     padding-bottom: var(--section-y);

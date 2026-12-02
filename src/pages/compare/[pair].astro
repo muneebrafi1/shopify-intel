@@ -15,6 +15,7 @@ import SectionHeader from '~/components/ui/SectionHeader.astro';
 import SourceNote from '~/components/ui/SourceNote.astro';
 import Icon from '~/components/ui/Icon.astro';
 import AppIcon from '~/components/ui/AppIcon.astro';
+import ThemeMark from '~/components/ui/ThemeMark.astro';
 import CompareHead from '~/components/compare/CompareHead.astro';
 import Stage from '~/components/compare/Stage.astro';
 import FactMatrix, { type ExtraRow } from '~/components/compare/FactMatrix.astro';
@@ -32,6 +33,7 @@ import type {
   ThemeListItem,
 } from '~/server/api/v1/types';
 import { formatCount, formatDate } from '~/lib/format';
+import { shareOgSrc } from '~/lib/share-og';
 import {
   appPairLine,
   appStage,
@@ -222,11 +224,15 @@ const related = cmp.related.map((r) => {
     a: {
       name: na ?? r.a.name,
       iconUrl: r.a.icon_url,
+      kind: isApp ? 'app' : 'theme',
+      slug: r.a.slug,
       stores: appA?.usage.stores ?? thA?.usage.stores ?? null,
     },
     b: {
       name: nb ?? r.b.name,
       iconUrl: r.b.icon_url,
+      kind: isApp ? 'app' : 'theme',
+      slug: r.b.slug,
       stores: appB?.usage.stores ?? thB?.usage.stores ?? null,
     },
     shared: r.shared_stores ?? null,
@@ -264,22 +270,49 @@ const jsonLd = [
     })),
   },
 ];
-const description = `${cmp.title}: ${isApp ? 'where each app renders on real Shopify stores' : 'the same pages on real stores using each theme'}, ${isApp ? 'ratings, plans' : 'prices, versions'} and how many of ${formatCount(a.denominator)} scanned stores run them. Facts only, no winner.`;
+const description = `${cmp.title}: ${isApp ? 'where each app renders on real Shopify stores' : 'the same pages on real stores using each theme'}, with ${isApp ? 'ratings and plans' : 'prices and versions'}. Facts only, no winner.`;
+const compareTitleLong = `${cmp.title}: ${isApp ? 'ratings, plans' : 'price, versions'} and real stores using each`;
+const compareTitle =
+  compareTitleLong.length <= 62 ? compareTitleLong : `${cmp.title}: compared on real stores`;
+const board = [a, b].map((s) => ({
+  ...s,
+  price: isApp
+    ? (cmp.apps![s.side].app.pricing.label ?? '—')
+    : (cmp.themes![s.side].theme.price.label ?? '—'),
+  rating: isApp ? cmp.apps![s.side].app.rating : null,
+  reviews: isApp ? cmp.apps![s.side].app.reviews : null,
+}));
+const sharedThemes = (() => {
+  if (!cmp.apps) return [];
+  const other = new Map(cmp.apps.b.themes.map((row) => [row.theme.slug, row]));
+  return cmp.apps.a.themes
+    .flatMap((row) => {
+      const match = other.get(row.theme.slug);
+      return match
+        ? [{ theme: row.theme, a_stores: row.stores, b_stores: match.stores }]
+        : [];
+    })
+    .sort((x, y) => y.a_stores + y.b_stores - (x.a_stores + x.b_stores))
+    .slice(0, 8);
+})();
 const sections: Array<[string, string]> = [
+  ['summary', 'In short'],
   ['stage', 'Seen on'],
   ['facts', 'Facts'],
   ['overlap', 'Overlap'],
   ...(cmp.themes && cmp.shared_apps.length > 0 ? [['stacks', 'Apps'] as [string, string]] : []),
+  ...(sharedThemes.length > 0 ? [['themes', 'Themes'] as [string, string]] : []),
   ['pricing', isApp ? 'Plans' : 'Price'],
-  ['summary', 'In short'],
 ];
 ---
 
 <BaseLayout
-  title={`${cmp.title}: side by side on real stores`}
+  title={compareTitle}
   description={description}
   canonical={cmp.href}
   jsonLd={jsonLd}
+  ogImage={shareOgSrc('compare', pair)}
+  ogImageAlt={compareTitle}
 >
   <div class="container">
     <Breadcrumbs
@@ -291,6 +324,71 @@ const sections: Array<[string, string]> = [
       ]}
     />
     <CompareHead cmp={cmp} meta={meta} sections={sections} />
+    <section class="cmp__block cmp__summary" id="summary" aria-labelledby="summary-title">
+      <div class="cmp__summary-main">
+        <SectionHeader id="summary-title" title="In short" />
+        <div class="cmp__board">
+          {board.map((s, i) => (
+            <>
+              {i === 1 && (
+                <span class="cmp__board-vs" aria-hidden="true">
+                  vs
+                </span>
+              )}
+              <a class="cmp__board-side" href={s.href}>
+                {s.kind === 'theme' ? (
+                  <ThemeMark slug={s.slug} name={s.name} size={28} />
+                ) : (
+                  <AppIcon src={s.iconUrl} name={s.name} size={28} eager />
+                )}
+                <span class="cmp__board-id">
+                  <span class="cmp__board-name">{s.name}</span>
+                  <span class="cmp__board-facts">
+                    {s.rating != null && (
+                      <span>★ {s.rating.toFixed(1)}</span>
+                    )}
+                    <span>{s.price}</span>
+                    <span class="num">{formatCount(s.stores)} stores</span>
+                  </span>
+                </span>
+              </a>
+            </>
+          ))}
+        </div>
+        <ul class="cmp__facts">
+          {factSentences(cmp).map((f) => (
+            <li>
+              <span class="cmp__dot" aria-hidden="true" />
+              <span>{f}</span>
+            </li>
+          ))}
+        </ul>
+        <SourceNote
+          class="cmp__note"
+          source={
+            isApp
+              ? `${scan?.label ?? 'our scan'}; ratings, plans and prices from each Shopify App Store listing${appStoreChecked ? `, checked ${formatDate(appStoreChecked)}` : ''}`
+              : `${scan?.label ?? 'our scan'}; prices and vendors are editorial, from each theme’s listing`
+          }
+        />
+      </div>
+      <nav class="cmp__alts" aria-label="Alternatives">
+        {[a, b].map((s) => (
+          <a href={s.alternativesHref} class="cmp__alt">
+            {s.kind === 'theme' ? (
+              <ThemeMark slug={s.slug} name={s.name} size={32} />
+            ) : (
+              <AppIcon src={s.iconUrl} name={s.name} size={32} />
+            )}
+            <span class="cmp__alt-text">
+              <span class="cmp__alt-k">Alternatives to</span>
+              <span class="cmp__alt-name">{s.name}</span>
+            </span>
+            <Icon name="arrow-right" size={16} />
+          </a>
+        ))}
+      </nav>
+    </section>
   </div>
 
   <div class="cmp__stage">
@@ -299,11 +397,7 @@ const sections: Array<[string, string]> = [
 
   <div class="container cmp">
     <section class="cmp__block" id="facts" aria-labelledby="facts-title">
-      <SectionHeader
-        id="facts-title"
-        title="The listing and our scan, row by row"
-        description="Check marks are facts, not points. Nothing here is scored or added up."
-      />
+      <SectionHeader id="facts-title" title="Facts" />
       <FactMatrix rows={cmp.matrix} meta={meta} a={a} b={b} extra={extra} notes={notes} />
     </section>
 
@@ -311,12 +405,6 @@ const sections: Array<[string, string]> = [
       <SectionHeader
         id="overlap-title"
         title={isApp ? 'Stores running both' : 'Stores that ran both'}
-        count={cmp.shared_stores.total}
-        description={
-          isApp
-            ? `Of ${formatCount(a.denominator)} scanned stores, how many run one, the other, or both at the same time.`
-            : 'Stores we have seen on both themes, and how many run each one now.'
-        }
       />
       <Overlap
         a={a}
@@ -332,8 +420,6 @@ const sections: Array<[string, string]> = [
         <SectionHeader
           id="stacks-title"
           title="Apps used on both themes"
-          count={cmp.shared_apps.length}
-          description={`What stores add on top of ${a.name} or ${b.name}, by number of stores on each.`}
         />
         <table class="table cmp__apps">
           <caption class="visually-hidden">{`Apps used on both ${a.name} and ${b.name}`}</caption>
@@ -371,15 +457,48 @@ const sections: Array<[string, string]> = [
       </section>
     )}
 
+    {sharedThemes.length > 0 && (
+      <section class="cmp__block" id="themes" aria-labelledby="themes-title">
+        <SectionHeader
+          id="themes-title"
+          title="Themes used with both"
+        />
+        <table class="table cmp__apps">
+          <caption class="visually-hidden">{`Themes used with both ${a.name} and ${b.name}`}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Theme</th>
+              <th scope="col" class="is-num">
+                {`With ${a.name}`}
+              </th>
+              <th scope="col" class="is-num">
+                {`With ${b.name}`}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {sharedThemes.map((row) => (
+              <tr>
+                <td>
+                  <a href={row.theme.href} class="cmp__app">
+                    <ThemeMark slug={row.theme.slug} name={row.theme.name} size={24} />
+                    <span>{row.theme.name}</span>
+                  </a>
+                </td>
+                <td class="is-num num">{formatCount(row.a_stores)}</td>
+                <td class="is-num num">{formatCount(row.b_stores)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <SourceNote source={scan?.label ?? 'Our scan'} class="cmp__note" />
+      </section>
+    )}
+
     <section class="cmp__block" id="pricing" aria-labelledby="pricing-title">
       <SectionHeader
         id="pricing-title"
         title={isApp ? 'Plans side by side' : 'Price and versions'}
-        description={
-          isApp
-            ? `As listed on the Shopify App Store${appStoreChecked ? `, checked ${formatDate(appStoreChecked)}` : ''}. Prices in USD.`
-            : 'List price from the vendor, and the versions we detect on live stores.'
-        }
       />
       <Diptych labels={[a.name, b.name]} name="cmp-plans">
         {(['a', 'b'] as const).map((side) => (
@@ -394,44 +513,6 @@ const sections: Array<[string, string]> = [
       </Diptych>
     </section>
 
-    <section class="cmp__block cmp__summary" id="summary" aria-labelledby="summary-title">
-      <div class="cmp__summary-main">
-        <SectionHeader
-          id="summary-title"
-          title="What the data says"
-          description="The facts above in plain sentences. Which one fits depends on your store; we don’t pick."
-        />
-        <ul class="cmp__facts">
-          {factSentences(cmp).map((f) => (
-            <li>
-              <span class="cmp__dot" aria-hidden="true" />
-              <span>{f}</span>
-            </li>
-          ))}
-        </ul>
-        <SourceNote
-          class="cmp__note"
-          source={
-            isApp
-              ? `${scan?.label ?? 'our scan'}; ratings, plans and prices from each Shopify App Store listing${appStoreChecked ? `, checked ${formatDate(appStoreChecked)}` : ''}`
-              : `${scan?.label ?? 'our scan'}; prices and vendors are editorial, from each theme’s listing`
-          }
-        />
-      </div>
-      <nav class="cmp__alts" aria-label="Alternatives">
-        <p class="eyebrow">Looking for a replacement?</p>
-        {[a, b].map((s) => (
-          <a href={s.alternativesHref} class="cmp__alt">
-            <AppIcon src={s.iconUrl} name={s.name} size={32} />
-            <span class="cmp__alt-text">
-              <span class="cmp__alt-k">Alternatives to</span>
-              <span class="cmp__alt-name">{s.name}</span>
-            </span>
-            <Icon name="arrow-right" size={16} />
-          </a>
-        ))}
-      </nav>
-    </section>
 
     <section class="cmp__block" aria-labelledby="next-title">
       <SectionHeader
@@ -527,6 +608,72 @@ const sections: Array<[string, string]> = [
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-8);
+    padding-top: var(--space-6);
+  }
+  .cmp__block:not(#facts) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 640px;
+  }
+  .cmp__board {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    margin-bottom: var(--space-6);
+    padding: var(--space-3);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    box-shadow:
+      inset 0 0 0 1px var(--line),
+      var(--highlight);
+  }
+  .cmp__board-vs {
+    display: none;
+    color: var(--ink-3);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    text-align: center;
+  }
+  .cmp__board-side {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+    padding: var(--space-2);
+    border-radius: var(--radius-control);
+    color: inherit;
+  }
+  .cmp__board-side:hover {
+    background: var(--surface-2);
+  }
+  .cmp__board-id {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 2px;
+  }
+  .cmp__board-name {
+    font-weight: var(--weight-semibold);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cmp__board-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-3);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  @media (min-width: 640px) {
+    .cmp__board {
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      align-items: center;
+    }
+    .cmp__board-vs {
+      display: block;
+    }
   }
   .cmp__facts {
     display: grid;

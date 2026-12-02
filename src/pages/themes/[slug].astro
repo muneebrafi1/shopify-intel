@@ -11,18 +11,23 @@
  * D1 budget: getTheme + listStores + getScreenshot + getMeta ≈ 33 queries (limit 50).
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
+import { shareOgSrc } from '~/lib/share-og';
 import PageHeader from '~/components/ui/PageHeader.astro';
+import ThemeMark from '~/components/ui/ThemeMark.astro';
 import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
 import SectionHeader from '~/components/ui/SectionHeader.astro';
 import SourceNote from '~/components/ui/SourceNote.astro';
 import FactsCard from '~/components/ui/FactsCard.astro';
 import Badge from '~/components/ui/Badge.astro';
 import Button from '~/components/ui/Button.astro';
+import Tabs from '~/components/ui/Tabs.astro';
 import Chip from '~/components/ui/Chip.astro';
 import ChipRow from '~/components/ui/ChipRow.astro';
 import EmptyState from '~/components/ui/EmptyState.astro';
 import AffiliateCta from '~/components/domain/AffiliateCta.astro';
 import SaveButton from '~/components/domain/SaveButton.astro';
+import LocalSave from '~/components/domain/LocalSave.astro';
+import ShareLink from '~/components/domain/ShareLink.astro';
 import ThemeCard from '~/components/domain/ThemeCard.astro';
 import SectionCard from '~/components/domain/SectionCard.astro';
 import type { FullPageSection } from '~/components/media/FullPage.astro';
@@ -31,11 +36,12 @@ import ThemeStores from '~/components/themes/ThemeStores.astro';
 import VersionList from '~/components/themes/VersionList.astro';
 import ThemeApps from '~/components/themes/ThemeApps.astro';
 import CompareList from '~/components/themes/CompareList.astro';
-import { detailHref, latestVersion, rankLabel, readPlateState } from '~/components/themes/params';
+import { detailHref, latestVersion, readPlateState } from '~/components/themes/params';
 import { api, isApiError, orNotFound } from '~/server/api';
 import type { StoreListItem } from '~/server/api/v1/types';
 import { CORE_PAGE_TYPES, PAGE_TYPES, type PageType } from '~/lib/taxonomy';
-import { formatCount, formatDate, formatPercent } from '~/lib/format';
+import { THEME_LEADS, leadThumbs } from '~/lib/theme-leads';
+import { formatCount, formatDate } from '~/lib/format';
 
 const STORES_PAGE = 24;
 const slug = (Astro.params.slug ?? '').toLowerCase();
@@ -66,17 +72,19 @@ const nextCursor = storesRes.meta.pagination?.next_cursor ?? null;
 // ---- Seen on: page types with captures, the current view and its lead capture's sections ----
 const curated = detail.curated_stores;
 const pageSet = new Set(curated.flatMap((c) => c.pages.map((p) => p.page_type)));
+const leadPage = THEME_LEADS[slug]?.[0]?.page_type;
 const pages: PageType[] = PAGE_TYPES.map((p) => p.slug).filter((p) => pageSet.has(p));
+if (leadPage && pages.includes(leadPage as PageType)) {
+  const rest = pages.filter((p) => p !== leadPage);
+  pages.splice(0, pages.length, leadPage as PageType, ...rest);
+}
 const plate = readPlateState(sp, pages.length ? pages : CORE_PAGE_TYPES);
 const keep = { cursor: cursor ?? null, p: listPage };
 const leadShot = curated
   .map((c) => c.pages.find((p) => p.page_type === plate.page)?.[plate.device])
   .find(Boolean);
 
-const [shotRes, metaRes] = await Promise.all([
-  leadShot ? api.getScreenshot({ id: leadShot.id }).catch(() => null) : null,
-  api.getMeta({}),
-]);
+const shotRes = leadShot ? await api.getScreenshot({ id: leadShot.id }).catch(() => null) : null;
 const leadSections: FullPageSection[] = (shotRes?.data.sections ?? []).map((s) => ({
   id: s.id,
   type: s.type.slug,
@@ -98,10 +106,7 @@ const asOf = formatDate(usage.as_of);
 const sourceLabel = (source?.label ?? 'Our scan').replace(/ of .*$/, '');
 const priceText = theme.price.is_free ? 'Free' : (theme.price.label ?? 'Price not listed');
 const latest = latestVersion(detail.versions.map((v) => v.version));
-const latestStores = detail.versions.find((v) => v.version === latest)?.stores ?? 0;
-const sharePct = formatPercent(usage.share * 100);
-const themeCount = metaRes.data.counts.themes;
-const rank = usage.stores > 0 ? usage.rank : null;
+const _latestStores = detail.versions.find((v) => v.version === latest)?.stores ?? 0;
 
 // Published on the theme's Theme Store page (read on store.checked_at).
 const store = detail.theme_store;
@@ -115,7 +120,7 @@ const facts = [
     ? { label: 'Vendor', value: theme.vendor_info.name, href: theme.vendor_info.href }
     : { label: 'Vendor', value: 'Unknown' },
 ];
-const moreFacts = [
+const _moreFacts = [
   ...(theme.theme_store_id
     ? [{ label: 'Theme Store ID', value: String(theme.theme_store_id) }]
     : []),
@@ -141,13 +146,11 @@ const cta =
     : null);
 const similar = detail.similar.slice(0, 3);
 const comparisons = detail.comparisons;
+const themeThumb = leadThumbs(slug)[0]?.image.src ?? null;
+
 const compareHref =
   similar.length > 0 || comparisons.length > 0 ? '#compare' : `/alternatives/${slug}`;
 
-const lead =
-  usage.stores > 0
-    ? `Running on ${formatCount(usage.stores)} of the ${formatCount(usage.denominator)} Shopify stores in our scan, shown here on a real storefront, page by page.`
-    : `Not yet seen on the ${formatCount(usage.denominator)} Shopify stores in our scan.`;
 // Section types by how often they appear; the rest are one click away in the library.
 const TYPE_CHIPS = 10;
 const typeChips = [...detail.sections.by_type].sort((a, b) => b.count - a.count);
@@ -199,8 +202,9 @@ const storesTo = storesFrom + stores.length - 1;
 // ---- SEO ---------------------------------------------------------------------------------
 const site = Astro.site ?? Astro.url;
 const abs = (path: string) => new URL(path, site).href;
-const title = `${theme.name} theme${theme.vendor ? ` by ${theme.vendor}` : ''} on real Shopify stores`;
-const description = `${theme.name}${theme.vendor ? ` by ${theme.vendor}` : ''} (${priceText}) seen on ${formatCount(usage.stores)} of ${formatCount(usage.denominator)} scanned Shopify stores: home, collection, product and cart pages on desktop and mobile, the sections they use, apps installed alongside it and similar themes.`;
+const titleLong = `${theme.name} Shopify theme: stores using it, sections, apps`;
+const title = titleLong.length <= 62 ? titleLong : `${theme.name} Shopify theme on real stores`;
+const description = `${theme.name}${theme.vendor ? ` by ${theme.vendor}` : ''} (${priceText}) seen on ${formatCount(usage.stores)} of ${formatCount(usage.denominator)} scanned Shopify stores: home, collection and product pages on desktop and mobile, the sections they use, apps installed alongside it and similar themes.`;
 const jsonLd = [
   {
     '@type': 'BreadcrumbList',
@@ -240,10 +244,13 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   {description}
   canonical={meta.canonical ?? theme.href}
   noindex={listPage > 1}
+  ogImage={shareOgSrc('theme', theme.slug)}
+  ogImageAlt={`${theme.name} theme on real stores`}
   {jsonLd}
 >
   <div class="container th">
     <PageHeader title={theme.name} class="th-id">
+      <ThemeMark slot="mark" slug={theme.slug} name={theme.name} size={56} />
       <Breadcrumbs
         slot="top"
         items={[
@@ -257,28 +264,28 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
           <span class="th-chips__by">
             by <a href={theme.vendor_info.href}>{theme.vendor_info.name}</a>
           </span>
-        ) : (
-          <span class="th-chips__by">Vendor unknown</span>
-        )}
+        ) : null}
         <Badge tone={theme.price.is_free ? 'positive' : 'neutral'}>{priceText}</Badge>
         {latest && (
           <Badge tone="outline" mono title="Latest version seen on stores in our scan">
             v{latest}
           </Badge>
         )}
-        {rank && (
-          <Badge tone="outline" title="Rank by stores using it; equal usage shares a rank">
-            {rankLabel(rank)} most used
-          </Badge>
-        )}
       </div>
-      <p slot="meta" class="th-lead lead">
-        {lead}
-      </p>
       <div slot="actions" class="th-actions">
         <Button href={compareHref} variant="secondary" icon="scales" class="th-act">
           Compare
         </Button>
+        <LocalSave
+          kind="theme"
+          id={slug}
+          name={theme.name}
+          href={theme.href}
+          thumb={themeThumb}
+          size="md"
+          class="th-act"
+        />
+        <ShareLink title={theme.name} size="md" class="th-act" />
         <SaveButton itemType="theme" itemId={slug} size="md" class="th-act" />
         {cta && (
           <AffiliateCta
@@ -291,6 +298,22 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         )}
       </div>
     </PageHeader>
+
+    <div class="th-tabs">
+      <Tabs
+        items={[
+          { label: 'Seen on', href: '#seen-on', selected: true },
+          { label: 'Stores', href: '#stores' },
+          ...(detail.top_apps.length > 0 ? [{ label: 'Apps', href: '#apps' }] : []),
+          ...(similar.length > 0 || comparisons.length > 0
+            ? [{ label: 'Compare', href: '#compare' }]
+            : []),
+        ]}
+        label={`${theme.name} sections`}
+        size="sm"
+        class="th-tabs__tabs"
+      />
+    </div>
 
     <div class="th-layout">
       <SeenOn
@@ -306,69 +329,13 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       />
 
       <aside class="th-side" aria-label={`${theme.name} facts`}>
-        <FactsCard
-          title="Theme facts"
-          items={facts}
-          source={sourceLabel}
-          asOf={asOf}
-          sourceHref={source?.url ?? '/methodology'}
-          sticky
-        >
+        <FactsCard title="Theme facts" items={facts} sticky>
           <div class="facts__row">
-            <dt>Stores using it</dt>
+            <dt>Latest version</dt>
             <dd class="th-fact">
-              <span class="num">
-                {formatCount(usage.stores)} of {formatCount(usage.denominator)}
-              </span>
-              <span class="th-fact__note num">{sharePct} of the scan</span>
+              {latest ? <span class="num">{latest}</span> : <span class="th-fact__muted">Not recorded</span>}
             </dd>
           </div>
-          {rank && (
-            <div class="facts__row">
-              <dt>Rank by usage</dt>
-              <dd class="num" title="Equal usage shares a rank">
-                {rankLabel(rank)} of {themeCount} themes
-              </dd>
-            </div>
-          )}
-          <div class="facts__row">
-            <dt>Latest version seen</dt>
-            <dd class="th-fact">
-              {latest ? (
-                <>
-                  <span class="mono">{latest}</span>
-                  <span class="th-fact__note">
-                    on {latestStores} {latestStores === 1 ? 'store' : 'stores'} · {asOf}
-                  </span>
-                </>
-              ) : (
-                <span class="th-fact__muted">Not recorded</span>
-              )}
-            </dd>
-          </div>
-          {moreFacts.map((f) => (
-            <div class="facts__row">
-              <dt>{f.label}</dt>
-              <dd
-                class:list={[
-                  { mono: f.label === 'Theme Store ID' || f.label === 'Theme Store version' },
-                ]}
-              >
-                {f.value}
-              </dd>
-            </div>
-          ))}
-          <p slot="footer" class="th-side__bias">
-            Stores were found through Theme Store example lists, so counts show reach in our scan,
-            not market share.
-            {store && (
-              <>
-                {' '}
-                Presets, version and reviews: <a href={store.url}>Shopify Theme Store</a>, checked{' '}
-                {storeCheckedOn}.
-              </>
-            )}
-          </p>
         </FactsCard>
       </aside>
 
@@ -376,13 +343,13 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         <SectionHeader
           id="th-stores-title"
           title={`Stores using ${theme.name}`}
-          count={storesTotal}
-          description="Every active store in our scan where we detected this theme. Stores without a capture still have a page with their theme and apps."
+          href={curated.length > 0 ? `${theme.href}/stores` : undefined}
+          linkLabel="Gallery"
         />
         {stores.length === 0 ? (
           <EmptyState
-            title={`No store in our scan runs ${theme.name} right now`}
-            body="A theme drops out of this list when we stop detecting it on a store's storefront."
+            title={`No stores using ${theme.name}`}
+            body=""
             size="sm"
             level={3}
             class="th-empty"
@@ -395,18 +362,6 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
           <ThemeStores stores={stores} label={`Stores using ${theme.name}`} class="th-table" />
         )}
         <div class="th-pager">
-          <p class="th-pager__status">
-            {stores.length > 0 && (
-              <span class="num">
-                {storesTotal > stores.length
-                  ? `${formatCount(storesFrom)}–${formatCount(storesTo)} of `
-                  : ''}
-                {formatCount(storesTotal)} {storesTotal === 1 ? 'store' : 'stores'} ·{' '}
-              </span>
-            )}
-            Detected in the {sourceLabel} · {asOf}.{' '}
-            <a href={source?.url ?? '/methodology'}>How we detect</a>
-          </p>
           {(listPage > 1 || nextCursor) && (
             <div class="th-pager__buttons">
               {listPage > 1 && (
@@ -438,37 +393,26 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       </section>
 
       {detail.top_apps.length > 0 && (
-        <section class="th-main th-block" aria-labelledby="th-apps-title">
+        <section class="th-main th-block" id="apps" aria-labelledby="th-apps-title">
           <SectionHeader
             id="th-apps-title"
             title={`Apps most used with ${theme.name}`}
-            count={detail.top_apps.length}
-            description={`Share of the ${formatCount(usage.stores)} ${theme.name} ${usage.stores === 1 ? 'store' : 'stores'} in our scan running each app.`}
           />
           <ThemeApps apps={detail.top_apps} of={usage.stores} />
-          <p class="th-note">Detected on storefronts · {asOf}.</p>
         </section>
       )}
 
       <section class="th-main th-block" aria-labelledby="th-versions-title">
         <SectionHeader
           id="th-versions-title"
-          title="Versions in the wild"
-          count={detail.versions.filter((v) => v.version).length}
-          description="A version is recorded when the storefront exposes it; the rest count under “Not recorded”."
+          title="Versions"
         />
         <VersionList versions={detail.versions} />
-        <p class="th-note">Detected on storefronts · {asOf}.</p>
       </section>
 
       {store && featureCount > 0 && (
         <section class="th-main th-block" id="features" aria-labelledby="th-features-title">
-          <SectionHeader
-            id="th-features-title"
-            title="Published features"
-            count={featureCount}
-            description={`What ${theme.name}'s Theme Store page lists, in its own groups. Listed by the vendor, not tested by us.`}
-          />
+          <SectionHeader id="th-features-title" title="Features" />
           <div class="th-features">
             {store.features.map((g) => (
               <div class="th-features__group">
@@ -481,9 +425,6 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
               </div>
             ))}
           </div>
-          <p class="th-note">
-            Source: <a href={store.url}>Shopify Theme Store</a> · checked {storeCheckedOn}.
-          </p>
         </section>
       )}
     </div>
@@ -492,15 +433,13 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       <section class="th-wide" aria-labelledby="th-sections-title">
         <SectionHeader
           id="th-sections-title"
-          title={`Sections from stores on ${theme.name}`}
-          count={sections.total}
-          description={`Each captured page is sliced into tagged sections: ${sections.by_type.length} types so far. Start from a type, or open them all in the library.`}
+          title={`Sections on ${theme.name}`}
           href={sectionsHref}
           linkLabel="Open in the library"
         />
         <ChipRow label="Section types" class="th-types">
           {typeChips.slice(0, TYPE_CHIPS).map((t) => (
-            <Chip href={`${t.type.href}?theme=${encodeURIComponent(slug)}`} count={t.count}>
+            <Chip href={`${t.type.href}?theme=${encodeURIComponent(slug)}`}>
               {t.type.name}
             </Chip>
           ))}
@@ -529,7 +468,6 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         <SectionHeader
           id="th-compare-title"
           title={`Compare ${theme.name} with similar themes`}
-          description="Picked for the same vendor, a similar price, or apps their stores share."
           href={`/alternatives/${slug}`}
           linkLabel={`All ${theme.name} alternatives`}
         />
@@ -750,7 +688,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     border-top: 1px solid var(--line);
   }
   .th-sections {
-    margin-top: var(--space-6);
+    margin-top: var(--space-5);
   }
   @media (pointer: coarse) {
     .th-wide :global(.th-types .chip) {
@@ -815,4 +753,49 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     padding-block: var(--space-4);
     border-top: 1px solid var(--line);
   }
+
+  .th-tabs {
+    position: sticky;
+    top: var(--header-h);
+    z-index: var(--z-sticky);
+    margin-inline: calc(var(--page-gutter) * -1);
+    padding-inline: var(--page-gutter);
+    background: var(--bg);
+    box-shadow: inset 0 -1px 0 var(--line);
+  }
+  @supports (backdrop-filter: blur(1px)) {
+    .th-tabs {
+      background: var(--header-bg);
+      backdrop-filter: saturate(1.6) blur(16px);
+    }
+  }
+  @media (max-width: 639px) {
+    .th-tabs :global(.th-tabs__tabs) {
+      margin-right: calc(var(--page-gutter) * -1);
+      padding-right: var(--page-gutter);
+      -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent);
+      mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent);
+    }
+  }
 </style>
+
+<script>
+  const tabs = Array.from(document.querySelectorAll<HTMLAnchorElement>('.th-tabs .tabs__item'));
+  const targets = tabs.map((tab) => document.querySelector<HTMLElement>(tab.hash));
+  const bar = document.querySelector<HTMLElement>('.th-tabs');
+  const mark = () => {
+    const line = (bar?.getBoundingClientRect().bottom ?? 80) + 8;
+    let current = 0;
+    targets.forEach((el, i) => {
+      if (el && el.getBoundingClientRect().top <= line) current = i;
+    });
+    tabs.forEach((tab, i) => {
+      if (i === current) tab.setAttribute('aria-current', 'page');
+      else tab.removeAttribute('aria-current');
+    });
+  };
+  if (tabs.length > 1) {
+    mark();
+    document.addEventListener('scroll', mark, { passive: true });
+  }
+</script>

@@ -19,8 +19,11 @@ export const PAGE_TYPES = [
 ] as const;
 export type PageType = (typeof PAGE_TYPES)[number]['slug'];
 
-/** Page types every curated store is captured on (the core capture plan). */
-export const CORE_PAGE_TYPES: PageType[] = ['home', 'collection', 'product', 'cart'];
+/**
+ * Page types every curated store is captured on (the core capture plan). No cart: a filled cart
+ * needs POST /cart/add.js, which Shopify's robots.txt disallows.
+ */
+export const CORE_PAGE_TYPES: PageType[] = ['home', 'collection', 'product'];
 
 export const DEVICES = [
   { slug: 'desktop', name: 'Desktop', viewport: 1440 },
@@ -278,6 +281,17 @@ export const SECTION_TYPES = [
   description: string;
 }>;
 export type SectionType = (typeof SECTION_TYPES)[number]['slug'];
+
+/** First-fold types a designer usually wants, ahead of sale-led announcement bars. */
+export const FEATURED_SECTION_TYPE_ORDER: readonly SectionType[] = [
+  'hero',
+  'header',
+  'slideshow',
+  'image-with-text',
+  'featured-collection',
+  'product-grid',
+  'buy-box',
+];
 
 /**
  * Where apps from a category usually render on a storefront. Used to attribute placeholder

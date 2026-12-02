@@ -19,6 +19,8 @@ interface Props {
   href?: string;
   /** Load immediately (above-the-fold tiles). */
   eager?: boolean;
+  /** Mark the LCP image. Only the first visible tile should set this. */
+  priority?: boolean;
   /** Well aspect ratio; defaults per device. */
   ratio?: string;
   /** Small label in the top-left corner, e.g. the page type. */
@@ -38,6 +40,7 @@ const {
   alt,
   href,
   eager = false,
+  priority = false,
   ratio,
   tag,
   flush = false,
@@ -55,14 +58,15 @@ const Tag = href ? 'a' : 'div';
   data-shot
 >
   <img
-    class="shot__img"
+    class:list={['shot__img', { 'is-ready': eager || priority }]}
     src={thumb}
     alt={alt}
     width={width}
     height={cropH}
-    loading={eager ? 'eager' : 'lazy'}
+    loading={eager || priority ? 'eager' : 'lazy'}
     decoding="async"
-    fetchpriority={eager ? 'high' : undefined}
+    fetchpriority={priority ? 'high' : undefined}
+    onload="this.classList.add('is-ready')"
   />
   {tag && <span class="shot__tag">{tag}</span>}
   <slot />
@@ -78,7 +82,7 @@ const Tag = href ? 'a' : 'div';
     aspect-ratio: var(--ratio);
     overflow: hidden;
     border-radius: var(--radius-well);
-    background: var(--surface-2);
+    background: linear-gradient(180deg, var(--surface-3), var(--surface-2));
     box-shadow: inset 0 0 0 1px var(--line);
     isolation: isolate;
     transition:
@@ -92,6 +96,34 @@ const Tag = href ? 'a' : 'div';
     border-radius: 0;
     box-shadow: none;
     background: transparent;
+  }
+  .shot::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        90deg,
+        transparent 0%,
+        color-mix(in srgb, var(--surface) 55%, transparent) 45%,
+        transparent 80%
+      )
+      0 0 / 240% 100%;
+    animation: shot-shimmer 1.25s var(--ease-in-out) infinite;
+    pointer-events: none;
+  }
+  .shot:has(.is-ready)::before {
+    content: none;
+    animation: none;
+  }
+  @keyframes shot-shimmer {
+    to {
+      background-position: -300% 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .shot::before {
+      animation: none;
+    }
   }
   .shot--mobile {
     --ratio: 4 / 5;
@@ -109,7 +141,19 @@ const Tag = href ? 'a' : 'div';
     border-radius: var(--radius-sm) var(--radius-sm) 0 0;
     box-shadow: var(--shadow-shot);
     background: var(--capture-bg);
-    transition: transform var(--dur-slow) var(--ease-out);
+    opacity: 0;
+    transition:
+      opacity 280ms var(--ease-out),
+      transform var(--dur-slow) var(--ease-out);
+  }
+  .shot__img.is-ready {
+    opacity: 1;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .shot__img {
+      opacity: 1;
+      transition: transform var(--dur-slow) var(--ease-out);
+    }
   }
   .shot--mobile .shot__img {
     border-radius: 14px 14px 0 0;
@@ -118,7 +162,13 @@ const Tag = href ? 'a' : 'div';
     background: var(--surface-3);
   }
   a.shot:hover .shot__img {
-    transform: translateX(-50%) translateY(-3px);
+    transform: translateX(-50%) scale(1.03);
+    transform-origin: top center;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    a.shot:hover .shot__img {
+      transform: translateX(-50%);
+    }
   }
   .shot__tag {
     position: absolute;

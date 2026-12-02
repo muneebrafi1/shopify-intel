@@ -6,9 +6,10 @@
  * ≥1024: logo · nav (Stores … Compare) · search trigger (input look ≥1200, icon below) · theme
  *        toggle · Sign in (ghost) · Get Pro (primary).
  * <1024: logo · search · menu button → full-height sheet (native <dialog>: focus trap, Esc,
- *        scroll lock) with nav + live counts, secondary links, theme switch and the Pro CTA.
+ *        scroll lock) with nav, secondary links, theme switch and the Pro CTA.
  */
 import { PRIMARY_NAV } from '~/config/site';
+import { PRO_ENABLED } from '~/config/flags';
 import Logo from './Logo.astro';
 import Icon from '~/components/ui/Icon.astro';
 import Kbd from '~/components/ui/Kbd.astro';
@@ -19,22 +20,21 @@ import ThemeSwitch from '~/components/ui/ThemeSwitch.astro';
 interface Props {
   /** Minimal chrome: logo + theme toggle only (focused flows such as sign-in). */
   minimal?: boolean;
-  /** Live counts shown in the mobile menu, keyed by nav href ("/stores"). */
-  counts?: Record<string, number>;
   /** Align with gallery pages (1440 content) instead of 1200. */
   wide?: boolean;
 }
-const { minimal = false, counts = {}, wide = false } = Astro.props;
+const { minimal = false, wide = false } = Astro.props;
 const path = Astro.url.pathname;
 const isActive = (href: string) => path === href || path.startsWith(`${href}/`);
 
 const SECONDARY_NAV = [
+  { href: '/saved', label: 'Saved' },
   { href: '/alternatives', label: 'Alternatives' },
   { href: '/apps/categories', label: 'App categories' },
   { href: '/developers', label: 'Developers' },
   { href: '/methodology', label: 'Methodology' },
   { href: '/about', label: 'About' },
-  { href: '/pro', label: 'Pricing' },
+  ...(PRO_ENABLED ? [{ href: '/pro', label: 'Pricing' }] : []),
 ];
 ---
 
@@ -71,15 +71,30 @@ const SECONDARY_NAV = [
           </span>
         </a>
       )}
+      {!minimal && (
+        <a
+          href="/saved"
+          class="header__saved"
+          aria-label="Saved"
+          data-saved-nav
+          aria-current={path === '/saved' || path.startsWith('/saved/') ? 'page' : undefined}
+        >
+          <Icon name="bookmark-simple" size={18} />
+        </a>
+      )}
       <ThemeToggle class="header__desktop" />
       {!minimal && (
         <>
-          <Button href="/sign-in" variant="ghost" class="header__desktop" data-auth-link>
-            Sign in
-          </Button>
-          <Button href="/pro" variant="primary" class="header__desktop header__pro">
-            Get Pro
-          </Button>
+          {PRO_ENABLED && (
+            <>
+              <Button href="/sign-in" variant="ghost" class="header__desktop" data-auth-link>
+                Sign in
+              </Button>
+              <Button href="/pro" variant="primary" class="header__desktop header__pro">
+                Get Pro
+              </Button>
+            </>
+          )}
           <button
             type="button"
             class="header__menu-btn"
@@ -106,16 +121,15 @@ const SECONDARY_NAV = [
       </div>
       <div class="menu__scroll">
         <nav class="menu__body container" aria-label="Main">
+          <button type="button" class="menu__search" data-menu-search>
+            <Icon name="magnifying-glass" size={18} />
+            <span>Search</span>
+          </button>
           <ul class="menu__primary">
             {PRIMARY_NAV.map((item) => (
               <li>
                 <a href={item.href} aria-current={isActive(item.href) ? 'page' : undefined}>
                   <span>{item.label}</span>
-                  {typeof counts[item.href] === 'number' && (
-                    <span class="menu__count num">
-                      {counts[item.href]!.toLocaleString('en-US')}
-                    </span>
-                  )}
                   <Icon name="caret-right" size={14} class="menu__caret" />
                 </a>
               </li>
@@ -134,17 +148,26 @@ const SECONDARY_NAV = [
           </div>
         </nav>
       </div>
-      <div class="menu__cta container">
-        <Button href="/sign-in" variant="secondary" size="lg" full data-auth-link>
-          Sign in
-        </Button>
-        <Button href="/pro" variant="primary" size="lg" full>
-          Get Pro
-        </Button>
-      </div>
+      {PRO_ENABLED && (
+        <div class="menu__cta container">
+          <Button href="/sign-in" variant="secondary" size="lg" full data-auth-link>
+            Sign in
+          </Button>
+          <Button href="/pro" variant="primary" size="lg" full>
+            Get Pro
+          </Button>
+        </div>
+      )}
     </dialog>
   )}
 </header>
+
+<div class="saved-toast" data-saved-toast hidden>
+  <span class="saved-toast__label">Saved</span>
+  <a class="saved-toast__view" href="/saved">
+    View
+  </a>
+</div>
 
 <script>
   // Public pages are cached for everyone, so "signed in" is read from the readable vt_in flag
@@ -199,15 +222,25 @@ const SECONDARY_NAV = [
   // Mobile sheet. showModal() makes the page inert (focus stays inside) and Esc closes it.
   const menu = document.querySelector<HTMLDialogElement>('[data-menu]');
   const opener = document.querySelector<HTMLButtonElement>('[data-menu-open]');
+  let menuHandoff = false;
   opener?.addEventListener('click', () => {
     menu?.showModal();
     opener.setAttribute('aria-expanded', 'true');
   });
   menu?.addEventListener('close', () => {
     opener?.setAttribute('aria-expanded', 'false');
+    if (menuHandoff) {
+      menuHandoff = false;
+      return;
+    }
     opener?.focus();
   });
   menu?.querySelector('[data-menu-close]')?.addEventListener('click', () => menu.close());
+  menu?.querySelector('[data-menu-search]')?.addEventListener('click', () => {
+    menuHandoff = true;
+    menu?.close();
+    document.dispatchEvent(new CustomEvent('palette:open', { cancelable: true, detail: { q: '' } }));
+  });
   menu?.addEventListener('click', (event) => {
     if (event.target === menu) menu.close();
   });
@@ -217,13 +250,41 @@ const SECONDARY_NAV = [
   });
 </script>
 
+<script>
+  import { readSaved, SAVED_EVENT } from '~/components/domain/client/saved';
+
+  const toast = document.querySelector<HTMLElement>('[data-saved-toast]');
+  let toastTimer = 0;
+  const hideToast = () => {
+    if (toast) toast.hidden = true;
+  };
+  const showToast = () => {
+    if (!toast || location.pathname === '/saved' || location.pathname.startsWith('/saved/')) return;
+    toast.hidden = false;
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(hideToast, 2800);
+  };
+
+  const sync = (event?: Event) => {
+    const on = readSaved().length > 0;
+    document.querySelectorAll<HTMLElement>('[data-saved-nav]').forEach((el) => {
+      el.dataset.hasSaved = on ? 'true' : 'false';
+    });
+    const detail = (event as CustomEvent<{ on?: boolean }> | undefined)?.detail;
+    if (detail?.on) showToast();
+  };
+  sync();
+  document.addEventListener(SAVED_EVENT, sync);
+</script>
+
 <style>
   .header {
     position: sticky;
     top: 0;
     z-index: var(--z-header);
+    view-transition-name: vt-site-header;
     background: transparent;
-    box-shadow: 0 1px 0 transparent;
+    box-shadow: 0 1px 0 color-mix(in srgb, var(--line) 65%, transparent);
     transition:
       background-color var(--dur-base) var(--ease-out),
       box-shadow var(--dur-base) var(--ease-out);
@@ -234,7 +295,7 @@ const SECONDARY_NAV = [
   }
   @supports (backdrop-filter: blur(1px)) {
     .header[data-scrolled] {
-      backdrop-filter: saturate(1.5) blur(12px);
+      backdrop-filter: saturate(1.6) blur(20px);
     }
   }
   /* Without backdrop blur the 80% background would let text show through. */
@@ -283,6 +344,7 @@ const SECONDARY_NAV = [
   }
   .header__link[aria-current='page'] {
     color: var(--ink);
+    background: var(--surface-2);
   }
 
   /* Right side */
@@ -310,9 +372,42 @@ const SECONDARY_NAV = [
       box-shadow var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out);
   }
+  .header__saved {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-control);
+    color: var(--ink-2);
+  }
+  .header__saved:hover,
+  .header__saved[data-has-saved='true'] {
+    color: var(--ink);
+  }
+  .header__saved:hover {
+    background: var(--surface-2);
+  }
+  .header__saved:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .header__saved[aria-current='page'] {
+    color: var(--ink);
+  }
   .search-trigger:hover {
     background: var(--surface-2);
     color: var(--ink);
+  }
+  .search-trigger:focus-visible,
+  .header__menu-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .search-trigger:active,
+  .header__menu-btn:active,
+  .header__saved:active {
+    background: var(--surface-3);
   }
   .search-trigger__label,
   .search-trigger__kbd {
@@ -349,17 +444,9 @@ const SECONDARY_NAV = [
       display: none;
     }
     .search-trigger {
-      width: 36px;
-      height: 36px;
-    }
-  }
-  @media (min-width: 1200px) {
-    .header__inner {
-      gap: var(--space-8);
-    }
-    .search-trigger {
       justify-content: flex-start;
-      width: 200px;
+      width: 184px;
+      height: 36px;
       margin-right: var(--space-1);
       padding: 0 6px 0 10px;
       background: var(--surface-2);
@@ -373,10 +460,22 @@ const SECONDARY_NAV = [
     .search-trigger__label {
       display: inline;
       flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .search-trigger__kbd {
       display: inline-flex;
       gap: 2px;
+    }
+  }
+  @media (min-width: 1200px) {
+    .header__inner {
+      gap: var(--space-8);
+    }
+    .search-trigger {
+      width: 220px;
     }
   }
 
@@ -425,6 +524,31 @@ const SECONDARY_NAV = [
   }
   .menu__body {
     padding-block: var(--space-2) var(--space-8);
+  }
+  .menu__search {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    width: 100%;
+    height: 48px;
+    margin-bottom: var(--space-5);
+    padding: 0 var(--space-4);
+    border: 0;
+    border-radius: var(--radius-card);
+    background: var(--surface-2);
+    box-shadow: inset 0 0 0 1px var(--line);
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    text-align: left;
+    cursor: pointer;
+  }
+  .menu__search:hover {
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+  .menu__search:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
   .menu__primary a {
     display: flex;
@@ -491,5 +615,50 @@ const SECONDARY_NAV = [
     padding-block: var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom));
     border-top: 1px solid var(--line);
     background: var(--bg);
+  }
+
+  .saved-toast {
+    position: fixed;
+    z-index: var(--z-toast);
+    left: 50%;
+    bottom: calc(var(--space-6) + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: 10px 6px 10px 16px;
+    border-radius: 999px;
+    background: var(--ink);
+    color: var(--bg);
+    box-shadow: var(--shadow-md);
+    transform: translateX(-50%);
+  }
+  .saved-toast[hidden] {
+    display: none;
+  }
+  .saved-toast__label {
+    font-size: var(--text-ui);
+    font-weight: var(--weight-medium);
+  }
+  .saved-toast__view {
+    padding: 4px 10px;
+    border-radius: 999px;
+    color: inherit;
+    font-size: var(--text-ui);
+    font-weight: var(--weight-semibold);
+  }
+  .saved-toast__view:hover {
+    background: color-mix(in srgb, var(--bg) 16%, transparent);
+  }
+  .saved-toast__view:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .saved-toast__view:active {
+    transform: scale(0.98);
+  }
+  @media (max-width: 1023px) {
+    .saved-toast {
+      bottom: calc(56px + var(--space-3) + env(safe-area-inset-bottom, 0px));
+    }
   }
 </style>

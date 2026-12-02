@@ -8,6 +8,7 @@
  */
 import { thumbCropHeight, thumbUrl } from '~/lib/media';
 import Badge from '~/components/ui/Badge.astro';
+import ThemeMark from '~/components/ui/ThemeMark.astro';
 
 interface ShotRef {
   src: string;
@@ -36,10 +37,7 @@ const {
   name,
   vendor,
   priceLabel,
-  storesCount,
   shots,
-  share,
-  rank,
   href = `/themes/${slug}`,
   eager = false,
   class: className,
@@ -92,6 +90,7 @@ const ordered = [...deck].reverse();
     )}
   </div>
   <div class="theme-card__body">
+    <ThemeMark slug={slug} name={name} size={32} class="theme-card__mark" />
     <div class="theme-card__text">
       <h3 class="theme-card__name">
         <a href={href} class="stretched-link">
@@ -104,25 +103,6 @@ const ordered = [...deck].reverse();
       {priceLabel}
     </Badge>
   </div>
-  <p class="theme-card__count">
-    <span class="theme-card__count-n num">{storesCount.toLocaleString('en-US')}</span>
-    <span class="theme-card__count-l">
-      {storesCount === 1 ? 'store' : 'stores'}
-      {typeof share === 'number' ? (
-        <>
-          {' · '}
-          <span class="num">{`${(share * 100).toFixed(1)}%`}</span>
-        </>
-      ) : (
-        ' in our scan'
-      )}
-    </span>
-    {rank ? (
-      <span class="theme-card__rank num" title={`Rank ${rank} by stores using it`}>
-        #{rank}
-      </span>
-    ) : null}
-  </p>
 </article>
 
 <style>
@@ -141,12 +121,23 @@ const ordered = [...deck].reverse();
       box-shadow var(--dur-base) var(--ease-out),
       transform var(--dur-base) var(--ease-out);
   }
-  .theme-card:hover {
-    box-shadow:
-      inset 0 0 0 1px var(--line-strong),
-      var(--shadow-md),
-      var(--highlight);
-    transform: translateY(-2px);
+  @media (hover: hover) and (pointer: fine) {
+    .theme-card:hover {
+      box-shadow:
+        inset 0 0 0 1px var(--line-strong),
+        var(--shadow-md),
+        var(--highlight);
+      transform: translateY(-2px);
+    }
+    .theme-card:active {
+      transform: translateY(-1px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .theme-card:hover,
+    .theme-card:active {
+      transform: none;
+    }
   }
   .theme-card:has(.stretched-link:focus-visible) {
     outline: 2px solid var(--accent);
@@ -236,8 +227,12 @@ const ordered = [...deck].reverse();
     gap: var(--space-3);
     padding: var(--space-3) var(--space-4) 0;
   }
+  .theme-card__body :global(.theme-card__mark) {
+    margin-top: 1px;
+  }
   .theme-card__text {
     min-width: 0;
+    flex: 1;
   }
   .theme-card__name {
     font-size: var(--text-body);

@@ -21,6 +21,7 @@ import { api, isApiError } from '~/server/api';
 import type { AppListItem, ComparisonLink, ThemeListItem } from '~/server/api/v1/types';
 import { formatCount, formatDate } from '~/lib/format';
 import { appPairLine, themePairLine } from '~/components/compare/compare';
+import { shareOgSrc } from '~/lib/share-og';
 
 const params = Astro.url.searchParams;
 
@@ -90,7 +91,7 @@ interface PairGroup {
   key: string;
   kind: 'app' | 'theme';
   label: string;
-  note: string;
+  note?: string;
   href?: string;
   linkLabel?: string;
   weight: number;
@@ -111,7 +112,7 @@ for (const c of all) {
       key,
       kind: 'app',
       label: cat?.name ?? 'Other apps',
-      note: 'Most used in the category',
+      note: undefined,
       href: cat?.href,
       linkLabel: cat ? `All ${cat.name} apps` : undefined,
       weight: 0,
@@ -136,8 +137,8 @@ for (const c of all) {
         : {
             key,
             kind: 'theme',
-            label: 'Most used themes',
-            note: 'Top themes by usage',
+            label: 'Themes',
+            note: undefined,
             href: '/themes',
             linkLabel: 'All themes',
             weight: 0,
@@ -206,8 +207,20 @@ const cardFor = (c: ComparisonLink) => {
     const a = appBySlug.get(c.a.slug);
     const b = appBySlug.get(c.b.slug);
     return {
-      a: { name: a?.short_name ?? c.a.name, iconUrl: c.a.icon_url, stores: a?.usage.stores },
-      b: { name: b?.short_name ?? c.b.name, iconUrl: c.b.icon_url, stores: b?.usage.stores },
+      a: {
+        name: a?.short_name ?? c.a.name,
+        iconUrl: c.a.icon_url,
+        kind: 'app',
+        slug: c.a.slug,
+        stores: a?.usage.stores,
+      },
+      b: {
+        name: b?.short_name ?? c.b.name,
+        iconUrl: c.b.icon_url,
+        kind: 'app',
+        slug: c.b.slug,
+        stores: b?.usage.stores,
+      },
       line: a && b ? appPairLine(a, b) : c.title,
       preview: null,
     };
@@ -216,8 +229,8 @@ const cardFor = (c: ComparisonLink) => {
   const b = themeBySlug.get(c.b.slug);
   const shot = (t?: ThemeListItem) => t?.previews[0] ?? null;
   return {
-    a: { name: a?.name ?? c.a.name, stores: a?.usage.stores },
-    b: { name: b?.name ?? c.b.name, stores: b?.usage.stores },
+    a: { name: a?.name ?? c.a.name, kind: 'theme', slug: c.a.slug, stores: a?.usage.stores },
+    b: { name: b?.name ?? c.b.name, kind: 'theme', slug: c.b.slug, stores: b?.usage.stores },
     line: a && b ? themePairLine(a, b) : c.title,
     preview: { a: shot(a), b: shot(b) },
   };
@@ -348,7 +361,6 @@ const answer = notCurated
   : null;
 
 const asOf = formatDate(meta.data_as_of);
-const denominator = apps[0]?.usage.denominator ?? themes.items[0]?.usage.denominator ?? 0;
 const scan = Object.entries(meta.sources).find(([k]) => k.startsWith('storepeek-scan'))?.[1];
 const jsonLd = [
   {
@@ -377,17 +389,15 @@ const groupId = (g: PairGroup) => `g-${g.key}`;
 
 <BaseLayout
   title="Compare Shopify apps and themes"
-  description={`Popular pairs of Shopify apps and themes, side by side on real stores: where each renders, App Store facts and how many of ${formatCount(denominator)} scanned stores run them. No winners, just evidence.`}
+  description="Popular pairs of Shopify apps and themes, side by side on real stores: where each renders, and App Store facts. No winners, just evidence."
   canonical="/compare"
   noindex={!!kind || !!groupSel || !!pickError || notCurated}
   jsonLd={jsonLd}
+  ogImage={shareOgSrc('compare')}
+  ogImageAlt="Compare apps and themes on real stores"
 >
   <div class="container cmpi">
-    <PageHeader
-      title="Comparisons"
-      count={counts.all}
-      description="Popular pairs of Shopify apps and themes, side by side on the stores that run them. Facts only, no winners."
-    >
+    <PageHeader title="Comparisons" >
       <div class="cmpi__find">
         <ComparePicker
           groups={pickerGroups}
@@ -460,7 +470,6 @@ const groupId = (g: PairGroup) => `g-${g.key}`;
       <div class="page-block">
         <EmptyState
           title="No popular pairs in this view"
-          body="This filter has no curated comparisons. Clear it to see every pair."
           align="start"
         >
           <Button href="/compare" variant="secondary">
@@ -470,8 +479,8 @@ const groupId = (g: PairGroup) => `g-${g.key}`;
       </div>
     ) : (
       [
-        { id: 'cmpi-apps', label: 'Apps', groups: appGroups, n: counts.app },
-        { id: 'cmpi-themes', label: 'Themes', groups: themeGroups, n: counts.theme },
+        { id: 'cmpi-apps', label: 'Apps', groups: appGroups },
+        { id: 'cmpi-themes', label: 'Themes', groups: themeGroups },
       ]
         .filter((k) => k.groups.length > 0)
         .map((k) => (
@@ -479,13 +488,7 @@ const groupId = (g: PairGroup) => `g-${g.key}`;
             <div class="cmpi__kind-head">
               <h2 id={k.id} class="h2">
                 {k.label === 'Apps' ? 'App pairs' : 'Theme pairs'}
-                <span class="cmpi__kind-n num">{k.n}</span>
               </h2>
-              <p class="cmpi__kind-desc">
-                {k.label === 'Apps'
-                  ? 'The three most used apps in each category, compared pair by pair.'
-                  : 'The most used themes against each other, and themes from the same vendor.'}
-              </p>
             </div>
             {k.groups.map((g) => (
               <section class="cmpi__group" aria-labelledby={groupId(g)}>
@@ -493,9 +496,7 @@ const groupId = (g: PairGroup) => `g-${g.key}`;
                   <h3 id={groupId(g)} class="cmpi__gtitle">
                     {g.label}
                   </h3>
-                  <p class="cmpi__gnote">
-                    {`${g.links.length} ${g.links.length === 1 ? 'pair' : 'pairs'} · ${g.note}`}
-                  </p>
+                  {g.note && <p class="cmpi__gnote">{g.note}</p>}
                   {g.href && (
                     <a class="cmpi__glink" href={g.href}>
                       {g.linkLabel}
@@ -534,7 +535,7 @@ const groupId = (g: PairGroup) => `g-${g.key}`;
                                     alt={`${card[side].name} on a curated store, home page`}
                                   />
                                 ) : (
-                                  <div class="cmpi__shot-none">No capture yet</div>
+                                  <div class="cmpi__shot-none" aria-hidden="true"></div>
                                 );
                               })}
                               <span class="cmpi__shots-vs" aria-hidden="true">
@@ -555,10 +556,10 @@ const groupId = (g: PairGroup) => `g-${g.key}`;
 
     <footer class="cmpi__foot">
       <SourceNote
-        source={`${scan?.label ?? 'Our scan of public storefronts'}. Pairs are ordered by usage, not quality; data as of ${asOf}`}
+        source={`Pairs are ordered by usage, not quality${asOf ? `, as of ${asOf}` : ''}`}
       />
       <a class="cmpi__alts" href="/alternatives">
-        Looking for a replacement instead? Browse alternatives
+        Browse alternatives
         <Icon name="arrow-right" size={14} />
       </a>
     </footer>

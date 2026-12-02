@@ -18,6 +18,8 @@
  */
 import type { Device } from '~/lib/taxonomy';
 import AppIcon from '~/components/ui/AppIcon.astro';
+import Icon from '~/components/ui/Icon.astro';
+import { THUMB_TOP, captureDevice, isPlaceholderSrc, topThumbKey } from '~/lib/media';
 
 export interface FullPageSection {
   id: string | number;
@@ -48,6 +50,8 @@ interface Props {
   tags?: 'pinned' | 'hover';
   /** Drop the --surface-2 well around the capture (e.g. inside a <Window>). */
   bare?: boolean;
+  /** Expand the capture into a zoomable lightbox. Default on. */
+  lightbox?: boolean;
   class?: string;
 }
 
@@ -62,8 +66,15 @@ const {
   eager = false,
   tags = 'pinned',
   bare = false,
+  lightbox = true,
   class: className,
 } = Astro.props;
+// Eager viewers paint the small pre-cut top of the page first (it is the LCP); the full-page
+// capture loads behind it at low priority.
+const poster =
+  eager && captureDevice(src) && !src.endsWith('.top.webp') && !isPlaceholderSrc(src)
+    ? topThumbKey(src)
+    : null;
 const ordered = [...sections].sort((a, b) => a.y - b.y);
 const pct = (n: number) => `${((n / height) * 100).toFixed(4)}%`;
 const pctX = (n: number) => `${((n / width) * 100).toFixed(4)}%`;
@@ -91,7 +102,7 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
   {rail && (
     <aside class="fp__rail" aria-label="Sections on this page">
       <p class="fp__rail-title">
-        Sections <span class="num">{ordered.length}</span>
+        Sections
       </p>
       <ol class="fp__list">
         {ordered.map((s, i) => (
@@ -113,6 +124,11 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
   )}
 
   <div class="fp__stage">
+    {lightbox && (
+      <button type="button" class="fp__expand" data-fp-open aria-label="View screenshot">
+        <Icon name="corners-out" size={16} />
+      </button>
+    )}
     <div class="fp__canvas" style={`aspect-ratio:${width} / ${height}`} data-theme="light">
       <img
         src={src}
@@ -120,8 +136,22 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
         width={width}
         height={height}
         loading={eager ? 'eager' : 'lazy'}
+        fetchpriority={eager ? (poster ? 'low' : 'high') : undefined}
         decoding="async"
       />
+      {poster && (
+        <img
+          class="fp__poster"
+          src={poster}
+          alt=""
+          aria-hidden="true"
+          width={width}
+          height={Math.min(height, Math.round(width * THUMB_TOP[device]))}
+          loading="eager"
+          fetchpriority="high"
+          decoding="async"
+        />
+      )}
       {ordered.map((s, i) => (
         <div
           class:list={['fp__region', { 'fp__region--small': isSmall(s) }]}
@@ -137,6 +167,60 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
       ))}
     </div>
   </div>
+
+  {lightbox && (
+    <dialog class="fp-lb" data-fp-lb aria-label="Screenshot">
+      <div class="fp-lb__bar">
+        <p class="fp-lb__which">
+          <span class="num" data-fp-lb-n>01</span>
+          <span data-fp-lb-name></span>
+        </p>
+        <div class="fp-lb__tools">
+          <button type="button" class="fp-lb__btn" data-fp-zoom-out aria-label="Zoom out">
+            <Icon name="minus" size={16} />
+          </button>
+          <button type="button" class="fp-lb__btn" data-fp-zoom-in aria-label="Zoom in">
+            <Icon name="plus" size={16} />
+          </button>
+          <button type="button" class="fp-lb__btn" data-fp-close aria-label="Close">
+            <Icon name="x" size={18} />
+          </button>
+        </div>
+      </div>
+      <div class="fp-lb__stage" data-fp-lb-stage>
+        <div
+          class="fp-lb__shot"
+          data-fp-lb-shot
+          style={`aspect-ratio:${width} / ${height}`}
+          data-theme="light"
+        >
+          <img src={src} alt={alt} width={width} height={height} loading="lazy" decoding="async" />
+          {ordered.map((s, i) => (
+            <div
+              class:list={['fp__region', { 'fp__region--small': isSmall(s) }]}
+              data-fp-lb-region={String(s.id)}
+              style={regionStyle(s)}
+            >
+              <span class="fp__tag">
+                <span class="fp__tag-n num">{pad(i)}</span> {s.name}
+                {s.app && <span class="fp__tag-app">· {s.app.name}</span>}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div class="fp-lb__foot">
+        <button type="button" class="fp-lb__step" data-fp-prev aria-label="Previous section">
+          <Icon name="caret-left" size={16} />
+          <span>Previous</span>
+        </button>
+        <button type="button" class="fp-lb__step" data-fp-next aria-label="Next section">
+          <span>Next</span>
+          <Icon name="caret-right" size={16} />
+        </button>
+      </div>
+    </dialog>
+  )}
 </div>
 
 <script>
@@ -207,6 +291,177 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
       { rootMargin: '-50% 0px -50% 0px' },
     );
     regions.forEach((el) => observer.observe(el));
+
+    const ids = [...regions.keys()];
+    const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const currentId = () => {
+      const hit = [...items.entries()].find(([, el]) => el.hasAttribute('aria-current'));
+      return hit?.[0] ?? ids[0] ?? null;
+    };
+
+    const lb = root.querySelector<HTMLDialogElement>('[data-fp-lb]');
+    const lbStage = root.querySelector<HTMLElement>('[data-fp-lb-stage]');
+    const lbShot = root.querySelector<HTMLElement>('[data-fp-lb-shot]');
+    const lbName = root.querySelector<HTMLElement>('[data-fp-lb-name]');
+    const lbN = root.querySelector<HTMLElement>('[data-fp-lb-n]');
+    const lbRegions = new Map<string, HTMLElement>();
+    root
+      .querySelectorAll<HTMLElement>('[data-fp-lb-region]')
+      .forEach((el) => lbRegions.set(el.dataset.fpLbRegion!, el));
+
+    const padId = (id: string) => String(ids.indexOf(id) + 1).padStart(2, '0');
+    const nameOf = (id: string) =>
+      items.get(id)?.querySelector('.fp__name')?.textContent?.trim() ?? '';
+
+    let zoom = 1;
+    const setZoom = (next: number) => {
+      zoom = Math.min(2.5, Math.max(1, Math.round(next * 20) / 20));
+      if (lbShot) {
+        lbShot.style.transform = zoom === 1 ? '' : `scale(${zoom})`;
+        lbShot.style.transformOrigin = 'top center';
+      }
+      lbStage?.classList.toggle('is-zoomed', zoom > 1);
+      const zin = root.querySelector<HTMLButtonElement>('[data-fp-zoom-in]');
+      const zout = root.querySelector<HTMLButtonElement>('[data-fp-zoom-out]');
+      if (zin) zin.disabled = zoom >= 2.5;
+      if (zout) zout.disabled = zoom <= 1;
+    };
+
+    const revealLb = (id: string) => {
+      const region = lbRegions.get(id);
+      if (!region || !lbStage) return;
+      const top = region.offsetTop * zoom - Math.min(80, lbStage.clientHeight * 0.12);
+      lbStage.scrollTo({ top: Math.max(0, top), behavior: reduceMotion() ? 'auto' : 'smooth' });
+      lbRegions.forEach((el, key) => el.classList.toggle('is-hover', key === id));
+      if (lbN) lbN.textContent = padId(id);
+      if (lbName) lbName.textContent = nameOf(id);
+    };
+
+    const mark = (id: string) => {
+      items.forEach((el, key) => {
+        const on = key === id;
+        el.toggleAttribute('aria-current', on);
+        if (on) revealInRail(el);
+      });
+      regions.forEach((el, key) => el.classList.toggle('is-hover', key === id));
+    };
+
+    const go = (dir: number) => {
+      if (ids.length === 0) return;
+      const i = Math.max(0, ids.indexOf(currentId() ?? ids[0]!));
+      const next = ids[(i + dir + ids.length) % ids.length]!;
+      mark(next);
+      if (lb?.open) {
+        revealLb(next);
+      } else {
+        regions.get(next)?.scrollIntoView({
+          behavior: reduceMotion() ? 'auto' : 'smooth',
+          block: 'start',
+        });
+      }
+      history.replaceState(null, '', `#section-${next}`);
+    };
+
+    const openLb = (id?: string) => {
+      if (!lb) return;
+      const target = id ?? currentId() ?? ids[0];
+      if (target) mark(target);
+      if (!lb.open) lb.showModal();
+      setZoom(1);
+      if (target) {
+        revealLb(target);
+        requestAnimationFrame(() => revealLb(target));
+      }
+      (lb.querySelector<HTMLElement>('[data-fp-close]') ?? lb).focus();
+    };
+
+    root.querySelector('[data-fp-open]')?.addEventListener('click', () => openLb());
+    root.querySelector('[data-fp-close]')?.addEventListener('click', () => lb?.close());
+    root.querySelector('[data-fp-zoom-in]')?.addEventListener('click', () => setZoom(zoom + 0.75));
+    root.querySelector('[data-fp-zoom-out]')?.addEventListener('click', () => setZoom(zoom - 0.75));
+    root.querySelectorAll('[data-fp-prev]').forEach((el) => el.addEventListener('click', () => go(-1)));
+    root.querySelectorAll('[data-fp-next]').forEach((el) => el.addEventListener('click', () => go(1)));
+    lb?.addEventListener('click', (event) => {
+      if (event.target === lb) lb.close();
+    });
+    lb?.addEventListener('close', () => {
+      setZoom(1);
+      root.querySelector<HTMLButtonElement>('[data-fp-open]')?.focus();
+    });
+    regions.forEach((el, id) => {
+      el.addEventListener('click', () => openLb(id));
+    });
+    if (lb) root.querySelector('.fp__canvas')?.classList.add('fp__canvas--openable');
+
+    const bindSwipe = (el: HTMLElement | null, active: () => boolean) => {
+      if (!el) return;
+      let x0 = 0;
+      let y0 = 0;
+      let on = false;
+      el.addEventListener(
+        'touchstart',
+        (event) => {
+          if (event.touches.length !== 1) return;
+          on = true;
+          x0 = event.touches[0]!.clientX;
+          y0 = event.touches[0]!.clientY;
+        },
+        { passive: true },
+      );
+      el.addEventListener('touchend', (event) => {
+        if (!on) return;
+        on = false;
+        if (!active()) return;
+        const t = event.changedTouches[0];
+        if (!t) return;
+        const dx = t.clientX - x0;
+        const dy = t.clientY - y0;
+        if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+        go(dx < 0 ? 1 : -1);
+      });
+    };
+    bindSwipe(root.querySelector('.fp__canvas'), () => true);
+    bindSwipe(lbStage, () => !!lb?.open && zoom <= 1);
+
+    const typing = (el: EventTarget | null) =>
+      el instanceof HTMLElement &&
+      (el.isContentEditable ||
+        ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) ||
+        el.closest('dialog:not([data-fp-lb])'));
+
+    document.addEventListener('keydown', (event) => {
+      if (event.altKey || event.metaKey || event.ctrlKey) return;
+      if (typing(event.target)) return;
+      const inLb = !!lb?.open;
+      const inRoot = inLb || root.contains(document.activeElement);
+      if (!inRoot) return;
+      if (event.key === 'Escape' && inLb) {
+        event.preventDefault();
+        lb?.close();
+        return;
+      }
+      if (['ArrowDown', 'ArrowRight', 'j', 'J'].includes(event.key)) {
+        event.preventDefault();
+        go(1);
+        return;
+      }
+      if (['ArrowUp', 'ArrowLeft', 'k', 'K'].includes(event.key)) {
+        event.preventDefault();
+        go(-1);
+        return;
+      }
+      if (!inLb) return;
+      if (event.key === '+' || event.key === '=') {
+        event.preventDefault();
+        setZoom(zoom + 0.75);
+      } else if (event.key === '-' || event.key === '_') {
+        event.preventDefault();
+        setZoom(zoom - 0.75);
+      } else if (event.key === '0') {
+        event.preventDefault();
+        setZoom(1);
+      }
+    });
   });
 </script>
 
@@ -377,6 +632,13 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
     background: var(--surface-2);
     box-shadow: inset 0 0 0 1px var(--line);
   }
+  @media (max-width: 1023px) {
+    .fp__stage {
+      max-height: calc(100dvh - var(--header-h) - var(--bnav-h, 0px) - 5.5rem);
+      overflow: auto;
+    }
+  }
+
   :global([data-theme='dark']) .fp__stage {
     box-shadow: inset 0 0 0 1px var(--line-strong);
   }
@@ -411,6 +673,11 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
     inset: 0;
     width: 100%;
     height: 100%;
+  }
+  .fp__canvas .fp__poster {
+    bottom: auto;
+    height: auto;
+    pointer-events: none;
   }
 
   /* Regions: an inset dashed outline per section, accent when hovered/current/targeted. */
@@ -483,7 +750,7 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
   }
   .fp__region.is-hover :is(.fp__tag-n, .fp__tag-app),
   .fp__region:target :is(.fp__tag-n, .fp__tag-app) {
-    color: color-mix(in srgb, var(--accent-fg) 72%, transparent);
+    color: var(--accent-fg);
   }
   /* Captures drawn small (a phone page in a card or hero window): compact tags. */
   .fp__canvas {
@@ -510,6 +777,185 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
     .fp--desktop .fp__region::before {
       inset: 2px;
       border-width: 1px;
+    }
+  }
+
+  .fp__stage {
+    position: relative;
+  }
+  .fp__expand {
+    position: absolute;
+    top: var(--space-3);
+    right: var(--space-3);
+    z-index: 3;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: color-mix(in srgb, var(--bg) 86%, transparent);
+    box-shadow: inset 0 0 0 1px var(--line), var(--shadow-xs);
+    color: var(--ink);
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+    opacity: 0;
+    transition:
+      opacity var(--dur-fast) var(--ease-out),
+      background-color var(--dur-fast) var(--ease-out);
+  }
+  .fp:hover .fp__expand,
+  .fp:focus-within .fp__expand,
+  .fp__expand:focus-visible {
+    opacity: 1;
+  }
+  .fp__expand:hover {
+    background: var(--surface);
+  }
+  .fp__expand:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .fp__canvas--openable {
+    cursor: zoom-in;
+  }
+  @media (hover: none) {
+    .fp__expand {
+      opacity: 1;
+    }
+  }
+
+  .fp-lb {
+    width: min(1100px, calc(100vw - 24px));
+    height: min(920px, calc(100dvh - 24px));
+    max-width: none;
+    max-height: none;
+    margin: auto;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-card);
+    background: var(--bg);
+    box-shadow: var(--shadow-lg);
+    color: var(--ink);
+  }
+  .fp-lb::backdrop {
+    background: rgb(0 0 0 / 0.55);
+  }
+  .fp-lb[open] {
+    display: flex;
+    flex-direction: column;
+  }
+  .fp-lb__bar,
+  .fp-lb__foot {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-height: 48px;
+    padding: 0 var(--space-3);
+    background: var(--surface);
+  }
+  .fp-lb__bar {
+    box-shadow: 0 1px 0 var(--line);
+  }
+  .fp-lb__foot {
+    box-shadow: 0 -1px 0 var(--line);
+  }
+  .fp-lb__which {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    min-width: 0;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+  }
+  .fp-lb__which .num {
+    color: var(--ink-3);
+    font-size: var(--text-xs);
+  }
+  .fp-lb__which [data-fp-lb-name] {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .fp-lb__tools,
+  .fp-lb__foot {
+    gap: var(--space-1);
+  }
+  .fp-lb__btn,
+  .fp-lb__step {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--ink);
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+  .fp-lb__btn:hover,
+  .fp-lb__step:hover {
+    background: var(--surface-2);
+  }
+  .fp-lb__btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+  .fp-lb__btn:focus-visible,
+  .fp-lb__step:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .fp-lb__stage {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    background: var(--surface-2);
+    padding: var(--space-6);
+  }
+  .fp-lb__shot {
+    position: relative;
+    width: 100%;
+    max-width: 960px;
+    margin-inline: auto;
+    overflow: hidden;
+    border-radius: 4px;
+    box-shadow: var(--shadow-md);
+    transform-origin: top center;
+    transition: transform var(--dur-slow) var(--ease-out);
+  }
+  .fp-lb__shot img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .fp-lb__stage.is-zoomed .fp-lb__shot {
+    max-width: none;
+    width: 100%;
+    transition: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .fp-lb__shot {
+      transition: none;
+    }
+  }
+  @media (max-width: 639px) {
+    .fp-lb {
+      width: 100vw;
+      height: 100dvh;
+      border-radius: 0;
+    }
+    .fp-lb__stage {
+      padding: var(--space-3);
+    }
+    .fp-lb__step span {
+      /* Keep the words; the bar has room. */
     }
   }
 </style>

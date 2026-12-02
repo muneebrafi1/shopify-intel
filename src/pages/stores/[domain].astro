@@ -16,19 +16,30 @@ import Button from '~/components/ui/Button.astro';
 import Badge from '~/components/ui/Badge.astro';
 import Icon from '~/components/ui/Icon.astro';
 import StoreMark from '~/components/ui/StoreMark.astro';
+import AppIcon from '~/components/ui/AppIcon.astro';
 import SaveButton from '~/components/domain/SaveButton.astro';
+import LocalSave from '~/components/domain/LocalSave.astro';
+import { storeDisplayName } from '~/lib/format';
+import ShareLink from '~/components/domain/ShareLink.astro';
 import StoreViewer from '~/components/stores/StoreViewer.astro';
 import NotCaptured from '~/components/stores/NotCaptured.astro';
 import StackSheet from '~/components/stores/StackSheet.astro';
 import SimilarStores from '~/components/stores/SimilarStores.astro';
 import StoreTeardown from '~/components/stores/StoreTeardown.astro';
 import { api, orNotFound } from '~/server/api';
-import { formatCount, formatDate } from '~/lib/format';
 import { parsePlate } from '~/components/stores/plates';
 import { themeName } from '~/components/stores/query';
-import { ogCaptureSrc } from '~/lib/media';
+import { SITE_NAME } from '~/config/site';
+import { shareOgSrc } from '~/lib/share-og';
+import { canonicalStoreDomain } from '~/lib/store-aliases';
+import { storeLogoSrc } from '~/lib/icons';
+import { refillSimilarStores, SIMILAR_TARGET } from '~/lib/related-rails';
 
 const param = (Astro.params.domain ?? '').trim();
+const aliasTo = param ? canonicalStoreDomain(param) : null;
+if (aliasTo) {
+  return Astro.redirect(`/stores/${aliasTo}${Astro.url.search}`, 301);
+}
 const res = param ? await orNotFound(api.getStore({ domain: param })) : null;
 if (!res) return Astro.rewrite('/404');
 
@@ -44,22 +55,11 @@ const teardownRes = detail.teardown
   : null;
 const basePath = store.href;
 const hasPlates = detail.pages.length > 0;
-const ogShot =
-  detail.pages.find((p) => p.page_type.slug === 'home')?.screenshots.desktop ??
-  detail.pages[0]?.screenshots.desktop ??
-  detail.pages[0]?.screenshots.mobile;
-const ogImage = ogCaptureSrc(ogShot);
 const { page, device } = parsePlate(
   Astro.url,
   detail.pages.map((p) => p.page_type.slug),
 );
-const title = store.name ?? store.domain;
-const source = meta.sources[detail.detection.source];
-const sourceLabel = source?.label ?? detail.detection.source;
-const asOf = formatDate(source?.as_of ?? detail.detection.last_seen);
-const firstSeen = formatDate(detail.detection.first_seen);
-const lastSeen = formatDate(detail.detection.last_seen);
-
+const title = storeDisplayName(store.name, store.domain);
 let regionName: string | null = null;
 if (store.country) {
   try {
@@ -70,17 +70,13 @@ if (store.country) {
   }
 }
 
-const facts: Fact[] = [
+const allFacts: Fact[] = [
   {
     label: 'Theme',
-    value: store.theme.label,
+    value: themeName(store.theme),
     ...(store.theme.theme ? { href: store.theme.theme.href } : {}),
   },
-  {
-    label: 'Apps',
-    value: `${store.app_count} detected`,
-    href: '#apps',
-  },
+  // Apps live in the section below; the fact row would just restate a count.
   {
     label: 'Category',
     value: store.category?.name ?? '—',
@@ -88,23 +84,50 @@ const facts: Fact[] = [
   },
   { label: 'Country', value: regionName ?? '—' },
   { label: 'Currency', value: store.currency ?? '—', mono: !!store.currency },
-  {
-    label: 'Tranco rank',
-    value: store.tranco_rank ? formatCount(store.tranco_rank) : 'Not ranked',
-    mono: !!store.tranco_rank,
-    title: 'Position in the Tranco top-sites list',
-  },
-  {
-    label: 'Pixels',
-    value: detail.pixels.length ? detail.pixels.map((p) => p.name).join(', ') : 'None detected',
-  },
-  {
-    label: 'Detected',
-    value: firstSeen === lastSeen ? firstSeen : `${firstSeen} – ${lastSeen}`,
-    mono: true,
-  },
 ];
-const hasSimilar = detail.similar.length > 0;
+// Facts we have no value for are left out rather than shown as a dash.
+const facts = allFacts.filter((f) => f.value !== '—');
+
+const themeSlug = store.theme.theme?.slug ?? null;
+const categorySlug = store.category?.slug ?? null;
+let similar = detail.similar;
+if (similar.length < SIMILAR_TARGET) {
+  const [themeRes, categoryRes] = await Promise.all([
+    themeSlug
+      ? api
+          .listStores({
+            theme: themeSlug,
+            scope: 'curated',
+            sort: 'best',
+            limit: 24,
+            facets: false,
+          })
+          .catch(() => null)
+      : null,
+    categorySlug
+      ? api
+          .listStores({
+            category: categorySlug,
+            scope: 'curated',
+            sort: 'best',
+            limit: 24,
+            facets: false,
+          })
+          .catch(() => null)
+      : null,
+  ]);
+  const themeItems = themeRes?.data.items ?? [];
+  const categoryItems = categoryRes?.data.items ?? [];
+  const both = themeSlug
+    ? categoryItems.filter((item) => item.theme.theme?.slug === themeSlug)
+    : [];
+  similar = refillSimilarStores(
+    similar,
+    { both, category: categoryItems, theme: themeItems },
+    { domain: store.domain, themeSlug },
+  );
+}
+const hasSimilar = similar.length > 0;
 
 // ---- SEO ----------------------------------------------------------------------------------
 const site = Astro.site ?? Astro.url;
@@ -135,9 +158,13 @@ const jsonLd = [
     },
   },
 ];
+// A short factual intro built only from this store's own data.
+const joinList = (xs: string[]) =>
+  xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
+const topNames = store.top_apps.slice(0, 3).map((a) => a.short_name);
 const description = hasPlates
-  ? `${title} runs ${store.theme.label} with ${store.app_count} detected apps. See its home, collection, product and cart pages on desktop and mobile, section by section, and where each app renders.`
-  : `${store.domain} runs ${store.theme.label} with ${store.app_count} detected Shopify apps (scan of ${asOf}). Screenshots are not captured yet.`;
+  ? `${title} on ${themeName(store.theme)}${topNames.length ? `, with ${joinList(topNames)}` : ''}. See its home, collection and product pages on desktop and mobile.`
+  : `${store.domain} on ${themeName(store.theme)}. Screenshots are not captured yet.`;
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 ---
@@ -151,8 +178,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   description={description}
   canonical={basePath}
   noindex={!hasPlates}
-  ogImage={ogImage}
-  ogImageAlt={ogImage ? `${title} home page capture` : undefined}
+  ogImage={shareOgSrc('store', store.domain)}
+  ogImageAlt={`${title} on ${SITE_NAME}`}
   jsonLd={jsonLd}
   wide
 >
@@ -161,11 +188,13 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       <Breadcrumbs items={[{ label: 'Stores', href: '/stores' }, { label: title }]} />
       <div class="sid__row">
         <div class="sid__main">
-          <StoreMark domain={store.domain} name={store.name} size={52} class="sid__mark" />
+          <StoreMark domain={store.domain} name={store.name} size={56} class="sid__mark" />
           <div class="sid__text">
             <h1 class="sid__name display-md">{title}</h1>
             <p class="sid__meta">
-              {store.name && <span class="sid__domain mono">{store.domain}</span>}
+              {title.toLowerCase() !== store.domain.toLowerCase() && (
+                <span class="sid__domain mono">{store.domain}</span>
+              )}
               {store.theme.theme ? (
                 <a class="sid__chip" href={store.theme.theme.href}>
                   <Icon name="paint-brush" size={14} />
@@ -174,17 +203,30 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
                     <span class="sid__chip-mono mono">{store.theme.version}</span>
                   )}
                 </a>
-              ) : (
+              ) : themeName(store.theme) !== 'Custom theme' ? (
                 <span class="sid__chip sid__chip--static">
                   <Icon name="paint-brush" size={14} />
-                  {store.theme.label}
+                  {themeName(store.theme)}
                 </span>
+              ) : null}
+              {store.top_apps.slice(0, 3).map((a) => (
+                <a class="sid__chip sid__chip--app" href={a.href} title={a.short_name}>
+                  <AppIcon src={a.icon_url} name={a.short_name} size={14} />
+                  <span class="sid__chip-name">{a.short_name}</span>
+                </a>
+              ))}
+              {store.app_count > 3 && (
+                <a class="sid__chip" href="#apps">
+                  <Icon name="puzzle-piece" size={14} />
+                  All apps
+                </a>
               )}
-              <a class="sid__chip" href="#apps">
-                <Icon name="puzzle-piece" size={14} />
-                <span class="num">{store.app_count}</span>
-                {store.app_count === 1 ? 'app' : 'apps'}
-              </a>
+              {store.app_count > 0 && store.top_apps.length === 0 && (
+                <a class="sid__chip" href="#apps">
+                  <Icon name="puzzle-piece" size={14} />
+                  Apps
+                </a>
+              )}
               {store.is_curated ? (
                 <Badge tone="accent" title="Mapped page by page, section by section">
                   Curated
@@ -205,6 +247,19 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
           >
             Visit store
           </Button>
+          <LocalSave
+            kind="store"
+            id={store.domain}
+            name={title}
+            href={basePath}
+            thumb={
+              store.preview && !store.preview.image.is_placeholder
+                ? store.preview.image.src
+                : storeLogoSrc(store.domain)
+            }
+            size="md"
+          />
+          <ShareLink title={title} size="md" />
           <SaveButton itemType="store" itemId={store.domain} size="md" />
           {hasSimilar && (
             <Button
@@ -236,20 +291,14 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
             domain={store.domain}
             detectedOn={detail.detection.first_seen}
             appCount={store.app_count}
-            themeLabel={store.theme.label}
+            themeLabel={themeName(store.theme)}
             pixelCount={detail.pixels.length}
           />
         )}
       </div>
 
       <aside class="store__aside" aria-label="Store facts">
-        <FactsCard title="Store facts" items={facts} source={sourceLabel}>
-          <p slot="footer" class="store__optout">
-            Your store?{' '}
-            <a href={`/opt-out?domain=${encodeURIComponent(store.domain)}`}>Request removal</a> or a
-            correction.
-          </p>
-        </FactsCard>
+        <FactsCard title="Store facts" items={facts} />
         {detail.teardown && (
           <StoreTeardown
             href={detail.teardown.href}
@@ -263,16 +312,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       </aside>
 
       <section id="apps" class="store__apps" aria-labelledby="apps-title">
-        <SectionHeader
-          id="apps-title"
-          title="Detected apps"
-          count={store.app_count}
-          description={
-            hasPlates
-              ? `The theme and apps detected on ${lastSeen}, by category, with the section each app is attributed to on the pages above.`
-              : `The theme and apps detected on ${lastSeen}, by category, with where apps of each kind usually render.`
-          }
-        />
+        <SectionHeader id="apps-title" title="Apps" />
         <StackSheet detail={detail} basePath={basePath} class="store__stack" />
       </section>
     </div>
@@ -282,13 +322,17 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         <SectionHeader
           id="similar-title"
           title="Similar stores"
-          count={detail.similar.length}
-          description="Compare with stores that share apps or the theme. Ranked by apps in common, with extra weight for the same theme; from the same scan."
-          href={store.theme.theme ? `/stores?theme=${store.theme.theme.slug}&scope=all` : undefined}
-          linkLabel={store.theme.theme ? `All stores on ${store.theme.theme.name}` : undefined}
+          href={store.theme.theme ? `${store.theme.theme.href}/stores` : undefined}
+          linkLabel={store.theme.theme ? `Stores using ${store.theme.theme.name}` : undefined}
           rule
-        />
-        <SimilarStores items={detail.similar} />
+        >
+          {store.category && (
+            <a class="store__more" href={store.category.href}>
+              More in {store.category.name}
+            </a>
+          )}
+        </SectionHeader>
+        <SimilarStores items={similar} />
       </section>
     )}
   </div>
@@ -298,14 +342,32 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   .store {
     padding-bottom: var(--space-20);
   }
+  .store__more {
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+    text-decoration: none;
+  }
+  .store__more:hover {
+    color: var(--ink);
+  }
 
   /* Identity row */
   .sid {
-    padding-block: var(--space-6) var(--space-6);
+    position: relative;
+    padding-block: var(--space-6) var(--space-8);
+  }
+  .sid::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 1px;
+    background: var(--line);
   }
   @media (min-width: 1024px) {
     .sid {
-      padding-block: var(--space-8);
+      padding-block: var(--space-8) var(--space-10);
     }
   }
   .sid__row {
@@ -337,7 +399,15 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     min-width: 0;
   }
   .sid__name {
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+    text-wrap: pretty;
+  }
+  .sid__intro {
+    margin-block-start: var(--space-3);
+    max-inline-size: 62ch;
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+    line-height: 1.55;
   }
   .sid__meta {
     display: flex;
@@ -382,11 +452,38 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     font-size: var(--text-xs);
     font-weight: 400;
   }
+  .sid__chip--app {
+    max-width: min(100%, 22ch);
+  }
+  .sid__chip-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+  .sid__chip--app :global(.app-icon),
+  .sid__chip--app :global(img) {
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+  }
+  @media (max-width: 639px) {
+    .sid__chip--app {
+      max-width: calc(50% - var(--space-2));
+    }
+  }
   .sid__actions {
     display: flex;
     flex: none;
     flex-wrap: wrap;
     gap: var(--space-2);
+  }
+  @media (max-width: 639px) {
+    .sid__actions :global(.sid__visit) {
+      flex: 1 1 100%;
+    }
+    .sid__actions :global(.sid__visit) ~ * {
+      flex: 1 1 0;
+    }
   }
 
   /* Main column + sticky facts (≥1024). Below that: viewer, facts, apps. */
@@ -395,6 +492,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'main' 'aside' 'apps';
     gap: var(--space-8);
+    /* Clip sticky facts at the layout edge so a #similar jump is not covered by the last row. */
+    overflow: clip;
   }
   @media (min-width: 1024px) {
     .store__layout {

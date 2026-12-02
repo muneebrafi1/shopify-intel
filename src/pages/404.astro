@@ -8,37 +8,30 @@ import type { IconName } from '~/components/ui/icons';
 Astro.response.status = 404;
 Astro.response.headers.set('Cache-Control', 'no-store');
 
-const WAYS: { href: string; label: string; note: string; icon: IconName }[] = [
-  { href: '/stores', label: 'Stores', note: 'Real storefronts, page by page', icon: 'storefront' },
+const WAYS: { href: string; label: string; icon: IconName }[] = [
+  { href: '/stores', label: 'Stores', icon: 'storefront' },
   {
     href: '/themes',
     label: 'Themes',
-    note: 'Every theme on the stores using it',
     icon: 'paint-brush',
   },
-  { href: '/apps', label: 'Apps', note: 'Where each app shows up', icon: 'puzzle-piece' },
+  { href: '/apps', label: 'Apps', icon: 'puzzle-piece' },
   {
     href: '/sections',
     label: 'Sections',
-    note: 'Headers, heroes, buy boxes and more',
     icon: 'stack',
   },
-  { href: '/teardowns', label: 'Teardowns', note: 'One store, read closely', icon: 'article' },
-  { href: '/compare', label: 'Compare', note: 'Apps and themes side by side', icon: 'scales' },
+  { href: '/teardowns', label: 'Teardowns', icon: 'article' },
+  { href: '/compare', label: 'Compare', icon: 'scales' },
 ];
 ---
 
 <BaseLayout title="Page not found" description="This page isn’t here." noindex>
   <div class="nf container">
     <div class="nf__intro">
-      <p class="eyebrow">Error 404</p>
-      <h1 class="display-md nf__title">We can’t find that page.</h1>
-      <p class="lead nf__sub">
-        The link may be out of date, or the store may have been removed at its owner’s request.
-        Search for it, or start from one of these.
-      </p>
+      <h1 class="display-md nf__title">This page isn’t here.</h1>
 
-      <form class="nf__search" action="/search" method="get" role="search">
+      <form class="nf__search" action="/search" method="get" role="search" data-nf-search>
         <label class="visually-hidden" for="nf-q">
           Search stores, themes, apps and sections
         </label>
@@ -56,11 +49,6 @@ const WAYS: { href: string; label: string; note: string; icon: IconName }[] = [
           Search
         </Button>
       </form>
-
-      <p class="nf__owner">
-        Own a store and looking for its page? It may have been removed on request.{' '}
-        <a href="/opt-out">Removal and corrections</a>
-      </p>
     </div>
 
     <nav class="nf__ways" aria-label="Start from">
@@ -70,7 +58,6 @@ const WAYS: { href: string; label: string; note: string; icon: IconName }[] = [
             <a href={w.href} class="nf__way">
               <Icon name={w.icon} size={20} class="nf__icon" />
               <span class="nf__label">{w.label}</span>
-              <span class="nf__note">{w.note}</span>
               <Icon name="arrow-right" size={16} class="nf__arrow" />
             </a>
           </li>
@@ -80,11 +67,28 @@ const WAYS: { href: string; label: string; note: string; icon: IconName }[] = [
   </div>
 </BaseLayout>
 
+<script>
+  // On desktop, the field opens the command palette (same as the header and home search).
+  const form = document.querySelector<HTMLFormElement>('[data-nf-search]');
+  const input = form?.querySelector<HTMLInputElement>('input');
+  const open = (q: string) =>
+    !document.dispatchEvent(new CustomEvent('palette:open', { cancelable: true, detail: { q } }));
+  input?.addEventListener('pointerdown', (e) => {
+    if (window.matchMedia('(min-width: 640px)').matches && open(input.value)) e.preventDefault();
+  });
+  input?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === 'Escape') return;
+    if (window.matchMedia('(min-width: 640px)').matches && open(input.value)) e.preventDefault();
+  });
+</script>
+
 <style>
   .nf {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-10);
+    min-height: calc(100dvh - var(--header-h) - 14rem);
+    align-content: center;
     padding-block: var(--space-12) var(--section-y);
   }
   .nf__intro {
@@ -92,10 +96,7 @@ const WAYS: { href: string; label: string; note: string; icon: IconName }[] = [
     max-width: 560px;
   }
   .nf__title {
-    margin-top: var(--space-3);
-  }
-  .nf__sub {
-    margin-top: var(--space-4);
+    margin-top: 0;
   }
 
   .nf__search {
@@ -140,22 +141,6 @@ const WAYS: { href: string; label: string; note: string; icon: IconName }[] = [
   .nf__search input::placeholder {
     color: var(--ink-3);
   }
-  .nf__owner {
-    margin-top: var(--space-6);
-    color: var(--ink-3);
-    font-size: var(--text-sm);
-    line-height: 1.5;
-  }
-  .nf__owner a {
-    color: var(--ink-2);
-    text-decoration: underline;
-    text-decoration-color: var(--line-strong);
-    text-underline-offset: 0.2em;
-  }
-  .nf__owner a:hover {
-    color: var(--ink);
-  }
-
   .nf__ways ul {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -165,12 +150,9 @@ const WAYS: { href: string; label: string; note: string; icon: IconName }[] = [
     position: relative;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas:
-      'icon label arrow'
-      'icon note arrow';
     align-items: center;
-    gap: 2px var(--space-3);
-    min-height: 64px;
+    gap: var(--space-3);
+    min-height: 56px;
     padding: var(--space-3) var(--space-4);
     border-radius: var(--radius-card);
     background: var(--surface);
@@ -189,23 +171,22 @@ const WAYS: { href: string; label: string; note: string; icon: IconName }[] = [
       var(--highlight);
     transform: translateY(-2px);
   }
+  .nf__way:active {
+    transform: translateY(0) scale(0.99);
+  }
+  .nf__way:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
   .nf__way :global(.nf__icon) {
-    grid-area: icon;
     color: var(--ink-2);
   }
   .nf__label {
-    grid-area: label;
     color: var(--ink);
     font-size: var(--text-ui);
     font-weight: var(--weight-semibold);
   }
-  .nf__note {
-    grid-area: note;
-    color: var(--ink-3);
-    font-size: var(--text-sm);
-  }
   .nf__way :global(.nf__arrow) {
-    grid-area: arrow;
     color: var(--ink-3);
     transition: transform var(--dur-base) var(--ease-out);
   }
@@ -218,29 +199,25 @@ const WAYS: { href: string; label: string; note: string; icon: IconName }[] = [
     .nf__ways ul {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .nf__way {
-      grid-template-columns: minmax(0, 1fr) auto;
-      grid-template-areas:
-        'icon arrow'
-        'label label'
-        'note note';
-      align-items: start;
-      min-height: 132px;
-      padding: var(--space-5);
-    }
-    .nf__label {
-      margin-top: var(--space-4);
-    }
   }
   @media (min-width: 1024px) {
     .nf {
       grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
       gap: var(--space-16);
-      align-items: start;
-      padding-top: var(--space-20);
+      align-items: center;
     }
-    .nf__ways {
-      padding-top: var(--space-8);
+    .nf__ways ul {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .nf__way,
+    .nf__way :global(.nf__arrow) {
+      transition: none;
+    }
+    .nf__way:hover,
+    .nf__way:active {
+      transform: none;
     }
   }
 </style>

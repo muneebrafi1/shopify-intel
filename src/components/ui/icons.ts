@@ -56,6 +56,7 @@ import question from '@phosphor-icons/core/assets/regular/question.svg?raw';
 import dotsThree from '@phosphor-icons/core/assets/regular/dots-three.svg?raw';
 import arrowsOut from '@phosphor-icons/core/assets/regular/arrows-out.svg?raw';
 import arrowSquareOut from '@phosphor-icons/core/assets/regular/arrow-square-out.svg?raw';
+import shareNetwork from '@phosphor-icons/core/assets/regular/share-network.svg?raw';
 import funnelSimple from '@phosphor-icons/core/assets/regular/funnel-simple.svg?raw';
 import cornersOut from '@phosphor-icons/core/assets/regular/corners-out.svg?raw';
 import sun from '@phosphor-icons/core/assets/regular/sun.svg?raw';
@@ -125,6 +126,7 @@ export const icons = {
   'dots-three': dotsThree,
   'arrows-out': arrowsOut,
   'arrow-square-out': arrowSquareOut,
+  'share-network': shareNetwork,
   'funnel-simple': funnelSimple,
   'corners-out': cornersOut,
   sun: sun,

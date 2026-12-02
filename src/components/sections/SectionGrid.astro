@@ -47,6 +47,12 @@ const {
 const from = (page - 1) * pageSize + 1;
 const to = from + items.length - 1;
 const portrait = device === 'mobile';
+// Thin strips (announcement bars, etc.) disappear in a 4:3 well. On a type page they
+// share a wide well so the bar itself is readable, like a real storefront screenshot.
+const SHORT_WELL = new Set(['announcement-bar', 'shipping-bar', 'breadcrumbs']);
+const shortWell =
+  !portrait && tag === 'page' && items.length > 0 && items.every((s) => SHORT_WELL.has(s.type.slug));
+const wellRatio = portrait ? '4 / 5' : shortWell ? '5 / 1' : undefined;
 ---
 
 {items.length === 0 ? (
@@ -129,7 +135,7 @@ const portrait = device === 'mobile';
                       {s.app.short_name}
                     </span>
                   ) : (
-                    <span class="srow__muted">Theme</span>
+                    <span class="srow__muted">—</span>
                   )}
                 </td>
               </tr>
@@ -147,7 +153,7 @@ const portrait = device === 'mobile';
           <CropCard
             section={s}
             tag={tag}
-            ratio={portrait ? '4 / 5' : undefined}
+            ratio={wellRatio}
             eager={page === 1 && i < eager}
           />
         ))}
@@ -250,11 +256,38 @@ const portrait = device === 'mobile';
     if (!link) return done(false);
     void loadMore(link).then(done);
   });
+
+  // Prefetch a section's detail page on hover or keyboard focus, so next/prev feels instant.
+  const prefetched = new Set<string>();
+  const canPrefetch = () =>
+    !matchMedia('(prefers-reduced-data: reduce)').matches &&
+    !('connection' in navigator && (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
+  const prefetch = (href: string) => {
+    if (!href || prefetched.has(href) || !canPrefetch()) return;
+    prefetched.add(href);
+    const link = document.createElement('link');
+    link.rel = 'prefetch';
+    link.href = href;
+    link.as = 'document';
+    document.head.appendChild(link);
+  };
+  document.addEventListener('pointerenter', (event) => {
+    const a = (event.target as HTMLElement).closest?.('[data-ccard-link]') as HTMLAnchorElement | null;
+    if (a) prefetch(a.href);
+  }, true);
+  document.addEventListener('focusin', (event) => {
+    const a = (event.target as HTMLElement).closest?.('[data-ccard-link]') as HTMLAnchorElement | null;
+    if (a) prefetch(a.href);
+  });
 </script>
 
 <style>
   /* Aligned grid: every card has the same 4:3 well, so desktop strips and mobile slices line
      up. 1 → 2 → 3 → 4 columns; mobile-only results: 2 → 3 → 4 → 6 portrait wells. */
+  .sgrid__cards > :global(*) {
+    content-visibility: auto;
+    contain-intrinsic-size: 240px 200px;
+  }
   .sgrid__cards {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

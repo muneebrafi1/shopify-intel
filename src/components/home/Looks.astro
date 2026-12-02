@@ -1,0 +1,202 @@
+---
+/**
+ * A curated mosaic of distinctive section designs, under the store strip.
+ * One lead tile, then a tight grid. Fixed-ratio wells so nothing shifts while
+ * images load. Motion is hover/reveal only and collapses under reduced motion.
+ */
+import { thumbUrl } from '~/lib/media';
+
+export interface LookTile {
+  id: number;
+  domain: string;
+  name: string;
+  type: string;
+  href: string;
+  r2: string;
+  width: number;
+  height: number;
+  lead?: boolean;
+}
+interface Props {
+  tiles: LookTile[];
+}
+const { tiles } = Astro.props;
+const srcOf = (t: LookTile) => {
+  const src = t.r2.startsWith('/') || t.r2.startsWith('http') ? t.r2 : `/media/${t.r2}`;
+  return thumbUrl(src, { cropHeight: Math.min(t.height, 900), width: t.lead ? 960 : 640 });
+};
+---
+
+{tiles.length > 0 && (
+  <section class="looks reveal" aria-labelledby="looks-title">
+    <div class="looks__head">
+      <h2 id="looks-title" class="looks__title">Looks</h2>
+      <a class="looks__all" href="/sections">
+        All sections <span aria-hidden="true">→</span>
+      </a>
+    </div>
+    <ul class="looks__grid" role="list">
+      {tiles.map((t, i) => (
+        <li class:list={['looks__item', { 'looks__item--lead': t.lead }]} style={`--reveal-delay:${Math.min(i, 6) * 40}ms`}>
+          <a class="looks__card reveal" href={t.href}>
+            <span class="looks__shot" data-theme="light">
+              <img
+                src={srcOf(t)}
+                alt={`${t.name}, ${t.type.toLowerCase()}`}
+                width={t.width}
+                height={Math.min(t.height, 900)}
+                loading={t.lead ? 'eager' : 'lazy'}
+                decoding="async"
+              />
+            </span>
+            <span class="looks__meta">
+              <span class="looks__name">{t.name}</span>
+              <span class="looks__type">{t.type}</span>
+            </span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </section>
+)}
+
+<style>
+  .looks {
+    margin-top: var(--space-12);
+  }
+  @media (min-width: 1024px) {
+    .looks {
+      margin-top: var(--space-16);
+    }
+  }
+  .looks__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-4);
+    margin-bottom: var(--space-4);
+  }
+  .looks__title {
+    font-size: var(--text-h3);
+    font-weight: var(--weight-semibold);
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+  }
+  .looks__all {
+    flex: none;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .looks__all:hover {
+    color: var(--ink);
+  }
+  .looks__all:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .looks__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+  .looks__item--lead {
+    grid-column: 1 / -1;
+  }
+  @media (min-width: 768px) {
+    .looks__grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: var(--space-4);
+    }
+    .looks__item--lead {
+      grid-column: 1 / 3;
+      grid-row: 1 / 3;
+    }
+  }
+  .looks__card {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    color: inherit;
+    border-radius: var(--radius-card);
+  }
+  .looks__card:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+  .looks__shot {
+    display: block;
+    overflow: hidden;
+    aspect-ratio: 16 / 10;
+    border-radius: var(--radius-card);
+    background: var(--capture-bg);
+    box-shadow:
+      inset 0 0 0 1px var(--line),
+      var(--shadow-shot);
+    transition:
+      transform var(--dur-base) var(--ease-out),
+      box-shadow var(--dur-base) var(--ease-out);
+  }
+  .looks__item--lead .looks__shot {
+    aspect-ratio: 4 / 3;
+  }
+  @media (min-width: 768px) {
+    .looks__item--lead,
+    .looks__item--lead .looks__card {
+      height: 100%;
+    }
+    .looks__item--lead .looks__shot {
+      flex: 1;
+      aspect-ratio: auto;
+      min-height: 0;
+    }
+  }
+  .looks__shot img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top center;
+    background: var(--capture-bg);
+    transition: transform var(--dur-slow) var(--ease-out);
+  }
+  .looks__card:hover .looks__shot {
+    transform: translateY(-3px);
+    box-shadow:
+      inset 0 0 0 1px var(--line-strong),
+      var(--shadow-md),
+      var(--shadow-shot);
+  }
+  .looks__card:hover .looks__shot img {
+    transform: scale(1.03);
+  }
+  .looks__card:active .looks__shot {
+    transform: translateY(0);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .looks__card:hover .looks__shot,
+    .looks__card:hover .looks__shot img {
+      transform: none;
+    }
+  }
+  .looks__meta {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin-top: var(--space-2);
+    min-width: 0;
+  }
+  .looks__name {
+    overflow: hidden;
+    color: var(--ink);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .looks__type {
+    flex: none;
+    color: var(--ink-3);
+    font-size: var(--text-xs);
+  }
+</style>

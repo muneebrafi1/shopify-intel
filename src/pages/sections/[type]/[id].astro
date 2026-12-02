@@ -11,9 +11,10 @@ import SectionHeader from '~/components/ui/SectionHeader.astro';
 import CropCard from '~/components/sections/CropCard.astro';
 import PageContext from '~/components/sections/PageContext.astro';
 import SectionFocus from '~/components/sections/SectionFocus.astro';
-import { cropSource, fmt, pageLabel, pagePhrase } from '~/components/sections/library';
+import { cropSource, pageLabel, pagePhrase } from '~/components/sections/library';
 import { api, orNotFound } from '~/server/api';
 import { isPlaceholderSrc } from '~/lib/media';
+import { MORE_TARGET, refillMoreLikeThis } from '~/lib/related-rails';
 
 const { type, id } = Astro.params;
 if (!id || !/^[1-9]\d{0,9}$/.test(id)) return Astro.rewrite('/404');
@@ -25,9 +26,16 @@ const s = detail.section;
 if (s.type.slug !== type) return Astro.redirect(s.href, 301);
 
 // The store's list entry carries the theme version, storefront URL and scan dates.
-const stores = await api
-  .listStores({ q: s.store.domain, scope: 'all', limit: 5 })
-  .catch(() => null);
+// If more_like_this was emptied on a cache HIT, refill from the (already cached) mixed type list.
+const needMore = detail.more_like_this.length < MORE_TARGET;
+const [stores, listed] = await Promise.all([
+  api.listStores({ q: s.store.domain, scope: 'all', limit: 5 }).catch(() => null),
+  needMore
+    ? api
+        .listSections({ type: s.type.slug, sort: 'mixed', limit: 24, facets: false })
+        .catch(() => null)
+    : null,
+]);
 const store = stores?.data.items.find((x) => x.domain === s.store.domain) ?? null;
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
@@ -38,19 +46,16 @@ const index = ordered.findIndex((x) => x.id === s.id);
 const source = cropSource(meta, [s]);
 const phrase = pagePhrase(s.page_type, s.device);
 const fullPageHref = `${s.store.href}?page=${s.page_type}&device=${s.device}#section-${s.id}`;
-// Whole rows on the 4-column grid.
-const more =
-  detail.more_like_this.length >= 4
-    ? detail.more_like_this.slice(
-        0,
-        detail.more_like_this.length - (detail.more_like_this.length % 4),
-      )
-    : detail.more_like_this;
+// Two rows on the 4-column desktop grid; remainder is fine on 2- and 1-col.
+const more = refillMoreLikeThis(detail.more_like_this, listed?.data.items ?? [], {
+  id: s.id,
+  storeDomain: s.store.domain,
+}).slice(0, MORE_TARGET);
 
 const title = `${s.type.name} section on ${s.store.display_name} (${phrase})`;
 const description = `The ${s.type.name.toLowerCase()} section on ${s.store.display_name}'s ${phrase}${
   s.theme ? `, ${s.theme.name} theme` : ''
-}${s.app ? `, rendered by ${s.app.short_name}` : ''}. Section ${index + 1} of ${ordered.length} on the page.`;
+}${s.app ? `, rendered by ${s.app.short_name}` : ''}.`;
 const ogImage =
   !detail.screenshot.is_placeholder &&
   !s.crop.is_placeholder &&
@@ -99,6 +104,19 @@ const jsonLd = [
   jsonLd={jsonLd}
   wide
 >
+  <Fragment slot="head">
+    {detail.in_type.prev && <link rel="prefetch" href={detail.in_type.prev.href} />}
+    {detail.in_type.next && <link rel="prefetch" href={detail.in_type.next.href} />}
+    <style is:global>
+      @view-transition {
+        navigation: auto;
+      }
+      ::view-transition-old(root),
+      ::view-transition-new(root) {
+        animation-duration: 160ms;
+      }
+    </style>
+  </Fragment>
   <div class="container--wide dx">
     <Breadcrumbs
       class="dx__crumbs"
@@ -114,7 +132,6 @@ const jsonLd = [
       <SectionHeader
         id="on-the-page"
         title="On the page"
-        description={`Where it sits on ${s.store.display_name}'s ${pageLabel(s.page_type).toLowerCase()}, among the sections around it.`}
         href={fullPageHref}
         linkLabel="Open in the store viewer"
       />
@@ -131,13 +148,12 @@ const jsonLd = [
         <SectionHeader
           id="more-like-this"
           title={`Similar ${s.type.name.toLowerCase()} sections`}
-          description="On other stores. Same app, theme or device first."
           href={s.type.href}
-          linkLabel={`All ${fmt(detail.in_type.total)}`}
+          linkLabel={`All ${s.type.name.toLowerCase()}`}
         />
         <div class="dx__more">
-          {more.map((m) => (
-            <CropCard section={m} tag="page" />
+          {more.map((m, i) => (
+            <CropCard section={m} tag="page" eager={i < 4} />
           ))}
         </div>
       </section>
@@ -146,23 +162,64 @@ const jsonLd = [
 </BaseLayout>
 
 <script>
-  // ← → step through the sections of this type (the prev/next links in the identity row).
+  const go = (href: string) => {
+    if ('startViewTransition' in document) {
+      (
+        document as Document & { startViewTransition: (cb: () => void) => void }
+      ).startViewTransition(() => {
+        location.href = href;
+      });
+      return;
+    }
+    location.href = href;
+  };
+
+  const step = (dir: -1 | 1) => {
+    const link = document.querySelector<HTMLAnchorElement>(
+      dir < 0 ? '[data-sf-prev]' : '[data-sf-next]',
+    );
+    if (link) go(link.href);
+  };
+
+  // ← → (and a horizontal swipe on the crop) step through this type.
   document.addEventListener('keydown', (event) => {
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
       return;
     const target = event.target as HTMLElement;
     if (target.closest('input, textarea, select, [contenteditable], dialog[open]')) return;
     if (document.querySelector('dialog[open]')) return;
-    const link =
-      event.key === 'ArrowLeft'
-        ? document.querySelector<HTMLAnchorElement>('[data-sf-prev]')
-        : event.key === 'ArrowRight'
-          ? document.querySelector<HTMLAnchorElement>('[data-sf-next]')
-          : null;
-    if (!link) return;
-    event.preventDefault();
-    window.location.href = link.href;
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      step(-1);
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      step(1);
+    }
   });
+
+  const plate = document.querySelector<HTMLElement>('[data-section-focus]');
+  if (plate) {
+    let sx = 0;
+    let sy = 0;
+    plate.addEventListener(
+      'touchstart',
+      (event) => {
+        const t = event.changedTouches[0];
+        if (t) [sx, sy] = [t.clientX, t.clientY];
+      },
+      { passive: true },
+    );
+    plate.addEventListener(
+      'touchend',
+      (event) => {
+        const t = event.changedTouches[0];
+        if (!t) return;
+        const dx = t.clientX - sx;
+        if (Math.abs(dx) > 64 && Math.abs(t.clientY - sy) < 40) step(dx < 0 ? 1 : -1);
+      },
+      { passive: true },
+    );
+  }
 </script>
 
 <style>
@@ -181,7 +238,7 @@ const jsonLd = [
   .dx__more {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
+    gap: var(--space-5);
   }
   @media (min-width: 560px) {
     .dx__more {

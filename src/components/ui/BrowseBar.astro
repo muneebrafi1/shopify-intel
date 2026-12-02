@@ -123,7 +123,7 @@ const hidden = Object.entries(search?.hidden ?? {}).filter(
     {pillGroup && (
       <div class="fbar__pills" role="group" aria-label={pillGroup.label}>
         {pillGroup.options.map((o) => (
-          <Chip href={o.href} selected={o.selected} count={o.count ?? undefined}>
+          <Chip href={o.href} selected={o.selected} count={undefined}>
             {o.label}
           </Chip>
         ))}
@@ -157,9 +157,6 @@ const hidden = Object.entries(search?.hidden ?? {}).filter(
                   aria-current={o.selected ? 'true' : undefined}
                 >
                   <span>{o.label}</span>
-                  {typeof o.count === 'number' && (
-                    <span class="fpill__count num">{o.count.toLocaleString('en-US')}</span>
-                  )}
                 </a>
               ))}
             </div>
@@ -169,7 +166,7 @@ const hidden = Object.entries(search?.hidden ?? {}).filter(
     </div>
 
     <div class="fbar__right">
-      <p class="fbar__total" aria-live="polite">
+      <p class="fbar__total" hidden aria-live="polite">
         <span class="num">{total.toLocaleString('en-US')}</span>&nbsp;{noun}
       </p>
       {sort && sort.length > 1 && (
@@ -237,6 +234,7 @@ const hidden = Object.entries(search?.hidden ?? {}).filter(
   )}
 
   <dialog id={sheetId} class="fsheet" aria-label="Filters">
+    <div class="fsheet__handle" aria-hidden="true"></div>
     <div class="fsheet__head">
       <p class="fsheet__title">Filters</p>
       <button type="button" class="fsheet__close" data-dialog-close aria-label="Close filters">
@@ -249,7 +247,7 @@ const hidden = Object.entries(search?.hidden ?? {}).filter(
           <h3 class="eyebrow">{g.label}</h3>
           <div class="fsheet__chips">
             {g.options.map((o) => (
-              <Chip href={o.href} size="sm" selected={o.selected} count={o.count ?? undefined}>
+              <Chip href={o.href} size="sm" selected={o.selected} count={undefined}>
                 {o.label}
               </Chip>
             ))}
@@ -276,7 +274,7 @@ const hidden = Object.entries(search?.hidden ?? {}).filter(
         </a>
       )}
       <button type="button" class="fsheet__show" data-dialog-close>
-        Show {total.toLocaleString('en-US')} {noun}
+        Show results
       </button>
     </div>
   </dialog>
@@ -299,12 +297,36 @@ const hidden = Object.entries(search?.hidden ?? {}).filter(
       pills().forEach((p) => (p.open = false));
   });
   document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape') return;
-    const open = pills().find((p) => p.open);
-    if (open) {
-      open.open = false;
-      open.querySelector('summary')?.focus();
+    if (event.key === 'Escape') {
+      const open = pills().find((p) => p.open);
+      if (open) {
+        open.open = false;
+        open.querySelector('summary')?.focus();
+      }
+      return;
     }
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)
+      return;
+    const bar = (event.target as HTMLElement | null)?.closest?.('[data-filterbar]');
+    if (!bar) return;
+    const items = [
+      ...bar.querySelectorAll<HTMLElement>(
+        '.fbar__pills a, .fpill > summary, .fbar__right a, .fbar__right button, .fbar__mobile',
+      ),
+    ].filter((el) => !el.hasAttribute('disabled') && el.tabIndex !== -1);
+    const i = items.indexOf(event.target as HTMLElement);
+    if (i < 0 || items.length === 0) return;
+    event.preventDefault();
+    const next =
+      event.key === 'ArrowRight'
+        ? (i + 1) % items.length
+        : event.key === 'ArrowLeft'
+          ? (i - 1 + items.length) % items.length
+          : event.key === 'Home'
+            ? 0
+            : items.length - 1;
+    items[next]?.focus();
   });
   // Dialog open/close for the mobile sheet (same convention as <Dialog>).
   document.addEventListener('click', (event) => {
@@ -341,17 +363,36 @@ const hidden = Object.entries(search?.hidden ?? {}).filter(
   .fbar {
     padding-block: var(--space-3);
   }
-  /* Sticky only where it is one row (≥1024). Below that the bar is three rows (search, pills,
-     filters) and would cover a quarter of a phone screen, so it scrolls away with the page. */
+  /* Sticky under the header. On a phone the search field hides once stuck so the bar
+     stays one compact pills + filters row instead of covering the first tiles. */
   .fbar--sticky {
-    position: relative;
+    position: sticky;
+    top: var(--header-h);
     z-index: var(--z-sticky);
-    background: var(--bg);
+    background: transparent;
   }
-  @media (min-width: 1024px) {
+  @media (max-width: 1023px) {
     .fbar--sticky {
-      position: sticky;
-      top: var(--header-h);
+      margin-inline: calc(var(--page-gutter) * -1);
+      padding-inline: var(--page-gutter);
+    }
+  }
+  .fbar--sticky[data-stuck] {
+    background: var(--header-bg);
+  }
+  @supports (backdrop-filter: blur(1px)) {
+    .fbar--sticky[data-stuck] {
+      backdrop-filter: saturate(1.6) blur(20px);
+    }
+  }
+  @supports not (backdrop-filter: blur(1px)) {
+    .fbar--sticky[data-stuck] {
+      background: var(--bg);
+    }
+  }
+  @media (max-width: 1023px) {
+    .fbar--sticky[data-stuck] .fbar__search {
+      display: none;
     }
   }
   /* Full-bleed background + hairline once stuck. Drawn as box-shadows on a pseudo-element the
@@ -365,7 +406,7 @@ const hidden = Object.entries(search?.hidden ?? {}).filter(
     pointer-events: none;
     opacity: 0;
     box-shadow:
-      0 0 0 100vmax var(--bg),
+      0 0 0 100vmax var(--header-bg),
       0 1px 0 100vmax var(--line);
     clip-path: inset(0 -100vmax -1px);
     transition: opacity var(--dur-base) var(--ease-out);
@@ -685,6 +726,11 @@ const hidden = Object.entries(search?.hidden ?? {}).filter(
   .fsheet::backdrop {
     background: var(--overlay);
   }
+  @supports (backdrop-filter: blur(1px)) {
+    .fsheet::backdrop {
+      backdrop-filter: saturate(1.2) blur(12px);
+    }
+  }
   :global(html:has(dialog.fsheet[open])) {
     overflow: hidden;
   }
@@ -694,11 +740,24 @@ const hidden = Object.entries(search?.hidden ?? {}).filter(
       opacity: 0;
     }
   }
+  @media (prefers-reduced-motion: reduce) {
+    .fsheet[open] {
+      animation: none;
+    }
+  }
+  .fsheet__handle {
+    flex: none;
+    width: 36px;
+    height: 4px;
+    margin: 10px auto 0;
+    border-radius: 999px;
+    background: var(--line-strong);
+  }
   .fsheet__head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: var(--space-3) var(--space-3) var(--space-3) var(--space-5);
+    padding: var(--space-2) var(--space-3) var(--space-3) var(--space-5);
     border-bottom: 1px solid var(--line);
   }
   .fsheet__title {

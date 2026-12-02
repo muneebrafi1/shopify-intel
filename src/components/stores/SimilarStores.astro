@@ -1,8 +1,8 @@
 ---
 /**
  * Similar stores (same theme / shared apps). Curated ones show their capture as StoreCards;
- * detected-only ones are rows of the stores table with a "Why similar" column, so the grid
- * never fills with empty wells. One or two cards sit beside the table on wide screens.
+ * detected-only ones are rows of the stores table (theme already in its own column), so the
+ * grid never fills with empty wells. One or two cards sit beside the table on wide screens.
  */
 import StoreCard from '~/components/domain/StoreCard.astro';
 import StoreTable from './StoreTable.astro';
@@ -13,13 +13,6 @@ interface Props {
   items: SimilarStore[];
 }
 const { items } = Astro.props;
-const why = (s: SimilarStore) =>
-  [
-    s.same_theme ? 'Same theme' : null,
-    s.shared_apps ? `${s.shared_apps} shared ${s.shared_apps === 1 ? 'app' : 'apps'}` : null,
-  ]
-    .filter(Boolean)
-    .join(' · ') || 'Similar stack';
 const curated = items.filter((s) => s.store.is_curated && s.store.preview);
 const detected = items.filter((s) => !(s.store.is_curated && s.store.preview));
 const split = detected.length > 0 && curated.length > 0 && curated.length <= 2;
@@ -33,7 +26,7 @@ const split = detected.length > 0 && curated.length > 0 && curated.length <= 2;
 >
   {curated.length > 0 && (
     <div class="similar__cards">
-      {curated.map((s) => (
+      {curated.map((s, i) => (
         <StoreCard
           domain={s.store.domain}
           name={s.store.name}
@@ -41,20 +34,21 @@ const split = detected.length > 0 && curated.length > 0 && curated.length <= 2;
           shot={
             s.store.preview ? { ...s.store.preview.image, device: s.store.preview.device } : null
           }
-          meta={why(s)}
+          eager={i < 2}
         >
-          <span slot="aside" class="similar__theme">
-            {themeName(s.store.theme)}
-          </span>
+          {themeName(s.store.theme) !== 'Theme not detected' && (
+            <span slot="aside" class="similar__theme">
+              {themeName(s.store.theme)}
+            </span>
+          )}
         </StoreCard>
       ))}
     </div>
   )}
   {detected.length > 0 && (
     <StoreTable
-      rows={detected.map((s) => ({ store: s.store, note: why(s) }))}
+      rows={detected.map((s) => ({ store: s.store }))}
       label="Similar detected stores"
-      noteLabel="Why similar"
       class="similar__table"
     />
   )}
@@ -63,12 +57,34 @@ const split = detected.length > 0 && curated.length > 0 && curated.length <= 2;
 <style>
   .similar {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-8);
   }
   .similar__cards {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-5);
+  }
+  @media (max-width: 639px) {
+    .similar__cards {
+      display: flex;
+      gap: var(--space-4);
+      margin-inline: calc(var(--page-gutter) * -1);
+      padding-inline: var(--page-gutter);
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      scrollbar-width: none;
+    }
+    .similar__cards::-webkit-scrollbar {
+      display: none;
+    }
+    .similar__cards > :global(*) {
+      flex: 0 0 min(82%, 320px);
+      scroll-snap-align: start;
+    }
+  }
+  .similar__cards :global(.card__name) {
+    letter-spacing: -0.015em;
   }
   @media (min-width: 640px) {
     .similar__cards {

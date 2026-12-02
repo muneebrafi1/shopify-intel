@@ -17,13 +17,11 @@ import Button from '~/components/ui/Button.astro';
 import Card from '~/components/ui/Card.astro';
 import AppIcon from '~/components/ui/AppIcon.astro';
 import SectionHeader from '~/components/ui/SectionHeader.astro';
-import SourceNote from '~/components/ui/SourceNote.astro';
 import RankTable from '~/components/apps/RankTable.astro';
 import CaptureCard from '~/components/apps/CaptureCard.astro';
 import CategoryCard from '~/components/apps/CategoryCard.astro';
 import { api } from '~/server/api';
 import type { AppListItem } from '~/server/api/v1/types';
-import { formatDate } from '~/lib/format';
 import { allApps, sectionPerApp } from '~/components/apps/data';
 import {
   appStoreSource,
@@ -97,8 +95,6 @@ const items: AppListItem[] =
       ).items;
 
 const sources = first.meta.sources;
-const scan =
-  sources[items[0]?.usage.source ?? 'storepeek-scan-2026-11-17'] ?? Object.values(sources)[0];
 const appStore = sources['shopify-app-store'];
 const ratingSource = appStoreSource(appStore?.as_of);
 const denominator = siteMeta.counts.stores_scanned;
@@ -206,8 +202,8 @@ const clearHref = urlWith(url, { q: null, category: null, price: null, bfs: null
 const hasParams = [...sp.keys()].length > 0;
 const title = categoryLabel ? `${categoryLabel} apps` : 'Shopify apps on real stores';
 const description = categoryLabel
-  ? `${categoryLabel} apps for Shopify, ranked by how many of ${denominator} scanned stores run them, with App Store ratings and prices.`
-  : `${catalogue} Shopify apps ranked by how many of ${denominator} scanned stores run them, with App Store ratings, prices, and where each app shows up on real store pages.`;
+  ? `${categoryLabel} apps for Shopify, with App Store ratings and prices.`
+  : `${catalogue} Shopify apps, with App Store ratings, prices, and where each app shows up on real store pages.`;
 
 const jsonLd = {
   '@type': 'ItemList',
@@ -232,15 +228,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   jsonLd={jsonLd}
 >
   <div class="container apps">
-    <PageHeader
-      title="Shopify apps, ranked by use"
-      count={catalogue}
-      description={`Every app we detect, ranked by how many of ${denominator.toLocaleString('en-US')} scanned stores run it, with App Store ratings and prices.`}
-    >
-      <p slot="meta" class="apps__asof">
-        <span>Scan {formatDate(scan?.as_of)}</span>
-        <span>App Store checked {formatDate(appStore?.as_of)}</span>
-      </p>
+    <PageHeader title="Apps" >
       <Fragment slot="actions">
         <Button href="/apps/categories" iconRight="arrow-right">
           Categories
@@ -284,12 +272,10 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
           <div class="catctx__text">
             <p class="catctx__name">{selectedCat.name}</p>
             <p class="catctx__meta">
-              <span class="num">{selectedCat.store_count.toLocaleString('en-US')}</span> of{' '}
-              <span class="num">{denominator.toLocaleString('en-US')}</span> stores run one (
-              {sharePct(selectedCat.share)}) ·{' '}
+              {sharePct(selectedCat.share)}
               {selectedCat.surfaces.length
-                ? `renders as ${selectedCat.surfaces.map((s) => s.name).join(', ')}`
-                : 'runs in the background'}
+                ? ` · ${selectedCat.surfaces.map((s) => s.name).join(', ')}`
+                : ''}
             </p>
           </div>
           <div class="catctx__icons" aria-hidden="true">
@@ -329,7 +315,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
                     labelMuted={app.short_name}
                     alt={`${app.short_name}: ${s.type.name.toLowerCase()} section on ${s.store.display_name}, ${pageName(s.page_type).toLowerCase()} page${s.is_placeholder ? ' (layout preview)' : ''}`}
                     title={app.short_name}
-                    meta={`${app.usage.stores.toLocaleString('en-US')} stores · on ${s.store.display_name}`}
+                    meta={s.store.display_name}
                     icon={{ kind: 'app', src: app.icon_url, name: app.short_name }}
                     eager={i < 3}
                   />
@@ -344,13 +330,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         )}
         {unpinned.length > 0 && (
           <section class="apps__plain" aria-labelledby="plain-title">
-            <h2 class="apps__plain-title" id="plain-title">
-              No section to show <span class="num">{unpinned.length}</span>
-            </h2>
-            <p class="apps__plain-note">
-              Apps that work in the background (scripts, back office, chat widgets), or that no
-              curated store runs yet.
-            </p>
+            <h2 class="apps__plain-title" id="plain-title">No section to show</h2>
             <ul class="plain">
               {unpinned.map((app) => (
                 <li>
@@ -363,10 +343,6 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
                           ? `${surfaceName(app)} · not on a curated store yet`
                           : `${app.category?.name ?? 'Background'} · no page section`}
                       </span>
-                    </span>
-                    <span class="plain__stores num">
-                      {app.usage.stores.toLocaleString('en-US')}
-                      <span class="visually-hidden"> stores</span>
                     </span>
                   </a>
                 </li>
@@ -384,7 +360,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         }))}
         max={leader}
         label={
-          categoryLabel ? `${categoryLabel} apps, ranked` : 'Apps ranked by stores running them'
+          categoryLabel ? `${categoryLabel} apps` : 'Apps'
         }
         rankTitle={categoryLabel ? `Rank in ${categoryLabel}` : 'Rank by stores running it'}
         ratingSource={ratingSource}
@@ -405,9 +381,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         <SectionHeader
           title="Browse by category"
           id="cats-title"
-          description={`${cats.items.length} kinds of app, by how many stores run at least one.`}
           href="/apps/categories"
-          linkLabel={`All ${cats.items.length} categories`}
+          linkLabel="All categories"
         />
         <ul class="apps__cat-grid">
           {topCats.map((c) => (
@@ -428,15 +403,6 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         </ul>
       </section>
     )}
-
-    <div class="apps__sources">
-      <SourceNote source={`${scan?.label ?? 'Our scan'}: stores, share and rank`} />
-      <SourceNote
-        source="Shopify App Store listing: rating, reviews, prices, Built for Shopify"
-        asOf={`checked ${formatDate(appStore?.as_of)}`}
-        href=""
-      />
-    </div>
   </div>
 </BaseLayout>
 
@@ -549,11 +515,6 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     font-size: var(--text-sm);
     font-weight: var(--weight-regular);
   }
-  .apps__plain-note {
-    margin-top: var(--space-1);
-    color: var(--ink-3);
-    font-size: var(--text-sm);
-  }
   .plain {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -577,7 +538,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   }
   .plain__row {
     display: grid;
-    grid-template-columns: 28px minmax(0, 1fr) auto;
+    grid-template-columns: 28px minmax(0, 1fr);
     align-items: center;
     gap: var(--space-3);
     min-height: 56px;
@@ -588,6 +549,13 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   }
   .plain__row:hover {
     background: var(--surface-2);
+  }
+  .plain__row:active {
+    background: color-mix(in srgb, var(--ink) 6%, var(--surface-2));
+  }
+  .plain__row:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
   .plain__text {
     display: flex;
@@ -606,10 +574,6 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     white-space: nowrap;
     color: var(--ink-3);
     font-size: var(--text-xs);
-  }
-  .plain__stores {
-    color: var(--ink-2);
-    font-size: var(--text-sm);
   }
 
   /* Categories */

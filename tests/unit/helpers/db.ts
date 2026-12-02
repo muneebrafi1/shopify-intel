@@ -33,6 +33,14 @@ export function seededDb(): NodeDb {
   db.raw.exec(migrationsSql());
   db.raw.exec('BEGIN');
   db.raw.exec(seedResult().sql);
+  // The seed is a capture *plan*: pages and screenshots stay placeholders (tests
+  // assert that, and ingest replaces them). The library APIs only list captured
+  // sections (`is_placeholder = 0`), and d1-sync fills section_facet_counts /
+  // section_type_stats — do the same here so unit tests see a post-capture catalog
+  // without inventing screenshot bytes.
+  db.raw.exec('UPDATE sections SET is_placeholder = 0');
+  db.raw.exec(readFileSync(join(ROOT, 'scripts/ops/rebuild-section-facet-counts.sql'), 'utf8'));
+  db.raw.exec(readFileSync(join(ROOT, 'scripts/ops/rebuild-section-type-stats.sql'), 'utf8'));
   db.raw.exec('COMMIT');
   return db;
 }

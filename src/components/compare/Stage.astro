@@ -7,7 +7,6 @@
  * without JS; with JS they switch in place and keep the URL shareable.
  */
 import { thumbUrl } from '~/lib/media';
-import { formatCount } from '~/lib/format';
 import AppIcon from '~/components/ui/AppIcon.astro';
 import Badge from '~/components/ui/Badge.astro';
 import Tabs from '~/components/ui/Tabs.astro';
@@ -94,7 +93,7 @@ const anyPlaceholder = [...model.frames.values()].some(
 );
 const title =
   model.mode === 'sections'
-    ? 'Where each one renders'
+    ? 'Seen on'
     : model.mode === 'pages'
       ? 'The same page on each theme'
       : model.mode === 'stores'
@@ -109,11 +108,6 @@ const title =
         <h2 class="h2" id="stage-title">
           {title}
         </h2>
-        <p class="seen__note">
-          {model.note}
-          {anyPlaceholder &&
-            ' Layout previews are drawn from each page’s detected sections until the capture runs.'}
-        </p>
       </div>
       {showControls && (tabs.length > 1 || devices.length > 1) && (
         <div class="seen__controls">
@@ -141,7 +135,6 @@ const title =
                 <p class="seen__who">
                   <AppIcon src={s.iconUrl} name={s.name} size={22} />
                   <span class="seen__name">{s.name}</span>
-                  <span class="seen__count num">{formatCount(s.stores)} stores</span>
                 </p>
                 {f ? (
                   <Window url={`${f.domain}${f.path === '/' ? '' : f.path}`} class="seen__window">
@@ -155,7 +148,7 @@ const title =
                         alt={f.alt}
                         width={f.width}
                         height={f.height}
-                        loading="lazy"
+                        loading={key === current ? 'eager' : 'lazy'}
                         decoding="async"
                       />
                       {f.kind === 'crop'
@@ -293,11 +286,24 @@ const title =
     line-height: 1.5;
   }
   .seen__controls {
+    position: sticky;
+    top: calc(var(--header-h) + 48px);
+    z-index: 3;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3) var(--space-6);
+    margin-inline: calc(var(--page-gutter) * -1);
+    padding: 8px var(--page-gutter);
+    background: var(--bg);
+    box-shadow: 0 1px 0 var(--line);
+  }
+  @supports (backdrop-filter: blur(1px)) {
+    .seen__controls {
+      background: var(--header-bg);
+      backdrop-filter: saturate(1.6) blur(16px);
+    }
   }
   .seen__controls :global(.seen__tabs) {
     min-width: 0;

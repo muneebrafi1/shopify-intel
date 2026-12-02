@@ -52,6 +52,7 @@ void SectionFocus;
       <Icon name="caret-right" size={18} />
     </button>
   </div>
+  <nav class="lb__strip" data-lb-strip aria-label="Sections in this list" hidden></nav>
   <div class="lb__foot">
     <button type="button" class="lb__step" data-lb-prev aria-label="Previous section">
       <Icon name="arrow-left" size={16} />
@@ -77,6 +78,8 @@ void SectionFocus;
     const live = dialog.querySelector<HTMLElement>('[data-lb-live]')!;
     const prevBtns = Array.from(dialog.querySelectorAll<HTMLButtonElement>('[data-lb-prev]'));
     const nextBtns = Array.from(dialog.querySelectorAll<HTMLButtonElement>('[data-lb-next]'));
+    const strip = dialog.querySelector<HTMLElement>('[data-lb-strip]')!;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const parser = new DOMParser();
     const cache = new Map<string, Promise<Element | null>>();
     const baseTitle = document.title;
@@ -120,6 +123,49 @@ void SectionFocus;
       return node;
     };
 
+    const thumbs = () =>
+      links().map((href) => {
+        const a = Array.from(grid.querySelectorAll<HTMLAnchorElement>('[data-ccard-link]')).find(
+          (x) => new URL(x.href, location.href).pathname === href,
+        );
+        const root = a?.closest('[data-ccard], tr') ?? a;
+        const img = root?.querySelector('img');
+        return { href, src: img?.currentSrc || img?.src || '', alt: img?.alt || '' };
+      });
+
+    const renderStrip = () => {
+      const items = thumbs();
+      strip.hidden = items.length < 2;
+      if (strip.hidden) {
+        strip.replaceChildren();
+        return;
+      }
+      const frag = document.createDocumentFragment();
+      items.forEach((t, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'lb__thumb';
+        b.dataset.lbThumb = t.href;
+        b.setAttribute('aria-label', `Section ${i + 1}`);
+        if (t.href === current) b.setAttribute('aria-current', 'true');
+        if (t.src) {
+          const img = document.createElement('img');
+          img.src = t.src;
+          img.alt = '';
+          img.decoding = 'async';
+          b.appendChild(img);
+        }
+        frag.appendChild(b);
+      });
+      strip.replaceChildren(frag);
+      const cur = strip.querySelector<HTMLElement>('[aria-current="true"]');
+      cur?.scrollIntoView({
+        inline: 'center',
+        block: 'nearest',
+        behavior: reduceMotion ? 'auto' : 'smooth',
+      });
+    };
+
     const syncNav = () => {
       const list = links();
       const i = list.indexOf(current);
@@ -127,10 +173,11 @@ void SectionFocus;
       const more = !!grid.querySelector('[data-sgrid-more]');
       prevBtns.forEach((b) => (b.disabled = i <= 0));
       nextBtns.forEach((b) => (b.disabled = i >= list.length - 1 && !more));
+      renderStrip();
       return { list, i };
     };
 
-    async function show(href: string, mode: 'push' | 'replace' | 'none') {
+    async function show(href: string, mode: 'push' | 'replace' | 'none', dir: -1 | 0 | 1 = 0) {
       current = href;
       const { list, i } = syncNav();
       pageLink.href = href;
@@ -152,9 +199,13 @@ void SectionFocus;
         return;
       }
       const node = adopt(el);
+      body.classList.remove('is-in', 'is-from-left', 'is-from-right');
+      if (dir === 1) body.classList.add('is-from-right');
+      else if (dir === -1) body.classList.add('is-from-left');
       body.replaceChildren(node);
       body.removeAttribute('aria-busy');
       body.scrollTop = 0;
+      requestAnimationFrame(() => body.classList.add('is-in'));
       const title = node.dataset.title ?? 'Section';
       dialog!.setAttribute('aria-label', title);
       live.textContent = `${title}, ${i + 1} of ${totalEl.textContent}`;
@@ -166,7 +217,7 @@ void SectionFocus;
     function step(dir: -1 | 1) {
       const { list, i } = syncNav();
       const target = list[i + dir];
-      if (target) return void show(target, 'replace');
+      if (target) return void show(target, 'replace', dir);
       if (dir === 1 && grid!.querySelector('[data-sgrid-more]')) {
         nextBtns.forEach((b) => (b.disabled = true));
         document.dispatchEvent(
@@ -190,6 +241,13 @@ void SectionFocus;
       returnFocus?.focus({ preventScroll: true });
     });
 
+    const prefetch = (event: Event) => {
+      const a = (event.target as HTMLElement).closest<HTMLAnchorElement>('[data-ccard-link]');
+      if (a) void fetchFocus(new URL(a.href, location.href).pathname);
+    };
+    grid.addEventListener('pointerenter', prefetch, true);
+    grid.addEventListener('focusin', prefetch);
+
     grid.addEventListener('click', (event) => {
       const a = (event.target as HTMLElement).closest<HTMLAnchorElement>('[data-ccard-link]');
       if (!a) return;
@@ -205,6 +263,11 @@ void SectionFocus;
       if (t === dialog || t.closest('[data-lb-close]')) close();
       else if (t.closest('[data-lb-prev]')) step(-1);
       else if (t.closest('[data-lb-next]')) step(1);
+      else {
+        const thumb = t.closest<HTMLElement>('[data-lb-thumb]');
+        const href = thumb?.dataset.lbThumb;
+        if (href && href !== current) void show(href, 'replace');
+      }
     });
 
     // Keep Tab inside the dialog (a modal <dialog> alone lets focus escape to the browser UI).
@@ -239,6 +302,15 @@ void SectionFocus;
       } else if (event.key === 'ArrowRight') {
         event.preventDefault();
         step(1);
+      } else if (event.key === 'Home') {
+        event.preventDefault();
+        const first = links()[0];
+        if (first && first !== current) void show(first, 'replace', -1);
+      } else if (event.key === 'End') {
+        event.preventDefault();
+        const list = links();
+        const last = list[list.length - 1];
+        if (last && last !== current) void show(last, 'replace', 1);
       }
     });
 
@@ -306,10 +378,20 @@ void SectionFocus;
   .lb::backdrop {
     background: var(--overlay);
   }
+  @supports (backdrop-filter: blur(1px)) {
+    .lb::backdrop {
+      backdrop-filter: saturate(1.2) blur(16px);
+    }
+  }
   @keyframes lb-in {
     from {
       opacity: 0;
       transform: translateY(8px) scale(0.995);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lb[open] {
+      animation: none;
     }
   }
   :global(html.lb-open) {
@@ -379,6 +461,14 @@ void SectionFocus;
     background: var(--surface-2);
     color: var(--ink);
   }
+  .lb__close:focus-visible,
+  .lb__nav:focus-visible,
+  .lb__page:focus-visible,
+  .lb__strip :global(.lb__thumb:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    color: var(--ink);
+  }
   .lb__frame {
     position: relative;
     flex: 1;
@@ -398,7 +488,31 @@ void SectionFocus;
   }
   .lb__body[aria-busy='true'] {
     opacity: 0.55;
-    transition: opacity var(--dur-base) var(--ease-out);
+  }
+  .lb__body > :global(*) {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  .lb__body.is-from-right > :global(*) {
+    transform: translateX(28px);
+  }
+  .lb__body.is-from-left > :global(*) {
+    transform: translateX(-28px);
+  }
+  .lb__body.is-in > :global(*) {
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity 180ms var(--ease-out),
+      transform 180ms var(--ease-out);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lb__body > :global(*),
+    .lb__body.is-in > :global(*) {
+      opacity: 1;
+      transform: none;
+      transition: none;
+    }
   }
   .lb__nav {
     display: none;
@@ -479,6 +593,65 @@ void SectionFocus;
     }
     .lb__nav:hover:not(:disabled) {
       background: var(--surface-2);
+    }
+  }
+
+  /* Filmstrip of the current grid, so stepping is visual not just arrows. */
+  .lb__strip {
+    display: flex;
+    gap: 8px;
+    padding: 10px var(--page-gutter);
+    overflow-x: auto;
+    scrollbar-width: thin;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: var(--page-gutter);
+    border-top: 1px solid var(--line);
+    background: var(--bg-subtle);
+  }
+  .lb__strip[hidden] {
+    display: none;
+  }
+  /* Thumbs are created in the client script, so they have no Astro scope attr. */
+  .lb__strip :global(.lb__thumb) {
+    display: block;
+    flex: 0 0 76px;
+    width: 76px;
+    height: 50px;
+    max-height: 50px;
+    padding: 0;
+    overflow: clip;
+    line-height: 0;
+    border-radius: var(--radius-xs);
+    background: var(--surface-2);
+    box-shadow: inset 0 0 0 1px var(--line);
+    opacity: 0.72;
+    scroll-snap-align: center;
+    transition:
+      box-shadow var(--dur-fast) var(--ease-out),
+      opacity var(--dur-fast) var(--ease-out);
+  }
+  .lb__strip :global(.lb__thumb) img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    object-fit: cover;
+    object-position: top;
+  }
+  .lb__strip :global(.lb__thumb:hover) {
+    opacity: 1;
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+  .lb__strip :global(.lb__thumb[aria-current='true']) {
+    opacity: 1;
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+  @media (max-width: 767px) {
+    .lb__strip :global(.lb__thumb) {
+      flex-basis: 64px;
+      width: 64px;
+      height: 42px;
+      max-height: 42px;
     }
   }
   @media (hover: hover) and (pointer: fine) and (min-width: 1024px) {

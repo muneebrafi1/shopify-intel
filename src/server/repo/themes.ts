@@ -35,6 +35,7 @@ import {
   type AppRefRow,
 } from './refs.ts';
 import { THUMB_COLS, groupedSectionCards, toThumb, type ThumbRow } from './visual.ts';
+import { isAvoidedLead, leadRank } from '../../lib/theme-leads.ts';
 
 export const THEME_SELECT = `SELECT t.id, t.slug, t.name, t.vendor, t.vendor_slug, t.theme_store_id,
   t.price_cents, t.price_label, t.marketplace, t.official_url,
@@ -80,7 +81,7 @@ const BAND_LABELS: Record<PriceBand, string> = {
   '400-plus': '$400 and up',
 };
 
-/** Up to `perTheme` home/desktop shots captured on each theme (curated stores first). */
+/** Up to `perTheme` home/desktop shots captured on each theme (hand-picked leads first). */
 async function themePreviews(
   ctx: Ctx,
   themeIds: readonly number[],
@@ -90,23 +91,60 @@ async function themePreviews(
   if (themeIds.length === 0) return out;
   // Desktop home captures first (one per store, up to perTheme). When a theme has fewer stores
   // than that, the first store's mobile home capture is appended so cards can pair devices.
-  const rows = await ctx.db.all<ThumbRow & { theme_id: number }>(
-    `SELECT sh.theme_id, ${THUMB_COLS}
-     FROM screenshots sh JOIN stores st ON st.id = sh.store_id AND st.status = 'active'
+  const rows = await ctx.db.all<
+    ThumbRow & {
+      theme_id: number;
+      theme_slug: string;
+      store_domain: string;
+      is_featured: number;
+      design_score: number;
+    }
+  >(
+    `SELECT sh.theme_id, t.slug AS theme_slug, st.domain AS store_domain, st.is_featured,
+       COALESCE(st.design_score, 0) AS design_score, ${THUMB_COLS}
+     FROM screenshots sh
+     JOIN stores st ON st.id = sh.store_id AND st.status = 'active'
+     JOIN themes t ON t.id = sh.theme_id
      WHERE sh.theme_id IN (SELECT value FROM json_each(?)) AND sh.is_current = 1
        AND sh.page_type = 'home' AND sh.device IN ('desktop', 'mobile')
-     ORDER BY sh.theme_id, sh.device = 'mobile', sh.is_placeholder, st.is_curated DESC, st.list_position`,
+     ORDER BY sh.theme_id, sh.device = 'mobile', sh.is_placeholder, st.is_featured DESC,
+       st.design_score DESC, st.is_curated DESC, st.list_position`,
     [jsonIds(themeIds)],
   );
   const firstMobile = new Map<number, ScreenshotThumb>();
+  type Cand = ThumbRow & {
+    theme_id: number;
+    theme_slug: string;
+    store_domain: string;
+    is_featured: number;
+    design_score: number;
+  };
+  const desktop = new Map<number, Cand[]>();
   for (const r of rows) {
     if (r.device === 'mobile') {
-      if (!firstMobile.has(r.theme_id)) firstMobile.set(r.theme_id, toThumb(r, ctx));
+      if (!firstMobile.has(r.theme_id) && !isAvoidedLead(r.store_domain)) {
+        firstMobile.set(r.theme_id, toThumb(r, ctx));
+      }
       continue;
     }
-    const list = out.get(r.theme_id) ?? [];
-    if (list.length < perTheme) list.push(toThumb(r, ctx));
-    out.set(r.theme_id, list);
+    if (isAvoidedLead(r.store_domain) && leadRank(r.theme_slug, r.store_domain) >= 1000) continue;
+    const list = desktop.get(r.theme_id) ?? [];
+    list.push(r);
+    desktop.set(r.theme_id, list);
+  }
+  for (const [themeId, cands] of desktop) {
+    const slug = cands[0]?.theme_slug ?? '';
+    cands.sort((a, b) => {
+      const ra = leadRank(slug, a.store_domain);
+      const rb = leadRank(slug, b.store_domain);
+      if (ra !== rb) return ra - rb;
+      if (a.is_featured !== b.is_featured) return b.is_featured - a.is_featured;
+      return b.design_score - a.design_score;
+    });
+    out.set(
+      themeId,
+      cands.slice(0, perTheme).map((r) => toThumb(r, ctx)),
+    );
   }
   for (const [themeId, mobile] of firstMobile) {
     const list = out.get(themeId) ?? [];
@@ -428,21 +466,27 @@ async function curatedShots(
   const rows = await ctx.db.all<
     ThumbRow & {
       g_theme: number;
+      theme_slug: string;
       domain: string;
       name: string | null;
       is_curated: number;
       version: string | null;
     }
   >(
-    `SELECT sh.theme_id AS g_theme, ${THUMB_COLS}, st.domain, st.name, st.is_curated,
+    `SELECT sh.theme_id AS g_theme, t.slug AS theme_slug, ${THUMB_COLS}, st.domain, st.name, st.is_curated,
        st.current_theme_version AS version
-     FROM screenshots sh JOIN stores st ON st.id = sh.store_id AND st.status = 'active'
+     FROM screenshots sh
+     JOIN stores st ON st.id = sh.store_id AND st.status = 'active'
+     JOIN themes t ON t.id = sh.theme_id
      WHERE sh.theme_id IN (SELECT value FROM json_each(?)) AND sh.is_current = 1
-     ORDER BY sh.theme_id, st.list_position, sh.id`,
+     ORDER BY sh.theme_id, st.is_featured DESC, st.design_score DESC, st.list_position, sh.id`,
     [jsonIds(themeIds)],
   );
   const out = new Map<number, Map<string, CuratedStoreShots>>();
+  const slugByTheme = new Map<number, string>();
   for (const r of rows) {
+    slugByTheme.set(r.g_theme, r.theme_slug);
+    if (isAvoidedLead(r.domain) && leadRank(r.theme_slug, r.domain) >= 1000) continue;
     const byStore = out.get(r.g_theme) ?? new Map<string, CuratedStoreShots>();
     out.set(r.g_theme, byStore);
     let entry = byStore.get(r.domain);
@@ -458,7 +502,15 @@ async function curatedShots(
     }
     page[thumb.device] ??= thumb;
   }
-  return new Map([...out].map(([id, byStore]) => [id, [...byStore.values()]]));
+  return new Map(
+    [...out].map(([id, byStore]) => {
+      const slug = slugByTheme.get(id) ?? '';
+      const items = [...byStore.values()].sort(
+        (a, b) => leadRank(slug, a.store.domain) - leadRank(slug, b.store.domain),
+      );
+      return [id, items];
+    }),
+  );
 }
 
 export async function getThemeDetail(

@@ -15,6 +15,8 @@ import { normalizeDomain } from '../lib/slug.ts';
 import { categoriesForSection } from './apps.ts';
 import { resolveAppId } from './stores.ts';
 import { jsonIds, pageTypeRef, sectionTypeRef } from './refs.ts';
+import { hasQualityFlags, SECTION_VISIBLE } from './quality.ts';
+import { HIDDEN_SECTION_IDS } from '../../lib/section-leads.ts';
 import {
   rankedCardsSql,
   screenshotDetails,
@@ -36,8 +38,9 @@ export interface SectionFilters {
 type Key = keyof SectionFilters;
 
 /** WHERE on `sections s` joined to `stores st` (active). Null ids mean "unknown → no rows". */
-function sectionWhere(f: SectionFilters, omit: readonly Key[] = []) {
-  const where = ['s.is_current = 1'];
+function sectionWhere(f: SectionFilters, omit: readonly Key[] = [], hideHidden = false) {
+  const where = ['s.is_current = 1', 's.is_placeholder = 0'];
+  if (hideHidden) where.push(SECTION_VISIBLE);
   const params: SqlValue[] = [];
   const add = (key: Key, sql: string, value: SqlValue | undefined | null) => {
     if (f[key] === undefined || omit.includes(key)) return;
@@ -60,46 +63,26 @@ function sectionWhere(f: SectionFilters, omit: readonly Key[] = []) {
 
 const FROM = "FROM sections s JOIN stores st ON st.id = s.store_id AND st.status = 'active'";
 
-async function sectionFacets(ctx: Ctx, f: SectionFilters): Promise<ListSectionsOutput['facets']> {
-  const run = <Row>(omit: Key[], sql: (where: string) => string) => {
-    const w = sectionWhere(f, omit);
-    return ctx.db.all<Row>(sql(w.sql), w.params);
-  };
-  type Count = { value: string; count: number };
-  const [types, groups, pages, devices, themes, apps] = await Promise.all([
-    run<Count>(
-      ['type', 'group'],
-      (w) =>
-        `SELECT s.section_type AS value, COUNT(*) AS count ${FROM} WHERE ${w} GROUP BY s.section_type`,
-    ),
-    run<Count>(
-      ['type', 'group'],
-      (w) => `SELECT ty.group_slug AS value, COUNT(*) AS count ${FROM}
-        JOIN section_types ty ON ty.slug = s.section_type WHERE ${w} GROUP BY ty.group_slug`,
-    ),
-    run<Count>(
-      ['page_type'],
-      (w) =>
-        `SELECT s.page_type AS value, COUNT(*) AS count ${FROM} WHERE ${w} GROUP BY s.page_type`,
-    ),
-    run<Count>(
-      ['device'],
-      (w) => `SELECT s.device AS value, COUNT(*) AS count ${FROM} WHERE ${w} GROUP BY s.device`,
-    ),
-    run<Facet>(
-      ['themeId'],
-      (w) => `SELECT t.slug AS value, t.name AS label, COUNT(*) AS count ${FROM}
-        JOIN themes t ON t.id = s.theme_id WHERE ${w}
-        GROUP BY t.id ORDER BY count DESC, t.name LIMIT 30`,
-    ),
-    run<Facet>(
-      ['appId'],
-      (w) => `SELECT a.slug AS value, a.short_name AS label, COUNT(*) AS count ${FROM}
-        JOIN apps a ON a.id = s.app_id WHERE ${w}
-        GROUP BY a.id ORDER BY count DESC, a.short_name LIMIT 30`,
-    ),
-  ]);
-  // Taxonomy order for fixed vocabularies.
+/** One crop per store per type, so a no-device list does not pair a store's desktop and mobile. */
+function uniqueStoreTypeSql(order: string, whereSql: string): string {
+  return ` AND s.id IN (SELECT id FROM (SELECT s.id AS id, ROW_NUMBER() OVER (PARTITION BY s.store_id, s.section_type ORDER BY ${order}) AS rn ${FROM} WHERE ${whereSql}) u WHERE u.rn = 1)`;
+}
+
+/** Hand-hidden crops (section-leads.json). Inlined so callers do not grow bind lists. */
+const HIDDEN_ID_SQL = HIDDEN_SECTION_IDS.size
+  ? ` AND s.id NOT IN (${[...HIDDEN_SECTION_IDS].join(',')})`
+  : '';
+
+type Count = { value: string; count: number };
+
+function shapeFacets(
+  types: Count[],
+  groups: Count[],
+  pages: Count[],
+  devices: Count[],
+  themes: Facet[],
+  apps: Facet[],
+): ListSectionsOutput['facets'] {
   const ordered = <T extends { slug: string; name: string }>(vocab: readonly T[], rows: Count[]) =>
     vocab.flatMap((v): Facet[] => {
       const hit = rows.find((r) => r.value === v.slug);
@@ -122,6 +105,96 @@ async function sectionFacets(ctx: Ctx, f: SectionFilters): Promise<ListSectionsO
     themes,
     apps,
   };
+}
+
+/** Precomputed counts cover the unfiltered library and a single type filter. */
+function facetScope(f: SectionFilters): string | null {
+  if (
+    f.group !== undefined ||
+    f.page_type !== undefined ||
+    f.device !== undefined ||
+    f.themeId !== undefined ||
+    f.appId !== undefined ||
+    f.storeId !== undefined
+  )
+    return null;
+  return f.type ?? '';
+}
+
+async function precomputedFacets(
+  ctx: Ctx,
+  scope: string,
+): Promise<ListSectionsOutput['facets'] | null> {
+  type Row = { facet: string; value: string; label: string; count: number };
+  let rows: Row[];
+  try {
+    rows = await ctx.db.all<Row>(
+      `SELECT facet, value, label, count FROM section_facet_counts WHERE scope = ?`,
+      [scope],
+    );
+  } catch {
+    return null;
+  }
+  if (rows.length === 0) return null;
+  const of = (facet: string) => rows.filter((r) => r.facet === facet);
+  return shapeFacets(
+    of('type').map((r) => ({ value: r.value, count: r.count })),
+    of('group').map((r) => ({ value: r.value, count: r.count })),
+    of('page_type').map((r) => ({ value: r.value, count: r.count })),
+    of('device').map((r) => ({ value: r.value, count: r.count })),
+    of('theme').map((r) => ({ value: r.value, label: r.label, count: r.count })),
+    of('app').map((r) => ({ value: r.value, label: r.label, count: r.count })),
+  );
+}
+
+async function sectionFacets(
+  ctx: Ctx,
+  f: SectionFilters,
+  hideHidden = false,
+): Promise<ListSectionsOutput['facets']> {
+  const scope = hideHidden ? null : facetScope(f);
+  if (scope !== null) {
+    const pre = await precomputedFacets(ctx, scope);
+    if (pre) return pre;
+  }
+  const runSql = (omit: Key[], sql: (where: string) => string) => {
+    const w = sectionWhere(f, omit, hideHidden);
+    return { sql: sql(w.sql), params: w.params };
+  };
+  const [types, groups, pages, devices, themes, apps] = (await ctx.db.allBatch([
+    runSql(
+      ['type', 'group'],
+      (w) =>
+        `SELECT s.section_type AS value, COUNT(*) AS count ${FROM} WHERE ${w} GROUP BY s.section_type`,
+    ),
+    runSql(
+      ['type', 'group'],
+      (w) => `SELECT ty.group_slug AS value, COUNT(*) AS count ${FROM}
+        JOIN section_types ty ON ty.slug = s.section_type WHERE ${w} GROUP BY ty.group_slug`,
+    ),
+    runSql(
+      ['page_type'],
+      (w) =>
+        `SELECT s.page_type AS value, COUNT(*) AS count ${FROM} WHERE ${w} GROUP BY s.page_type`,
+    ),
+    runSql(
+      ['device'],
+      (w) => `SELECT s.device AS value, COUNT(*) AS count ${FROM} WHERE ${w} GROUP BY s.device`,
+    ),
+    runSql(
+      ['themeId'],
+      (w) => `SELECT t.slug AS value, t.name AS label, COUNT(*) AS count ${FROM}
+        JOIN themes t ON t.id = s.theme_id WHERE ${w}
+        GROUP BY t.id ORDER BY count DESC, t.name LIMIT 30`,
+    ),
+    runSql(
+      ['appId'],
+      (w) => `SELECT a.slug AS value, a.short_name AS label, COUNT(*) AS count ${FROM}
+        JOIN apps a ON a.id = s.app_id WHERE ${w}
+        GROUP BY a.id ORDER BY count DESC, a.short_name LIMIT 30`,
+    ),
+  ])) as [Count[], Count[], Count[], Count[], Facet[], Facet[]];
+  return shapeFacets(types, groups, pages, devices, themes, apps);
 }
 
 /**
@@ -180,6 +253,32 @@ const noFacets = (): ListSectionsOutput['facets'] => ({
   apps: [],
 });
 
+/** Totals for unfiltered / type-only lists, from precomputed tables. Null → caller COUNTs. */
+async function precomputedTotal(ctx: Ctx, f: SectionFilters): Promise<number | null> {
+  const scope = facetScope(f);
+  if (scope === null) return null;
+  try {
+    if (scope === '') {
+      const row = await ctx.db.first<{ n: number | null }>(
+        'SELECT SUM(n) AS n FROM section_type_stats',
+      );
+      return row?.n ?? null;
+    }
+    const row = await ctx.db.first<{ n: number }>(
+      'SELECT n FROM section_type_stats WHERE section_type = ?',
+      [scope],
+    );
+    if (row) return row.n;
+    const facet = await ctx.db.first<{ count: number }>(
+      "SELECT count FROM section_facet_counts WHERE scope = ? AND facet = 'type' AND value = ?",
+      [scope, scope],
+    );
+    return facet?.count ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function listSections(ctx: Ctx, p: ListSectionsParams) {
   const f: SectionFilters = {
     type: p.type,
@@ -205,40 +304,91 @@ export async function listSections(ctx: Ctx, p: ListSectionsParams) {
       : null;
     f.storeId = s?.id ?? null;
   }
-  const w = sectionWhere(f);
+  const quality = await hasQualityFlags(ctx);
+  const w = sectionWhere(f, [], quality);
   const mixed = p.sort === 'mixed';
-  const seek = p.cursor ? decodeCursor(p.cursor, mixed ? 3 : 1) : null;
-  const seekSql = seek
-    ? mixed
-      ? ` AND (${TIER_SQL}, ${MIX_SQL}, s.id) > (?, ?, ?)`
-      : ' AND s.id > ?'
-    : '';
+  const mixOrder = quality
+    ? `COALESCE(s.is_featured, 0) DESC, ${TIER_SQL}, COALESCE(s.design_score, 0) DESC, ${MIX_SQL}, s.id`
+    : SECTION_ORDER.mixed;
+  const seek = p.cursor ? decodeCursor(p.cursor, mixed ? (quality ? 5 : 3) : 1) : null;
+  let seekSql = '';
+  const seekParams: SqlValue[] = [];
+  if (seek && mixed && quality) {
+    // featured DESC, score DESC, then the usual mixed tuple ASC
+    // DESC keys are stored as negatives so a single ASC tuple `>` seek works.
+    // featured DESC, tier ASC, score DESC, mix ASC, id ASC
+    seekSql = ` AND ((0 - COALESCE(s.is_featured, 0)), ${TIER_SQL}, (0 - COALESCE(s.design_score, 0)), ${MIX_SQL}, s.id) > (?, ?, ?, ?, ?)`;
+    seekParams.push(-(Number(seek[0]) || 0), seek[1]!, -(Number(seek[2]) || 0), seek[3]!, seek[4]!);
+  } else if (seek && mixed) {
+    seekSql = ` AND (${TIER_SQL}, ${MIX_SQL}, s.id) > (?, ?, ?)`;
+    seekParams.push(...seek);
+  } else if (seek) {
+    seekSql = ' AND s.id > ?';
+    seekParams.push(...seek);
+  }
+  // With no device filter, keep one crop per store per type (desktop / featured
+  // first) so the first fold isn't the same store's desktop and mobile side by side.
+  const uniqueOrder = mixed ? mixOrder : 's.id';
+  const listed = `${w.sql}${HIDDEN_ID_SQL}`;
+  const uniqueSql = !p.device ? uniqueStoreTypeSql(uniqueOrder, listed) : '';
+  const uniqueParams = !p.device ? [...w.params] : [];
+  const visibleSql = !p.device ? `${w.sql}${uniqueSql}` : listed;
   const withFacets = p.facets !== false;
   const [items, total, facets, typeInfo] = await Promise.all([
     sectionCards(
       ctx,
-      `${w.sql}${seekSql}`,
-      seek ? [...w.params, ...seek] : w.params,
-      `ORDER BY ${SECTION_ORDER[mixed ? 'mixed' : 'id']} LIMIT ${p.limit + 1}`,
+      `${visibleSql}${seekSql}`,
+      [...w.params, ...uniqueParams, ...seekParams],
+      `ORDER BY ${mixed ? mixOrder : SECTION_ORDER.id} LIMIT ${p.limit + 1}`,
     ),
-    ctx.db.first<{ n: number }>(`SELECT COUNT(*) AS n ${FROM} WHERE ${w.sql}`, w.params),
-    withFacets ? sectionFacets(ctx, f) : Promise.resolve(noFacets()),
+    (async () => {
+      // Pagination total must describe the same set as the rows (uniqueness + hides).
+      if (uniqueSql || HIDDEN_ID_SQL) {
+        return ctx.db.first<{ n: number }>(`SELECT COUNT(*) AS n ${FROM} WHERE ${visibleSql}`, [
+          ...w.params,
+          ...uniqueParams,
+        ]);
+      }
+      if (quality) {
+        return ctx.db.first<{ n: number }>(`SELECT COUNT(*) AS n ${FROM} WHERE ${w.sql}`, w.params);
+      }
+      const pre = await precomputedTotal(ctx, f);
+      if (pre !== null) return { n: pre };
+      return ctx.db.first<{ n: number }>(`SELECT COUNT(*) AS n ${FROM} WHERE ${w.sql}`, w.params);
+    })(),
+    withFacets ? sectionFacets(ctx, f, quality) : Promise.resolve(noFacets()),
     p.type && withFacets ? sectionTypeInfos(ctx, [p.type]) : Promise.resolve([]),
   ]);
-  const page = items.slice(0, p.limit);
+  const visible = items.filter((it) => !HIDDEN_SECTION_IDS.has(it.id));
+  const page = visible.slice(0, p.limit);
   const last = page[page.length - 1];
+  let nextCursor: string | null = null;
+  if (items.length > p.limit && last) {
+    if (mixed && quality) {
+      const flags = await ctx.db.first<{ is_featured: number; design_score: number }>(
+        'SELECT COALESCE(is_featured, 0) AS is_featured, COALESCE(design_score, 0) AS design_score FROM sections WHERE id = ?',
+        [last.id],
+      );
+      nextCursor = encodeCursor([
+        flags?.is_featured ?? 0,
+        tierOf(last.type.slug, last.device),
+        flags?.design_score ?? 0,
+        mixOf(last.id),
+        last.id,
+      ]);
+    } else {
+      nextCursor = encodeCursor(
+        mixed ? [tierOf(last.type.slug, last.device), mixOf(last.id), last.id] : [last.id],
+      );
+    }
+  }
   return {
     items: page,
     facets,
     section_type: typeInfo[0] ?? null,
     pagination: {
       limit: p.limit,
-      next_cursor:
-        items.length > p.limit && last
-          ? encodeCursor(
-              mixed ? [tierOf(last.type.slug, last.device), mixOf(last.id), last.id] : [last.id],
-            )
-          : null,
+      next_cursor: nextCursor,
       total: total?.n ?? 0,
     },
   };
@@ -270,17 +420,31 @@ const APP_ID_OF_SLUG = `COALESCE(
  */
 export async function listSectionsByApps(ctx: Ctx, p: ListSectionsByAppsParams) {
   const slugs = [...new Set(p.apps)];
-  const w = sectionWhere({
-    type: p.type,
-    group: p.group,
-    page_type: p.page_type,
-    device: p.device,
-  });
-  const ranked = rankedCardsSql(
-    's.app_id',
-    `${w.sql} AND s.app_id IN (SELECT app_id FROM req)`,
-    SECTION_ORDER[p.sort ?? 'id'],
+  const quality = await hasQualityFlags(ctx);
+  const w = sectionWhere(
+    {
+      type: p.type,
+      group: p.group,
+      page_type: p.page_type,
+      device: p.device,
+    },
+    [],
+    quality,
   );
+  const mixed = (p.sort ?? 'id') === 'mixed';
+  const mixOrder = quality
+    ? `COALESCE(s.is_featured, 0) DESC, ${TIER_SQL}, COALESCE(s.design_score, 0) DESC, ${MIX_SQL}, s.id`
+    : SECTION_ORDER.mixed;
+  const order = mixed ? mixOrder : SECTION_ORDER.id;
+  const rankedWhere = `${w.sql}${HIDDEN_ID_SQL} AND s.app_id IN (SELECT app_id FROM req)`;
+  // Uniqueness is per app (the same set listSections({ app }) would unique).
+  const uniqueSql = !p.device
+    ? uniqueStoreTypeSql(order, rankedWhere).replaceAll(
+        'PARTITION BY s.store_id, s.section_type',
+        'PARTITION BY s.app_id, s.store_id, s.section_type',
+      )
+    : '';
+  const ranked = rankedCardsSql('s.app_id', `${rankedWhere}${uniqueSql}`, order);
   const rows = await ctx.db.all<
     { req_slug: string } & Partial<SectionCardRow> & Partial<RankedCardCols>
   >(
@@ -310,30 +474,77 @@ export async function listSectionsByApps(ctx: Ctx, p: ListSectionsByAppsParams) 
 // ---------------------------------------------------------------------------------------------
 // Section types
 // ---------------------------------------------------------------------------------------------
+type TypeStatRow = {
+  section_type: string;
+  n: number;
+  stores: number;
+  themes: number;
+  preview_section_id: number | null;
+};
+
+/** Stats for `only` types, or every type. Prefers section_type_stats; falls back to a scoped scan. */
+async function loadTypeStats(
+  ctx: Ctx,
+  slugs: readonly string[],
+  scoped: boolean,
+): Promise<TypeStatRow[]> {
+  const inList = 'IN (SELECT value FROM json_each(?))';
+  const params = scoped ? [jsonIds(slugs)] : [];
+  try {
+    const rows = await ctx.db.all<TypeStatRow>(
+      scoped
+        ? `SELECT section_type, n, stores, themes, preview_section_id
+           FROM section_type_stats WHERE section_type ${inList}`
+        : 'SELECT section_type, n, stores, themes, preview_section_id FROM section_type_stats',
+      params,
+    );
+    if (rows.length > 0) return rows;
+  } catch {
+    // Table missing (migration not applied yet).
+  }
+  const typeFilter = scoped ? `AND s.section_type ${inList}` : '';
+  const previewFilter = scoped ? `AND x.section_type ${inList}` : '';
+  const [counts, previews] = await Promise.all([
+    ctx.db.all<{ section_type: string; n: number; stores: number; themes: number }>(
+      `SELECT s.section_type, COUNT(*) AS n, COUNT(DISTINCT s.store_id) AS stores,
+         COUNT(DISTINCT s.theme_id) AS themes
+       ${FROM} WHERE s.is_current = 1 AND s.is_placeholder = 0 ${typeFilter} GROUP BY s.section_type`,
+      params,
+    ),
+    ctx.db.all<{ section_type: string; id: number }>(
+      `SELECT section_type, id FROM (
+         SELECT x.section_type, x.id, ROW_NUMBER() OVER (
+           PARTITION BY x.section_type ORDER BY x.is_placeholder, x.device, x.store_id, x.id) AS rn
+         FROM sections x JOIN stores y ON y.id = x.store_id AND y.status = 'active'
+         WHERE x.is_current = 1 AND x.is_placeholder = 0 ${previewFilter}) WHERE rn = 1`,
+      params,
+    ),
+  ]);
+  const previewByType = new Map(previews.map((p) => [p.section_type, p.id]));
+  return counts.map((c) => ({
+    ...c,
+    preview_section_id: previewByType.get(c.section_type) ?? null,
+  }));
+}
+
 export async function sectionTypeInfos(
   ctx: Ctx,
   only?: readonly SectionType[],
 ): Promise<SectionTypeInfo[]> {
   const types = only ? SECTION_TYPES.filter((t) => only.includes(t.slug)) : SECTION_TYPES;
-  const [counts, previews] = await Promise.all([
-    ctx.db.all<{ section_type: string; n: number; stores: number; themes: number }>(
-      `SELECT s.section_type, COUNT(*) AS n, COUNT(DISTINCT s.store_id) AS stores,
-         COUNT(DISTINCT s.theme_id) AS themes
-       ${FROM} WHERE s.is_current = 1 GROUP BY s.section_type`,
-    ),
-    sectionCards(
-      ctx,
-      `s.id IN (SELECT id FROM (
-         SELECT x.id, ROW_NUMBER() OVER (
-           PARTITION BY x.section_type ORDER BY x.is_placeholder, x.device, x.store_id, x.id) AS rn
-         FROM sections x JOIN stores y ON y.id = x.store_id AND y.status = 'active'
-         WHERE x.is_current = 1) WHERE rn = 1)`,
-      [],
-    ),
-  ]);
+  const slugs = types.map((t) => t.slug);
+  const stats = await loadTypeStats(ctx, slugs, Boolean(only));
+  const previewIds = stats
+    .map((s) => s.preview_section_id)
+    .filter((id): id is number => id != null);
+  const previews =
+    previewIds.length === 0
+      ? []
+      : await sectionCards(ctx, 's.id IN (SELECT value FROM json_each(?))', [jsonIds(previewIds)]);
+  const byType = new Map(stats.map((s) => [s.section_type, s]));
   return types.map((t) => {
     const ref = sectionTypeRef(t.slug);
-    const c = counts.find((x) => x.section_type === t.slug);
+    const c = byType.get(t.slug);
     return {
       slug: t.slug,
       name: t.name,
@@ -351,7 +562,9 @@ export async function sectionTypeInfos(
 }
 
 export async function listSectionTypes(ctx: Ctx) {
-  const items = await sectionTypeInfos(ctx);
+  // Types with no captured sections (e.g. cart-only ones, since carts are not captured) are left
+  // out so browsing never leads to an empty page.
+  const items = (await sectionTypeInfos(ctx)).filter((i) => i.count > 0);
   return {
     items,
     groups: SECTION_GROUPS.map((g) => ({
@@ -383,7 +596,7 @@ export async function getSectionDetail(ctx: Ctx, id: number): Promise<SectionDet
     getScreenshot(ctx, card.screenshot.id),
     sectionCards(
       ctx,
-      's.section_type = ? AND s.id <> ? AND s.is_current = 1 AND s.store_id <> ?',
+      `s.section_type = ? AND s.id <> ? AND s.is_current = 1 AND s.store_id <> ?${(await hasQualityFlags(ctx)) ? ` AND ${SECTION_VISIBLE}` : ''}`,
       // Placeholders in the ORDER BY bind after the WHERE ones (positional).
       [
         card.type.slug,
@@ -394,7 +607,7 @@ export async function getSectionDetail(ctx: Ctx, id: number): Promise<SectionDet
         card.device,
       ],
       `ORDER BY (s.app_id IS ?) DESC, (s.theme_id IS ?) DESC, (s.device = ?) DESC,
-        st.list_position, s.id LIMIT 12`,
+        st.list_position, s.id LIMIT 48`,
     ),
     typeNeighbours(ctx, card.type.slug, id),
   ]);
@@ -407,14 +620,51 @@ async function typeNeighbours(
   type: SectionType,
   id: number,
 ): Promise<SectionDetail['in_type']> {
-  const where = `${FROM} WHERE s.is_current = 1 AND s.section_type = ?`;
-  const key = `(${TIER_SQL}, ${MIX_SQL}, s.id)`;
+  const quality = await hasQualityFlags(ctx);
+  const hide = quality ? ` AND ${SECTION_VISIBLE}` : '';
+  const mixOrder = quality
+    ? `COALESCE(s.is_featured, 0) DESC, ${TIER_SQL}, COALESCE(s.design_score, 0) DESC, ${MIX_SQL}, s.id`
+    : `${TIER_SQL}, ${MIX_SQL}, s.id`;
+  const base = `s.is_current = 1 AND s.is_placeholder = 0 AND s.section_type = ?${hide}${HIDDEN_ID_SQL}`;
+  const uniqueSql = uniqueStoreTypeSql(mixOrder, base);
+  const where = `${FROM} WHERE ${base}${uniqueSql}`;
+  const key = quality
+    ? `((0 - COALESCE(s.is_featured, 0)), ${TIER_SQL}, (0 - COALESCE(s.design_score, 0)), ${MIX_SQL}, s.id)`
+    : `(${TIER_SQL}, ${MIX_SQL}, s.id)`;
+  const order = quality
+    ? `COALESCE(s.is_featured, 0) DESC, ${TIER_SQL}, COALESCE(s.design_score, 0) DESC, ${MIX_SQL}, s.id`
+    : `${TIER_SQL}, ${MIX_SQL}, s.id`;
+  const orderDesc = quality
+    ? `COALESCE(s.is_featured, 0) ASC, ${TIER_SQL} DESC, COALESCE(s.design_score, 0) ASC, ${MIX_SQL} DESC, s.id DESC`
+    : `${TIER_SQL} DESC, ${MIX_SQL} DESC, s.id DESC`;
   const mix = mixOf(id);
-  const self = await ctx.db.first<{ tier: number }>(
-    `SELECT ${TIER_SQL} AS tier FROM sections s WHERE s.id = ?`,
-    [id],
-  );
-  const tier = self?.tier ?? 0;
+  let tier = 0;
+  let feat = 0;
+  let score = 0;
+  if (quality) {
+    const self = await ctx.db.first<{
+      tier: number;
+      is_featured: number;
+      design_score: number;
+    }>(
+      `SELECT ${TIER_SQL} AS tier,
+              COALESCE(is_featured, 0) AS is_featured,
+              COALESCE(design_score, 0) AS design_score
+       FROM sections s WHERE s.id = ?`,
+      [id],
+    );
+    tier = self?.tier ?? 0;
+    feat = self?.is_featured ?? 0;
+    score = self?.design_score ?? 0;
+  } else {
+    const self = await ctx.db.first<{ tier: number }>(
+      `SELECT ${TIER_SQL} AS tier FROM sections s WHERE s.id = ?`,
+      [id],
+    );
+    tier = self?.tier ?? 0;
+  }
+  const keyVals = quality ? [-feat, tier, -score, mix, id] : [tier, mix, id];
+  const ph = quality ? '(?, ?, ?, ?, ?)' : '(?, ?, ?)';
   const row = await ctx.db.first<{
     position: number;
     total: number;
@@ -422,11 +672,11 @@ async function typeNeighbours(
     next: number | null;
   }>(
     `SELECT
-       (SELECT COUNT(*) ${where} AND ${key} <= (?, ?, ?)) AS position,
+       (SELECT COUNT(*) ${where} AND ${key} <= ${ph}) AS position,
        (SELECT COUNT(*) ${where}) AS total,
-       (SELECT s.id ${where} AND ${key} < (?, ?, ?) ORDER BY ${TIER_SQL} DESC, ${MIX_SQL} DESC, s.id DESC LIMIT 1) AS prev,
-       (SELECT s.id ${where} AND ${key} > (?, ?, ?) ORDER BY ${TIER_SQL}, ${MIX_SQL}, s.id LIMIT 1) AS next`,
-    [type, tier, mix, id, type, type, tier, mix, id, type, tier, mix, id],
+       (SELECT s.id ${where} AND ${key} < ${ph} ORDER BY ${orderDesc} LIMIT 1) AS prev,
+       (SELECT s.id ${where} AND ${key} > ${ph} ORDER BY ${order} LIMIT 1) AS next`,
+    [type, type, ...keyVals, type, type, type, type, ...keyVals, type, type, ...keyVals],
   );
   const link = (n: number | null | undefined) =>
     n == null ? null : { id: n, href: hrefs.section(type, n) };
