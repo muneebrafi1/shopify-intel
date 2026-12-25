@@ -1,81 +1,54 @@
 ---
 slug: thesill
 store: thesill.com
-title: "The Sill: Shopify's free Horizon theme with nine apps on top"
-dek: What our 17 Nov 2026 scan found on thesill.com (a free Shopify theme, subscriptions, reviews, gifting and an Instagram feed) and where each app is expected to appear on the page.
+title: 'The Sill puts four apps to work on one product page'
+dek: 'Plants on a free theme. Subscriptions, reviews and free gifts all come from apps, and they all meet in the same place.'
 published_at: '2026-11-17'
-is_sample: true
+is_sample: false
 notes:
   - n: 1
     page_type: product
     device: desktop
     section_type: buy-box
-    title: 'Subscriptions in the buy box: Recharge'
-    body: Recharge was detected. Subscription apps add a one-time or subscribe choice next to add to cart, so the buy box is attributed to it. Swym Wishlist Plus also targets the buy box; Recharge was found on more stores in this scan (38 vs 21 of 930), so it takes the attribution.
+    title: 'Buy once or subscribe'
+    body: "[Recharge](/apps/recharge) adds the choice next to the add to cart button. Swym's wishlist aims at the same spot, so two apps share a small space."
   - n: 2
     page_type: product
     device: desktop
     section_type: reviews
-    title: 'Product reviews: Stamped'
-    body: Stamped is the only app from our Reviews category detected on thesill.com (11 of 930 stores in the scan). The capture places its reviews below the product details.
+    title: 'Reviews below the details'
+    body: 'They come from [Stamped](/apps/stamped), the only app from our reviews group on the store.'
   - n: 3
     page_type: product
     device: desktop
     section_type: upsell
-    title: 'Free gift with purchase: Monk'
-    body: Two Upsell & Bundles apps were detected, Monk Free Gift with Purchase and Giftnote. The upsell row is attributed to Monk, the more widely detected of the two (3 vs 2 of 930 stores). Giftnote's listing is about gift messages and cards, which may sit in the cart instead.
+    title: 'A free gift with purchase'
+    body: 'Two gift apps were found. Monk gives a free gift with an order; Giftnote is for messages and cards. We credit this row to Monk, which we see on more stores, but it is a judgement.'
   - n: 4
     page_type: home
     device: desktop
     section_type: ugc-gallery
-    title: 'Instagram feed: Instafeed'
-    body: Instafeed was detected. It was the third most detected app in the whole scan (157 of 930 stores), and apps in the Video & UGC category render a photo or video gallery, so the home page gallery is attributed to it.
+    title: "Plants in other people's homes"
+    body: 'The gallery on the home page is most likely filled by [Instafeed](/apps/instafeed), which shows posts from Instagram.'
 ---
 
-> **How this was written.** From our scan of 17 November 2026 and our captures of 25 November
-> 2026 (home, collection and product pages, desktop and mobile) of thesill.com. Apps are matched
-> to sections from the page code; where an app could render in more than one place, we say so.
+## What you can take from it
 
-## Theme
+1. **Offer a subscription only where it makes sense.** Here it sits in the buy box as a choice, not on a page of its own.
+2. **Count the widgets on your product page.** Four apps draw on this one. Each brings its own fonts and buttons, so check they still look like one page.
+3. **Treat gifts as a separate job.** Free gifts and gift messages are handled by two different apps, because they answer two different customers.
 
-thesill.com runs [Horizon](/themes/horizon) **3.2.0**, Shopify's own theme, free on the Shopify
-Theme Store. Horizon was detected on 14 of the 930 stores in the same scan, second only to Dawn
-among themes we have a profile for. thesill.com is the only one of the 14 where the scan also read
-a version number.
+## The theme
 
-## Apps
+The Sill runs [Horizon](/themes/horizon) 3.2.0, which is free. In our 17 November scan of 930 stores it was the second most used theme among those we follow, after [Dawn](/themes/dawn).
 
-The scan detected nine apps, grouped here by category:
+## What stands out in the apps
 
-- **Email & SMS:** [Klaviyo](/apps/klaviyo) and Powerful Contact Form Builder
-- **Reviews:** [Stamped](/apps/stamped)
-- **Subscriptions:** [Recharge](/apps/recharge)
-- **Upsell & Bundles:** Monk Free Gift with Purchase and Giftnote
-- **Video & UGC:** [Instafeed](/apps/instafeed)
-- **Wishlist & Back in Stock:** Swym Wishlist Plus
-- **Chat & Support:** [Gorgias](/apps/helpdesk)
+Nine apps: subscriptions, reviews, two for gifts, a wishlist and a photo feed, with [Klaviyo](/apps/klaviyo) for email, a contact form builder and [Gorgias](/apps/helpdesk) for support behind them. Klaviyo and Instafeed are common. Monk and Giftnote were on three and two of the 930 stores.
 
-Klaviyo was the most detected app in the scan (383 of 930 stores) and Instafeed the third (157).
-The rest are rarer: Monk and Giftnote were found on three and two stores.
+Tracking is light: Google Analytics 4 and Google Tag Manager.
 
-> A free theme, and nine apps doing the work around it: subscriptions, reviews, gifting, a
-> wishlist and an Instagram feed.
+## What we could not see
 
-## Tracking
-
-Two tracking tags were detected: **Google Analytics 4** and **Google Tag Manager**.
-
-## What to learn from it
-
-1. Which app categories a store adds on top of a free Shopify theme. Here: subscriptions,
-   reviews, gifting, a wishlist and a social feed, with chat and email behind them.
-2. How many apps compete for the product page. Recharge and Swym both target the buy box, and
-   the capture puts Stamped and Monk below it: four of the nine on one page.
-3. Gifting split across two apps: Monk for free gifts and Giftnote for messages and cards.
-
-## Open questions
-
-1. How Recharge's subscribe option and the Swym wishlist share the buy box on desktop and mobile.
-2. Whether Stamped reviews show photos, and whether they also appear on the home page.
-3. Where Monk and Giftnote appear: the product page, the cart, or both.
-4. Whether the Instafeed gallery sits on the home page only.
+- How the subscribe option and the wishlist button share the buy box on a phone.
+- Whether the gift offer also appears in the cart, which we do not capture.

@@ -1,9 +1,10 @@
 ---
 /**
- * A teardown: the store's home page, the title, one sentence and the date. size="lg" for the
- * lead story. One link (stretched title).
+ * A teardown: the store's page with the ticket of the theme it runs, then the title, one
+ * sentence and the store's name. size="lg" for the lead story. One link (stretched title).
  */
 import Shot from '~/components/media/Shot.astro';
+import Tag from '~/components/ui/Tag.astro';
 import { formatDate } from '~/lib/format';
 
 interface Props {
@@ -11,10 +12,13 @@ interface Props {
   title: string;
   dek?: string | null;
   storeLabel: string;
+  /** Theme name for the ticket on the capture. */
+  theme?: string | null;
   publishedAt?: string | null;
   shot?: { src: string; width: number; height: number } | null;
   size?: 'md' | 'lg';
   isSample?: boolean;
+  eager?: boolean;
   class?: string;
 }
 const {
@@ -22,13 +26,17 @@ const {
   title,
   dek,
   storeLabel,
+  theme,
   publishedAt,
   shot,
   size = 'md',
   isSample = false,
+  eager = false,
   class: className,
 } = Astro.props;
-const href = `/teardowns/${slug}`;
+const byline = [storeLabel, publishedAt && formatDate(publishedAt), isSample && 'sample']
+  .filter(Boolean)
+  .join(', ');
 ---
 
 <article class:list={['td-card', `td-card--${size}`, className]}>
@@ -41,21 +49,24 @@ const href = `/teardowns/${slug}`;
         device="desktop"
         alt={`${storeLabel} home page`}
         ratio="16 / 10"
+        eager={eager}
+        priority={eager}
       />
+      {theme && (
+        <Tag label="Theme" size={size === 'lg' ? 'md' : 'sm'} class="td-card__tag">
+          {theme}
+        </Tag>
+      )}
     </div>
   )}
   <div class="td-card__body">
     <h3 class="td-card__title">
-      <a href={href} class="stretched-link">
+      <a href={`/teardowns/${slug}`} class="stretched-link">
         {title}
       </a>
     </h3>
     {dek && <p class="td-card__dek">{dek}</p>}
-    <p class="td-card__kicker">
-      {storeLabel}
-      {publishedAt && <span class="num">, {formatDate(publishedAt)}</span>}
-      {isSample && <> (sample)</>}
-    </p>
+    <p class="td-card__by">{byline}</p>
   </div>
 </article>
 
@@ -66,6 +77,16 @@ const href = `/teardowns/${slug}`;
     flex-direction: column;
     gap: var(--space-4);
     min-width: 0;
+  }
+  .td-card__media {
+    position: relative;
+  }
+  .td-card__media :global(.td-card__tag) {
+    position: absolute;
+    left: 0;
+    bottom: 14px;
+    z-index: 2;
+    margin-left: -5px;
   }
   .td-card:hover .td-card__title {
     text-decoration: underline;
@@ -101,16 +122,12 @@ const href = `/teardowns/${slug}`;
     color: var(--ink-2);
     font-size: var(--text-ui);
     line-height: 1.5;
-    display: -webkit-box;
-    overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
-    line-clamp: 3;
   }
   .td-card--lg .td-card__dek {
+    max-width: 58ch;
     font-size: var(--text-lead);
   }
-  .td-card__kicker {
+  .td-card__by {
     margin-top: var(--space-2);
     color: var(--ink-3);
     font-size: var(--text-sm);

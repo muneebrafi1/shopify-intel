@@ -65,9 +65,10 @@ export function displayDomain(urlOrDomain: string): string {
 /** Clean a store search subtitle: no "theme theme", and kebab theme handles become "Custom theme". */
 export function tidyStoreSubtitle(subtitle: string | null | undefined): string | null {
   if (!subtitle) return subtitle ?? null;
-  const split = subtitle.match(/^(.*?)( · \d+ apps?)$/i);
-  const head = (split ? split[1] : subtitle).trim();
-  const tail = split ? split[2] : '';
+  // Older search indexes joined the two facts with a middle dot.
+  const split = subtitle.match(/^(.*?)(?: ·|,) (\d+ apps?)$/i);
+  const head = (split?.[1] ?? subtitle).trim();
+  const tail = split ? `, ${split[2]}` : '';
   let name = head.replace(/\s+theme\s+theme$/i, ' theme');
   const core = name.replace(/\s+theme$/i, '').trim();
   if (isInternalThemeName(core)) name = 'Custom theme';

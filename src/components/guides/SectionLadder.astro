@@ -1,0 +1,120 @@
+---
+/**
+ * The sections of a page in the order stores put them: how many pages have one, what it is for
+ * and how to do it, and real ones to look at.
+ */
+import type { AnatomySection } from '~/server/api/v1/types';
+import Copy from './Copy.astro';
+import SectionFigure from './SectionFigure.astro';
+import { pct, plainType } from './text';
+
+interface Props {
+  sections: AnatomySection[];
+  /** Advice per section type, in Markdown. Types without advice are left out. */
+  advice: Record<string, string>;
+  pageName: string;
+  pages: number;
+  examples?: number;
+}
+const { sections, advice, pageName, pages, examples = 2 } = Astro.props;
+const rows = sections.filter((s) => advice[s.type.slug]);
+---
+
+<ol class="ladder">
+  {rows.map((s) => (
+    <li>
+      <div class="ladder__text">
+        <h3>
+          <a href={s.type.href}>{plainType(s.type)}</a>
+        </h3>
+        <p class="ladder__share">
+          <span class="ladder__bar" aria-hidden="true">
+            <span style={`width:${(s.share * 100).toFixed(1)}%`} />
+          </span>
+          {`${pct(s.share)} of ${pages} ${pageName}`}
+        </p>
+        <div class="ladder__advice">
+          <Copy text={advice[s.type.slug]!} />
+        </div>
+      </div>
+      <div class:list={['ladder__shots', { 'ladder__shots--one': s.examples.length === 1 }]}>
+        {s.examples.slice(0, examples).map((e) => (
+          <SectionFigure section={e} tallest={0.75} />
+        ))}
+      </div>
+    </li>
+  ))}
+</ol>
+
+<style>
+  .ladder > li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-5);
+    padding-block: var(--space-8);
+    border-top: 1px solid var(--line);
+  }
+  .ladder > li:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+  h3 a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .ladder__share {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin-top: var(--space-2);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .ladder__bar {
+    flex: none;
+    width: 96px;
+    height: 10px;
+    background: var(--surface-3);
+  }
+  .ladder__bar span {
+    display: block;
+    height: 100%;
+    background: var(--ink);
+  }
+  .ladder__advice {
+    margin-top: var(--space-3);
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    line-height: 1.6;
+  }
+  .ladder__advice :global(p + p) {
+    margin-top: var(--space-3);
+  }
+  .ladder__advice :global(a) {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.2em;
+  }
+  .ladder__shots {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+    align-items: start;
+  }
+  .ladder__shots--one {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  @media (min-width: 900px) {
+    .ladder > li {
+      grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+      gap: var(--space-12);
+      padding-block: var(--space-10);
+    }
+    .ladder__shots {
+      gap: var(--space-5);
+    }
+    .ladder__shots--one {
+      max-width: 75%;
+    }
+  }
+</style>

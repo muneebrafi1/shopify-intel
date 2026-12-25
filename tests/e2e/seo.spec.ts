@@ -38,7 +38,8 @@ test.describe('seo', () => {
     expect(sections.headers()['content-type']).toContain('application/xml');
     const sectionsXml = await sections.text();
     expect(sectionsXml).toContain('<urlset');
-    expect(sectionsXml).toMatch(/\/sections\/[a-z-]+\/\d+<\/loc>/);
+    // Section type pages with their pictures; single examples are noindex and stay out.
+    expect(sectionsXml).not.toMatch(/\/sections\/[a-z-]+\/\d+<\/loc>/);
 
     const ogImg = await request.get('/og-default.png');
     expect(ogImg.status()).toBe(200);

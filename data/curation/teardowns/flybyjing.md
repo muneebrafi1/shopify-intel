@@ -1,8 +1,8 @@
 ---
 slug: flybyjing
 store: flybyjing.com
-title: 'Fly By Jing: a short home page and a long collection on Shapes'
-dek: 'What our scan and 25 Nov 2026 captures show on flybyjing.com, a Sichuan pantry brand on the paid Shapes theme with seven apps.'
+title: 'Fly By Jing uses its home page as a poster and sells one click later'
+dek: 'One tall picture and a footer. The products wait on the collection page, sorted into four rows.'
 published_at: '2026-11-26'
 is_sample: false
 notes:
@@ -10,54 +10,38 @@ notes:
     page_type: home
     device: desktop
     section_type: hero
-    title: 'One tall hero carries the home page'
-    body: 'The home page is announcement bar, header, one tall hero and the footer. Almost all of its height is the hero; there are no product rows on the home page itself.'
+    title: 'Nearly the whole page is this picture'
+    body: 'Between the header and the footer there is one tall hero and nothing else. No product rows, no reviews, no story.'
   - n: 2
     page_type: collection
     device: desktop
     section_type: featured-collection
-    title: 'The collection page does the merchandising'
-    body: 'The collection page is built from four featured-collection rows, then a logo list and the footer, so browsing by product line happens here rather than on the home page.'
+    title: 'Four short rows instead of one long grid'
+    body: 'The collection page groups products by line, one row each, and ends with a row of logos. You can see the whole range without scrolling through a wall of jars.'
   - n: 3
     page_type: product
     device: desktop
     section_type: upsell
-    title: 'An upsell row after the buy box'
-    body: 'The product page goes gallery and buy box, then an upsell row, then the footer. Rebuy (47 of 930 scanned stores) is the upsell app detected on the store.'
+    title: 'What goes with it, then the end'
+    body: 'After the photos and the buy box comes a row of related products, then the footer. [Rebuy](/apps/rebuy) is the upsell app on the store.'
 ---
 
-> **How this was written.** From our 17 Nov 2026 scan of 930 Shopify stores and our captures of
-> 25 November 2026 (home, collection and product pages, desktop and mobile) of flybyjing.com. Apps
-> are matched to sections from the page code; where an app could render in more than one place, we
-> say so. No revenue or traffic estimates are used.
+## What you can take from it
 
-## Theme
+1. **Group a range the way you would shelve it.** Four rows with a name each are easier to shop than forty products in a grid.
+2. **A poster needs a brand behind it.** This home page asks you to click before it shows a price. That suits people who already came for the sauce. If most of your visitors are new, show a product.
+3. **Stop when you are done.** The product page has three blocks. For a jar of sauce that is enough.
 
-flybyjing.com runs [Shapes](/themes/shapes) **3.0.4**, a paid theme by Switch listed at $420 on the
-Shopify Theme Store, detected on 6 of the 930 stores in the scan.
+## The theme
 
-## Apps
+Fly By Jing runs [Shapes](/themes/shapes) 3.0.4, a $420 theme by Switch.
 
-Seven apps were identified on `flybyjing.com`:
+## What stands out in the apps
 
-- **Email & SMS:** [Klaviyo](/apps/klaviyo)
-- **Chat & Support:** [Gorgias](/apps/helpdesk)
-- **Reviews and loyalty:** [Okendo](/apps/okendo-reviews)
-- **Upsell & Bundles:** [Rebuy](/apps/rebuy)
-- **Wishlist & Back in Stock:** [AMP Back in Stock](/apps/amp-back-in-stock)
-- **Subscriptions:** [Inveterate by Onward](/apps/inveterate)
-- **Privacy & Security:** [Osano Cookie Consent](/apps/osano-cmp)
+Seven apps. The unusual one is [Inveterate](/apps/inveterate), which adds a paid membership; it was on 2 of the 930 stores in our 17 November scan. The rest are familiar: [Klaviyo](/apps/klaviyo), [Gorgias](/apps/helpdesk), [Okendo](/apps/okendo-reviews), [Rebuy](/apps/rebuy), [AMP Back in Stock](/apps/amp-back-in-stock) and [Osano](/apps/osano-cmp) for cookie consent.
 
-## What stands out
+[Salt & Stone](/teardowns/saltandstone) runs five of the same seven.
 
-1. **Home page as a billboard.** With a single hero between header and footer, the home page
-   sends visitors on rather than selling directly.
-2. **A rare membership app.** Inveterate (2 of 930 stores) adds a paid membership programme, one
-   of the least common apps in the scan.
-3. **Same stack shape as Salt & Stone.** Klaviyo, Okendo, Rebuy, AMP and Osano all appear on both
-   [Fly By Jing](/stores/flybyjing.com) and [Salt & Stone](/teardowns/saltandstone).
+## What we could not see
 
-## Open questions
-
-1. Where Inveterate's membership offer appears: on the product page, in the cart (not captured) or
-   in the account area.
+- Where the membership is offered: on the product page, in the cart or in the account area.

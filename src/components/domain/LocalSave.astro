@@ -1,7 +1,8 @@
 ---
 /**
- * Save this item in the browser (localStorage only, no account). The compact
- * control sits next to page actions; a filled bookmark means it's already saved.
+ * Save this in the browser (localStorage, no account). Outline bookmark: not saved. Filled: saved.
+ * Clicks are handled once for the whole page, so buttons added later (load more, the lightbox)
+ * work too; send a `saved:sync` event on `document` after adding some.
  */
 import Icon from '~/components/ui/Icon.astro';
 import type { SavedKind } from './client/saved';
@@ -10,6 +11,8 @@ interface Props {
   kind: SavedKind;
   id: string | number;
   name: string;
+  /** What it is within its kind, e.g. the section type. Shown on /saved. */
+  group?: string | null;
   href?: string;
   thumb?: string | null;
   size?: 'sm' | 'md';
@@ -21,6 +24,7 @@ const {
   kind,
   id,
   name,
+  group = null,
   href = Astro.url.pathname,
   thumb = null,
   size = 'md',
@@ -36,16 +40,15 @@ const {
   data-kind={kind}
   data-id={String(id)}
   data-name={name}
+  data-group={group ?? undefined}
   data-href={href}
-  data-thumb={thumb ?? ''}
+  data-thumb={thumb ?? undefined}
   aria-pressed="false"
   aria-label={`Save ${name}`}
 >
-  <span class="lsave__off" aria-hidden="true">
-    <Icon name="bookmark-simple" size={size === 'sm' ? 16 : 18} />
-  </span>
-  <span class="lsave__on" aria-hidden="true">
-    <Icon name="bookmark-simple-fill" size={size === 'sm' ? 16 : 18} />
+  <span class="lsave__mark" aria-hidden="true">
+    <Icon name="bookmark-simple" size={18} class="lsave__off" />
+    <Icon name="bookmark-simple-fill" size={18} class="lsave__on" />
   </span>
   {!iconOnly && (
     <span class="lsave__label" data-lsave-label>
@@ -55,98 +58,178 @@ const {
 </button>
 
 <script>
-  import { isSaved, toggleSaved, SAVED_EVENT, type SavedKind } from './client/saved';
+  import { isSaved, notify, toggleSaved, SAVED_EVENT, type SavedKind } from './client/saved';
 
-  const bind = (btn: HTMLButtonElement) => {
-    if (btn.dataset.bound) return;
-    btn.dataset.bound = '1';
-    const kind = btn.dataset.kind as SavedKind;
-    const id = btn.dataset.id ?? '';
-    const sync = () => {
-      const on = isSaved(kind, id);
-      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  const buttons = () => document.querySelectorAll<HTMLButtonElement>('[data-local-save]');
+  const sync = () =>
+    buttons().forEach((btn) => {
+      const on = isSaved(btn.dataset.kind as SavedKind, btn.dataset.id ?? '');
+      btn.setAttribute('aria-pressed', String(on));
       btn.setAttribute(
         'aria-label',
         on ? `Remove ${btn.dataset.name} from saved` : `Save ${btn.dataset.name}`,
       );
       const label = btn.querySelector('[data-lsave-label]');
       if (label) label.textContent = on ? 'Saved' : 'Save';
-    };
-    sync();
-    btn.addEventListener('click', () => {
-      toggleSaved({
-        kind,
-        id,
-        href: btn.dataset.href || location.pathname,
-        name: btn.dataset.name || '',
-        thumb: btn.dataset.thumb || null,
-      });
     });
-    document.addEventListener(SAVED_EVENT, sync);
-  };
 
-  document.querySelectorAll<HTMLButtonElement>('[data-local-save]').forEach(bind);
-  document.addEventListener('astro:page-load', () => {
-    document.querySelectorAll<HTMLButtonElement>('[data-local-save]').forEach(bind);
+  document.addEventListener('click', (event) => {
+    const btn = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-local-save]');
+    if (!btn) return;
+    event.preventDefault();
+    const { kind, id = '', name = '', group, thumb, href } = btn.dataset;
+    const item = {
+      kind: kind as SavedKind,
+      id,
+      name,
+      group: group || null,
+      thumb: thumb || null,
+      href: href || location.pathname,
+    };
+    const on = toggleSaved(item);
+    btn.classList.remove('is-popping');
+    if (on) {
+      void btn.offsetWidth; // restart the animation
+      btn.classList.add('is-popping');
+    }
+    if (location.pathname === '/saved') return;
+    if (on) notify('Saved in this browser', { label: 'See your list', href: '/saved' }, btn);
+    else notify('Removed', { label: 'Undo', run: () => void toggleSaved(item) }, btn);
   });
+  document.addEventListener(SAVED_EVENT, sync);
+  document.addEventListener('saved:sync', sync);
+  // Another tab changed the list.
+  window.addEventListener('storage', sync);
+  sync();
 </script>
 
 <style>
   .lsave {
+    position: relative;
     display: inline-flex;
+    flex: none;
     align-items: center;
     justify-content: center;
     gap: 6px;
-    height: 36px;
-    padding: 0 12px;
-    border: 1px solid var(--line);
+    height: 40px;
+    padding: 0 14px 0 10px;
     border-radius: var(--radius-control);
     background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
     color: var(--ink);
-    font-size: var(--text-sm);
+    font-size: var(--text-ui);
     font-weight: var(--weight-medium);
-    cursor: pointer;
+    white-space: nowrap;
     transition:
-      background var(--dur-fast) var(--ease-out),
-      border-color var(--dur-fast) var(--ease-out),
-      transform var(--dur-fast) var(--ease-out);
+      background-color var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out);
   }
   .lsave--sm {
-    height: 30px;
-    padding: 0 10px;
+    height: 32px;
+    padding: 0 10px 0 8px;
+    font-size: var(--text-sm);
   }
   .lsave--icon {
-    width: 32px;
-    height: 32px;
+    width: 36px;
+    height: 36px;
     padding: 0;
   }
   .lsave--icon.lsave--sm {
-    width: 28px;
-    height: 28px;
+    width: 32px;
+    height: 32px;
+  }
+  /* Fingers get at least 44px. */
+  @media (pointer: coarse) {
+    .lsave::after {
+      content: '';
+      position: absolute;
+      inset: 50% auto auto 50%;
+      width: max(100%, 44px);
+      height: max(100%, 44px);
+      translate: -50% -50%;
+    }
   }
   .lsave:hover {
-    border-color: var(--line-strong);
     background: var(--surface-2);
   }
-  .lsave:active {
-    transform: scale(0.98);
+  .lsave__mark {
+    display: grid;
+    place-items: center;
   }
-  .lsave:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
-  }
-  .lsave__on {
-    display: none;
-    color: var(--accent-text);
-  }
-  .lsave[aria-pressed='true'] .lsave__off {
+  .lsave__mark :global(.lsave__on) {
     display: none;
   }
-  .lsave[aria-pressed='true'] .lsave__on {
-    display: inline-flex;
+  .lsave[aria-pressed='true'] .lsave__mark :global(.lsave__off) {
+    display: none;
+  }
+  .lsave[aria-pressed='true'] .lsave__mark :global(.lsave__on) {
+    display: block;
   }
   .lsave[aria-pressed='true'] {
-    border-color: var(--accent-soft);
-    background: var(--accent-soft);
+    background: var(--btn-bg);
+    box-shadow: none;
+    color: var(--btn-fg);
+  }
+  .lsave[aria-pressed='true']:hover {
+    background: var(--btn-bg-hover);
+  }
+  /* The bookmark drops into place, once. */
+  .lsave.is-popping .lsave__mark {
+    animation: lsave-drop 260ms var(--ease-out);
+  }
+  @keyframes lsave-drop {
+    from {
+      transform: translateY(-9px) scaleY(1.25);
+    }
+    60% {
+      transform: translateY(1px) scaleY(0.9);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lsave.is-popping .lsave__mark {
+      animation: none;
+    }
+  }
+</style>
+
+<style is:global>
+  .save-toast {
+    position: fixed;
+    left: 50%;
+    bottom: calc(var(--bnav-h, 0px) + var(--space-4) + env(safe-area-inset-bottom));
+    z-index: var(--z-toast);
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-height: 48px;
+    max-width: calc(100vw - 2 * var(--space-4));
+    padding: 0 var(--space-4);
+    translate: -50% 0;
+    border-radius: var(--radius-control);
+    background: var(--btn-bg);
+    box-shadow: var(--shadow-md);
+    color: var(--btn-fg);
+    font-size: var(--text-ui);
+    white-space: nowrap;
+    animation: save-toast-in var(--dur-base) var(--ease-out);
+  }
+  /* In the section viewer it sits above the row of thumbnails, or above previous and next. */
+  .lb .save-toast {
+    bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+  .save-toast :is(a, button) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: inherit;
+    font-weight: var(--weight-semibold);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  @keyframes save-toast-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
   }
 </style>

@@ -1,0 +1,140 @@
+---
+/**
+ * The finder's questions as rows of links: what you sell, what the theme may cost, what it must
+ * have built in. A chosen answer is a black chip; choosing it again takes it away. On phones the
+ * rows wrap until something is chosen, then they scroll sideways with the choice first, so the
+ * answer stays near the top.
+ */
+import Chip from '~/components/ui/Chip.astro';
+import type { Industry } from '~/server/api/v1/types';
+import { BUDGETS, NEEDS, finderHref, type FinderState, type Need } from './state';
+
+interface Props {
+  state: FinderState;
+  industries: Industry[];
+  /** Themes that publish each feature. */
+  needCounts: Map<Need, number>;
+}
+const { state, industries, needCounts } = Astro.props;
+const answered = !!(state.sells || state.budget || state.needs.length);
+const chosenFirst = <T,>(items: readonly T[], on: (x: T) => boolean) =>
+  state.sells ? [...items].sort((a, b) => Number(on(b)) - Number(on(a))) : [...items];
+const lines = chosenFirst(industries, (i) => i.slug === state.sells);
+const needs = NEEDS.filter((n) => (needCounts.get(n.slug) ?? 0) > 0);
+const toggle = (slug: Need): Need[] =>
+  state.needs.includes(slug) ? state.needs.filter((n) => n !== slug) : [...state.needs, slug];
+---
+
+<div class:list={['fc', { 'fc--answered': answered }]}>
+  <div class="fc__row" role="group" aria-labelledby="fc-sells">
+    <p class="fc__q" id="fc-sells">
+      What do you sell?
+    </p>
+    <div class="fc__a" data-finder="sells">
+      {lines.map((i) => {
+        const on = i.slug === state.sells;
+        return (
+          <Chip
+            href={finderHref(state, { sells: on ? undefined : i.slug })}
+            selected={on}
+            removable={on}
+          >
+            {i.name}
+          </Chip>
+        );
+      })}
+    </div>
+  </div>
+  <div class="fc__row" role="group" aria-labelledby="fc-budget">
+    <p class="fc__q" id="fc-budget">
+      What may the theme cost?
+    </p>
+    <div class="fc__a" data-finder="budget">
+      {BUDGETS.map((b) => (
+        <Chip href={finderHref(state, { budget: b.value })} selected={state.budget === b.value}>
+          {b.label}
+        </Chip>
+      ))}
+    </div>
+  </div>
+  <div class="fc__row" role="group" aria-labelledby="fc-needs">
+    <p class="fc__q" id="fc-needs">
+      What must it have built in? <span class="fc__opt">Optional</span>
+    </p>
+    <div class="fc__a fc__a--scroll" data-finder="needs">
+      {chosenFirst(needs, (n) => state.needs.includes(n.slug)).map((n) => {
+        const on = state.needs.includes(n.slug);
+        return (
+          <Chip href={finderHref(state, { needs: toggle(n.slug) })} selected={on} removable={on}>
+            {n.label}
+          </Chip>
+        );
+      })}
+    </div>
+  </div>
+</div>
+
+<style>
+  .fc {
+    border-block: 1px solid var(--line);
+  }
+  .fc__row {
+    display: grid;
+    gap: var(--space-3);
+    padding-block: var(--space-4);
+  }
+  .fc__row + .fc__row {
+    border-top: 1px solid var(--line);
+  }
+  .fc__q {
+    color: var(--ink);
+    font-weight: var(--weight-semibold);
+    line-height: 1.35;
+  }
+  .fc__opt {
+    margin-left: var(--space-1);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-regular);
+  }
+  .fc__a {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  @media (min-width: 1024px) {
+    .fc__row {
+      grid-template-columns: 220px minmax(0, 1fr);
+      gap: var(--space-6);
+    }
+    .fc__q {
+      padding-top: 8px;
+    }
+    .fc__opt {
+      display: block;
+      margin-left: 0;
+    }
+  }
+  @media (max-width: 1023px) {
+    .fc__a :global(.chip) {
+      height: 44px;
+      padding-inline: 14px;
+      font-size: var(--text-ui);
+    }
+    .fc--answered .fc__a,
+    .fc__a--scroll {
+      flex-wrap: nowrap;
+      margin-inline: calc(var(--page-gutter) * -1);
+      padding: 2px var(--page-gutter);
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      scrollbar-width: none;
+    }
+    .fc__a::-webkit-scrollbar {
+      display: none;
+    }
+    .fc__a :global(.chip:focus-visible) {
+      outline-offset: -2px;
+    }
+  }
+</style>

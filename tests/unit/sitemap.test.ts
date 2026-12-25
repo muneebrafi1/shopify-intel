@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { GUIDES } from '../../src/components/guides/registry.ts';
 import {
   buildCoreSitemap,
   buildSectionsSitemap,
@@ -69,6 +70,8 @@ describe('XML sitemaps', () => {
       expect(locs).toContain(`${ORIGIN}/apps/categories/reviews`);
       expect(locs).toContain(`${ORIGIN}/sections/hero`);
       expect(locs).toContain(`${ORIGIN}/teardowns/youngla`);
+      expect(locs).toContain(`${ORIGIN}/guides`);
+      for (const g of GUIDES) expect(locs).toContain(`${ORIGIN}/guides/${g.slug}`);
       expect(locs).toContain(`${ORIGIN}/compare/judgeme-vs-yotpo`);
       expect(locs).toContain(`${ORIGIN}/alternatives/klaviyo`);
 
@@ -94,29 +97,28 @@ describe('XML sitemaps', () => {
     }
   });
 
-  it('builds the sections sitemap for current sections on active stores only', async () => {
+  it('lists section type pages with their crops, and never single examples', async () => {
     const db = seededDb();
     try {
       await markCaptured(db);
+      await db.run(
+        `UPDATE sections SET r2_key_crop = 'crops/' || id || '.webp' WHERE section_type = 'header'`,
+      );
       const xml = await buildSectionsSitemap(db, ORIGIN);
       const locs = extractLocs(xml);
-      expect(locs.length).toBeGreaterThan(100);
-      expect(
-        locs.every((u) => /^https:\/\/vitrine\.example\/sections\/[a-z-]+\/\d+$/.test(u)),
-      ).toBe(true);
-      const sample = await db.first<{ id: number; section_type: string; store_id: number }>(
-        `SELECT s.id, s.section_type, s.store_id FROM sections s
-         JOIN screenshots sh ON sh.id = s.screenshot_id AND sh.is_current = 1 AND sh.is_placeholder = 0
-         JOIN stores st ON st.id = s.store_id AND st.status = 'active'
-         LIMIT 1`,
-      );
-      expect(sample).not.toBeNull();
-      const target = `${ORIGIN}/sections/${sample!.section_type}/${sample!.id}`;
-      expect(locs).toContain(target);
+      expect(locs).toContain(`${ORIGIN}/sections/header`);
+      expect(locs.every((u) => /^https:\/\/vitrine\.example\/sections\/[a-z-]+$/.test(u))).toBe(true);
+      const images = [...xml.matchAll(/<image:loc>([^<]+)<\/image:loc>/g)].map((m) => m[1]!);
+      expect(images.length).toBeGreaterThan(5);
+      expect(images.length).toBeLessThanOrEqual(24);
 
-      await db.run("UPDATE stores SET status = 'opted_out' WHERE id = ?", [sample!.store_id]);
-      const after = extractLocs(await buildSectionsSitemap(db, ORIGIN));
-      expect(after).not.toContain(target);
+      // A removed store's pictures leave with it.
+      const shown = Number(/crops\/(\d+)\.webp/.exec(images[0]!)![1]);
+      await db.run(
+        "UPDATE stores SET status = 'opted_out' WHERE id = (SELECT store_id FROM sections WHERE id = ?)",
+        [shown],
+      );
+      expect(await buildSectionsSitemap(db, ORIGIN)).not.toContain(`crops/${shown}.webp`);
     } finally {
       db.close();
     }
@@ -129,7 +131,7 @@ describe('XML sitemaps', () => {
       expect(before).not.toContain(`${ORIGIN}/sections/hero`);
       await db.run(
         `UPDATE screenshots SET is_placeholder = 0
-         WHERE id IN (SELECT screenshot_id FROM sections WHERE section_type = 'hero' LIMIT 3)`,
+         WHERE id IN (SELECT screenshot_id FROM sections WHERE section_type = 'hero' LIMIT 20)`,
       );
       const after = extractLocs(await buildCoreSitemap(db, ORIGIN));
       expect(after).toContain(`${ORIGIN}/sections/hero`);

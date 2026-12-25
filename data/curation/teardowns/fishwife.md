@@ -1,76 +1,51 @@
 ---
 slug: fishwife
 store: eatfishwife.com
-title: 'Fishwife: thirteen apps on Blockshop, four of them for email and SMS'
-dek: What our 17 Nov 2026 scan found on eatfishwife.com (Blockshop 6.6.0, four email and SMS tools, two testing apps) and one attribution made by category alone.
+title: 'Fishwife keeps the page short and puts the work into email'
+dek: 'A home page of three blocks, and thirteen apps you mostly cannot see. Four of them are for email and text messages.'
 published_at: '2026-11-17'
-is_sample: true
+is_sample: false
 notes:
   - n: 1
     page_type: home
     device: desktop
     section_type: trust-badges
-    title: 'A short home page with a trust strip'
-    body: 'The home page is announcement bar, header, hero, a trust-badge strip and a press logo list before the footer. None of the four email and SMS apps (Klaviyo, Alia, Postscript, Retention.com) renders an on-page block in the capture, so signup most likely happens in a popup, which we do not slice.'
+    title: 'Banner, badges, press, done'
+    body: 'Between header and footer there is a hero, this strip of badges and a row of press logos. No sign-up block shows on the page, so the email sign-up is probably a pop-up.'
   - n: 2
     page_type: product
     device: desktop
     section_type: reviews
-    title: 'Okendo renders the reviews'
-    body: 'The page code ties the product reviews block to Okendo (48 of 930 stores), and its star rating also sits in the buy box. So on this store Okendo works as the reviews app, not only for loyalty.'
+    title: 'Reviews by Okendo'
+    body: 'The page code ties this block to [Okendo](/apps/okendo-reviews), and its stars show in the buy box as well.'
   - n: 3
     page_type: product
     device: desktop
     section_type: buy-box
-    title: 'Pay later, in the buy box: Afterpay'
-    body: Afterpay On-Site Messaging was detected (18 of 930 stores). Buy-now-pay-later messaging usually sits under the price, so the buy box is attributed to it.
+    title: 'Pay later, for tinned fish'
+    body: '[Afterpay](/apps/afterpay-messaging) was detected. Its message usually sits under the price, so we place it here.'
 ---
 
-> **How this was written.** From our scan of 17 November 2026 and our captures of 25 November
-> 2026 (home, collection and product pages, desktop and mobile) of eatfishwife.com. Apps are matched
-> to sections from the page code; where an app could render in more than one place, we say so.
+## What you can take from it
 
-## Theme
+1. **A short home page is a choice you can make.** If your product is easy to understand and good to look at, three blocks can be enough.
+2. **Ask what the page is for.** With four email and text tools behind it, this page looks built to win a customer once and bring them back by message.
+3. **An app count says little about a page.** Only four of the thirteen show up in a section we captured. The rest work behind it.
 
-eatfishwife.com runs [Blockshop](/themes/blockshop) **6.6.0**, a paid theme by Troop Themes, listed
-at $420 on the Shopify Theme Store. Blockshop was detected on 6 of the 930 stores in the same scan;
-eatfishwife.com is the only one of the six where the scan also read a version number.
+## The theme
 
-## Apps
+Fishwife runs [Blockshop](/themes/blockshop) 6.6.0, a $420 theme by Troop Themes.
 
-The scan detected thirteen apps, the most of any curated store (tied with LSKD). Grouped by
-category:
+## What stands out in the apps
 
-- **Email & SMS:** [Klaviyo](/apps/klaviyo), [Alia](/apps/alia), Postscript SMS Marketing and
-  Retention.com
-- **Loyalty & Rewards:** [Okendo](/apps/okendo-reviews) and Fondue CashBack Promotions
-- **Testing & Personalization:** [Intelligems](/apps/intelligems) and Black Crow AI
-- **Affiliate & Referral:** ShopMy Creator Affiliates and Friendbuy
-- **Payments & BNPL:** Afterpay On-Site Messaging
-- **Cart & Checkout:** Wholesale Gorilla B2B Tools
-- **Privacy & Security:** NoFraud
+- **Four for email and text:** [Klaviyo](/apps/klaviyo), [Alia](/apps/alia), Postscript and Retention.com.
+- **Two for affiliates and referrals:** ShopMy for creators, Friendbuy for customers who bring friends.
+- **Two for testing and targeting:** [Intelligems](/apps/intelligems) and Black Crow AI.
+- **The rest** cover cash back, wholesale, fraud checks and pay later.
 
-Five of the thirteen have no section of their own: the testing, affiliate and fraud tools work
-around the page rather than adding a block to it.
+[LSKD](/teardowns/lskd) has the same number of apps and a very different mix.
 
-> Thirteen apps, and the biggest group is email and SMS: four tools for one inbox.
+## What we could not see
 
-## Tracking
-
-Two tracking tags were detected: **Google Analytics 4** and **Google Tag Manager**.
-
-## What to learn from it
-
-1. How a food brand's stack is weighted. Four of thirteen apps are email and SMS, two are
-   affiliate and referral tools and two run tests, against one app for the product page itself.
-2. That an app count says little about the page. Only four of the thirteen are attributed to a
-   section in the capture.
-3. Why some attributions are labelled guesses. The cart's shipping bar is attributed to a wholesale
-   app by category alone; we do not capture cart pages, so it stays a labelled guess.
-
-## Open questions
-
-1. Which of the four email and SMS apps renders the signup, and where Alia's popup appears.
-2. Whether Okendo's loyalty features show anywhere outside the product page.
-3. Where Afterpay's message sits in the buy box on mobile.
-4. Whether the cart's free-shipping bar comes from the theme or an app.
+- Which of the four email and text tools draws the sign-up.
+- Where the shipping bar in the cart comes from. We matched it to the wholesale app by category alone, and we do not capture carts, so treat that as a guess.

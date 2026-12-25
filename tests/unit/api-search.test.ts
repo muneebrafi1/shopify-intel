@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
+import { tidySubtitle } from '../../src/server/repo/search.ts';
 import { setup } from './helpers/db.ts';
 
 const { db, api } = setup();
@@ -48,5 +49,34 @@ describe('search', () => {
     ).toBe(true);
     const junk = await api.search({ q: '"*)(' });
     expect(junk.data.groups).toEqual([]);
+  });
+
+  it('finds a store from a pasted address', async () => {
+    for (const q of ['youngla.com', 'www.youngla.com', 'https://www.youngla.com/products/x?y=1']) {
+      const out = await api.search({ q });
+      expect(out.data.groups.find((g) => g.kind === 'store')?.items[0]?.ref, q).toBe('youngla.com');
+    }
+  });
+
+  it('knows the other words people use for a section', async () => {
+    const first = async (q: string) =>
+      (await api.search({ q, kinds: ['section-type'] })).data.groups[0]?.items.map((i) => i.ref);
+    expect(await first('menu')).toContain('header');
+    expect(await first('add to cart')).toContain('buy-box');
+    expect(await first('instagram')).toContain('ugc-gallery');
+  });
+
+  it('writes subtitles as plain phrases, from a new or an old index', async () => {
+    const rows = await db.all<{ subtitle: string }>(
+      "SELECT subtitle FROM search_index WHERE subtitle LIKE '% · %' LIMIT 5",
+    );
+    expect(rows).toEqual([]);
+    const out = await api.search({ q: 'klav', kinds: ['app'] });
+    expect(out.data.groups[0]?.items[0]?.subtitle).toBe('Email & SMS app by Klaviyo');
+    expect(tidySubtitle('app', 'Klaviyo · Email & SMS')).toBe('Email & SMS app by Klaviyo');
+    expect(tidySubtitle('store', 'Prestige theme · 18 apps')).toBe('Prestige theme, 18 apps');
+    expect(tidySubtitle('theme', 'by RoarTheme · $400')).toBe('by RoarTheme, $400');
+    expect(tidySubtitle('teardown', 'Teardown · YoungLA')).toBe('Teardown of YoungLA');
+    expect(tidySubtitle('vendor', 'Theme vendor · 3 themes')).toBe('3 themes');
   });
 });

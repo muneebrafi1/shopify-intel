@@ -1,0 +1,111 @@
+---
+/**
+ * The two fields of a board (name, note) in a panel that opens under its button: used to make a
+ * board and to edit one. A native <details>, so it works without JS. Extra forms go in the slot.
+ */
+import Button from '~/components/ui/Button.astro';
+import Field from '~/components/ui/Field.astro';
+import Input from '~/components/ui/Input.astro';
+import { NAME_MAX } from '~/server/account/boards';
+
+interface Props {
+  label: string;
+  submit: string;
+  intent: 'create' | 'rename';
+  back: string;
+  board?: { slug: string; name: string; description: string | null };
+  open?: boolean;
+}
+const { label, submit, intent, back, board, open = false } = Astro.props;
+---
+
+<details class="bform" open={open ? true : undefined}>
+  <summary>{label}</summary>
+  <div class="bform__panel">
+    <form method="post" action="/account/actions">
+      <input type="hidden" name="intent" value={intent} />
+      <input type="hidden" name="back" value={back} />
+      {board && <input type="hidden" name="board" value={board.slug} />}
+      <Field label="Name" for="board-name">
+        <Input
+          id="board-name"
+          name="name"
+          required
+          maxlength={NAME_MAX}
+          value={board?.name}
+          placeholder="Client pitch"
+        />
+      </Field>
+      <Field label="Note" for="board-desc" optional>
+        <Input
+          id="board-desc"
+          name="description"
+          maxlength={280}
+          value={board?.description ?? ''}
+        />
+      </Field>
+      <Button type="submit" variant="primary">
+        {submit}
+      </Button>
+    </form>
+    <slot />
+  </div>
+</details>
+
+<style>
+  .bform {
+    position: relative;
+  }
+  .bform > summary {
+    display: inline-flex;
+    align-items: center;
+    height: 40px;
+    padding: 0 var(--space-4);
+    border-radius: var(--radius-control);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-strong);
+    cursor: pointer;
+    list-style: none;
+  }
+  .bform > summary::-webkit-details-marker {
+    display: none;
+  }
+  .bform > summary:hover {
+    box-shadow: inset 0 0 0 1.5px var(--ink);
+  }
+  .bform__panel {
+    display: grid;
+    gap: var(--space-4);
+    margin-top: var(--space-3);
+    padding: var(--space-5);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    box-shadow: var(--shadow-float);
+  }
+  .bform form {
+    display: grid;
+    gap: var(--space-4);
+  }
+  @media (pointer: coarse) {
+    .bform > summary {
+      height: 44px;
+    }
+  }
+  @media (max-width: 767px) {
+    .bform[open] {
+      flex-basis: 100%;
+      min-width: 0;
+    }
+  }
+  /* With room to spare it floats under its button, so opening it never moves the page. */
+  @media (min-width: 768px) {
+    .bform__panel {
+      position: absolute;
+      right: 0;
+      z-index: 5;
+      width: 340px;
+      margin-top: var(--space-2);
+    }
+  }
+</style>

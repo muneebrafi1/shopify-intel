@@ -3,9 +3,9 @@
  * paginated), distinct store/theme counts per type, and a section's place within its type.
  */
 import { afterAll, describe, expect, it } from 'vitest';
-import { setup } from './helpers/db.ts';
+import { get, setup } from './helpers/db.ts';
 
-const { db, api } = setup();
+const { db, api, http } = setup();
 afterAll(() => db.close());
 
 describe('sections library order', () => {
@@ -74,5 +74,46 @@ describe('section position in its type', () => {
     const last = await api.getSection({ id: ids[ids.length - 1]! });
     expect(last.data.in_type.next).toBeNull();
     expect(last.data.in_type.position).toBe(ids.length);
+  });
+});
+
+describe('section type detail', () => {
+  it('describes heights, places on the page and neighbours of a type', async () => {
+    const { data } = await api.getSectionType({ type: 'hero' });
+    expect(data.section_type.slug).toBe('hero');
+    const desktop = data.devices.find((d) => d.device === 'desktop')!;
+    expect(desktop.height.p25).toBeLessThanOrEqual(desktop.height.p50);
+    expect(desktop.height.p50).toBeLessThanOrEqual(desktop.height.p75);
+    expect(desktop.height.p25).toBeGreaterThan(0);
+    expect(data.devices.reduce((n, d) => n + d.count, 0)).toBe(data.section_type.count);
+    const home = data.pages.find((p) => p.page_type === 'home')!;
+    expect(home.position).toBeGreaterThanOrEqual(1);
+    expect(home.position).toBeLessThanOrEqual(home.of);
+    expect(data.before[0]?.type.slug).toBe('header');
+    expect(data.after.every((n) => n.type.slug !== 'hero')).toBe(true);
+    await expect(api.getSectionType({ type: 'cart-items' })).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('returns example crops only when asked, one per store', async () => {
+    const plain = await api.listSectionTypes();
+    expect(plain.data.items.every((t) => t.examples === undefined)).toBe(true);
+    const { data } = await api.listSectionTypes({ examples: 5 });
+    const hero = data.items.find((t) => t.slug === 'hero')!;
+    expect(hero.examples).toHaveLength(5);
+    expect(hero.examples!.every((s) => s.type.slug === 'hero')).toBe(true);
+    expect(new Set(hero.examples!.map((s) => s.store.domain)).size).toBe(5);
+  });
+});
+
+describe('sections by id', () => {
+  it('returns just those sections, over HTTP too', async () => {
+    const { data } = await api.listSections({ type: 'hero', limit: 3 });
+    const ids = data.items.map((s) => s.id);
+    const some = await api.listSections({ ids, limit: 60, facets: false });
+    expect(some.data.items.map((s) => s.id).sort()).toEqual([...ids].sort());
+    const res = await get(http, `/api/v1/sections?ids=${ids.join(',')}&facets=false`);
+    const body = (await res.json()) as { data: { items: Array<{ id: number }> } };
+    expect(body.data.items).toHaveLength(3);
+    expect((await get(http, '/api/v1/sections?ids=abc')).status).toBe(400);
   });
 });

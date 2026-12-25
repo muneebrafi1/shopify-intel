@@ -1,13 +1,11 @@
 ---
 /**
- * A number with its label and source. Every number on the site shows where it came from: pass
- * `source` (and `asOf`) and it is rendered as a quiet footnote line. Use inside <StatList> (a
- * <dl>), or pass `as="div"` standalone.
+ * A number, what it counts, and where it comes from. Use inside <StatList> (a <dl>).
  *
- *   <Stat value={930} label="Stores scanned" source="Our scan" asOf="17 Nov 2026" />
- *   <Stat display value="41.2%" label="Run Klaviyo" source="383 of 930 stores" />
+ *   <Stat value={1650} label="stores checked" source="Our scan" asOf="17 Nov 2026" />
+ *   <Stat display value="62%" label="run Klaviyo" source="634 of 1,023 stores" />
  *
- * size sm/md/lg; `display` = big marketing numerals (sans 600, tight) with a mono label.
+ * size sm/md/lg; `display` is one step larger, for a page whose point is the number.
  */
 interface Props {
   value: string | number;
@@ -15,7 +13,6 @@ interface Props {
   source?: string;
   asOf?: string;
   size?: 'sm' | 'md' | 'lg';
-  /** Big numerals for page-level stat strips (home, Pro, About). */
   display?: boolean;
   class?: string;
 }
@@ -29,18 +26,13 @@ const {
   class: className,
 } = Astro.props;
 const shown = typeof value === 'number' ? value.toLocaleString('en-US') : value;
+const origin = [source, asOf].filter(Boolean).join(', ');
 ---
 
 <div class:list={['stat', `stat--${size}`, { 'stat--display': big }, className]}>
   <dt class="stat__label">{label}</dt>
-  <dd class="stat__value num">{shown}</dd>
-  {(source || asOf) && (
-    <dd class="stat__source">
-      {source}
-      {source && asOf && ' · '}
-      {asOf}
-    </dd>
-  )}
+  <dd class="stat__value">{shown}</dd>
+  {origin && <dd class="stat__source">{origin}</dd>}
 </div>
 
 <style>
@@ -52,50 +44,36 @@ const shown = typeof value === 'number' ? value.toLocaleString('en-US') : value;
   }
   .stat__label {
     order: 2;
-    color: var(--ink-3);
-    font-size: var(--text-sm);
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+    line-height: var(--leading-snug);
   }
   .stat__value {
     order: 1;
     color: var(--ink);
-    font-size: var(--text-2xl);
-    font-weight: var(--weight-semibold);
-    letter-spacing: -0.025em;
-    line-height: 1.15;
+    font-size: var(--text-3xl);
+    font-weight: var(--weight-display);
+    font-stretch: var(--stretch-display);
+    letter-spacing: var(--tracking-display);
+    line-height: 1.05;
   }
   .stat--sm .stat__value {
-    font-size: var(--text-lg);
-    letter-spacing: -0.015em;
+    font-size: var(--text-2xl);
   }
   .stat--lg .stat__value {
     font-size: var(--text-4xl);
-    letter-spacing: -0.035em;
-    line-height: 1.05;
   }
   .stat--display .stat__value {
-    font-size: clamp(2.25rem, 1.8rem + 1.6vw, 3rem);
-    letter-spacing: -0.04em;
+    font-size: var(--text-display-lg);
     line-height: 1;
   }
   .stat--display.stat--sm .stat__value {
     font-size: var(--text-3xl);
   }
-  .stat--display .stat__label {
-    margin-top: var(--space-2);
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
-    letter-spacing: var(--tracking-eyebrow);
-    color: var(--ink-2);
-  }
   .stat__source {
     order: 3;
     margin-top: 2px;
     color: var(--ink-3);
-    font-size: var(--text-xs);
-  }
-  .stat--display .stat__source {
-    font-family: var(--font-mono);
-    font-size: var(--text-2xs);
-    letter-spacing: 0.02em;
+    font-size: var(--text-sm);
   }
 </style>

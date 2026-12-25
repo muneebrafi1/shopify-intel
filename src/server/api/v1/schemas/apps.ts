@@ -5,6 +5,7 @@ import {
   ComparisonLinkSchema,
   CtaSchema,
   FacetSchema,
+  PageTypeEnum,
   ScreenshotThumbSchema,
   SectionCardSchema,
   SectionTypeRefSchema,
@@ -43,6 +44,12 @@ export const AppPricingSchema = named(
     from_cents: int().nullable().describe('Cheapest paid plan per month, USD cents.'),
     label: z.string().nullable().describe("e.g. 'Free plan · from $15/mo'."),
     trial_days: int().nullable(),
+    free_to_install: z
+      .boolean()
+      .optional()
+      .describe(
+        "True when the only $0 plan is listed as 'Free to install' (charges may apply outside the listing), a trial or for development stores: free_plan is then not a plan a live store can stay on for free.",
+      ),
   }),
 );
 
@@ -85,6 +92,72 @@ export const AppCategorySchema = named(
 );
 
 export const ListAppCategoriesOutput = z.object({ items: z.array(AppCategorySchema) });
+
+export const GetAppCategoryInput = z.object({
+  slug: z.string().describe('App category slug, e.g. reviews.'),
+});
+
+export const AppCategoryDetailSchema = named(
+  'AppCategoryDetail',
+  z.object({
+    category: CategoryRefSchema,
+    stores: int().describe('Active scanned stores running at least one app in the category.'),
+    several: int().describe('Of those, stores running two or more apps in the category.'),
+    denominator: int().describe('Active scanned stores.'),
+    share: z.number().describe('stores / denominator, 0..1.'),
+    industries: z
+      .array(
+        z.object({
+          industry: CategoryRefSchema.describe('A store industry; href is its hub page.'),
+          sample: int().describe('Hand-picked stores in the industry.'),
+          stores: int().describe('Of those, stores running at least one app in the category.'),
+          share: z.number().describe('stores / sample, 0..1.'),
+          apps: z.array(
+            z.object({
+              app: AppRefSchema,
+              stores: int(),
+              share: z.number().describe('Of the stores with an app in the category, 0..1.'),
+            }),
+          ),
+        }),
+      )
+      .describe('What the hand-picked stores chose, per industry, largest industry first.'),
+    free_plans: z
+      .array(z.object({ app_slug: z.string(), name: z.string(), features: z.array(z.string()) }))
+      .describe(
+        'Listed free plans (not "free to install") of the most used apps, and what they include.',
+      ),
+    source: z.string(),
+    as_of: z.string(),
+  }),
+);
+
+export const GetAppUsageInput = z.object({ slug: z.string() });
+
+export const AppUsageSchema = named(
+  'AppUsage',
+  z.object({
+    app_slug: z.string(),
+    sample: int().describe('Hand-picked stores the industry shares are measured against.'),
+    stores: int().describe('Hand-picked stores running the app.'),
+    share: z.number().describe('stores / sample, 0..1.'),
+    industries: z
+      .array(
+        z.object({
+          industry: CategoryRefSchema,
+          sample: int(),
+          stores: int(),
+          share: z.number().describe('stores / sample, 0..1.'),
+        }),
+      )
+      .describe('Highest share first; only industries where it was found.'),
+    pages: z
+      .array(z.object({ page_type: PageTypeEnum, name: z.string(), stores: int() }))
+      .describe('Stores whose captured page of that type shows a section rendered by the app.'),
+    source: z.string(),
+    as_of: z.string(),
+  }),
+);
 
 export const GetAppInput = z.object({
   slug: z.string(),
@@ -166,6 +239,8 @@ export type AppPricing = z.infer<typeof AppPricingSchema>;
 export type AppListItem = z.infer<typeof AppListItemSchema>;
 export type ListAppsOutput = z.infer<typeof ListAppsOutput>;
 export type AppCategory = z.infer<typeof AppCategorySchema>;
+export type AppCategoryDetail = z.infer<typeof AppCategoryDetailSchema>;
+export type AppUsage = z.infer<typeof AppUsageSchema>;
 export type AppStoreRow = z.infer<typeof AppStoreRowSchema>;
 export type AppPlan = z.infer<typeof PlanSchema>;
 export type AppFacts = z.infer<typeof AppFactsSchema>;

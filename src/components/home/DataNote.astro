@@ -1,0 +1,70 @@
+---
+/** Where the numbers come from, what they do not say, and who is behind them. */
+import type { DataMeta } from '~/server/api/v1/types';
+import { formatCount, formatDate } from '~/lib/format';
+
+interface Props {
+  counts: DataMeta['counts'];
+  /** First full scan, and the latest one. */
+  from: string;
+  to: string;
+}
+const { counts, from, to } = Astro.props;
+const scanned =
+  from === to
+    ? `The scan ran on ${formatDate(from)}.`
+    : `The first full scan ran on ${formatDate(from)}, the latest check on ${formatDate(to)}.`;
+---
+
+<section class="src" aria-labelledby="src-title">
+  <h2 class="h2" id="src-title">
+    Where this comes from
+  </h2>
+  <div class="src__text">
+    <p>
+      We scan the public pages of {formatCount(counts.stores_scanned)} Shopify stores and match what
+      loads there to known themes and apps. {scanned} We chose {formatCount(counts.stores_curated)}{' '}
+      of the stores by hand for a closer look, page by page, and that choice leans to well-known
+      brands. So a share here is a share of our stores, not of all of Shopify.
+    </p>
+    <p>
+      An app that leaves no trace on a page can be missed. We do not guess sales or traffic. We are
+      not part of Shopify or of any store shown, and some links to apps and themes{' '}
+      <a class="link" href="/affiliate-disclosure">
+        earn us a commission
+      </a>
+      , which never changes a count or a ranking. Read{' '}
+      <a class="link" href="/methodology">
+        how we scan and count
+      </a>
+      .
+    </p>
+  </div>
+</section>
+
+<style>
+  .src {
+    padding-top: var(--space-8);
+    border-top: 1px solid var(--line);
+  }
+  .src__text {
+    display: grid;
+    gap: var(--space-4);
+    margin-top: var(--space-4);
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    line-height: 1.65;
+  }
+  @media (min-width: 1024px) {
+    .src {
+      display: grid;
+      grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+      gap: var(--space-8);
+    }
+    .src__text {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-10);
+      margin-top: 2px;
+    }
+  }
+</style>

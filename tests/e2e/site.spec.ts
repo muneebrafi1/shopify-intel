@@ -3,7 +3,8 @@ import { expectHealthyPage, prepare } from './helpers';
 
 /**
  * Static, legal, trust, account and Pro pages. Runs at 390px and 1440px (see
- * playwright.config.ts). Removal-form submissions only use the honeypot path, which the API
+ * playwright.config.ts). The Pro tests run only on a build with PUBLIC_PRO_ENABLED=1: without it
+ * /pro redirects to the home page and nothing on the site mentions a price. Removal-form submissions only use the honeypot path, which the API
  * answers like a success without storing anything, so runs leave no rows behind.
  */
 
@@ -15,6 +16,7 @@ const ROUTES = [
   '/terms',
   '/opt-out',
   '/opt-out?domain=youngla.com',
+  '/opt-out?scope=details',
   '/opt-out?sent=RR-7KQ2M9XD&domain=youngla.com&scope=screenshots',
   '/pro',
   '/pro?billing=yearly',
@@ -33,20 +35,34 @@ test.describe('site pages are healthy', () => {
 
   test('unknown routes render the 404 page', async ({ page }) => {
     await expectHealthyPage(page, '/this-page-does-not-exist', { status: 404 });
-    await expect(page.locator('h1')).toHaveText('We can’t find that page.');
-    const search = page.locator('form[role="search"]');
+    await expect(page.locator('h1')).toHaveText('We can’t find that page');
+    const search = page.locator('main form[role="search"]');
     await expect(search).toHaveAttribute('action', '/search');
     await expect(search.locator('input[name="q"]')).toBeVisible();
     for (const href of ['/stores', '/themes', '/apps', '/sections', '/teardowns', '/compare']) {
       await expect(page.locator(`main a[href="${href}"]`).first()).toBeVisible();
     }
+    // Someone who came with a store's address can check it from here.
+    await expect(
+      page.locator('main form[action="/theme-detector"] input[name="url"]'),
+    ).toBeVisible();
+  });
+
+  test('a store we don’t list offers to check it, with the address filled in', async ({ page }) => {
+    await prepare(page);
+    const res = await page.goto('/stores/not-in-the-library.example-store.com');
+    expect(res?.status()).toBe(404);
+    await expect(page.locator('h1')).toHaveText('We don’t list that store');
+    await expect(page.locator('main form[action="/theme-detector"] input[name="url"]')).toHaveValue(
+      'not-in-the-library.example-store.com',
+    );
   });
 
   test('the server-error page is designed, honest and offers a retry', async ({ page }) => {
     await expectHealthyPage(page, '/500', { status: 500 });
-    await expect(page.locator('h1')).toHaveText('This page didn’t load.');
+    await expect(page.locator('h1')).toHaveText('This page didn’t load');
     await expect(page.getByRole('link', { name: 'Try again' })).toBeVisible();
-    await expect(page.locator('main a[href="/"]').first()).toBeVisible();
+    await expect(page.locator('main a[href="/stores"]').first()).toBeVisible();
     // Never leaks the error itself.
     await expect(page.locator('main')).not.toContainText(/stack|exception|Error:/);
   });
@@ -61,13 +77,31 @@ test.describe('site pages are healthy', () => {
 });
 
 test.describe('legal and trust pages', () => {
-  test('methodology has the #screenshots section and a numbered contents list', async ({
-    page,
-  }) => {
+  test('methodology keeps the anchors other pages and the crawler link to', async ({ page }) => {
     await prepare(page);
     await page.goto('/methodology');
-    await expect(page.locator('h2#screenshots')).toHaveCount(1);
-    await expect(page.locator('a[href="#screenshots"]').first()).toBeAttached();
+    await expect(page.locator('h1')).toHaveText('How we check stores');
+    for (const id of ['screenshots', 'crawler', 'detection', 'numbers', 'corrections']) {
+      await expect(page.locator(`h2#${id}`)).toHaveCount(1);
+      await expect(page.locator(`a[href="#${id}"]`).first()).toBeAttached();
+    }
+    // Every contents entry leads somewhere.
+    const missing = await page
+      .locator('[data-toc] a')
+      .evaluateAll((links) =>
+        links
+          .map((a) => a.getAttribute('href')!.slice(1))
+          .filter((id) => !document.getElementById(id)),
+      );
+    expect(missing).toEqual([]);
+  });
+
+  test('methodology tells store owners exactly how to keep the crawler out', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/methodology#crawler');
+    const rules = page.locator('[data-code-text]', { hasText: 'User-agent:' });
+    await expect(rules).toHaveText(/^User-agent: \w+Bot\nDisallow: \/$/, { useInnerText: true });
+    await expect(page.locator('main a[href="/opt-out"]').first()).toBeAttached();
   });
 
   test('privacy and terms are marked as drafts with a date', async ({ page }) => {
@@ -126,10 +160,28 @@ test.describe('removal form', () => {
     });
     await page.getByRole('button', { name: 'Send request' }).click();
     await page.waitForURL(/\/opt-out\?sent=RR-/);
-    await expect(page.locator('h1')).toHaveText('We have your request.');
+    await expect(page.locator('h1')).toHaveText('We have your request');
     await expect(page.locator('[data-reference]')).toHaveText(/^RR-[0-9A-Z]{8}$/);
     await expect(page.locator('main')).toContainText('example.com');
     await expect(page.locator('main')).toContainText('Screenshots only');
+  });
+
+  test('anyone can report a mistake; only a removal asks who you are', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/opt-out?domain=example.com&scope=details');
+    await expect(page.locator('h1')).toHaveText('Tell us what is wrong');
+    await expect(page.locator('#owner')).toBeHidden();
+    await page.locator('#email').fill('visitor@example.org');
+    await page.getByRole('button', { name: 'Send request' }).click();
+    await expect(page.locator('#reason-error')).toBeVisible();
+    await expect(page.locator('#reason')).toBeFocused();
+
+    // A removal needs no reason, but does need the confirmation.
+    await page.getByLabel('Remove everything').check();
+    await expect(page.locator('#reason-error')).toBeHidden();
+    await expect(page.locator('#owner')).toBeVisible();
+    await page.getByRole('button', { name: 'Send request' }).click();
+    await expect(page.locator('#owner-error')).toBeVisible();
   });
 
   test.describe('without JavaScript', () => {
@@ -154,6 +206,11 @@ test.describe('removal form', () => {
 });
 
 test.describe('pro', () => {
+  test.beforeEach(async ({ request }) => {
+    const res = await request.get('/pro', { maxRedirects: 0 });
+    test.skip(res.status() === 302, 'Pro is switched off (PRO_ENABLED).');
+  });
+
   test('the billing toggle switches prices in place', async ({ page }) => {
     await prepare(page);
     await page.goto('/pro');
@@ -249,20 +306,21 @@ test.describe('accounts (signed out)', () => {
   test('sign-in keeps next and adapts the headline', async ({ page }) => {
     await prepare(page);
     await page.goto(`/sign-in?next=${encodeURIComponent('/account/save?item=section:1')}`);
-    await expect(page.locator('h1')).toHaveText('Sign in to save this section.');
-    // Without a Whop app configured the Whop button is off and says so.
-    const whop = page.getByRole('button', { name: 'Continue with Whop' });
-    if ((await whop.count()) > 0) await expect(whop).toBeDisabled();
+    const whop = page.getByRole('link', { name: 'Continue with Whop' });
+    if ((await whop.count()) > 0) {
+      await expect(page.locator('h1')).toHaveText('Sign in to save this section');
+      return;
+    }
+    // Accounts closed: no dead button, but what does work today.
+    await expect(page.locator('h1')).toHaveText('You can save this section without an account');
+    await expect(page.locator('main a[href="/saved"]')).toBeVisible();
   });
 
   test('sign-in ignores off-site next values', async ({ page }) => {
     await prepare(page);
     for (const bad of ['//evil.example/steal', '/\\evil.example', '/\t/evil.example']) {
       await page.goto(`/sign-in?next=${encodeURIComponent(bad)}`);
-      await expect(page.locator('a.auth__back, .auth__back a').first()).toHaveAttribute(
-        'href',
-        '/',
-      );
+      await expect(page.locator('.auth__back a')).toHaveAttribute('href', '/');
     }
   });
 
@@ -293,7 +351,7 @@ test.describe('accounts (signed out)', () => {
   test('example boards are labelled as examples', async ({ page }) => {
     await prepare(page);
     await page.goto('/account/boards/example-reviews');
-    await expect(page.locator('main')).toContainText(/Example board/i);
+    await expect(page.locator('main')).toContainText('This is an example board');
     await expect(page.locator('.section-card').first()).toBeVisible();
   });
 
@@ -317,5 +375,24 @@ test.describe('developers', () => {
     expect(await rows.count()).toBeGreaterThan(10);
     await expect(rows.first().locator('[data-code-text]')).toContainText('curl ');
     await expect(page.locator('.ep__path', { hasText: '/api/v1/stores/{domain}' })).toHaveCount(1);
+  });
+
+  test('documents every public endpoint, and every example answers', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/developers');
+    const index = (await (await page.request.get('/api/v1')).json()) as {
+      data: { endpoints: { id: string; path: string }[] };
+    };
+    const documented = (await page.locator('.ep__path').allTextContents()).map((t) => t.trim());
+    for (const e of index.data.endpoints) {
+      if (e.id !== 'index' && e.id !== 'openapi') expect(documented, e.id).toContain(e.path);
+    }
+    const examples = await page
+      .locator('main a[href^="/api/v1/"]')
+      .evaluateAll((links) => [...new Set(links.map((a) => a.getAttribute('href')!))]);
+    expect(examples.length).toBeGreaterThan(20);
+    for (const href of examples) {
+      expect((await page.request.get(href)).status(), href).toBe(200);
+    }
   });
 });

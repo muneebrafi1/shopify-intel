@@ -1,467 +1,508 @@
 ---
 /**
- * Full search results (server-rendered, no JS needed): /search?q=&type=.
- * Header: the query as the title and in a large field, then tabs by result type with counts
- * (URL state: ?type=app). "All" shows each kind as a panel with its first rows; a tab shows every
- * row of one kind. An empty query shows popular searches and picks; no results shows an empty
- * state with ways out and popular picks. The command palette is the instant version of this page.
+ * /search?q=&type=: every result, without JavaScript. The command palette is the instant version.
+ * Results are grouped by kind with tabs (?type=app). An exact match opens the page with a large
+ * picture of it. Before anyone types: the three tools and popular picks. When nothing matches,
+ * or when the query is a web address we have not scanned, the way on is the theme detector.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import SearchForm from '~/components/search/SearchForm.astro';
 import SearchHitRow from '~/components/search/SearchHitRow.astro';
 import { queryWords } from '~/components/search/highlight';
-import { KIND, isKind, leadKinds, shortQuery } from '~/components/search/kinds';
-import Tabs from '~/components/ui/Tabs.astro';
-import EmptyState from '~/components/ui/EmptyState.astro';
+import { KIND, isKind, leadKinds } from '~/components/search/kinds';
+import { JOBS, START, asDomain, detectorHref, matchTools } from '~/components/search/tools';
+import Shot from '~/components/media/Shot.astro';
 import Button from '~/components/ui/Button.astro';
 import Chip from '~/components/ui/Chip.astro';
-import Kbd from '~/components/ui/Kbd.astro';
+import EmptyState from '~/components/ui/EmptyState.astro';
+import Icon from '~/components/ui/Icon.astro';
+import Tabs from '~/components/ui/Tabs.astro';
 import { api, isApiError } from '~/server/api';
-import type { SearchKind, SearchOutput } from '~/server/api/v1/types';
-import { formatDate } from '~/lib/format';
+import type { SearchHit, SearchKind, SearchOutput } from '~/server/api/v1/types';
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 
 /** Per kind (the API's maximum): counts at this number are shown as "20+". */
 const LIMIT = 20;
 /** Rows per kind on the "All" tab. */
-const PREVIEW = 5;
+const PREVIEW = 6;
 
-const raw = Astro.url.searchParams.get('q') ?? '';
-const q = raw.trim().slice(0, 100);
+const q = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, 100);
 const typeParam = Astro.url.searchParams.get('type');
 const type: SearchKind | null = q && isKind(typeParam) ? typeParam : null;
 
-let result: SearchOutput = { q, is_suggestion: !q, groups: [] };
-let popularGroups: SearchOutput['groups'] = [];
+type Groups = SearchOutput['groups'];
+let found: Groups = [];
+let popular: Groups = [];
 let failed = false;
-let dataAsOf = '';
 try {
-  const [res, popular] = await Promise.all([
-    api.search({ q, limit: q ? LIMIT : 6 }),
-    // Popular picks: the empty-query page, the "popular searches" pills and no-results.
-    q ? api.search({ q: '', limit: 4 }) : Promise.resolve(null),
-  ]);
-  result = res.data;
-  dataAsOf = res.meta.data_as_of;
-  popularGroups = popular?.data.groups ?? res.data.groups;
+  if (q) found = (await api.search({ q, limit: LIMIT })).data.groups;
+  if (found.length === 0)
+    popular = (
+      await api.search({ q: '', kinds: ['store', 'theme', 'app', 'app-category'], limit: 20 })
+    ).data.groups;
 } catch (err) {
   // A rejected query (400) simply has no results; anything else is an outage.
   if (!isApiError(err) || err.status >= 500) failed = true;
 }
 
-const byOrder = <T extends { kind: SearchKind; items: { title: string }[] }>(list: T[]) =>
-  leadKinds(q, list);
-const groups = byOrder(result.groups).filter((g) => g.items.length > 0);
+const groups = leadKinds(q, found).filter((g) => g.items.length > 0);
 const total = groups.reduce((n, g) => n + g.items.length, 0);
 const capped = groups.some((g) => g.items.length >= LIMIT);
 const countOf = (n: number) => (n >= LIMIT ? `${LIMIT}+` : String(n));
-const totalLabel = `${total}${capped ? '+' : ''}`;
 const words = queryWords(q);
-const hasResults = !!q && total > 0;
-const shown = type ? groups.filter((g) => g.kind === type) : groups;
-const popular = byOrder(popularGroups).filter((g) => g.items.length > 0);
+const domain = asDomain(q);
+const tools = q ? matchTools(q) : [];
 
-// Popular searches as pills: themes, apps and stores, interleaved.
-const pills: string[] = [];
-for (let i = 0; i < 4; i++) {
-  for (const kind of ['theme', 'app', 'store'] as const) {
-    const hit = popularGroups.find((g) => g.kind === kind)?.items[i];
-    const label = hit ? shortQuery(hit.title) : '';
-    if (label && !pills.some((p) => p.toLowerCase() === label.toLowerCase())) pills.push(label);
-  }
-}
-pills.splice(8);
+// The one thing they meant: same name, or the store at that address.
+const needle = q.toLowerCase();
+const exact = groups
+  .flatMap((g) => g.items)
+  .find((h) => h.title.toLowerCase() === needle || (h.kind === 'store' && h.ref === domain));
+const best: SearchHit | undefined =
+  !type && exact?.thumbnail && ['store', 'theme'].includes(exact.kind) ? exact : undefined;
+// An address we have no page for: offer to look at the live store.
+const unknownDomain = domain && !exact ? domain : null;
+
+const shown = (type ? groups.filter((g) => g.kind === type) : groups)
+  .map((g) => ({ ...g, items: g.items.filter((h) => h !== best), count: g.items.length }))
+  .filter((g) => g.items.length > 0);
+
 const searchHref = (query: string, kind?: SearchKind | null) =>
   `/search?q=${encodeURIComponent(query)}${kind ? `&type=${kind}` : ''}`;
+const tabs =
+  groups.length > 1
+    ? [
+        {
+          label: 'All',
+          href: searchHref(q),
+          selected: !type,
+          count: `${total}${capped ? '+' : ''}`,
+        },
+        ...groups.map((g) => ({
+          label: KIND[g.kind].tab,
+          href: searchHref(q, g.kind),
+          selected: type === g.kind,
+          count: countOf(g.items.length),
+        })),
+      ]
+    : [];
 
-const tabs = hasResults
-  ? [
-      { label: 'All', href: searchHref(q), selected: !type, count: totalLabel },
-      ...groups.map((g) => ({
-        label: KIND[g.kind].tab,
-        href: searchHref(q, g.kind),
-        selected: type === g.kind,
-        count: countOf(g.items.length),
-      })),
-    ]
-  : [];
-
-const title = q ? `Results for “${q}”` : 'Search';
-const asOf = dataAsOf ? formatDate(dataAsOf) : '';
+const pick = (kind: SearchKind) => popular.find((g) => g.kind === kind)?.items ?? [];
+const jobs = unknownDomain
+  ? []
+  : JOBS.flatMap((slug) => pick('app-category').filter((j) => j.ref === slug));
+const picks = (unknownDomain ? (['store'] as const) : (['store', 'theme', 'app'] as const))
+  .map((kind) => ({ kind, items: pick(kind).slice(0, 6) }))
+  .filter((g) => g.items.length > 0);
 ---
 
 <BaseLayout
-  title={title}
+  title={q ? `Results for “${q}”` : 'Search'}
   description={
     q
       ? `Stores, themes, apps and sections matching “${q}”.`
-      : 'Search every scanned Shopify store, theme, app, section type and teardown.'
+      : 'Find a Shopify store, theme, app or page section, or check which theme any store runs.'
   }
   canonical="/search"
   noindex={!!q}
+  wide
 >
-  <div class="container srch">
+  <div class="container--wide srch">
     <header class="srch__head">
       <h1 class="srch__title display-md">
-        {q ? (
-          <>
-            Results for <span class="srch__q">“{q}”</span>
-          </>
-        ) : (
-          'Search'
-        )}
+        {q ? `Results for “${q}”` : 'What are you looking for?'}
       </h1>
-      <div class="srch__form">
-        <SearchForm q={q} type={type} autofocus={!q} />
-      </div>
+      <SearchForm q={q} type={type} autofocus={!q} />
       {tabs.length > 0 && <Tabs items={tabs} label="Result types" class="srch__tabs" />}
     </header>
 
-    <div class="srch__body">
-      <div class="srch__main">
-        {failed ? (
-          <EmptyState title="Search isn’t available right now">
-            <div class="srch__ways">
-              <Button href="/stores" variant="secondary">
-                Stores
-              </Button>
-              <Button href="/themes" variant="secondary">
-                Themes
-              </Button>
-              <Button href="/apps" variant="secondary">
-                Apps
-              </Button>
-            </div>
-          </EmptyState>
-        ) : q && total === 0 ? (
-          <>
-            <EmptyState title={`Nothing matches “${q}”`}>
-              <div class="srch__ways">
-                <Button href="/stores" variant="secondary">
-                  Browse stores
-                </Button>
-                <Button href="/themes" variant="secondary">
-                  Browse themes
-                </Button>
-                <Button href="/apps" variant="secondary">
-                  Browse apps
-                </Button>
-              </div>
-            </EmptyState>
-            {popular.length > 0 && (
-              <section class="srch__popular" aria-labelledby="srch-popular">
-                <h2 id="srch-popular" class="srch__h2">
-                  Popular instead
-                </h2>
-                {pills.length > 0 && (
-                  <ul class="srch__pills" aria-label="Popular searches">
-                    {pills.map((p) => (
-                      <li>
-                        <Chip href={searchHref(p)} size="sm" icon="magnifying-glass">
-                          {p}
-                        </Chip>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <div class="srch__groups">
-                  {popular.map((g) => (
-                    <section class="rgroup" aria-labelledby={`pop-${g.kind}-title`}>
-                      <div class="rgroup__head">
-                        <h3 class="rgroup__title" id={`pop-${g.kind}-title`}>
-                          {KIND[g.kind].many}
-                        </h3>
-                        <a href={KIND[g.kind].href} class="rgroup__all">
-                          {KIND[g.kind].all} <span aria-hidden="true">→</span>
-                        </a>
-                      </div>
-                      <ul class="rgroup__list">
-                        {g.items.map((hit) => (
-                          <SearchHitRow hit={hit} words={[]} />
-                        ))}
-                      </ul>
-                    </section>
-                  ))}
-                </div>
-              </section>
-            )}
-          </>
-        ) : type && shown.length === 0 ? (
-          <EmptyState title={`No ${KIND[type].many.toLowerCase()} match “${q}”`}>
-            <Button href={searchHref(q)} variant="secondary">
-              See all results
-            </Button>
-          </EmptyState>
-        ) : (
-          <>
-            {!q && pills.length > 0 && (
-              <section class="srch__start" aria-labelledby="srch-try">
-                <h2 id="srch-try" class="eyebrow">
-                  Popular searches
-                </h2>
-                <ul class="srch__pills">
-                  {pills.map((p) => (
-                    <li>
-                      <Chip href={searchHref(p)} size="sm" icon="magnifying-glass">
-                        {p}
-                      </Chip>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-            <div class="srch__groups">
-              {shown.map((g, gi) => {
-                const info = KIND[g.kind];
-                const rows = q && !type ? g.items.slice(0, PREVIEW) : g.items;
-                const more = q && !type && g.items.length > PREVIEW;
-                return (
-                  <section
-                    class="rgroup"
-                    id={`results-${g.kind}`}
-                    aria-labelledby={`results-${g.kind}-title`}
-                  >
-                    <div class="rgroup__head">
-                      <h2 class="rgroup__title" id={`results-${g.kind}-title`}>
-                        {q ? info.many : `Popular ${info.many.toLowerCase()}`}
-                        {q && <span class="rgroup__count num">{countOf(g.items.length)}</span>}
-                      </h2>
-                      {more ? (
-                        <a href={searchHref(q, g.kind)} class="rgroup__all">
-                          Show all {info.many.toLowerCase()} <span aria-hidden="true">→</span>
-                        </a>
-                      ) : (
-                        <a href={info.href} class="rgroup__all">
-                          {info.all} <span aria-hidden="true">→</span>
-                        </a>
-                      )}
-                    </div>
-                    <ul class="rgroup__list">
-                      {rows.map((hit, i) => (
-                        <SearchHitRow hit={hit} words={words} eager={gi === 0 && i < 4} />
-                      ))}
-                    </ul>
-                    {type && g.items.length >= LIMIT && (
-                      <p class="rgroup__foot">
-                        Showing the first {LIMIT}. Add a word to narrow it down, or{' '}
-                        <a href={info.href}>browse {info.all.toLowerCase()}</a>.
-                      </p>
-                    )}
-                  </section>
-                );
-              })}
-            </div>
-          </>
-        )}
-      </div>
+    {failed && (
+      <EmptyState
+        title="Search is not answering right now"
+        body="Everything else works. Browse the lists while we get it back."
+      >
+        <Button href="/stores" variant="secondary">
+          Stores
+        </Button>
+        <Button href="/themes" variant="secondary">
+          Themes
+        </Button>
+        <Button href="/apps" variant="secondary">
+          Apps
+        </Button>
+      </EmptyState>
+    )}
 
-      <aside class="srch__aside" aria-label="About search">
-        {hasResults && pills.length > 0 && (
-          <div class="aside__block">
-            <h2 class="eyebrow">Popular searches</h2>
-            <ul class="srch__pills">
-              {pills.map((p) => (
+    {unknownDomain && !type && (
+      <section class="srch__check" aria-labelledby="srch-check">
+        <div>
+          <h2 id="srch-check" class="h2">
+            {unknownDomain} is not in our library
+          </h2>
+          <p>We can look at the live store now and tell you its theme and apps.</p>
+        </div>
+        <Button href={detectorHref(unknownDomain)} variant="accent" size="lg">
+          Check {unknownDomain}
+        </Button>
+      </section>
+    )}
+
+    {q && total === 0 && !failed && !unknownDomain && (
+      <EmptyState
+        title={`Nothing matches “${q}”`}
+        body="Check the spelling, or try one shorter word. If it is a store, type its web address and we will check it live."
+      >
+        <Button href="/theme-detector" variant="primary">
+          Check a store
+        </Button>
+      </EmptyState>
+    )}
+
+    {best && (
+      <section class="best" aria-label="Best match">
+        <a href={best.href} class="best__link" tabindex="-1" aria-hidden="true">
+          <Shot
+            src={best.thumbnail!.src}
+            width={best.thumbnail!.width}
+            height={best.thumbnail!.height}
+            device="desktop"
+            alt=""
+            ratio="16 / 10"
+            eager
+          />
+        </a>
+        <div class="best__text">
+          <p class="best__kind">{KIND[best.kind].one}</p>
+          <h2 class="display-md">
+            <a href={best.href}>{best.title}</a>
+          </h2>
+          {best.subtitle && <p class="best__sub">{best.subtitle}</p>}
+          <Button href={best.href} variant="primary" size="lg">
+            {best.kind === 'store'
+              ? 'See its pages, theme and apps'
+              : 'See the theme and who uses it'}
+          </Button>
+        </div>
+      </section>
+    )}
+
+    {tools.length > 0 && !type && (
+      <ul class="srch__tools srch__tools--found" role="list">
+        {tools.map((t) => (
+          <li>
+            <a href={t.href}>
+              <Icon name={t.icon} size={22} />
+              <span>
+                <strong>{t.title}</strong>
+                {t.about}
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    )}
+
+    {type && shown.length === 0 && total > 0 && (
+      <EmptyState title={`No ${KIND[type].many.toLowerCase()} match “${q}”`}>
+        <Button href={searchHref(q)} variant="secondary">
+          See all results
+        </Button>
+      </EmptyState>
+    )}
+
+    {shown.length > 0 && (
+      <div class="srch__groups">
+        {shown.map((g, gi) => {
+          const info = KIND[g.kind];
+          const rows = type ? g.items : g.items.slice(0, PREVIEW);
+          return (
+            <section
+              class="rgroup"
+              id={`results-${g.kind}`}
+              aria-labelledby={`results-${g.kind}-title`}
+            >
+              <div class="rgroup__head">
+                <h2 class="h2" id={`results-${g.kind}-title`}>
+                  {info.many}
+                </h2>
+                {!type && g.items.length > PREVIEW ? (
+                  <a href={searchHref(q, g.kind)} class="rgroup__all link">
+                    Show all {countOf(g.count)}
+                  </a>
+                ) : (
+                  <a href={info.href} class="rgroup__all link">
+                    {info.all}
+                  </a>
+                )}
+              </div>
+              <ul class="rgroup__list" role="list">
+                {rows.map((hit, i) => (
+                  <SearchHitRow hit={hit} words={words} eager={gi === 0 && i < 6} />
+                ))}
+              </ul>
+              {type && g.count >= LIMIT && (
+                <p class="rgroup__foot">
+                  These are the first {LIMIT}. Add a word to narrow it down, or{' '}
+                  <a class="link" href={info.href}>
+                    browse the full list
+                  </a>
+                  .
+                </p>
+              )}
+            </section>
+          );
+        })}
+      </div>
+    )}
+
+    {popular.length > 0 && (
+      <div class="srch__start">
+        {!q && (
+          <ul class="srch__tools" role="list" aria-label="Tools">
+            {START.map((t) => (
+              <li>
+                <a href={t.href}>
+                  <Icon name={t.icon} size={22} />
+                  <span>
+                    <strong>{t.title}</strong>
+                    {t.about}
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+        {jobs.length > 0 && (
+          <section aria-labelledby="srch-jobs">
+            <h2 id="srch-jobs" class="h2">
+              Find an app by the job it does
+            </h2>
+            <ul class="srch__jobs" role="list">
+              {jobs.map((j) => (
                 <li>
-                  <Chip href={searchHref(p)} size="sm">
-                    {p}
-                  </Chip>
+                  <Chip href={j.href}>{j.title}</Chip>
                 </li>
               ))}
+              <li>
+                <a class="link" href="/apps/categories">
+                  All jobs
+                </a>
+              </li>
             </ul>
-          </div>
+          </section>
         )}
-      </aside>
-    </div>
+        {picks.map((g, gi) => (
+          <section class="rgroup" id={`results-${g.kind}`} aria-labelledby={`pop-${g.kind}`}>
+            <div class="rgroup__head">
+              <h2 class="h2" id={`pop-${g.kind}`}>
+                {g.kind === 'store'
+                  ? 'Well-known stores'
+                  : g.kind === 'theme'
+                    ? 'The most used themes'
+                    : 'The most used apps'}
+              </h2>
+              <a href={KIND[g.kind].href} class="rgroup__all link">
+                {KIND[g.kind].all}
+              </a>
+            </div>
+            <ul class="rgroup__list" role="list">
+              {g.items.map((hit) => (
+                <SearchHitRow hit={hit} words={[]} eager={gi === 0} />
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    )}
   </div>
 </BaseLayout>
 
 <style>
   .srch {
-    padding-bottom: var(--space-20);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-10);
+    padding-block: var(--space-6) var(--section-y);
   }
   .srch__head {
-    padding-top: var(--section-y-app);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    max-width: 860px;
   }
   .srch__title {
     overflow-wrap: anywhere;
   }
-  .srch__q {
-    color: var(--ink-2);
-  }
-  .srch__lede {
-    margin-top: var(--space-2);
-    color: var(--ink-3);
-    font-size: var(--text-body);
-  }
-  .srch__form {
-    margin-top: var(--space-6);
-  }
-  /* The header lines up with the results column (the aside sits beside the results only). */
   @media (min-width: 1024px) {
-    .srch__head {
-      max-width: calc(100% - 280px - var(--space-12));
-    }
-  }
-  .srch__head :global(.srch__tabs) {
-    margin-top: var(--space-6);
-  }
-
-  .srch__body {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-12);
-    margin-top: var(--space-8);
-  }
-  @media (min-width: 1024px) {
-    .srch__body {
-      grid-template-columns: minmax(0, 1fr) 280px;
-      gap: var(--space-12);
-      align-items: start;
-    }
-    .srch__aside {
-      position: sticky;
-      top: calc(var(--header-h) + var(--space-6));
+    .srch {
+      gap: var(--space-14);
+      padding-top: var(--space-10);
     }
   }
 
-  /* Result groups: one panel per kind. */
-  .srch__groups {
+  /* An address we do not know, checked live */
+  .srch__check {
     display: flex;
     flex-direction: column;
     gap: var(--space-5);
+    padding: var(--space-6);
+    border-radius: var(--radius-card);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+  .srch__check h2 {
+    overflow-wrap: anywhere;
+  }
+  .srch__check p {
+    margin-top: var(--space-1);
+    color: var(--ink-2);
+    font-size: var(--text-body);
+  }
+  .srch__check :global(.btn) {
+    max-width: 100%;
+    align-self: flex-start;
+  }
+  @media (min-width: 768px) {
+    .srch__check {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      padding: var(--space-8);
+    }
+    .srch__check :global(.btn) {
+      flex: none;
+      align-self: center;
+    }
+  }
+
+  /* The exact match, large */
+  .best {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-5);
+  }
+  .best__kind {
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+  }
+  .best__text h2 {
+    margin-top: var(--space-1);
+    overflow-wrap: anywhere;
+  }
+  .best__text h2 a:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.14em;
+  }
+  .best__sub {
+    margin-top: var(--space-2);
+    color: var(--ink-2);
+    font-size: var(--text-lead);
+  }
+  .best__text :global(.btn) {
+    margin-top: var(--space-6);
+  }
+  @media (min-width: 768px) {
+    .best {
+      grid-template-columns: minmax(0, 560px) minmax(0, 1fr);
+      gap: var(--space-10);
+      align-items: center;
+    }
+  }
+
+  /* Tools */
+  .srch__tools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    border-top: 1px solid var(--line);
+  }
+  .srch__tools a {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-height: 72px;
+    padding-block: var(--space-3);
+    border-bottom: 1px solid var(--line);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .srch__tools strong {
+    display: block;
+    color: var(--ink);
+    font-size: var(--text-body);
+    font-weight: var(--weight-semibold);
+  }
+  .srch__tools a:hover strong {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .srch__tools a :global(svg) {
+    flex: none;
+    color: var(--ink);
+  }
+  @media (min-width: 768px) {
+    .srch__tools {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      column-gap: var(--space-8);
+    }
+  }
+
+  /* Result groups */
+  .srch__groups,
+  .srch__start {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-12);
   }
   .rgroup {
-    border-radius: var(--radius-card);
-    background: var(--surface);
-    box-shadow:
-      inset 0 0 0 1px var(--line),
-      var(--shadow-xs),
-      var(--highlight);
     scroll-margin-top: calc(var(--header-h) + var(--space-6));
   }
   .rgroup__head {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     justify-content: space-between;
     gap: var(--space-4);
-    min-height: 48px;
-    padding: var(--space-2) var(--space-4);
-    border-bottom: 1px solid var(--line);
-  }
-  .rgroup__title {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    font-size: var(--text-ui);
-    font-weight: var(--weight-semibold);
-  }
-  .rgroup__count {
-    display: inline-flex;
-    align-items: center;
-    height: 18px;
-    padding: 0 6px;
-    border-radius: var(--radius-pill);
-    background: var(--surface-2);
-    color: var(--ink-3);
-    font-size: var(--text-2xs);
-    font-weight: var(--weight-medium);
+    margin-bottom: var(--space-3);
   }
   .rgroup__all {
     flex: none;
-    color: var(--ink-2);
-    font-size: var(--text-sm);
+    padding-block: 10px;
+    font-size: var(--text-ui);
     font-weight: var(--weight-medium);
-    white-space: nowrap;
-    transition: color var(--dur-fast) var(--ease-out);
-  }
-  .rgroup__all:hover {
-    color: var(--ink);
-  }
-  .rgroup__all span {
-    display: inline-block;
-    transition: transform var(--dur-base) var(--ease-out);
-  }
-  .rgroup__all:hover span {
-    transform: translateX(2px);
   }
   .rgroup__list {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: var(--space-1-5);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1) var(--space-8);
   }
-  .rgroup__foot {
-    padding: var(--space-3) var(--space-4);
-    border-top: 1px solid var(--line);
-    color: var(--ink-3);
-    font-size: var(--text-sm);
-  }
-  .rgroup__foot a,
-  .aside__asof a {
-    color: var(--ink-2);
-    text-decoration: underline;
-    text-decoration-color: var(--line-strong);
-    text-underline-offset: 0.2em;
-  }
-
-  /* Popular searches + empty states */
-  .srch__start {
-    margin-bottom: var(--space-8);
-  }
-  .srch__pills {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    margin-top: var(--space-3);
-  }
-  .srch__ways {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-  }
-  .srch__popular {
-    margin-top: var(--space-12);
-  }
-  .srch__h2 {
-    font-size: var(--text-h3);
-    font-weight: var(--weight-semibold);
-    letter-spacing: -0.015em;
-  }
-  .srch__popular .srch__pills {
-    margin-bottom: var(--space-6);
-  }
-
-  /* Aside */
-  .srch__aside {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-6);
-  }
-  .aside__block {
-    padding-top: var(--space-4);
-    border-top: 1px solid var(--line);
-  }
-  .aside__text {
-    margin-top: var(--space-2);
-    color: var(--ink-2);
-    font-size: var(--text-sm);
-    line-height: 1.55;
-  }
-  .aside__kbd {
-    display: none;
-  }
-  @media (hover: hover) and (pointer: fine) {
-    .aside__kbd {
-      display: block;
+  @media (min-width: 768px) {
+    .rgroup__list {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
-  .aside__combo {
-    display: inline-flex;
-    gap: 3px;
+  @media (min-width: 1100px) {
+    .rgroup__list {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
   }
-  .aside__asof {
+  .rgroup__foot {
+    margin-top: var(--space-5);
     color: var(--ink-3);
-    font-size: var(--text-xs);
+    font-size: var(--text-ui);
+  }
+  .srch__jobs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-4);
+  }
+  .srch__jobs li:last-child {
+    margin-left: var(--space-2);
+  }
+  @media (pointer: coarse) {
+    .srch__jobs :global(.chip) {
+      min-height: 44px;
+    }
   }
 </style>

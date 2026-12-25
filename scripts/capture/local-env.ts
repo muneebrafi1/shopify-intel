@@ -29,6 +29,10 @@ export function d1Adapter(d1: D1Database): Db {
       statements.length
         ? (await d1.batch(statements.map((s) => bind(s.sql, s.params)))).map((r) => meta(r.meta))
         : [],
+    allBatch: async <Row>(statements: readonly Statement[]) =>
+      statements.length
+        ? (await d1.batch<Row>(statements.map((s) => bind(s.sql, s.params)))).map((r) => r.results)
+        : [],
   };
 }
 

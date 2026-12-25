@@ -1,3 +1,4 @@
+import type { SectionType } from '../../lib/taxonomy.ts';
 import type { Db } from '../db/types.ts';
 
 /**
@@ -160,6 +161,39 @@ const STORE_SIMILAR = [
   FROM ranked WHERE rn <= 8 AND score >= 2`,
 ];
 
+/** Other words people use for a section, so "menu" finds the header. Letters and spaces only. */
+const SECTION_WORDS: Partial<Record<SectionType, string>> = {
+  'announcement-bar': 'top bar promo banner strip',
+  header: 'menu nav navbar navigation mega menu',
+  footer: 'bottom links legal',
+  hero: 'banner above the fold cover',
+  slideshow: 'carousel slider hero banner',
+  'image-with-text': 'split feature brand story about us',
+  'logo-list': 'as seen in press brands partners',
+  'featured-collection': 'best sellers bestsellers product carousel',
+  'collection-list': 'categories shop by category',
+  'collection-header': 'collection banner category page',
+  filters: 'facets sort sorting',
+  'product-grid': 'product cards collection page category page',
+  upsell: 'cross sell related products recommendations bundle frequently bought together',
+  'product-gallery': 'product images photos product page',
+  'buy-box': 'add to cart button variants swatches size picker product page product form',
+  'product-details': 'description tabs accordion specs size guide product page',
+  reviews: 'ratings stars',
+  testimonials: 'quotes customers',
+  'ugc-gallery': 'instagram tiktok shoppable video feed',
+  'trust-badges': 'guarantee payment icons usp benefits',
+  newsletter: 'email sms signup sign up subscribe form popup',
+  loyalty: 'rewards points referral',
+  'rich-text': 'text statement paragraph',
+  faq: 'questions answers accordion help',
+  'blog-posts': 'articles journal news',
+};
+const SECTION_WORDS_SQL = `CASE t.slug ${Object.entries(SECTION_WORDS)
+  .map(([slug, words]) => `WHEN '${slug}' THEN ' ${words}'`)
+  .join(' ')} ELSE '' END`;
+
+/** Subtitles are shown as they are: plain phrases joined with commas. */
 const SEARCH_INDEX = [
   `DELETE FROM search_index`,
   `INSERT INTO search_index (kind, ref, title, subtitle, keywords, boost)
@@ -173,7 +207,7 @@ const SEARCH_INDEX = [
         THEN 'Custom theme'
       WHEN lower(trim(s.current_theme_name, ' /')) LIKE '% theme' THEN trim(s.current_theme_name, ' /')
       ELSE s.current_theme_name || ' theme'
-    END || ' · ' || s.app_count || CASE WHEN s.app_count = 1 THEN ' app' ELSE ' apps' END,
+    END || ', ' || s.app_count || CASE WHEN s.app_count = 1 THEN ' app' ELSE ' apps' END,
     trim(s.domain || ' ' || COALESCE(sc.name, '') || ' ' || COALESCE(th.name, '') || ' ' || COALESCE(th.slug, '')),
     s.is_curated * 1000 + s.app_count
   FROM stores s
@@ -182,14 +216,14 @@ const SEARCH_INDEX = [
   WHERE s.status = 'active'`,
   `INSERT INTO search_index (kind, ref, title, subtitle, keywords, boost)
   SELECT 'theme', t.slug, t.name,
-    COALESCE('by ' || t.vendor, 'Theme') || ' · ' || COALESCE(t.price_label, 'Price unknown'),
+    COALESCE('by ' || t.vendor, 'Theme') || COALESCE(', ' || t.price_label, ''),
     COALESCE(t.vendor, '') || ' ' || t.slug,
     COALESCE(ts.store_count, 0)
   FROM themes t LEFT JOIN theme_stats ts ON ts.theme_id = t.id
   WHERE t.status = 'active'`,
   `INSERT INTO search_index (kind, ref, title, subtitle, keywords, boost)
   SELECT 'app', a.slug, a.name,
-    COALESCE(a.developer, 'App') || COALESCE(' · ' || c.name, ''),
+    COALESCE(c.name || ' app', 'App') || COALESCE(' by ' || a.developer, ''),
     a.short_name || ' ' || COALESCE(a.developer, '') || ' ' || COALESCE(c.name, '') || ' ' || a.slug || ' ' || COALESCE(a.app_store_handle, ''),
     COALESCE(st.store_count, 0)
   FROM apps a
@@ -204,19 +238,20 @@ const SEARCH_INDEX = [
   FROM app_categories c LEFT JOIN apps a ON a.category_id = c.id AND a.status = 'active'
   GROUP BY c.id`,
   `INSERT INTO search_index (kind, ref, title, subtitle, keywords, boost)
-  SELECT 'section-type', t.slug, t.name, t.group_name, t.description,
+  SELECT 'section-type', t.slug, t.name, t.description,
+    t.group_name || ' ' || t.description || ${SECTION_WORDS_SQL},
     (SELECT COUNT(*) FROM sections s JOIN stores st ON st.id = s.store_id AND st.status = 'active'
       WHERE s.section_type = t.slug AND s.is_current = 1)
   FROM section_types t`,
   `INSERT INTO search_index (kind, ref, title, subtitle, keywords, boost)
-  SELECT 'teardown', td.slug, td.title, 'Teardown · ' || COALESCE(s.name, s.domain),
+  SELECT 'teardown', td.slug, td.title, 'Teardown of ' || COALESCE(s.name, s.domain),
     COALESCE(td.dek, '') || ' ' || s.domain,
     500
   FROM teardowns td JOIN stores s ON s.id = td.store_id AND s.status = 'active'
   WHERE td.published_at IS NOT NULL`,
   `INSERT INTO search_index (kind, ref, title, subtitle, keywords, boost)
   SELECT 'vendor', t.vendor_slug, MIN(t.vendor),
-    'Theme vendor · ' || COUNT(*) || CASE WHEN COUNT(*) = 1 THEN ' theme' ELSE ' themes' END,
+    COUNT(*) || CASE WHEN COUNT(*) = 1 THEN ' theme' ELSE ' themes' END,
     GROUP_CONCAT(t.name, ' '),
     COUNT(*) * 10
   FROM themes t WHERE t.vendor_slug IS NOT NULL AND t.status = 'active'

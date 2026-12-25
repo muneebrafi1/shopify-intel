@@ -3,7 +3,7 @@
  * read precomputed JSON from R2 (and Cache API) instead of live D1. /api/v1 and MCP keep using
  * live D1. A miss falls back to the live query.
  *
- * Objects live at page-cache/<version>/<method>/<key>.json. version is the catalog data_version
+ * Objects live at page-cache/v<schema>-<version>/<method>/<key>.json. version is the catalog data_version
  * written by scripts/ops/rebuild-page-cache.ts into page-cache/manifest.json.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -17,6 +17,12 @@ import { applyStoreDisplayNames } from '../lib/format.ts';
 import { applySectionLeadCuration } from '../lib/section-leads.ts';
 
 const MANIFEST_KEY = 'page-cache/manifest.json';
+/**
+ * Bump when a response shape changes. Objects written for an older shape are then ignored and
+ * pages read live D1 until `npm run ops:page-cache` has run again, instead of crashing on a
+ * missing field.
+ */
+export const PAGE_CACHE_SCHEMA = 2;
 const CACHE_ORIGIN = 'https://page-cache.vitrine.internal';
 // Cache API keys include the worker build so in-place R2 refreshes at the same
 // data_version are picked up on deploy instead of serving a 1-hour stale envelope.
@@ -106,7 +112,7 @@ function cyrb64(str: string, seed = 0): string {
 }
 
 export function r2ObjectKey(version: string, type: string, key: string): string {
-  return `page-cache/${version}/${type}/${safeCacheKey(key)}.json`;
+  return `page-cache/v${PAGE_CACHE_SCHEMA}-${version}/${type}/${safeCacheKey(key)}.json`;
 }
 
 let manifestMemo: { at: number; value: Promise<PageCacheManifest | null> } | null = null;
@@ -223,7 +229,7 @@ export function withPageCache(inner: ApiClient, media: () => MediaStore | null):
           ),
         ),
       );
-    }) as ApiClient[typeof method];
+    }) as never;
   }
   return client;
 }

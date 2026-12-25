@@ -88,10 +88,12 @@ export function coerceFields(
     const base = baseType(field as z.ZodType);
     const last = values[values.length - 1] ?? '';
     if (base instanceof z.ZodArray) {
-      out[key] = values
+      const items = values
         .flatMap((v) => v.split(','))
         .map((v) => v.trim())
         .filter(Boolean);
+      const numeric = baseType(base.element as z.ZodType) instanceof z.ZodNumber;
+      out[key] = numeric ? items.map(Number) : items;
     } else if (base instanceof z.ZodNumber) {
       out[key] = Number(last); // NaN fails validation with a clear message
     } else if (base instanceof z.ZodBoolean) {

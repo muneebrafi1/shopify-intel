@@ -1,0 +1,191 @@
+---
+/**
+ * "Pick X if you want ...": one column per side, each reason with the number behind it. A side
+ * without a reason says so and shows how its listing describes it, never an invented advantage.
+ */
+import AffiliateCta from '~/components/domain/AffiliateCta.astro';
+import Icon from '~/components/ui/Icon.astro';
+import type { Cta } from '~/server/api/v1/types';
+import type { Verdict } from './verdict';
+
+interface SideInfo {
+  name: string;
+  href: string;
+  cta: Cta | null;
+  ctaLabel: string;
+  tagline: string | null;
+}
+interface Props {
+  verdict: Verdict;
+  a: SideInfo;
+  b: SideInfo;
+}
+const { verdict, a, b } = Astro.props;
+const sides = [
+  { side: 'a', info: a, reasons: verdict.a, other: b.name },
+  { side: 'b', info: b, reasons: verdict.b, other: a.name },
+];
+---
+
+<div class="vd" id="verdict">
+  {sides.map(({ side, info, reasons, other }) => (
+    <section class={`vd__side vd__side--${side}`} aria-labelledby={`pick-${side}`}>
+      {reasons.length > 0 ? (
+        <>
+          <h2 class="h2" id={`pick-${side}`}>
+            Pick {info.name} if you want
+          </h2>
+          <ul class="vd__list">
+            {reasons.map((r) => (
+              <li>
+                <Icon name="check" size={18} />
+                <p>
+                  <strong>{r.want}</strong>
+                  <span>{r.fact}</span>
+                </p>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <>
+          <h2 class="h2" id={`pick-${side}`}>
+            Nothing we counted puts {info.name} ahead
+          </h2>
+          <p class="vd__none">
+            That is not a verdict on its quality. On price, rating, use and listed features, we
+            found no point where it beats {other}.
+            {info.tagline &&
+              ` Its own listing describes it as “${info.tagline.replace(/[.…]+$/, '')}”.`}
+          </p>
+        </>
+      )}
+      <div class="vd__actions">
+        {info.cta && (
+          <AffiliateCta
+            href={info.cta.href}
+            label={info.ctaLabel}
+            isAffiliate={info.cta.is_affiliate}
+            size="md"
+          />
+        )}
+        <a class="vd__more" href={info.href}>
+          {info.name} in detail
+        </a>
+      </div>
+    </section>
+  ))}
+</div>
+
+<style>
+  .vd {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vd__side {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding-block: var(--space-6);
+  }
+  .vd__side--b {
+    border-top: 1px solid var(--line);
+  }
+  .vd__list {
+    display: grid;
+    gap: var(--space-4);
+    margin-top: var(--space-4);
+  }
+  .vd__list li {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+  .vd__list :global(.icon) {
+    margin-top: 3px;
+  }
+  .vd__list strong {
+    display: block;
+    font-size: var(--text-h4);
+    font-weight: var(--weight-semibold);
+    line-height: 1.35;
+  }
+  .vd__list strong::first-letter {
+    text-transform: uppercase;
+  }
+  .vd__list span {
+    display: block;
+    margin-top: 2px;
+    max-width: 56ch;
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+    line-height: 1.5;
+  }
+  .vd__none {
+    margin-top: var(--space-3);
+    max-width: 56ch;
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    line-height: 1.55;
+  }
+  .vd__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-2) var(--space-5);
+    margin-top: var(--space-6);
+  }
+  /* The disclosure under an affiliate button wraps at the button's width. */
+  .vd__actions :global(.cta) {
+    width: min-content;
+  }
+  .vd__more {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: var(--weight-strong);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.25em;
+  }
+  .vd__more:hover {
+    text-decoration-color: currentColor;
+    text-decoration-thickness: 2px;
+  }
+  @media (min-width: 768px) {
+    .vd {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .vd__side {
+      padding-block: var(--space-8);
+    }
+    .vd {
+      column-gap: var(--space-6);
+    }
+    .vd__side--b {
+      position: relative;
+      border-top: 0;
+    }
+    .vd__side--b::before {
+      content: '';
+      position: absolute;
+      inset: 0 auto 0 calc(var(--space-6) / -2);
+      border-left: 1px solid var(--line);
+    }
+    .vd__actions {
+      margin-top: auto;
+      padding-top: var(--space-6);
+    }
+    .vd__more {
+      min-height: 40px;
+    }
+  }
+  @media (min-width: 1024px) {
+    .vd {
+      column-gap: var(--space-8);
+    }
+    .vd__side--b::before {
+      left: calc(var(--space-8) / -2);
+    }
+  }
+</style>

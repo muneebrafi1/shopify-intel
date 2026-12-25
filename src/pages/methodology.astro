@@ -1,311 +1,413 @@
 ---
 /**
- * How detection, numbers, dates and screenshots work. Linked from every SourceNote
- * ("How we detect") and from the capture-preview notice (#screenshots).
+ * How we check stores. Plain answers first (where stores come from, how a theme and an app are
+ * recognised, what we can't see, how fresh it is, how to correct us), then the detail.
+ *
+ * Linked from the crawler's user agent (#crawler), the capture notice (#screenshots), the API's
+ * source records and every "How we check" link: keep those anchors.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
-import Stat from '~/components/ui/Stat.astro';
-import StatList from '~/components/ui/StatList.astro';
-import SourceNote from '~/components/ui/SourceNote.astro';
+import Button from '~/components/ui/Button.astro';
 import DocShell from '~/components/static/DocShell.astro';
 import AsideCard from '~/components/static/AsideCard.astro';
-import SlicedPlate from '~/components/static/SlicedPlate.astro';
+import CodeBlock from '~/components/static/CodeBlock.astro';
+import TaggedPage from '~/components/static/TaggedPage.astro';
 import { CONTACT, SITE_NAME } from '~/config/site';
 import { formatCount, formatDate } from '~/lib/format';
+import { ROBOTS_TOKEN } from '~/lib/robots';
 import { loadMeta } from '~/components/static/meta';
 import { LEGAL_UPDATED } from '~/components/static/content';
-const BOT_NAME = `${SITE_NAME}Bot`;
 
 const meta = await loadMeta();
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 
 const scanned = meta?.counts.stores_scanned ?? null;
-const scannedPhrase = scanned ? `${formatCount(scanned)} scanned stores` : 'our scanned stores';
+const picked = meta?.counts.stores_curated ?? null;
+const storesPhrase = scanned ? `${formatCount(scanned)} stores` : 'the stores we checked';
+const pickedPhrase = picked ? `${formatCount(picked)} of them` : 'many of them';
+const themes = meta?.counts.themes ?? null;
 const asOf = meta ? formatDate(meta.data_as_of) : null;
 const rules = meta?.rules_version ?? null;
-const checkedFrom = meta?.app_store_checked.from ?? null;
-const checkedTo = meta?.app_store_checked.to ?? null;
-const checkedRange =
-  checkedFrom && checkedTo
-    ? checkedFrom === checkedTo
-      ? formatDate(checkedTo)
-      : `${formatDate(checkedFrom)} – ${formatDate(checkedTo)}`
-    : null;
+const range = (from: string | null | undefined, to: string | null | undefined) =>
+  !from || !to
+    ? null
+    : from === to
+      ? `on ${formatDate(to)}`
+      : `between ${formatDate(from)} and ${formatDate(to)}`;
+const listingsRead = range(meta?.app_store_checked.from, meta?.app_store_checked.to);
+const themeStoreRead = meta?.theme_store_checked ? formatDate(meta.theme_store_checked) : null;
 
-const crawlOn = meta?.crawl_last_at ? formatDate(meta.crawl_last_at) : null;
-const themeStoreChecked = meta?.theme_store_checked ? formatDate(meta.theme_store_checked) : null;
+// The scheduled crawler opens one store every ten minutes (wrangler.jsonc `triggers`).
+const crawledOn = meta?.crawl_last_at ? formatDate(meta.crawl_last_at) : null;
+const CRAWLS_PER_DAY = 24 * 6;
+const roundDays = scanned ? Math.ceil(scanned / CRAWLS_PER_DAY) : null;
+
+const TITLE = 'How we check stores';
+const DESCRIPTION = `How ${SITE_NAME} recognises the theme and apps on a Shopify store, where the stores come from, how fresh the data is, and what we can’t see from outside.`;
 
 const toc = [
-  { id: 'what-we-look-at', label: 'What we look at' },
-  { id: 'detection', label: 'How detection works' },
+  { id: 'stores', label: 'Where the stores come from' },
+  { id: 'detection', label: 'How we recognise a theme' },
+  { id: 'apps', label: 'How we recognise an app' },
+  { id: 'limits', label: 'What we can’t see' },
+  { id: 'dates', label: 'How fresh the data is' },
+  { id: 'corrections', label: 'If we got something wrong' },
   { id: 'numbers', label: 'What the numbers mean' },
-  { id: 'dates', label: 'Dates and history' },
-  { id: 'screenshots', label: 'Screenshots' },
-  { id: 'app-store', label: 'App Store and Theme Store facts' },
+  { id: 'screenshots', label: 'Captures and sections' },
+  { id: 'app-store', label: 'Prices, ratings and features' },
+  { id: 'crawler', label: 'Our crawler' },
   { id: 'never', label: 'What we never do' },
-  { id: 'corrections', label: 'Corrections and removal' },
+];
+
+const SIGNS: { see: string; means: string }[] = [
+  {
+    see: 'static.klaviyo.com',
+    means: 'A script loaded from an address that only Klaviyo uses.',
+  },
+  {
+    see: 'shopify://apps/judgeme/blocks/…',
+    means: 'A block that Judge.me added to the page. Shopify writes the app’s name next to it.',
+  },
+  {
+    see: 'cdn.shopify.com/extensions/…/gorgias-31/…',
+    means: 'A file that belongs to the Gorgias app extension.',
+  },
+];
+
+const site = Astro.site ?? Astro.url;
+const jsonLd = [
+  {
+    '@type': 'TechArticle',
+    headline: TITLE,
+    description: DESCRIPTION,
+    url: new URL('/methodology', site).href,
+    dateModified: LEGAL_UPDATED,
+    author: { '@type': 'Organization', name: SITE_NAME, url: new URL('/', site).href },
+  },
+  {
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: new URL('/', site).href },
+      {
+        '@type': 'ListItem',
+        position: 2,
+        name: TITLE,
+        item: new URL('/methodology', site).href,
+      },
+    ],
+  },
 ];
 ---
 
 <BaseLayout
-  title="Methodology"
-  description={`How ${SITE_NAME} detects themes and apps on public Shopify storefronts, what every number means, how screenshots are made, and what we never estimate.`}
-  jsonLd={{
-    '@type': 'TechArticle',
-    headline: 'Methodology',
-    description:
-      'How themes and apps are detected on public Shopify storefronts, and what the numbers mean.',
-    ...(meta ? { dateModified: meta.data_as_of } : {}),
-  }}
+  title={`${TITLE}: themes, apps and numbers`}
+  description={DESCRIPTION}
+  jsonLd={jsonLd}
   canonical="/methodology"
 >
   <DocShell
-    title="Methodology"
-    eyebrow="How it works"
-    lede="Where our data comes from, what each number means and where it falls short. If something looks wrong, tell us."
-    byline="Editorial team"
+    title={TITLE}
+    lede="We open a store’s public pages, read what they load, and write down the theme and apps we recognise. This page says how, and where it goes wrong."
     updated={LEGAL_UPDATED}
     toc={toc}
     current="/methodology"
   >
-    <Fragment slot="head">
-      {meta && (
-        <div class="method-strip">
-          <StatList columns={3} boxed>
-            <Stat value={formatCount(meta.counts.stores_scanned)} label="Stores scanned" />
-            <Stat value={asOf ?? '—'} label="Data as of" />
-            <Stat value={rules ?? 'Not recorded'} label="Detection rules" />
-          </StatList>
-          <SourceNote source={meta.source.label} href="" force />
-        </div>
-      )}
-    </Fragment>
+    <ul slot="summary">
+      <li>
+        <strong>Public pages only</strong> We see what any shopper sees. We never sign in, never buy
+        anything and never touch a store’s admin.
+      </li>
+      <li>
+        <strong>It is a sample</strong> Our shares are of {storesPhrase} we checked, mostly
+        well-known brands. They are not shares of all of Shopify.
+      </li>
+      <li>
+        <strong>“Not seen” is not “not used”</strong> Apps that work behind the scenes leave no
+        trace on the page, so we miss them.
+      </li>
+      <li>
+        <strong>No guesses</strong> We never estimate revenue, traffic or sales, for any store.
+      </li>
+    </ul>
 
-    <Fragment slot="summary">
-      <ul>
-        <li>
-          We read public storefront pages only, slowly, and we respect <code>robots.txt</code>.
-        </li>
-        <li>
-          Themes come from the theme metadata a storefront publishes; apps from the scripts and
-          assets they load.
-        </li>
-        <li>
-          Shares are of <strong>{scannedPhrase}</strong>, not of all Shopify stores. That set is
-          biased towards Theme Store examples.
-        </li>
-        <li>We never estimate revenue, traffic or sales.</li>
-      </ul>
-    </Fragment>
-
-    <h2 id="what-we-look-at">What we look at</h2>
+    <h2 id="stores">Where the stores come from</h2>
     <p>
-      Our crawler opens the same pages any shopper can: the home page, a collection and a product,
-      in a real browser. It never adds anything to a cart, never signs in, never enters a
-      password-protected store, never goes through checkout and never touches a store’s admin.
+      The list began with the example stores that the Shopify Theme Store shows for each theme. Then
+      we added brands by hand, industry by industry. Today it holds {storesPhrase}, and{' '}
+      {pickedPhrase} are hand-picked: sorted by industry, with page captures.
     </p>
+    <p>It is not a random sample, and it leans in three ways you should know about:</p>
     <ul>
       <li>
-        It reads each store’s <code>robots.txt</code> first and skips any page the file disallows.
+        <strong>Towards known brands.</strong> We pick stores worth looking at, so big and
+        well-designed shops are over-represented. Small new shops are nearly absent.
       </li>
       <li>
-        It works through stores one at a time with pauses between requests, so a scan is a light
-        load.
+        <strong>Towards stores that use apps.</strong> Many were picked because they are in English,
+        show which theme they run and use at least two apps. Expect app counts here to be higher
+        than on a typical store.
       </li>
       <li>
-        Stores that block automated visits are left alone; we don’t work around bot protection.
-      </li>
-      <li id="crawler">
-        It says who it is: every request carries <code>{BOT_NAME}</code> in its user agent, with a
-        link to this page. To keep it out, add a <code>User-agent: {BOT_NAME}</code> group with{' '}
-        <code>Disallow: /</code> to your <code>robots.txt</code>, or use the{' '}
-        <a href="/opt-out">removal form</a>.
+        <strong>Towards themes with long example lists.</strong> A theme with many example stores in
+        the Theme Store shows up more often here.
       </li>
     </ul>
     <p>
-      The list of stores to scan started from the example stores that the Shopify Theme Store shows
-      for each theme, plus notable stores we chose by hand. It is not a random sample of Shopify.
+      So when we say a theme runs on 8% of our hand-picked stores, that is what it means. It is a
+      good picture of what established brands choose. It is not market share.
     </p>
 
-    <h2 id="detection">How detection works</h2>
+    <h2 id="detection">How we recognise a theme</h2>
     <p>
-      Detection uses the rule set from StorePeek, our Chrome extension for inspecting Shopify
-      stores. The rules run on the HTML and network requests of each page.
+      Every store on a Shopify theme prints a small record about that theme in its page. Anyone can
+      see it with “View page source”. It looks like this:
     </p>
-    <h3>Themes</h3>
+    <CodeBlock
+      label="In the page source"
+      code={`Shopify.theme = {
+  "name": "Winter 26 live",
+  "schema_name": "Prestige",
+  "schema_version": "10.5.1",
+  "theme_store_id": 855
+}`}
+    />
     <p>
-      Every Shopify storefront publishes metadata about its live theme: a name, a Theme Store ID
-      when it came from the Theme Store, and usually a version. We match the ID and name against the
-      Theme Store catalogue. Themes renamed by the merchant are still matched by ID. Themes without
-      an ID that we can’t match are shown as <em>Custom theme</em> with the name the store gave it.
+      <code>name</code> is whatever the owner typed, so it is often useless on its own.{' '}
+      <code>theme_store_id</code> is the theme’s number in the Shopify Theme Store. We match that
+      number first, then the theme’s own name, so a renamed theme is still recognised. The version
+      comes from the same record, when it is there.
     </p>
-    <h3>Apps</h3>
     <p>
-      Apps leave signatures on the storefront: script and stylesheet URLs, app embed blocks, element
-      classes and global JavaScript objects. Each app in the rule set has one or more of these
-      signatures. An app counts as detected when at least one matches.
+      When neither matches a theme we know, we show the name the store gives, or{' '}
+      <em>Custom theme</em> when that name is only a working title.
+      {themes &&
+        ` We have a full page, with price and features, for ${formatCount(themes)} themes so far.`}
     </p>
-    <h3>Confidence</h3>
-    <p>
-      Signatures differ in strength. A script served from an app’s own domain is strong evidence; a
-      generic class name is weaker. Newer rules record a confidence level per detection.{' '}
-      {rules ? (
-        <>
-          The current data comes from a scan run with <strong>{rules}</strong> rules, which did not
-          record confidence, so detections are shown without a confidence label.
-        </>
-      ) : (
-        <>
-          The current data comes from an older scan that did not record confidence, so detections
-          are shown without a confidence label.
-        </>
-      )}
-      {crawlOn && <> Stores refreshed by our own crawl (latest on {crawlOn}) do record it.</>}
-    </p>
-    <h3>What detection can’t see</h3>
-    <ul>
-      <li>Apps that only work in the admin or the back office, with nothing on the storefront.</li>
-      <li>Apps that load only after a shopper interacts, or only at checkout.</li>
-      <li>Headless storefronts that don’t use a Shopify theme.</li>
-    </ul>
-    <p>So “not detected” means “we saw no signature”, not “not installed”.</p>
 
-    <h2 id="numbers">What the numbers mean</h2>
-    <p>Every number on the site has a source and a date next to it. This is what they mean.</p>
-    <div class="table-wrap method-table">
-      <table class="table">
+    <h2 id="apps">How we recognise an app</h2>
+    <p>
+      Apps that change what shoppers see have to load something: a script, a file, a block in the
+      page. Each leaves an address or a name behind, and we keep a list of which belongs to which
+      app. For example:
+    </p>
+    <div class="signs">
+      <table>
         <thead>
           <tr>
-            <th scope="col">Number</th>
-            <th scope="col">Meaning</th>
+            <th scope="col">What we find in the page</th>
+            <th scope="col">What it tells us</th>
           </tr>
         </thead>
         <tbody>
+          {SIGNS.map((s) => (
+            <tr>
+              <td>
+                <code>{s.see}</code>
+              </td>
+              <td>{s.means}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    <p>
+      One clear sign is enough. The list of signs comes from StorePeek, our own Chrome extension for
+      looking inside Shopify stores.
+    </p>
+
+    <h2 id="limits">What we can’t see</h2>
+    <ul>
+      <li>
+        <strong>Back-office apps.</strong> Accounting, stock, shipping labels: if nothing appears on
+        the storefront, there is nothing to find.
+      </li>
+      <li>
+        <strong>Apps that load late.</strong> Some appear only after a click, or only at checkout.
+      </li>
+      <li>
+        <strong>Apps that were just removed.</strong> One page load can miss an app, so we don’t
+        take an app off a store because a single check didn’t find it. A dropped app can stay listed
+        for a while.
+      </li>
+      <li>
+        <strong>How much of a theme was rewritten.</strong> We can tell that a store runs Dawn, not
+        how many hours a developer spent on it.
+      </li>
+      <li>
+        <strong>Stores without a theme.</strong> Some brands build their own front end on top of
+        Shopify. There is no theme to name.
+      </li>
+    </ul>
+
+    <h2 id="dates">How fresh the data is</h2>
+    <div class="fresh">
+      <table>
+        <tbody>
           <tr>
-            <td>Seen on N stores</td>
-            <td>Active stores in our scanned set where we currently detect it.</td>
-          </tr>
-          <tr>
-            <td>Share</td>
+            <th scope="row">Themes and apps on stores</th>
             <td>
-              Those stores divided by all active stores we scanned
-              {scanned ? ` (${formatCount(scanned)})` : ''}.
+              {asOf ? `Full scan on ${asOf}.` : 'The date of the scan is in the API.'}{' '}
+              {crawledOn && roundDays && (
+                <>
+                  Since then we open one store every ten minutes, so each comes round about every{' '}
+                  {roundDays} days. Last one: {crawledOn}.
+                </>
+              )}
             </td>
           </tr>
           <tr>
-            <td>Rank</td>
-            <td>Order within our scanned set, by stores. Labels, not market positions.</td>
-          </tr>
-          <tr>
-            <td>Rating, reviews, price</td>
+            <th scope="row">Page captures</th>
             <td>
-              Copied from the public App Store listing or Theme Store page, with the date we
-              checked.
+              Each store page shows the day its captures were taken. Sale banners stay in the
+              picture: that is how the page looked.
             </td>
           </tr>
           <tr>
-            <td>First seen, last seen</td>
-            <td>The first and the latest scan in which we detected it on that store.</td>
+            <th scope="row">App prices, ratings, reviews</th>
+            <td>
+              Read from the Shopify App Store {listingsRead ?? 'on the date each app page shows'}.
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">Theme features and presets</th>
+            <td>
+              Read from the Shopify Theme Store
+              {themeStoreRead ? ` on ${themeStoreRead}` : ''}.
+            </td>
           </tr>
         </tbody>
       </table>
     </div>
     <p>
-      <strong>Scan share is not market share.</strong> Because our list started from Theme Store
-      example stores, themes with long example lists show up more, and so do the apps their
-      merchants like. Read “Seen on 221 of 930 scanned stores” as exactly that.
+      We keep history. When a store changes theme, the old record is closed with its dates and a new
+      one starts, so “first seen” always means the first scan in which we saw it, not the day the
+      store installed it.
+    </p>
+    <p>
+      In a hurry? The <a href="/theme-detector">theme detector</a> reads a store now, instead of
+      showing you our last scan.
     </p>
 
-    <h2 id="dates">Dates and history</h2>
+    <h2 id="corrections">If we got something wrong</h2>
     <p>
-      Nothing is overwritten. Each detection has a <strong>first seen</strong> and a{' '}
-      <strong>last seen</strong> date. When a store changes theme or drops an app, we close the old
-      record and open a new one. That history is what will power “recently switched” views and
-      trends.
-    </p>
-    <p>
-      {asOf ? (
-        <>
-          The current data set is dated <strong>{asOf}</strong>. Pages show the date of the data
-          they use.
-        </>
-      ) : (
-        <>Pages show the date of the data they use.</>
-      )}
+      Tell us with the <a href="/opt-out?scope=details">correction form</a>, or write to{' '}
+      <a href={`mailto:${CONTACT.hello}`}>{CONTACT.hello}</a>. A wrong theme, a missing app, a store
+      in the wrong industry: a sentence is enough. If it is your store and you want it gone, the{' '}
+      <a href="/opt-out">same form</a> takes it down and deletes its captures.
     </p>
 
-    <h2 id="screenshots">Screenshots</h2>
+    <h2 id="numbers">What the numbers mean</h2>
+    <dl class="terms">
+      <div>
+        <dt>Stores running it</dt>
+        <dd>Live stores in our list where we currently see the theme or app.</dd>
+      </div>
+      <div>
+        <dt>Share</dt>
+        <dd>
+          Those stores divided by the group named next to the number: every store we checked
+          {scanned ? ` (${formatCount(scanned)})` : ''}, the hand-picked ones
+          {picked ? ` (${formatCount(picked)})` : ''}, or one industry among them.
+        </dd>
+      </div>
+      <div>
+        <dt>Rank</dt>
+        <dd>
+          The order by number of stores in our list. Equal counts share a rank. It is not a verdict
+          on quality.
+        </dd>
+      </div>
+      <div>
+        <dt>Rating, reviews, price</dt>
+        <dd>Copied from the public listing, unchanged, with the date we read it.</dd>
+      </div>
+      <div>
+        <dt>First seen, last seen</dt>
+        <dd>The first and the latest scan in which we saw it on that store.</dd>
+      </div>
+    </dl>
+
+    <h2 id="screenshots">Captures and sections</h2>
     <p>
-      For curated stores we capture full pages, top to bottom, for each page type (home, collection
-      and product) on desktop at 1440px wide and on mobile at 390px wide. Each capture is then
-      sliced into sections such as the header, hero, buy box, reviews and footer. Each section is
-      tagged with its type and, when we can tell, the app that renders it.
+      For hand-picked stores we take pictures of the home page, one collection and one product, on a
+      1440 pixel wide desktop screen and a 390 pixel wide phone. Each page is then cut into its
+      sections, and each section gets a name: header, hero, reviews, footer. When the page’s code
+      says which app draws a section, we name the app too.
     </p>
-    <SlicedPlate />
+    <TaggedPage domains={['thursdayboots.com', 'patou.com', 'youngla.com']} />
     <p>
-      Every capture shows the date it was taken. A store we haven’t captured yet shows a layout
-      preview instead: drawn from the sections we detected on that page, in the store’s colours, and
-      labelled as a preview. The detection data under it is real.
+      We close cookie banners and pop-ups before taking the picture, so you see the page. Very long
+      pages are cut off at the bottom. If a store has no capture yet, we show a drawn layout and say
+      that it is one.
     </p>
+    <h3 id="teardowns">Store teardowns</h3>
     <p>
-      Screenshots only show public pages, always name the store and link back to it. Store owners
-      can ask us to take them down.
+      A teardown is an article about one store, written from its scan and captures. Every note
+      points at a section you can see. Where the code doesn’t say which app draws something, the
+      article says so.
     </p>
 
-    <h2 id="teardowns">Teardowns</h2>
+    <h2 id="app-store">Prices, ratings and features</h2>
     <p>
-      A teardown is written from one store’s scan and captures: the theme and version, every app we
-      detect and the tracking pixels, with each note pinned to one section of a capture. Apps are
-      matched to sections from the page code; where an app could render in more than one place we
-      say so. We use no revenue, traffic or conversion estimates, and if the scan didn’t see
-      something, the teardown says so.
+      App facts (rating, number of reviews, price, developer, Built for Shopify) come from the app’s
+      public Shopify App Store listing. Theme facts (presets, features, version, reviews) come from
+      its Shopify Theme Store page. We copy them as published and don’t reweight them. Feature lists
+      are what the seller states, not something we tested.
     </p>
 
-    <h2 id="app-store">App Store and Theme Store facts</h2>
-    <p>
-      An app’s rating, review count, pricing, developer and Built for Shopify status are copied from
-      its public Shopify App Store listing
-      {checkedRange ? `, read ${checkedFrom === checkedTo ? 'on' : 'between'} ${checkedRange}` : ''}
-      . Each app page shows the date its listing was checked. We don’t adjust or reweight them.
+    <h2 id="crawler">Our crawler, and how to keep it out</h2>
+    <p id="what-we-look-at">
+      The program that visits stores says who it is: every request carries{' '}
+      <code>{ROBOTS_TOKEN}</code> in its user agent, with a link to this page. Before each visit it
+      reads the store’s <code>robots.txt</code> and skips any page the file disallows. It leaves
+      stores that block automated visits alone and doesn’t work around bot protection. It never
+      enters password-protected stores, never adds to a cart and never goes through checkout.
     </p>
     <p>
-      A theme’s presets, published feature list, current version and review summary come from its
-      public Shopify Theme Store page
-      {themeStoreChecked ? `, read on ${themeStoreChecked}` : ''}. Features are what the vendor
-      lists, not something we tested. The Theme Store publishes no style or industry tags, so we
-      show none rather than guess.
+      To keep it out of your store, add these two lines to your <code>robots.txt</code>:
+    </p>
+    <CodeBlock label="robots.txt" code={`User-agent: ${ROBOTS_TOKEN}\nDisallow: /`} />
+    <p>
+      That stops new visits. To take down what we already show, use the{' '}
+      <a href="/opt-out">removal form</a> as well. After a removal we keep only the domain, on a
+      block list, so the store never comes back.
+    </p>
+    <h3 id="detector">When a visitor checks a store</h3>
+    <p>
+      When someone enters an address in the <a href="/theme-detector">theme detector</a>, our server
+      opens that store’s public home page once, by the same rules and under the same name. We keep
+      the answer for a few hours so a popular store isn’t opened again and again, we don’t add the
+      store to our list, and we count checks per visitor with a one-way hash of the IP address to
+      stop abuse.
     </p>
 
     <h2 id="never">What we never do</h2>
     <ul>
       <li>Estimate a store’s revenue, orders, traffic or ad spend.</li>
-      <li>Guess best sellers or copy other tools’ estimates.</li>
+      <li>Name a store’s “best sellers”, or copy another tool’s estimates.</li>
       <li>Collect anything about a store’s shoppers.</li>
       <li>
-        Let an affiliate partnership change what we detect or how we rank. See the{' '}
+        Let a commission change what we detect or how we rank. See the{' '}
         <a href="/affiliate-disclosure">affiliate disclosure</a>.
       </li>
     </ul>
-
-    <h2 id="corrections">Corrections and removal</h2>
-    <p>
-      If we got something wrong, such as a theme, an app or a name, use the{' '}
-      <a href="/opt-out">removal form</a> and choose “Correct a detail”, or write to{' '}
-      <a href={`mailto:${CONTACT.hello}`}>{CONTACT.hello}</a>. If you own a store and want it gone,
-      the same form removes it from the site and deletes its screenshots. We keep only the domain on
-      a block list so the crawler never adds it back.
-    </p>
+    {rules && (
+      <p class="fine">
+        For the record: the full scan ran with detection rules version {rules}. The version, the
+        date and the source of every number are also in the <a href="/developers">API</a>.
+      </p>
+    )}
 
     <Fragment slot="aside">
-      <AsideCard title="Spotted a mistake?">
-        <p>Tell us what’s wrong and we’ll fix it in the next scan.</p>
-        <p>
-          <a href="/opt-out">Correct a detail</a>
-        </p>
+      <AsideCard title="Try it on a store">
+        <p>Enter any address and see its theme and apps, with the traces we found.</p>
+        <Button href="/theme-detector" variant="primary">
+          Check a store
+        </Button>
       </AsideCard>
-      <AsideCard title="Use the data">
+      <AsideCard title="Something wrong?">
         <p>
-          The same data is available as JSON. <a href="/developers">API & MCP</a>
+          One sentence is enough. <a href="/opt-out?scope=details">Correct a detail</a>
         </p>
       </AsideCard>
     </Fragment>
@@ -313,28 +415,83 @@ const toc = [
 </BaseLayout>
 
 <style>
-  .method-strip {
-    display: grid;
-    gap: var(--space-3);
-    margin-top: var(--space-8);
+  .signs table,
+  .fresh table {
+    table-layout: fixed;
+    font-size: var(--text-ui);
+    line-height: 1.5;
   }
-  .method-table {
-    margin-top: var(--space-4);
+  .signs :is(th, td),
+  .fresh :is(th, td) {
+    padding: var(--space-3) var(--space-5) var(--space-3) 0;
   }
-  .method-table td:first-child {
-    width: 34%;
-    color: var(--ink);
-    font-weight: var(--weight-medium);
+  .signs th {
+    color: var(--ink-3);
+    font-weight: var(--weight-regular);
   }
-  .method-table td {
-    height: auto;
-    padding-block: var(--space-3);
-    color: var(--ink-2);
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
-    vertical-align: top;
-  }
-  .method-table tbody tr:hover {
+  .signs code {
+    padding: 0;
     background: none;
+    box-shadow: none;
+    overflow-wrap: anywhere;
+  }
+  .fresh tr:first-child :is(th, td) {
+    border-top: 1px solid var(--line);
+  }
+  .fresh th {
+    width: 38%;
+    font-weight: var(--weight-strong);
+  }
+
+  .terms > div {
+    padding-block: var(--space-3);
+    border-top: 1px solid var(--line);
+  }
+  .terms > div:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+  .terms dt {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+  }
+  @media (min-width: 640px) {
+    .terms > div {
+      display: grid;
+      grid-template-columns: 38% minmax(0, 1fr);
+      column-gap: var(--space-5);
+    }
+  }
+  .fine {
+    margin-top: var(--space-6) !important;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+
+  @media (max-width: 639px) {
+    .signs thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+    }
+    :is(.signs, .fresh) :is(table, tbody, tr, th, td) {
+      display: block;
+      width: 100%;
+    }
+    :is(.signs, .fresh) tr {
+      padding-block: var(--space-3);
+      border-bottom: 1px solid var(--line);
+    }
+    .fresh tr:first-child {
+      border-top: 1px solid var(--line);
+    }
+    :is(.signs, .fresh) :is(th, td) {
+      padding: 0;
+      border: 0;
+    }
+    .fresh tr:first-child :is(th, td) {
+      border-top: 0;
+    }
   }
 </style>

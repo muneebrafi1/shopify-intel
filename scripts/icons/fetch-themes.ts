@@ -56,11 +56,11 @@ export function heroThumbUrl(html: string): string | null {
   const sized = html.match(
     /src="(https:\/\/cdn\.shopify\.com\/theme-store\/[a-z0-9]+\.(?:jpg|jpeg|png|webp))(?:\?[^"]*)?"[^>]*(?:width="1200"[^>]*height="800"|height="800"[^>]*width="1200")/i,
   );
-  if (sized) return `${sized[1].split('?')[0]}?width=800&quality=80`;
+  if (sized) return `${sized[1]!.split('?')[0]}?width=800&quality=80`;
   const any = html.match(
     /src="(https:\/\/cdn\.shopify\.com\/theme-store\/[a-z0-9]+\.(?:jpg|jpeg|png|webp))(?:\?width=(?!20\b)[^"]*)?"/i,
   );
-  return any ? `${any[1].split('?')[0]}?width=800&quality=80` : null;
+  return any ? `${any[1]!.split('?')[0]}?width=800&quality=80` : null;
 }
 
 async function get(url: string): Promise<Response> {
@@ -170,7 +170,7 @@ for (const [i, theme] of themes.entries()) {
 manifest.missing.themes = [
   ...new Set([
     ...missing,
-    ...seed.filter((t) => t.official_url && !manifest.themes[t.slug]).map((t) => t.slug),
+    ...seed.filter((t) => t.official_url && !manifest.themes?.[t.slug]).map((t) => t.slug),
   ]),
 ].sort();
 writeFileSync(MANIFEST, JSON.stringify(manifest, null, 1) + '\n');

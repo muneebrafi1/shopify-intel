@@ -1,12 +1,11 @@
 /**
  * Shared logic for the sections library pages (/sections and /sections/<type>): reading filter
  * params from the URL, building links that keep the other params, turning the API's facets into
- * the browse bar, the device switch and the sort menu, and resolving the search box to a filter.
+ * the browse bar and the device switch, and resolving the search box to a filter.
  * Filters are URL state, so everything here produces plain hrefs that work without JavaScript.
  */
-import type { FilterGroup, SortOption } from '~/components/ui/BrowseBar.astro';
+import type { FilterGroup } from '~/components/ui/BrowseBar.astro';
 import type { SegmentedItem } from '~/components/ui/Segmented.astro';
-import { formatDate } from '~/lib/format';
 import {
   DEVICES,
   PAGE_TYPES,
@@ -18,7 +17,12 @@ import {
   type SectionType,
 } from '~/lib/taxonomy';
 import { api } from '~/server/api';
-import type { Facet, ListSectionsOutput, ResponseMeta, SectionCard } from '~/server/api/v1/types';
+import type {
+  Facet,
+  ListSectionsOutput,
+  SectionCard,
+  ThemeRef,
+} from '~/server/api/v1/types';
 
 export const PAGE_SIZE = 24;
 
@@ -31,8 +35,6 @@ export interface LibraryFilters {
   store?: string | undefined;
   /** 'store' = the API's ingest order (a store's pages section by section). Default: mixed. */
   sort?: 'store' | undefined;
-  /** Display mode, kept across filter links (not a filter). */
-  view?: 'index' | undefined;
 }
 
 const PAGE_SLUGS = PAGE_TYPES.map((p) => p.slug) as readonly string[];
@@ -59,11 +61,10 @@ export function readFilters(url: URL): LibraryFilters {
     app: app && SLUG_RE.test(app) ? app : undefined,
     store: store && DOMAIN_RE.test(store) ? store : undefined,
     sort: q.get('sort') === 'store' ? 'store' : undefined,
-    view: q.get('view') === 'index' ? 'index' : undefined,
   };
 }
 
-/** Filters that narrow the results (sort and view don't). */
+/** Filters that narrow the results (sort doesn't). */
 export const activeFilterCount = (f: LibraryFilters) =>
   [f.page, f.device, f.theme, f.app, f.store].filter(Boolean).length;
 
@@ -76,13 +77,12 @@ export function filterQuery(f: LibraryFilters, extra: Record<string, string | un
   if (f.app) q.set('app', f.app);
   if (f.store) q.set('store', f.store);
   if (f.sort) q.set('sort', f.sort);
-  if (f.view) q.set('view', f.view);
   for (const [k, v] of Object.entries(extra)) if (v) q.set(k, v);
   const s = q.toString();
   return s ? `?${s}` : '';
 }
 
-/** Library URL for a type (or all types) with the given filters (and sort/view). */
+/** Library URL for a type (or all types) with the given filters (and sort). */
 export const libraryHref = (type: SectionType | null, f: LibraryFilters = {}) =>
   `${type ? `/sections/${type}` : '/sections'}${filterQuery(f)}`;
 
@@ -99,9 +99,8 @@ const withSelected = (list: Facet[], value: string | undefined, label?: string):
     : list;
 
 /**
- * Browse-bar groups: the section types (shown as the pill row), device (lives in the header
- * switch on wide screens, in the Filters sheet below 1024), page, theme, app, and the store
- * when one was picked through search.
+ * Browse-bar groups: the section types (shown as the pill row), page, theme, app, and the store
+ * when one was picked through search. Device has its own switch (deviceItems).
  */
 export function buildFilterGroups(
   facets: ListSectionsOutput['facets'],
@@ -138,19 +137,6 @@ export function buildFilterGroups(
             selected: t.slug === type,
             count: facets.types.find((x) => x.value === t.slug)?.count ?? 0,
           })),
-      ],
-    },
-    {
-      key: 'device',
-      label: 'Device',
-      options: [
-        { label: 'Any device', href: here({ ...f, device: undefined }), selected: !f.device },
-        ...withSelected(facets.devices, f.device).map((d) => ({
-          label: d.label === d.value ? d.value : d.label,
-          href: here({ ...f, device: d.value as Device }),
-          selected: d.value === f.device,
-          count: d.count,
-        })),
       ],
     },
     {
@@ -206,25 +192,8 @@ export function buildFilterGroups(
   return groups;
 }
 
-/** Sort menu: mixed (the API's library order) or a store's pages section by section. */
-export function buildSort(type: SectionType | null, f: LibraryFilters): SortOption[] {
-  return [
-    { label: 'Mixed', href: libraryHref(type, { ...f, sort: undefined }), selected: !f.sort },
-    {
-      label: 'By store',
-      href: libraryHref(type, { ...f, sort: 'store' }),
-      selected: f.sort === 'store',
-    },
-  ];
-}
-
-/** Desktop / Mobile switch with counts under the other filters (links, URL state). */
-export function deviceItems(
-  devices: Facet[],
-  type: SectionType | null,
-  f: LibraryFilters,
-): SegmentedItem[] {
-  void devices;
+/** The device switch (links, URL state). */
+export function deviceItems(type: SectionType | null, f: LibraryFilters): SegmentedItem[] {
   return [
     {
       label: 'All',
@@ -240,7 +209,7 @@ export function deviceItems(
       selected: f.device === 'desktop',
     },
     {
-      label: 'Mobile',
+      label: 'Phone',
       value: 'mobile',
       icon: 'device-mobile',
       href: libraryHref(type, { ...f, device: 'mobile' }),
@@ -286,34 +255,85 @@ export async function resolveSearch(
 }
 
 // ---------------------------------------------------------------------------------------------
-// Captions and sources
+// Where sections sit on a store
 // ---------------------------------------------------------------------------------------------
+/** The library's four shelves, each in the order a shopper meets the sections. */
+export const PLACES: ReadonlyArray<{
+  slug: string;
+  title: string;
+  description: string;
+  types: readonly SectionType[];
+}> = [
+  {
+    slug: 'home',
+    title: 'On the home page',
+    description: 'Everything stores put between the header and the footer.',
+    types: [
+      'hero',
+      'slideshow',
+      'featured-collection',
+      'collection-list',
+      'image-with-text',
+      'video',
+      'rich-text',
+      'testimonials',
+      'ugc-gallery',
+      'logo-list',
+      'blog-posts',
+      'loyalty',
+    ],
+  },
+  {
+    slug: 'product',
+    title: 'On the product page',
+    description: 'What persuades someone to press add to cart, and what reassures them after.',
+    types: [
+      'buy-box',
+      'product-gallery',
+      'product-details',
+      'reviews',
+      'upsell',
+      'faq',
+      'trust-badges',
+      'recently-viewed',
+    ],
+  },
+  {
+    slug: 'collection',
+    title: 'On the collection page',
+    description: 'How shoppers narrow a long list to the one they want.',
+    types: ['product-grid', 'collection-header', 'filters'],
+  },
+  {
+    slug: 'everywhere',
+    title: 'On every page',
+    description: 'The frame around the store. Small, and seen more than anything else.',
+    types: ['header', 'announcement-bar', 'footer', 'newsletter', 'breadcrumbs', 'shipping-bar'],
+  },
+];
+
+// ---------------------------------------------------------------------------------------------
+// Captions
+// ---------------------------------------------------------------------------------------------
+/** "Hero, Taylor Stitch": how a section is named in saved lists and shares. */
+export const sectionName = (s: SectionCard) => `${s.type.name}, ${s.store.display_name}`;
+
+/** "Prestige theme", or null when the theme is not one we have on record. */
+export const themeName = (theme: Pick<ThemeRef, 'name'> | null) =>
+  theme ? (/theme$/i.test(theme.name) ? theme.name : `${theme.name} theme`) : null;
+
 /** "Product page", "Content page", "404 page". */
 export function pageLabel(page: string) {
   const name = pageTypeName(page);
   return /page$/i.test(name) ? name : `${name} page`;
 }
 
-/** Where the crops come from, for the source line under counts. */
-export function cropSource(meta: ResponseMeta, items: SectionCard[]) {
-  const planned = items.length === 0 || items.some((s) => s.is_placeholder);
-  const captured = items.some((s) => !s.is_placeholder);
-  const plan = meta.sources['capture-plan'];
-  return {
-    label:
-      planned && captured
-        ? 'Our page captures, plus planned layouts (previews) for pages not captured yet'
-        : planned
-          ? 'Planned capture layouts (previews, not screenshots)'
-          : 'Our page captures',
-    asOf: formatDate((planned ? plan?.as_of : null) ?? meta.data_as_of),
-  };
-}
-
-/** Page-type/device phrase: "home page, desktop" / "content page, mobile". */
-export function pagePhrase(page: string, device: string) {
-  const noun = pageLabel(page);
-  return `${noun.charAt(0).toLowerCase()}${noun.slice(1)}, ${device}`;
-}
-
 export const fmt = (n: number) => n.toLocaleString('en-US');
+
+/** "a", "a and b", "a, b and c". */
+export const listWords = (words: readonly string[]) =>
+  words.length < 2 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
+
+const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'];
+/** 1 → "first", 11 → "11th". */
+export const ordinal = (n: number) => ORDINALS[n - 1] ?? `${n}th`;

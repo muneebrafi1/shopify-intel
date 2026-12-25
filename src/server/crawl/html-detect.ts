@@ -77,7 +77,8 @@ export function compileRules(r: CrawlRules): CompiledRules {
   for (const [slug, s] of Object.entries(r.apps)) {
     for (const p of s.p ?? []) if (p.length >= 10 && !pathSlug.has(p)) pathSlug.set(p, slug);
     for (const h of s.h ?? []) appHandles.set(h.toLowerCase(), slug);
-    for (const id of [slug, ...(s.a ?? [])].map(norm))
+    // An alias that equals the slug must not count as a second owner of the id.
+    for (const id of new Set([slug, ...(s.a ?? [])].map(norm)))
       if (id.length >= 4 && !GENERIC.has(id)) extIds.set(id, [...(extIds.get(id) ?? []), slug]);
   }
   const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -114,12 +115,15 @@ const decode = (s: string) =>
 
 export function detectFromHtml(html: string, rules: CompiledRules): HtmlScan {
   const head = html.slice(0, 4000);
+  const isShopify = /Shopify\.shop\s*=|cdn\.shopify\.com|\/cdn\/shop\//.test(html);
+  // Shopify's own storefront scripts mention "captcha", so the word only means a bot check on a
+  // page that shows no storefront.
   if (
     /<title>\s*(Verifying your connection|Just a moment|Access denied)/i.test(head) ||
-    /cf-challenge|captcha/i.test(head)
+    /cf-challenge/i.test(head) ||
+    (!isShopify && /captcha/i.test(head))
   )
     return { platform: 'challenge', theme: null, apps: [], currency: null, site_name: null };
-  const isShopify = /Shopify\.shop\s*=|cdn\.shopify\.com|\/cdn\/shop\//.test(html);
   if (!isShopify)
     return { platform: 'not-shopify', theme: null, apps: [], currency: null, site_name: null };
 

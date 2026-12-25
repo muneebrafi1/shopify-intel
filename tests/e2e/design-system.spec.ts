@@ -10,7 +10,7 @@ test('design system page renders every component cleanly', async ({ page }) => {
   const panelBg = await page
     .locator('.ds-themepanel')
     .evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundColor));
-  expect(panelBg).toEqual(['rgb(255, 255, 255)', 'rgb(10, 10, 11)']);
+  expect(panelBg).toEqual(['rgb(255, 255, 255)', 'rgb(0, 0, 0)']);
   // Every section in the capture has a pinned tag.
   const regions = page.locator('[data-fullpage] .fp__region');
   expect(await regions.count()).toBeGreaterThan(3);
@@ -24,28 +24,34 @@ test('header: search trigger and navigation adapt to width', async ({ page }) =>
   await page.goto('/design-system');
   const width = page.viewportSize()!.width;
   const header = page.locator('header[data-header]');
-  for (const href of ['/stores', '/themes', '/apps', '/sections', '/teardowns', '/compare']) {
+  for (const href of ['/stores', '/themes', '/apps', '/sections', '/compare', '/guides']) {
     await expect(header.locator(`.header__nav a[href="${href}"]`)).toHaveCount(1);
   }
+  // The one action in the header: check any store.
+  await expect(header.getByRole('link', { name: 'Check a store' })).toHaveAttribute(
+    'href',
+    '/theme-detector',
+  );
+  // Accounts and Pro only show up on a build with PUBLIC_PRO_ENABLED=1.
+  const pro = (await page.request.get('/pro', { maxRedirects: 0 })).status() !== 302;
+  await expect(header.locator('a[href="/pro"]')).toHaveCount(pro ? 3 : 0);
+
   if (width >= 1024) {
     await expect(page.locator('.header__nav')).toBeVisible();
     await expect(page.locator('.search-trigger')).toBeVisible();
-    await expect(header.getByRole('link', { name: 'Sign in' })).toBeVisible();
-    await expect(header.getByRole('link', { name: 'Get Pro' })).toHaveAttribute('href', '/pro');
     await expect(header.getByRole('button', { name: 'Dark theme' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Open menu' })).toBeHidden();
   } else {
     await expect(page.locator('.header__nav')).toBeHidden();
-    await expect(page.locator('.search-trigger')).toBeVisible();
     const open = page.getByRole('button', { name: 'Open menu' });
     await open.click();
     const menu = page.locator('dialog[data-menu]');
     await expect(menu).toBeVisible();
     await expect(open).toHaveAttribute('aria-expanded', 'true');
-    // The sheet has the nav, the theme switch and the Pro CTA, and locks page scroll.
+    // The sheet has the nav, the tools and the theme switch, and locks page scroll.
     await expect(menu.getByRole('link', { name: /^Stores/ })).toBeVisible();
-    await expect(menu.getByRole('radiogroup', { name: 'Theme' })).toBeVisible();
-    await expect(menu.getByRole('link', { name: 'Get Pro' })).toBeVisible();
+    await expect(menu.locator('a[href="/theme-detector"]')).toBeVisible();
+    await expect(menu.getByRole('radiogroup', { name: 'Theme' })).toBeAttached();
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).toBe(
       'hidden',
     );
@@ -69,11 +75,28 @@ test('header gains a hairline once the page scrolls', async ({ page }) => {
   await expect(header).toHaveAttribute('data-scrolled', '');
 });
 
+test('forms: inputs carry their hint or error, and the select shows its options', async ({
+  page,
+}) => {
+  await prepare(page);
+  await page.goto('/design-system');
+  await expect(page.locator('#ds-domain')).toHaveAttribute('aria-describedby', 'ds-domain-hint');
+  await expect(page.locator('#ds-domain-hint')).toBeVisible();
+  await expect(page.locator('#ds-email-error')).toBeVisible();
+  await page.locator('#ds-industry').selectOption('Beauty');
+  // The dialog opens, takes the focus and closes with Escape.
+  await page.getByRole('button', { name: 'Open a dialog' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Remove this board?' });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+});
+
 test('footer: columns, legal entity and disclaimer', async ({ page }) => {
   await prepare(page);
   await page.goto('/design-system');
   const footer = page.locator('footer.footer');
-  for (const col of ['Explore', 'Compare', 'Product', 'Company', 'Legal']) {
+  for (const col of ['Browse', 'Decide', 'Learn', 'About']) {
     await expect(footer.getByRole('navigation', { name: col })).toHaveCount(1);
   }
   for (const href of [
@@ -84,7 +107,9 @@ test('footer: columns, legal entity and disclaimer', async ({ page }) => {
     '/teardowns',
     '/compare',
     '/alternatives',
-    '/pro',
+    '/theme-detector',
+    '/theme-finder',
+    '/guides',
     '/developers',
     '/methodology',
     '/about',

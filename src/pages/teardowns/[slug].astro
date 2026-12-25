@@ -1,87 +1,72 @@
 ---
 /**
- * /teardowns/<slug> — a long read on one store (reading pattern).
- * 680px column: kicker, display-lg title, dek, byline "Editorial team · date", the store's home
- * capture, the article. Beside it (≥1024, sticky): the store's facts card and, ≥1200, the table
- * of contents. Then the notes pinned to sections on the captures (numbers match the store
- * page's sections rail), the stack and more teardowns.
+ * /teardowns/<slug>: one store taken apart. What you can take from it first, then the captured
+ * pages spot by spot with a note beside each, then what the store runs and what we could not see.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
 import SectionHeader from '~/components/ui/SectionHeader.astro';
-import SourceNote from '~/components/ui/SourceNote.astro';
-import FactsCard from '~/components/ui/FactsCard.astro';
-import type { Fact } from '~/components/ui/Facts.astro';
+import AppIcon from '~/components/ui/AppIcon.astro';
 import Button from '~/components/ui/Button.astro';
-import Badge from '~/components/ui/Badge.astro';
-import Window from '~/components/ui/Window.astro';
+import Tag from '~/components/ui/Tag.astro';
 import Shot from '~/components/media/Shot.astro';
 import TeardownCard from '~/components/domain/TeardownCard.astro';
-import StackSheet from '~/components/stores/StackSheet.astro';
-import AnnotatedPlates from '~/components/teardowns/AnnotatedPlates.astro';
+import SpotNote from '~/components/teardowns/SpotNote.astro';
+import { spotPages } from '~/components/teardowns/spots';
 import { renderMarkdown } from '~/components/teardowns/markdown';
+import { guideBySlug, guideHref } from '~/components/guides/registry';
+import { jobName } from '~/components/guides/text';
 import { api, orNotFound } from '~/server/api';
 import { SITE_NAME } from '~/config/site';
-import { formatCount, formatDate } from '~/lib/format';
+import { formatDate } from '~/lib/format';
 import { ogCaptureSrc } from '~/lib/media';
 
 const slug = Astro.params.slug ?? '';
 const res = slug ? await orNotFound(api.getTeardown({ slug })) : null;
 if (!res) return Astro.rewrite('/404');
 
-const { data, meta } = res;
-const { teardown, store: detail, notes } = data;
+const { teardown, store: detail, notes } = res.data;
 const store = detail.store;
+const name = store.display_name;
 const { data: list } = await api.listTeardowns({});
-const ordered = [...list.items].sort(
-  (a, b) =>
-    (b.published_at ?? '').localeCompare(a.published_at ?? '') || b.note_count - a.note_count,
-);
-const others = ordered.filter((t) => t.slug !== teardown.slug).slice(0, 3);
+const others = [...list.items]
+  .filter((t) => t.slug !== teardown.slug)
+  .sort(
+    (a, b) =>
+      Number(b.theme?.slug === store.theme.theme?.slug && !!b.theme) -
+        Number(a.theme?.slug === store.theme.theme?.slug && !!a.theme) ||
+      (b.published_at ?? '').localeCompare(a.published_at ?? '') ||
+      b.note_count - a.note_count,
+  )
+  .slice(0, 3);
 
-const body = renderMarkdown(teardown.body_md);
-// Method notes ("How this was written", "Note.") live on /methodology, not in the article.
-body.html = body.html.replace(/<(blockquote|aside)[^>]*>[\s\S]*?<\/\1>\s*/g, '');
-const words =
-  teardown.body_md.split(/\s+/).length + notes.reduce((n, x) => n + x.body.split(/\s+/).length, 0);
-const minutes = Math.max(1, Math.round(words / 220));
-const captures = new Set(notes.map((n) => `${n.page_type}-${n.device}`)).size;
-const source = meta.sources[detail.detection.source];
-const asOf = formatDate(source?.as_of ?? detail.detection.last_seen);
-const isPreview = detail.pages.some((p) => p.is_placeholder);
-const title = store.name ?? store.domain;
+// The lessons open the page; everything else in the article follows the annotated captures.
+const LESSONS = /^##\s+What you can take from it\s*$/m;
+const [before = '', after = ''] = teardown.body_md.split(LESSONS);
+const cut = after.search(/^##\s/m);
+const lessons = after ? renderMarkdown(cut < 0 ? after : after.slice(0, cut)).html : '';
+const article = renderMarkdown(after ? `${before}\n${cut < 0 ? '' : after.slice(cut)}` : before);
+
+const pages = spotPages(notes, detail);
+const drawn = pages.some((p) => p.shot.is_placeholder);
 const cover = teardown.cover;
 const ogImage = ogCaptureSrc(cover);
+const theme = store.theme.theme;
+const checked = formatDate(detail.detection.last_seen);
+const captured = pages.map((p) => p.shot.captured_at).find(Boolean) ?? cover?.captured_at;
+const groups = detail.apps.groups.filter((g) => g.apps.length > 0);
+const guides = [
+  'shopify-homepage-examples',
+  'shopify-product-page-examples',
+  'most-used-shopify-apps',
+].map(guideBySlug);
 
-const facts: Fact[] = [
-  { label: 'Store', value: store.domain, href: store.href, mono: true },
-  {
-    label: 'Theme',
-    value: store.theme.label,
-    ...(store.theme.theme ? { href: store.theme.theme.href } : {}),
-  },
-  { label: 'Apps', value: formatCount(store.app_count), href: '#stack' },
-  {
-    label: 'Pixels',
-    value: detail.pixels.length ? detail.pixels.map((p) => p.name).join(', ') : 'None',
-  },
-  { label: 'Currency', value: store.currency ?? '—', mono: !!store.currency },
-  {
-    label: 'Tranco rank',
-    value: store.tranco_rank ? formatCount(store.tranco_rank) : 'Not ranked',
-    mono: !!store.tranco_rank,
-  },
-  { label: 'Detected', value: formatDate(detail.detection.last_seen), mono: true },
-];
-const toc = [
-  ...body.headings.filter((h) => h.level === 2).map((h) => ({ href: `#${h.id}`, text: h.text })),
-  ...(notes.length ? [{ href: '#notes', text: 'Notes on the captures' }] : []),
-  { href: '#stack', text: 'The stack' },
-];
-
-const plateParam = Astro.url.searchParams.get('plate');
 const site = Astro.site ?? Astro.url;
 const pageUrl = new URL(teardown.href, site).href;
+const modified = [teardown.published_at, captured, detail.detection.last_seen]
+  .flatMap((d) => (d ? [d.slice(0, 10)] : []))
+  .sort()
+  .pop();
 const jsonLd = [
   {
     '@context': 'https://schema.org',
@@ -102,17 +87,15 @@ const jsonLd = [
     headline: teardown.title,
     ...(teardown.dek ? { description: teardown.dek } : {}),
     ...(teardown.published_at
-      ? { datePublished: teardown.published_at, dateModified: teardown.published_at }
+      ? { datePublished: teardown.published_at, dateModified: modified ?? teardown.published_at }
       : {}),
     author: { '@type': 'Organization', name: SITE_NAME, url: new URL('/about', site).href },
-    publisher: { '@type': 'Organization', name: SITE_NAME },
+    publisher: { '@type': 'Organization', name: SITE_NAME, url: new URL('/', site).href },
     mainEntityOfPage: pageUrl,
     image: new URL(ogImage ?? '/og-default.png', site).href,
-    wordCount: words,
-    about: { '@type': 'OnlineStore', name: title, url: store.url },
+    about: { '@type': 'OnlineStore', name, url: store.url },
   },
 ];
-
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 ---
 
@@ -120,440 +103,443 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   title={teardown.title}
   description={
     teardown.dek ??
-    `A teardown of ${store.domain}: theme, apps and where each one shows up on the page.`
+    `How ${name} builds its pages: the theme, the apps and what you can use in your own store.`
   }
   canonical={teardown.href}
   ogType="article"
   ogImage={ogImage}
-  ogImageAlt={ogImage ? `${title} home page capture` : undefined}
+  ogImageAlt={ogImage ? `${name} home page` : undefined}
   jsonLd={jsonLd}
 >
   <article class="td">
-    <div class="container">
-      <Breadcrumbs items={[{ label: 'Teardowns', href: '/teardowns' }, { label: title }]} />
-
-      <div class="td__layout">
-        <div class="td__main">
-          <header class="td__head">
-            <p class="td__kicker">
-              <span>Teardown</span>
-              {teardown.is_sample && (
-                <Badge tone="caution" size="sm">
-                  Sample · detected data only
-                </Badge>
-              )}
-            </p>
-            <h1 class="td__title display-lg">{title}</h1>
-            <p class="td__byline">
-              <span class="td__author">Editorial team</span>
-              {teardown.published_at && (
-                <time datetime={teardown.published_at}>{formatDate(teardown.published_at)}</time>
-              )}
-              <span>{minutes} min read</span>
-            </p>
-          </header>
-
-          {cover && (
-            <figure class="td__cover">
-              <Window url={store.domain}>
-                <Shot
-                  src={cover.image.src}
-                  width={cover.image.width}
-                  height={cover.image.height}
-                  device="desktop"
-                  alt={`${title} home page${cover.is_placeholder ? ' (layout preview, not a screenshot)' : ''}`}
-                  ratio="16 / 9"
-                  eager
-                  flush
-                />
-              </Window>
-              <figcaption>
-                {title} home page, desktop
-                {cover.is_placeholder
-                  ? ' · layout preview drawn from the sections we expect, not a screenshot'
-                  : cover.captured_at
-                    ? ` · captured ${formatDate(cover.captured_at)}`
-                    : ''}
-              </figcaption>
-            </figure>
-          )}
-
-          <div class="prose td-prose" set:html={body.html} />
+    <header class="container td__head">
+      <Breadcrumbs items={[{ label: 'Teardowns', href: '/teardowns' }, { label: name }]} />
+      <div class="td__top">
+        <div class="td__intro">
+          <h1 class="display-lg">{teardown.title}</h1>
+          {teardown.dek && <p class="lead td__dek">{teardown.dek}</p>}
+          <p class="td__byline">
+            <span class="td__author">Editorial team</span>{' '}
+            {teardown.published_at && (
+              <time datetime={teardown.published_at}>{formatDate(teardown.published_at)}</time>
+            )}
+          </p>
         </div>
-
-        <aside class="td__aside" aria-label="The store and contents">
-          <FactsCard title="The store" items={facts} source={source?.label} class="td__sheet">
-            <Button
-              slot="actions"
-              href={store.href}
-              variant="secondary"
-              size="sm"
-              arrow
-              full
-              class="td__open"
-            >
-              Open the store page
-            </Button>
-          </FactsCard>
-          <nav class="td__toc" aria-label="On this page" data-toc>
-            <p class="eyebrow">On this page</p>
-            <ol>
-              {toc.map((t) => (
-                <li>
-                  <a href={t.href}>{t.text}</a>
-                </li>
-              ))}
-            </ol>
-          </nav>
-        </aside>
+        {cover && (
+          <div class="td__cover">
+            <Shot
+              src={cover.image.src}
+              width={cover.image.width}
+              height={cover.image.height}
+              device="desktop"
+              alt={`${name} home page${cover.is_placeholder ? ' (drawn layout, not a screenshot)' : ''}`}
+              ratio="16 / 10"
+              eager
+              priority
+            />
+            {theme && (
+              <Tag label="Theme" href={theme.href} class="td__tag">
+                {theme.name}
+              </Tag>
+            )}
+          </div>
+        )}
       </div>
-    </div>
+    </header>
 
-    {notes.length > 0 && (
-      <section id="notes" class="container td__notes" aria-labelledby="notes-title">
-        <SectionHeader
-          id="notes-title"
-          title="Notes on the captures"
-          count={notes.length}
-          description={
-            isPreview
-              ? `Each note points at one section, pinned on ${captures === 1 ? 'the capture' : `${captures} captures`}. The pages are layout previews, drawn from the sections we expect, until the store is captured.`
-              : `Each note points at one section, pinned on ${captures === 1 ? 'the capture' : `${captures} captures`}.`
-          }
-          rule
-        />
-        <AnnotatedPlates notes={notes} store={detail} basePath={store.href} plate={plateParam} />
+    {lessons && (
+      <section class="container td__lessons" aria-labelledby="take-title">
+        <h2 id="take-title" class="h2">
+          What you can take from it
+        </h2>
+        <div set:html={lessons} />
       </section>
     )}
 
-    <section id="stack" class="container td__stack" aria-labelledby="stack-title">
-      <SectionHeader
-        id="stack-title"
-        title="The stack"
-        count={store.app_count}
-        description={`Everything the ${asOf} scan detected on ${store.domain}. Placements link to the section on the store page.`}
-        rule
-      />
-      <StackSheet detail={detail} basePath={store.href} class="td__stacksheet" />
+    {pages.length > 0 && (
+      <section class="container td__walk" id="notes" aria-labelledby="notes-title">
+        <SectionHeader
+          id="notes-title"
+          title="The pages, spot by spot"
+          size="lg"
+          description={
+            drawn
+              ? `Every number is a place on the page. Where we have no capture yet, the page is drawn from its sections.`
+              : `Every number is a place on the page, from top to bottom.`
+          }
+        />
+        {pages.map((p) => (
+          <div class="td__page">
+            <div class="td__pagehead">
+              <h3>{p.name}</h3>
+              <p>
+                {`${p.screens === 1 ? 'One screen' : `${p.screens} screens`} long. `}
+                <a href={p.href}>See the whole page</a>
+              </p>
+            </div>
+            <ol class="td__spots">
+              {p.spots.map((s) => (
+                <SpotNote spot={s} storeName={name} />
+              ))}
+            </ol>
+          </div>
+        ))}
+      </section>
+    )}
+
+    <div class="container td__more">
+      <div class="prose td-prose" set:html={article.html} />
+      <aside class="td__sheet" aria-labelledby="runs-title">
+        <h2 id="runs-title" class="h3">
+          What {name} runs
+        </h2>
+        <dl>
+          <div>
+            <dt>Theme</dt>
+            <dd>{theme ? <a href={theme.href}>{store.theme.label}</a> : store.theme.label}</dd>
+          </div>
+          {groups.map((g) => (
+            <div>
+              <dt>{g.category ? jobName(g.category) : 'Other'}</dt>
+              <dd>
+                {g.apps.map((a) => (
+                  <a href={a.href}>
+                    <AppIcon src={a.icon_url} name={a.short_name} size={20} />
+                    <span>{a.short_name}</span>
+                  </a>
+                ))}
+              </dd>
+            </div>
+          ))}
+          {detail.pixels.length > 0 && (
+            <div>
+              <dt>Tracking</dt>
+              <dd>{detail.pixels.map((p) => p.name).join(', ')}</dd>
+            </div>
+          )}
+        </dl>
+        <p class="td__checked">
+          {`Checked ${checked}. `}
+          <a href="/methodology">How we check</a>
+        </p>
+        <Button href={store.href} variant="secondary" full>
+          {`Everything we found on ${name}`}
+        </Button>
+      </aside>
+    </div>
+
+    <section class="container td__next" aria-labelledby="next-title">
+      <div>
+        <h2 id="next-title" class="h2">
+          Do this to another store
+        </h2>
+        <p>Paste any address and see its theme and apps.</p>
+        <Button href="/theme-detector" variant="accent" size="lg">
+          Check a store
+        </Button>
+      </div>
+      <div>
+        <h2 class="h2">Guides that go with this</h2>
+        <ul>
+          {guides.map((g) => (
+            <li>
+              <a href={guideHref(g.slug)}>{g.title}</a>
+              <span>{g.summary}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
     </section>
 
     {others.length > 0 && (
-      <section class="container td__more" aria-labelledby="more-title">
+      <section class="container td__others" aria-labelledby="more-title">
         <SectionHeader
           id="more-title"
-          title="More teardowns"
+          title="More stores taken apart"
           href="/teardowns"
           linkLabel="All teardowns"
-          rule
         />
-        <div class="td__more-grid" style={`--cols:${Math.min(others.length, 3)}`}>
+        <div class="grid grid--shots">
           {others.map((t) => (
             <TeardownCard
               slug={t.slug}
               title={t.title}
-              dek={t.dek}
-              storeLabel={t.store.domain}
-              publishedAt={t.published_at}
-              shot={t.cover ? t.cover.image : null}
-              isSample={t.is_sample}
+              storeLabel={t.store.display_name}
+              theme={t.theme?.name}
+              shot={t.cover?.image}
             />
           ))}
         </div>
       </section>
     )}
-
-    <div class="container">
-      <SourceNote
-        class="td__source"
-        source={`${source?.label ?? detail.detection.source}${teardown.is_sample ? '. Sample teardown: written from detected data only' : ''}`}
-        asOf={asOf}
-      />
-    </div>
   </article>
 </BaseLayout>
 
-<script>
-  // Mark the table-of-contents entry for the section being read.
-  document.querySelectorAll<HTMLElement>('[data-toc]').forEach((toc) => {
-    const links = new Map<Element, HTMLAnchorElement>();
-    toc.querySelectorAll<HTMLAnchorElement>('a[href^="#"]').forEach((a) => {
-      const target = document.getElementById(decodeURIComponent(a.hash.slice(1)));
-      if (target) links.set(target, a);
-    });
-    if (!links.size) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (!entry.isIntersecting) continue;
-          links.forEach((a, el) => a.toggleAttribute('aria-current', el === entry.target));
-        }
-      },
-      { rootMargin: '-15% 0px -75% 0px' },
-    );
-    links.forEach((_, el) => observer.observe(el));
-  });
-</script>
-
 <style>
-  .td :global(nav[aria-label='Breadcrumb']) {
-    padding-top: var(--space-6);
-  }
-  @media (min-width: 1024px) {
-    .td :global(nav[aria-label='Breadcrumb']) {
-      padding-top: var(--space-8);
-    }
-  }
-
-  /* Reading column + sticky aside */
-  .td__layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-12);
-  }
-  @media (min-width: 1024px) {
-    .td__layout {
-      grid-template-columns: minmax(0, var(--reading-max)) 300px;
-      justify-content: space-between;
-      gap: var(--space-12);
-    }
-  }
-  @media (min-width: 1200px) {
-    .td__layout {
-      grid-template-columns: minmax(0, var(--reading-max)) 320px;
-    }
-  }
-  .td__main {
-    min-width: 0;
-    max-width: var(--reading-max);
+  .td {
+    padding-bottom: var(--space-20);
   }
   .td__head {
-    padding-block: var(--space-8) var(--space-8);
+    padding-top: var(--space-6);
   }
-  @media (min-width: 1024px) {
-    .td__head {
-      padding-block: var(--space-10);
-    }
-  }
-  .td__kicker {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-3);
-    color: var(--accent-text);
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
-    letter-spacing: var(--tracking-eyebrow);
-  }
-  .td__kicker :global(.badge) {
-    text-transform: none;
-    letter-spacing: 0;
-    font-family: var(--font-sans);
-  }
-  .td__title {
-    margin-top: var(--space-4);
-    text-wrap: balance;
+  .td__top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8);
+    margin-top: var(--space-5);
   }
   .td__dek {
     margin-top: var(--space-4);
-    color: var(--ink-2);
+    color: var(--ink);
   }
   .td__byline {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-1) 0;
-    margin-top: var(--space-6);
+    gap: 2px var(--space-4);
+    margin-top: var(--space-5);
     color: var(--ink-3);
     font-size: var(--text-sm);
   }
-  .td__byline > * + *::before {
-    content: '·';
-    margin-inline: var(--space-2);
-    color: var(--ink-4);
-  }
   .td__author {
     color: var(--ink);
-    font-weight: var(--weight-medium);
+    font-weight: var(--weight-strong);
   }
-
   .td__cover {
-    margin-bottom: var(--space-10);
+    position: relative;
   }
-  .td__cover figcaption {
-    margin-top: var(--space-3);
-    color: var(--ink-3);
-    font-size: var(--text-xs);
-    line-height: 1.5;
+  .td__cover :global(.td__tag) {
+    position: absolute;
+    left: 0;
+    bottom: 18px;
+    z-index: 2;
+    margin-left: -5px;
+  }
+  @media (min-width: 1024px) {
+    .td__head {
+      padding-top: var(--space-8);
+    }
+    .td__top {
+      grid-template-columns: minmax(0, 6fr) minmax(0, 7fr);
+      gap: var(--space-14);
+      align-items: center;
+      margin-top: var(--space-6);
+    }
   }
 
-  /* Article typography (on top of .prose) */
-  .td-prose {
-    font-size: 1.0625rem;
-    line-height: 1.7;
-  }
-  .td-prose :global(> * + *) {
-    margin-top: var(--space-5);
-  }
-  /* The opening "How this was written" note is a method line, not a pull quote. */
-  .td-prose :global(blockquote) {
-    margin-block: var(--space-6);
-    font-size: var(--text-base);
-    font-weight: var(--weight-regular, 400);
-    line-height: 1.6;
-    letter-spacing: 0;
-    color: var(--ink-2);
-  }
-  .td-prose :global(blockquote strong) {
-    color: var(--ink);
-  }
-  .td-prose :global(h2) {
+  /* The lessons: bold sentence, then why, under one heavy rule. */
+  .td__lessons {
     margin-top: var(--space-12);
-    font-size: var(--text-h3);
-    font-weight: var(--weight-semibold);
-    letter-spacing: -0.015em;
-    line-height: 1.3;
-    scroll-margin-top: calc(var(--header-h) + var(--space-6));
   }
-  .td-prose :global(h3) {
-    scroll-margin-top: calc(var(--header-h) + var(--space-6));
+  .td__lessons > div {
+    margin-top: var(--space-5);
+    border-top: 2px solid var(--ink);
   }
-  .td-prose :global(h2 + *),
-  .td-prose :global(h3 + *) {
-    margin-top: var(--space-3);
-  }
-  /* Editor's note: a quiet callout. */
-  .td-prose :global(.md-note) {
-    display: grid;
-    gap: var(--space-2);
-    padding: var(--space-4) var(--space-5);
-    border-radius: var(--radius-well);
-    background: var(--surface-2);
-    box-shadow: inset 0 0 0 1px var(--line);
-    font-size: var(--text-ui);
-    line-height: 1.6;
-  }
-  .td-prose :global(.md-note__label) {
-    color: var(--ink-3);
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
-    letter-spacing: var(--tracking-eyebrow);
-  }
-  .td-prose :global(.md-note p + p) {
-    margin-top: var(--space-2);
-  }
-  /* Numbered takeaways on hairlines (the text sits in its own cell next to the number). */
-  .td-prose :global(ol.md-ol) {
-    padding-left: 0;
-    list-style: none;
-    counter-reset: learn;
-    border-top: 1px solid var(--line);
-  }
-  .td-prose :global(ol.md-ol li) {
-    counter-increment: learn;
-    display: grid;
-    grid-template-columns: 40px minmax(0, 1fr);
-    gap: var(--space-2);
-    margin-top: 0;
-    padding-block: var(--space-3);
-    border-bottom: 1px solid var(--line);
-    color: var(--ink);
-  }
-  .td-prose :global(ol.md-ol li::before) {
-    content: counter(learn, decimal-leading-zero);
-    padding-top: 0.3em;
-    color: var(--ink-3);
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
-  }
-
-  /* Aside: the store's facts, then the table of contents (≥1200). Sticky from 1024. */
-  .td__aside {
-    display: grid;
-    gap: var(--space-8);
-    align-content: start;
-    min-width: 0;
-  }
-  @media (min-width: 1024px) {
-    .td__aside {
-      position: sticky;
-      top: calc(var(--header-h) + var(--space-6));
-      align-self: start;
-      margin-top: var(--space-10);
-    }
-  }
-  .td__toc {
-    display: none;
-  }
-  @media (min-width: 1200px) {
-    .td__toc {
-      display: block;
-    }
-    .td__toc ol {
-      margin-top: var(--space-3);
-      border-left: 1px solid var(--line);
-    }
-    .td__toc a {
-      display: block;
-      margin-left: -1px;
-      padding: 5px 0 5px var(--space-4);
-      border-left: 1px solid transparent;
-      color: var(--ink-3);
-      font-size: var(--text-sm);
-      line-height: 1.4;
-      transition:
-        color var(--dur-fast) var(--ease-out),
-        border-color var(--dur-fast) var(--ease-out);
-    }
-    .td__toc a:hover {
-      color: var(--ink);
-      border-left-color: var(--ink-3);
-    }
-    .td__toc a[aria-current] {
-      color: var(--ink);
-      border-left-color: var(--ink);
-    }
-  }
-
-  .td__notes {
-    margin-top: var(--space-16);
-    scroll-margin-top: var(--header-h);
-
-    content-visibility: auto;
-    contain-intrinsic-size: auto 900px;
-  }
-  @media (min-width: 1024px) {
-    .td__notes {
-      margin-top: var(--space-20);
-    }
-  }
-  .td__notes :global(.tdplates) {
-    margin-top: var(--space-6);
-  }
-  .td__stack,
-  .td__more {
-    margin-top: var(--space-16);
-    scroll-margin-top: var(--header-h);
-  }
-  .td__stack :global(.td__stacksheet) {
-    margin-top: var(--space-6);
-  }
-  .td__more-grid {
+  .td__lessons :global(ol) {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-5);
-    margin-top: var(--space-6);
+    column-gap: var(--space-12);
   }
-  @media (min-width: 640px) {
-    .td__more-grid {
+  .td__lessons :global(li) {
+    padding-block: var(--space-5);
+    border-bottom: 1px solid var(--line);
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    line-height: 1.6;
+  }
+  .td__lessons :global(li strong) {
+    display: block;
+    margin-bottom: var(--space-1);
+    color: var(--ink);
+    font-size: var(--text-h3);
+    font-weight: var(--weight-semibold);
+    letter-spacing: -0.012em;
+    line-height: 1.3;
+  }
+  .td__lessons :global(a) {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  @media (min-width: 768px) {
+    .td__lessons :global(ol) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
   @media (min-width: 1024px) {
-    .td__more-grid {
-      grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+    .td__lessons {
+      margin-top: var(--space-16);
     }
   }
-  .container :global(.td__source) {
-    margin-block: var(--space-12) var(--space-16);
+
+  .td__walk {
+    margin-top: var(--space-20);
+    scroll-margin-top: var(--header-h);
+  }
+  .td__page + .td__page {
+    margin-top: var(--space-16);
+  }
+  .td__pagehead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2px var(--space-6);
+    margin-bottom: var(--space-6);
+    padding-top: var(--space-4);
+    border-top: 2px solid var(--ink);
+  }
+  .td__pagehead h3 {
+    font-size: var(--text-2xl);
+    font-stretch: var(--stretch-display);
+    font-weight: var(--weight-display);
+    letter-spacing: var(--tracking-display);
+  }
+  .td__pagehead p {
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+  }
+  .td__pagehead a,
+  .td__checked a {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.2em;
+  }
+  .td__pagehead a:hover,
+  .td__checked a:hover {
+    text-decoration-color: currentColor;
+  }
+  .td__spots {
+    display: grid;
+    gap: var(--space-14);
+  }
+  @media (min-width: 900px) {
+    .td__spots {
+      gap: var(--space-16);
+    }
+  }
+
+  .td__more {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-12);
+    margin-top: var(--space-20);
+  }
+  .td-prose {
+    font-size: 1.0625rem;
+  }
+  .td-prose :global(h2:first-child) {
+    margin-top: 0;
+  }
+  .td-prose :global(ul) {
+    display: grid;
+    gap: var(--space-2);
+    list-style: square;
+  }
+  .td-prose :global(li + li) {
+    margin-top: 0;
+  }
+  .td__sheet {
+    align-self: start;
+    padding: var(--space-5);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-card);
+  }
+  .td__sheet dl {
+    margin-top: var(--space-3);
+  }
+  .td__sheet dl > div {
+    display: grid;
+    grid-template-columns: minmax(0, 9rem) minmax(0, 1fr);
+    gap: var(--space-4);
+    padding-block: 10px;
+    border-top: 1px solid var(--line);
+    font-size: var(--text-ui);
+    line-height: 1.4;
+  }
+  .td__sheet dt {
+    color: var(--ink-3);
+  }
+  .td__sheet dd {
+    display: grid;
+    gap: var(--space-2);
+    justify-items: start;
+    margin: 0;
+    color: var(--ink);
+  }
+  .td__sheet dd a {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: var(--weight-medium);
+  }
+  .td__sheet dd a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .td__checked {
+    margin-block: var(--space-3) var(--space-5);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--line);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  @media (min-width: 1024px) {
+    .td__more {
+      grid-template-columns: minmax(0, var(--reading-max)) minmax(0, 420px);
+      justify-content: space-between;
+    }
+  }
+
+  .td__next {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-12);
+    margin-top: var(--space-20);
+  }
+  .td__next > div {
+    padding-top: var(--space-6);
+    border-top: 2px solid var(--ink);
+  }
+  .td__next > div > p {
+    margin-block: var(--space-3) var(--space-5);
+    color: var(--ink-2);
+    font-size: var(--text-body);
+  }
+  .td__next ul {
+    margin-top: var(--space-2);
+  }
+  .td__next li {
+    position: relative;
+    display: grid;
+    gap: 2px;
+    padding-block: var(--space-3);
+    border-bottom: 1px solid var(--line);
+  }
+  .td__next li a {
+    font-size: var(--text-h4);
+    font-weight: var(--weight-semibold);
+    line-height: 1.3;
+  }
+  .td__next li a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+  .td__next li:hover a {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .td__next li span {
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+  }
+  @media (min-width: 1024px) {
+    .td__next {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      gap: var(--space-16);
+    }
+  }
+  .td__others {
+    margin-top: var(--space-20);
   }
 </style>

@@ -9,8 +9,10 @@ import type { SearchHit, SearchKind, SearchOutput } from '../api/v1/schemas/misc
 import type { SqlValue } from '../db/types.ts';
 import { screenshotImage, sectionCropImage } from '../media/urls.ts';
 import { ftsPrefixQuery } from './fts.ts';
+import { normalizeDomain } from '../lib/slug.ts';
 import { jsonIds } from './refs.ts';
 import { tidyStoreSubtitle } from '~/lib/format';
+import { SECTION_TYPES } from '~/lib/taxonomy';
 import { appLogoSrc } from '~/lib/icons';
 import { applyStorePreview } from '~/lib/theme-leads.ts';
 import { SEARCH_LEAD_DOMAINS, storeSearchRank } from '~/lib/stores-catalog.ts';
@@ -217,13 +219,35 @@ function trimKinds<T extends { kind: string }>(rows: T[], limit: number): T[] {
   });
 }
 
+/** A pasted address ("https://www.gymshark.com/products/x") searches for the store it belongs to. */
+export function searchableQuery(q: string): string {
+  const looksLikeUrl = /^(https?:\/\/)?([a-z0-9-]+\.)+[a-z]{2,}([/?#].*)?$/i.test(q);
+  return (looksLikeUrl && normalizeDomain(q)) || q;
+}
+
+/**
+ * Subtitles written by an older index joined facts with a middle dot. Say the same thing in
+ * words until that index is rebuilt (see SEARCH_INDEX in maintenance.ts).
+ */
+export function tidySubtitle(kind: SearchKind, subtitle: string | null): string | null {
+  if (kind === 'store') return tidyStoreSubtitle(subtitle);
+  if (!subtitle?.includes(' · ')) return subtitle;
+  const [first = '', ...rest] = subtitle.split(' · ');
+  const last = rest.join(', ');
+  if (kind === 'app') return first === 'App' ? `${last} app` : `${last} app by ${first}`;
+  if (kind === 'teardown') return `Teardown of ${last}`;
+  if (kind === 'vendor') return last;
+  return `${first}, ${last}`;
+}
+
 export async function search(
   ctx: Ctx,
   input: { q: string; kinds?: SearchKind[] | undefined; limit: number },
 ): Promise<SearchOutput> {
   const q = input.q.trim();
   const kinds = input.kinds?.length ? input.kinds : SEARCH_KINDS.map((k) => k.kind);
-  const fts = q ? ftsPrefixQuery(q) : null;
+  const query = searchableQuery(q);
+  const fts = q ? ftsPrefixQuery(query) : null;
   const isSuggestion = !q;
   if (q && !fts) return { q, is_suggestion: false, groups: [] };
 
@@ -251,7 +275,7 @@ export async function search(
      ) WHERE rn <= ?`,
     [...params, input.limit],
   );
-  if (fts && rows.length === 0) rows = await fuzzyRows(ctx, q, kinds, input.limit);
+  if (fts && rows.length === 0) rows = await fuzzyRows(ctx, query, kinds, input.limit);
   if (kinds.includes('store') && SEARCH_LEAD_DOMAINS.length) {
     const have = new Set(rows.filter((r) => r.kind === 'store').map((r) => r.ref));
     const leadParams: SqlValue[] = [jsonIds([...SEARCH_LEAD_DOMAINS])];
@@ -273,7 +297,10 @@ export async function search(
         kind: r.kind,
         ref: r.ref,
         title: r.title,
-        subtitle: r.kind === 'store' ? tidyStoreSubtitle(r.subtitle) : r.subtitle,
+        subtitle:
+          r.kind === 'section-type'
+            ? (SECTION_TYPES.find((t) => t.slug === r.ref)?.description ?? r.subtitle)
+            : tidySubtitle(r.kind, r.subtitle),
         href: HREF[r.kind](r.ref),
         ...visual(r),
       }));

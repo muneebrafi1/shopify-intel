@@ -6,11 +6,12 @@
  *   <Window url="youngla.com/products/…">  …capture, viewer, UI fragment…  </Window>
  *
  * `toolbar` slot: controls at the right of the bar (e.g. a Desktop/Mobile Segmented).
- * `fade`: crop the body with a fade to the background at the bottom (hero windows).
+ * `height`: cut the body at a height; the page simply runs off the bottom.
+ * `fade`: accepted from v2 and ignored (captures are never faded).
  * `padded`: inner padding for UI fragments (captures usually sit flush).
  */
 interface Props {
-  /** Store domain/path shown in the mono pill. */
+  /** Store address shown in the bar. */
   url?: string;
   /** Plain label instead of a URL (app UI that is not a store page). */
   title?: string;
@@ -21,18 +22,10 @@ interface Props {
   class?: string;
   bodyClass?: string;
 }
-const {
-  url,
-  title,
-  padded = false,
-  fade = false,
-  height,
-  class: className,
-  bodyClass,
-} = Astro.props;
+const { url, title, padded = false, height, class: className, bodyClass } = Astro.props;
 ---
 
-<div class:list={['window', { 'window--fade': fade }, className]}>
+<div class:list={['window', className]}>
   <div class="window__bar">
     {(url || title) && (
       <span class:list={['window__url', { 'window__url--title': !url }]}>{url ?? title}</span>
@@ -96,8 +89,5 @@ const {
     .window__body--padded {
       padding: var(--space-6);
     }
-  }
-  .window--fade .window__body {
-    mask-image: linear-gradient(to bottom, #000 calc(100% - 140px), transparent);
   }
 </style>

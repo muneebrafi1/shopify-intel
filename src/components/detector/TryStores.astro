@@ -1,0 +1,119 @@
+---
+/** Stores we have already read, each with its theme on a ticket. One click opens the answer. */
+import Shot from '~/components/media/Shot.astro';
+import Tag from '~/components/ui/Tag.astro';
+import type { StoreListItem } from '~/server/api/v1/types';
+
+interface Props {
+  stores: StoreListItem[];
+  class?: string;
+}
+const { stores, class: className } = Astro.props;
+const items = stores.flatMap((s) => {
+  const theme = s.theme.theme?.name;
+  return s.preview && theme ? [{ store: s, shot: s.preview, theme }] : [];
+});
+---
+
+<ul class:list={['try', className]}>
+  {items.map(({ store, shot, theme }, i) => (
+    <li class="try__item">
+      <div class="try__shot">
+        <Shot
+          src={shot.image.src}
+          width={shot.image.width}
+          height={shot.image.height}
+          device={shot.device}
+          alt=""
+          ratio="4 / 3"
+          eager={i < 4}
+          priority={i === 0}
+        />
+        <span class="try__tag">
+          <Tag label="Theme">{theme}</Tag>
+        </span>
+      </div>
+      <p class="try__name">
+        <a href={`/theme-detector?url=${encodeURIComponent(store.domain)}`}>
+          {store.display_name}
+          <span class="visually-hidden">: see its theme and apps</span>
+        </a>
+      </p>
+      <p class="try__meta">
+        {store.app_count === 0
+          ? store.domain
+          : `${store.app_count} ${store.app_count === 1 ? 'app' : 'apps'} found`}
+      </p>
+    </li>
+  ))}
+</ul>
+
+<style>
+  .try {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-6) var(--space-4);
+  }
+  @media (min-width: 1024px) {
+    .try {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: var(--space-8) var(--space-6);
+    }
+  }
+  .try__item {
+    position: relative;
+    min-width: 0;
+  }
+  .try__shot {
+    position: relative;
+  }
+  /* The ticket hangs over the edge of the window. The clip on the tag would cut a box shadow. */
+  .try__tag {
+    position: absolute;
+    bottom: -8px;
+    left: 10px;
+    display: flex;
+    max-width: calc(100% - 20px);
+    filter: drop-shadow(var(--shadow-sm));
+  }
+  .try__name {
+    margin-top: var(--space-4);
+    font-size: var(--text-body);
+    font-weight: var(--weight-semibold);
+    line-height: 1.3;
+  }
+  .try__name a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-well);
+  }
+  .try__name a:focus-visible {
+    outline: none;
+  }
+  .try__item:has(a:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 4px;
+    border-radius: var(--radius-well);
+  }
+  .try__item:hover .try__name a {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .try__item:hover :global(.shot::after) {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .try__meta {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  @media (max-width: 639px) {
+    .try__tag :global(.tag) {
+      --tag-h: 23px;
+      --tag-cut: 6px;
+      padding: 0 8px 0 17px;
+      font-size: var(--text-2xs);
+    }
+  }
+</style>

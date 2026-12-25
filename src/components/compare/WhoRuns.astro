@@ -1,0 +1,447 @@
+---
+/**
+ * Who uses which: the split per industry among the hand-picked stores, named stores on each
+ * side, stores on both, and what else they run. The heading states the finding when there is one.
+ */
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import StoreMark from '~/components/ui/StoreMark.astro';
+import AppIcon from '~/components/ui/AppIcon.astro';
+import type { ComparisonDetail, StoreRef } from '~/server/api/v1/types';
+import { formatCount, pluralize } from '~/lib/format';
+import { industryRows, leanings, type Side } from './verdict';
+import { industryWord, joinAnd, sayName, sharePct } from './words';
+
+interface Props {
+  cmp: ComparisonDetail;
+  names: [string, string];
+}
+const { cmp, names } = Astro.props;
+const isApp = cmp.kind === 'app';
+const name = { a: names[0], b: names[1] };
+const slug = {
+  a: cmp.apps?.a.app.slug ?? cmp.themes!.a.theme.slug,
+  b: cmp.apps?.b.app.slug ?? cmp.themes!.b.theme.slug,
+};
+const used = {
+  a: cmp.apps?.a.app.usage.stores ?? cmp.themes!.a.theme.usage.stores,
+  b: cmp.apps?.b.app.usage.stores ?? cmp.themes!.b.theme.usage.stores,
+};
+
+// ---- Industries -----------------------------------------------------------------------------
+const lean = (side: Side) =>
+  leanings(
+    industryRows(cmp, side),
+    cmp.curated[side],
+    cmp.curated[side === 'a' ? 'b' : 'a'],
+    isApp ? 6 : 4,
+  )
+    .slice(0, 2)
+    .map((r) => industryWord(r.slug, r.name));
+const [la, lb] = [lean('a'), lean('b')];
+const title =
+  la.length && lb.length
+    ? `${name.a} leads in ${joinAnd(la)} stores, ${name.b} in ${joinAnd(lb)}`
+    : la.length || lb.length
+      ? `${la.length ? name.a : name.b} leads in ${joinAnd(la.length ? la : lb)} stores`
+      : `Which stores run ${name.a}, which run ${name.b}`;
+const industries = cmp.industries
+  .filter((r) => r.a + r.b > 0)
+  .sort((p, q) => (q.a + q.b) / q.stores - (p.a + p.b) / p.stores);
+const FIRST = 7;
+const top = Math.max(0.01, ...industries.flatMap((r) => [r.a / r.stores, r.b / r.stores]));
+const width = (n: number, of: number) =>
+  `${Math.max(n > 0 ? 1.5 : 0, (n / of / top) * 100).toFixed(1)}%`;
+const hasIndustries = cmp.curated.a + cmp.curated.b >= 12 && industries.length >= 3;
+const groups = [industries.slice(0, FIRST), industries.slice(FIRST)].filter((g) => g.length > 0);
+
+// ---- Named stores ---------------------------------------------------------------------------
+const list = (side: Side): StoreRef[] => {
+  const rows = (cmp.apps?.[side].stores.items ?? cmp.themes![side].stores.items).map(
+    (r) => r.store,
+  );
+  // Stores on one side only say more, unless most stores run both.
+  const both = new Set(isApp ? cmp.shared_stores.items.map((s) => s.domain) : []);
+  const alone = rows.filter((s) => !both.has(s.domain));
+  return (alone.length >= 6 ? alone : rows).slice(0, 8);
+};
+const stores = { a: list('a'), b: list('b') };
+const allHref = (side: Side) => `/stores?${isApp ? 'app' : 'theme'}=${slug[side]}&scope=all`;
+const shared = cmp.shared_stores;
+
+// ---- Stack ----------------------------------------------------------------------------------
+const stack = cmp.stack
+  .slice(0, 8)
+  .filter((s) => s.a_stores + s.b_stores >= 4)
+  .map((s) => ({
+    app: s.app,
+    a: s.a_stores / Math.max(1, used.a),
+    b: s.b_stores / Math.max(1, used.b),
+  }));
+const gap = [...stack].sort((p, q) => Math.abs(q.a - q.b) - Math.abs(p.a - p.b))[0];
+const minUsed = Math.min(used.a, used.b);
+---
+
+<section class="who" id="who" aria-labelledby="who-title">
+  <SectionHeader
+    id="who-title"
+    title={title}
+    description={
+      hasIndustries
+        ? `Share of the ${formatCount(cmp.curated.stores)} stores we picked by hand that run each one, by what they sell.`
+        : `Named stores we found on each, out of the ones we scanned.`
+    }
+  />
+
+  {hasIndustries && (
+    <div class="who__chart">
+      <p class="who__key">
+        <span class="who__sw who__sw--a" aria-hidden="true" />
+        {name.a}
+        <span class="who__sw who__sw--b" aria-hidden="true" />
+        {name.b}
+      </p>
+      <div class="who__groups">
+        {groups.map((g) => (
+          <ul>
+            {g.map((r) => (
+              <li>
+                <a href={r.industry.href}>{r.industry.name}</a>
+                <div class="who__bars">
+                  {(['a', 'b'] as const).map((side) => (
+                    <p class={`who__bar who__bar--${side}`}>
+                      <span class="visually-hidden">{name[side]}</span>
+                      <span class="who__track">
+                        <span class="who__fill" style={`width:${width(r[side], r.stores)}`} />
+                      </span>
+                      <span class="who__pct">
+                        {sharePct(r[side] / r.stores)}
+                        <span class="visually-hidden">
+                          , {r[side]} of {r.stores} stores
+                        </span>
+                      </span>
+                    </p>
+                  ))}
+                </div>
+              </li>
+            ))}
+          </ul>
+        ))}
+      </div>
+      {groups.length > 1 && (
+        <button type="button" class="who__more" data-who-more>
+          Show all {industries.length} industries
+        </button>
+      )}
+    </div>
+  )}
+
+  <div class="who__stores">
+    {(['a', 'b'] as const).map((side) => (
+      <div>
+        <h3 class="h4">{isApp ? `Running ${name[side]}` : `On ${name[side]}`}</h3>
+        {stores[side].length > 0 ? (
+          <ul class="who__list">
+            {stores[side].map((s) => (
+              <li>
+                <a href={s.href}>
+                  <StoreMark domain={s.domain} name={s.display_name} size={24} />
+                  <span>{s.display_name}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p class="who__quiet">No store on this one alone.</p>
+        )}
+        {used[side] > 0 && (
+          <a class="who__all" href={allHref(side)}>
+            {used[side] === 1 ? 'See the store' : `All ${pluralize(used[side], 'store')}`}
+          </a>
+        )}
+      </div>
+    ))}
+  </div>
+
+  {isApp && (
+    <p class="who__both">
+      <strong>Can you run both?</strong>{' '}
+      {shared.total > 0 ? (
+        <>
+          {pluralize(shared.total, 'store')} we scanned {shared.total === 1 ? 'does' : 'do'}:{' '}
+          {shared.items.slice(0, 6).map((s, i, all) => (
+            <>
+              <a class="link" href={s.href}>
+                {s.display_name}
+              </a>
+              {i < all.length - 1 ? ', ' : shared.total > all.length ? ' and others.' : '.'}
+            </>
+          ))}
+        </>
+      ) : (
+        'We found no store that does. Stores in our scan pick one of the two.'
+      )}
+    </p>
+  )}
+
+  {stack.length >= 3 && (
+    <div class="who__stack">
+      <h3 class="h4">What those stores run next to it</h3>
+      {gap && minUsed >= 20 && Math.abs(gap.a - gap.b) >= 0.1 && (
+        <p class="who__gap">
+          The widest gap is {sayName(gap.app.short_name)}: on {sharePct(gap.a)} of {name.a} stores
+          and {sharePct(gap.b)} of {name.b} stores.
+        </p>
+      )}
+      <table>
+        <caption class="visually-hidden">
+          Apps found most often on stores with {name.a} and with {name.b}
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">App</th>
+            <th scope="col">With {name.a}</th>
+            <th scope="col">With {name.b}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {stack.map((s) => (
+            <tr>
+              <th scope="row">
+                <a href={s.app.href}>
+                  <AppIcon src={s.app.icon_url} name={s.app.short_name} size={24} />
+                  <span>{s.app.short_name}</span>
+                </a>
+              </th>
+              <td>{sharePct(s.a)}</td>
+              <td>{sharePct(s.b)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )}
+</section>
+
+<script>
+  document.querySelectorAll<HTMLButtonElement>('[data-who-more]').forEach((button) => {
+    const chart = button.parentElement!;
+    chart.classList.add('is-short');
+    button.addEventListener('click', () => {
+      chart.classList.remove('is-short');
+      chart.querySelector<HTMLElement>('ul + ul a')?.focus();
+    });
+  });
+</script>
+
+<style>
+  .who__more {
+    display: none;
+    min-height: 44px;
+    font-weight: var(--weight-strong);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.25em;
+  }
+  @media (max-width: 1023px) {
+    .who__chart.is-short ul + ul {
+      display: none;
+    }
+    .who__chart.is-short .who__more {
+      display: inline-flex;
+      align-items: center;
+    }
+  }
+  .who__key {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-bottom: var(--space-4);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+  }
+  .who__sw,
+  .who__fill {
+    background: var(--ink);
+  }
+  .who__sw {
+    width: 14px;
+    height: 10px;
+    border-radius: 2px;
+  }
+  .who__sw--b,
+  .who__bar--b .who__fill {
+    background: var(--bg);
+    box-shadow: inset 0 0 0 1.5px var(--ink);
+  }
+  .who__sw--b {
+    margin-left: var(--space-3);
+  }
+  .who__groups {
+    display: grid;
+    gap: 0 var(--space-12);
+  }
+  .who__groups li {
+    display: grid;
+    grid-template-columns: minmax(0, 9rem) minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-4);
+    padding-block: 10px;
+    border-top: 1px solid var(--line);
+  }
+  .who__groups li > a {
+    font-size: var(--text-sm);
+    line-height: 1.3;
+  }
+  .who__groups li > a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .who__bars {
+    display: grid;
+    gap: 3px;
+  }
+  .who__bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 2.75rem;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-xs);
+    line-height: 16px;
+  }
+  .who__pct {
+    color: var(--ink-2);
+  }
+  .who__fill {
+    display: block;
+    height: 10px;
+    border-radius: 0 3px 3px 0;
+  }
+  .who__stores {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+  .who__chart + .who__stores {
+    margin-top: var(--space-10);
+  }
+  .who__list {
+    margin-top: var(--space-2);
+  }
+  .who__list a {
+    display: grid;
+    /* Wide wordmarks get up to 45px; a fixed column keeps the names in one line. */
+    grid-template-columns: 45px minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 44px;
+    font-size: var(--text-ui);
+    line-height: 1.25;
+  }
+  .who__list a > span:last-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .who__list a:hover span {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .who__all {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: var(--weight-strong);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.25em;
+  }
+  .who__all:hover {
+    text-decoration-color: currentColor;
+  }
+  .who__quiet {
+    margin-top: var(--space-2);
+    color: var(--ink-3);
+  }
+  .who__both {
+    max-width: 78ch;
+    margin-top: var(--space-6);
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--line);
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    line-height: 1.6;
+  }
+  .who__both strong {
+    color: var(--ink);
+    font-weight: var(--weight-semibold);
+  }
+  .who__stack {
+    margin-top: var(--space-10);
+  }
+  .who__gap {
+    margin-top: var(--space-1);
+    color: var(--ink-2);
+  }
+  .who__stack table {
+    width: 100%;
+    margin-top: var(--space-2);
+    font-size: var(--text-ui);
+    table-layout: fixed;
+  }
+  .who__stack th,
+  .who__stack td {
+    padding: 0;
+    height: 48px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    font-weight: var(--weight-regular);
+  }
+  .who__stack th:first-child {
+    width: 46%;
+  }
+  .who__stack thead th {
+    height: auto;
+    padding-block: var(--space-2);
+    padding-right: var(--space-2);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.3;
+    vertical-align: bottom;
+  }
+  .who__stack a {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 44px;
+    padding-right: var(--space-3);
+    font-weight: var(--weight-strong);
+  }
+  .who__stack a span:last-child {
+    min-width: 0;
+  }
+  .who__stack a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  @media (min-width: 768px) {
+    .who__stores {
+      gap: var(--space-8);
+    }
+    .who__list {
+      columns: 2;
+      column-gap: var(--space-6);
+    }
+    .who__list li {
+      break-inside: avoid;
+    }
+    .who__list a {
+      min-height: 40px;
+    }
+  }
+  @media (min-width: 1024px) {
+    .who__groups {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-8);
+    }
+  }
+</style>

@@ -1,1549 +1,776 @@
 ---
 /**
- * Living styleguide (v2, "product-grade SaaS"). Every shared component with fixture data, so
- * the system can be reviewed (and screenshot-tested) as a whole, in both themes. Not linked from
- * the site; noindex. Rules behind it: docs/DESIGN.md. Binding direction: docs/design/direction.md.
+ * The design system on one page: tokens, type and every shared component, drawn by the components
+ * themselves so it can't go stale. Not linked from the site, noindex. The rules behind it are in
+ * docs/DESIGN.md. Pictures are real captures from the library; where none is available (a fresh
+ * database) the same layouts are drawn.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
-import Button from '~/components/ui/Button.astro';
+import AffiliateCta from '~/components/domain/AffiliateCta.astro';
+import SectionCard from '~/components/domain/SectionCard.astro';
+import StoreCard from '~/components/domain/StoreCard.astro';
+import TeardownCard from '~/components/domain/TeardownCard.astro';
+import ThemeCard from '~/components/domain/ThemeCard.astro';
+import FullPage, { type FullPageSection } from '~/components/media/FullPage.astro';
+import Shot from '~/components/media/Shot.astro';
+import CodeBlock from '~/components/static/CodeBlock.astro';
+import AppIcon from '~/components/ui/AppIcon.astro';
 import Badge from '~/components/ui/Badge.astro';
-import AnnouncementPill from '~/components/ui/AnnouncementPill.astro';
-import Kbd from '~/components/ui/Kbd.astro';
+import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
+import Button from '~/components/ui/Button.astro';
 import Card from '~/components/ui/Card.astro';
-import Window from '~/components/ui/Window.astro';
+import Checkbox from '~/components/ui/Checkbox.astro';
 import Chip from '~/components/ui/Chip.astro';
 import ChipRow from '~/components/ui/ChipRow.astro';
-import Segmented from '~/components/ui/Segmented.astro';
-import Tabs from '~/components/ui/Tabs.astro';
-import ThemeToggle from '~/components/ui/ThemeToggle.astro';
-import ThemeSwitch from '~/components/ui/ThemeSwitch.astro';
-import BrowseBar from '~/components/ui/BrowseBar.astro';
-import PageHeader from '~/components/ui/PageHeader.astro';
-import SectionHeader from '~/components/ui/SectionHeader.astro';
-import Facts from '~/components/ui/Facts.astro';
-import FactsCard from '~/components/ui/FactsCard.astro';
-import Stat from '~/components/ui/Stat.astro';
-import StatList from '~/components/ui/StatList.astro';
-import Counter from '~/components/ui/Counter.astro';
-import SourceNote from '~/components/ui/SourceNote.astro';
-import Rating from '~/components/ui/Rating.astro';
+import Dialog from '~/components/ui/Dialog.astro';
 import EmptyState from '~/components/ui/EmptyState.astro';
-import Notice from '~/components/ui/Notice.astro';
-import Skeleton from '~/components/ui/Skeleton.astro';
-import Pagination from '~/components/ui/Pagination.astro';
-import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
+import FactsCard from '~/components/ui/FactsCard.astro';
 import Field from '~/components/ui/Field.astro';
 import Input from '~/components/ui/Input.astro';
-import Checkbox from '~/components/ui/Checkbox.astro';
-import Dialog from '~/components/ui/Dialog.astro';
-import IndexList from '~/components/ui/IndexList.astro';
-import IndexRow from '~/components/ui/IndexRow.astro';
+import Kbd from '~/components/ui/Kbd.astro';
+import Notice from '~/components/ui/Notice.astro';
+import PageHeader from '~/components/ui/PageHeader.astro';
+import Pagination from '~/components/ui/Pagination.astro';
+import Rating from '~/components/ui/Rating.astro';
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import Segmented from '~/components/ui/Segmented.astro';
+import Skeleton from '~/components/ui/Skeleton.astro';
+import Stat from '~/components/ui/Stat.astro';
+import StatList from '~/components/ui/StatList.astro';
 import StoreMark from '~/components/ui/StoreMark.astro';
-import AppIcon from '~/components/ui/AppIcon.astro';
-import Icon from '~/components/ui/Icon.astro';
-import Logo from '~/components/site/Logo.astro';
-import Shot from '~/components/media/Shot.astro';
-import FullPage from '~/components/media/FullPage.astro';
-import StoreCard from '~/components/domain/StoreCard.astro';
-import ThemeCard from '~/components/domain/ThemeCard.astro';
-import AppRow from '~/components/domain/AppRow.astro';
-import AppTable from '~/components/domain/AppTable.astro';
-import SectionCard from '~/components/domain/SectionCard.astro';
-import TeardownCard from '~/components/domain/TeardownCard.astro';
-import AffiliateCta from '~/components/domain/AffiliateCta.astro';
-import SaveButton from '~/components/domain/SaveButton.astro';
-import { renderPlaceholderSvg, type PlaceholderSection } from '~/server/media/placeholder-svg';
+import Tabs from '~/components/ui/Tabs.astro';
+import Tag from '~/components/ui/Tag.astro';
+import ThemeMark from '~/components/ui/ThemeMark.astro';
+import Window from '~/components/ui/Window.astro';
+import { api } from '~/server/api';
+import type { StoreDetail } from '~/server/api/v1/types';
 import { sectionTypeName } from '~/lib/taxonomy';
+import { renderPlaceholderSvg } from '~/server/media/placeholder-svg';
 
-export const prerender = false;
-
-/* ---------- Fixtures: drawn placeholder captures (same renderer as the site) ---------- */
-type Layout = [string, number][];
-function stack(layout: Layout): PlaceholderSection[] {
-  let y = 0;
-  return layout.map(([type, height]) => {
-    const s = { type, y, height };
-    y += height;
-    return s;
-  });
+/* ---------- Pictures: real captures, or the same page drawn ---------- */
+interface Pic {
+  src: string;
+  width: number;
+  height: number;
+  device: 'desktop' | 'mobile';
 }
-const HOME_D: Layout = [
-  ['announcement-bar', 40],
-  ['header', 84],
+const LAYOUT: [string, number][] = [
+  ['header', 124],
   ['hero', 680],
   ['featured-collection', 640],
   ['image-with-text', 600],
-  ['logo-list', 200],
   ['testimonials', 380],
-  ['newsletter', 340],
   ['footer', 440],
 ];
-const HOME_M: Layout = [
-  ['announcement-bar', 36],
-  ['header', 60],
-  ['hero', 600],
-  ['featured-collection', 820],
-  ['image-with-text', 760],
-  ['testimonials', 440],
-  ['newsletter', 400],
-  ['footer', 620],
-];
-const PRODUCT_D: PlaceholderSection[] = [
-  { type: 'header', y: 0, height: 84 },
-  { type: 'breadcrumbs', y: 84, height: 48 },
-  { type: 'product-gallery', y: 132, height: 820 },
-  { type: 'buy-box', y: 132, height: 820 },
-  { type: 'product-details', y: 952, height: 380 },
-  { type: 'reviews', y: 1332, height: 820 },
-  { type: 'upsell', y: 2152, height: 560 },
-  { type: 'footer', y: 2712, height: 440 },
-];
-
-const dataUri = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-function shot(
-  seed: string,
-  label: string,
-  device: 'desktop' | 'mobile',
-  sections: PlaceholderSection[],
-  pageType = 'home',
-) {
-  const width = device === 'desktop' ? 1440 : 390;
-  const height = sections.reduce((m, s) => Math.max(m, s.y + s.height), 0);
-  const src = dataUri(
-    renderPlaceholderSvg({ seed, label, device, pageType, width, height, sections }),
-  );
-  return { src, width, height, device, sections };
+function drawn(label: string): { pic: Pic; sections: FullPageSection[] } {
+  let y = 0;
+  const sections = LAYOUT.map(([type, height], i) => {
+    const s = { id: i, type, name: sectionTypeName(type), y, height };
+    y += height;
+    return s;
+  });
+  const svg = renderPlaceholderSvg({
+    seed: label,
+    label,
+    device: 'desktop',
+    pageType: 'home',
+    width: 1440,
+    height: y,
+    sections,
+  });
+  const src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  return { pic: { src, width: 1440, height: y, device: 'desktop' }, sections };
 }
-function crop(
-  seed: string,
-  label: string,
-  device: 'desktop' | 'mobile',
-  sections: PlaceholderSection[],
-  type: string,
-) {
-  const width = device === 'desktop' ? 1440 : 390;
-  const height = sections.reduce((m, s) => Math.max(m, s.y + s.height), 0);
-  const s = sections.find((x) => x.type === type)!;
-  const svg = renderPlaceholderSvg(
-    { seed, label, device, width, height, sections },
-    { crop: { y: s.y, height: s.height } },
-  );
-  return { src: dataUri(svg), width, height: s.height };
-}
-const STORES = [
-  ['youngla.com', 'YoungLA', 'Prestige · 11 apps'],
-  ['thursdayboots.com', 'Thursday Boot Co.', 'Atlantic · 12 apps'],
-  ['lskd.co', 'LSKD', 'Impulse · 13 apps'],
-  ['thesill.com', 'The Sill', 'Horizon · 9 apps'],
-  ['eatfishwife.com', 'Fishwife', 'Blockshop · 13 apps'],
-  ['koh.com', 'Koh', 'Impact · 9 apps'],
-] as const;
-const homeShots = STORES.map(([d, n]) => shot(d, n, 'desktop', stack(HOME_D)));
-const mobileShots = STORES.slice(0, 4).map(([d, n]) => shot(d, n, 'mobile', stack(HOME_M)));
-const product = shot('youngla.com', 'YoungLA', 'desktop', PRODUCT_D, 'product');
 
-/* ---------- Token reference ---------- */
-const COLOR_TOKENS: { name: string; light: string; dark: string; use: string }[] = [
-  { name: 'bg', light: '#ffffff', dark: '#0a0a0b', use: 'Page' },
-  { name: 'bg-subtle', light: '#fafaf9', dark: '#0e0e10', use: 'Alternating bands, footer' },
-  { name: 'surface', light: '#ffffff', dark: '#131315', use: 'Cards, popovers, windows' },
-  { name: 'surface-2', light: '#f5f5f4', dark: '#18181b', use: 'Screenshot wells, inputs' },
-  { name: 'surface-3', light: '#eeeeec', dark: '#202024', use: 'Hover on surface-2' },
-  { name: 'line', light: '#ebebe9', dark: 'white 7%', use: 'Hairlines, card borders' },
-  { name: 'line-strong', light: '#dcdcd9', dark: 'white 12%', use: 'Inputs, hovered cards' },
-  { name: 'ink', light: '#121211', dark: '#f2f2f0', use: 'Headings, primary text' },
-  { name: 'ink-2', light: '#4b4b48', dark: '#b3b3ae', use: 'Body, secondary text' },
-  { name: 'ink-3', light: '#6b6b67', dark: '#8d8d88', use: 'Meta, captions (AA)' },
-  { name: 'ink-4', light: '#a6a6a1', dark: '#5b5b58', use: 'Disabled, decorative only' },
-  { name: 'accent', light: '#e4572e', dark: '#ff6b3d', use: 'Logo, focus, selected tags' },
-  { name: 'accent-text', light: '#c23e17', dark: '#ff8f6b', use: 'Accent-coloured text (AA)' },
-  { name: 'accent-soft', light: '#fdece5', dark: 'accent 14%', use: 'Accent pills, rows' },
-  { name: 'btn-bg', light: '#121211', dark: '#f2f2f0', use: 'Primary button' },
-  { name: 'positive', light: '#1d7a4c', dark: '#4ac08a', use: 'Status: done, free' },
-  { name: 'caution', light: '#95620f', dark: '#e3a64a', use: 'Status: pending' },
-  { name: 'critical', light: '#c2352b', dark: '#f26b5f', use: 'Status: error' },
+const SHOWN = [
+  { domain: 'patou.com', name: 'Patou', theme: 'Dawn' },
+  { domain: 'thursdayboots.com', name: 'Thursday Boot Co.', theme: 'Atlantic' },
+  { domain: 'youngla.com', name: 'YoungLA', theme: 'Prestige' },
 ];
-const TYPE_SCALE: { cls: string; spec: string; sample: string }[] = [
-  {
-    cls: 'display-xl',
-    spec: '64/1.02 · −0.04em · 600 (40 at 390)',
-    sample: 'Every store, page by page.',
-  },
-  {
-    cls: 'display-lg',
-    spec: '48/1.05 · −0.035em · 600 (34)',
-    sample: 'Pricing for people who ship stores.',
-  },
-  { cls: 'display-md', spec: '36/1.1 · −0.03em · 600 (28)', sample: 'Themes' },
-  { cls: 'h2', spec: '28/1.15 · −0.025em · 600 (24)', sample: 'Apps most used with Prestige' },
-  { cls: 'h3', spec: '20/1.3 · −0.015em · 600', sample: 'Reviews on the product page' },
-  { cls: 'h4', spec: '16/1.4 · 560', sample: 'Detected apps' },
+const details = await Promise.all(
+  SHOWN.map(({ domain }) =>
+    api
+      .getStore({ domain })
+      .then((r): StoreDetail | null => r.data)
+      .catch(() => null),
+  ),
+);
+const homes = SHOWN.map((s, i) => {
+  const shot = details[i]?.pages.find((p) => p.page_type.slug === 'home')?.screenshots.desktop;
+  if (!shot || shot.is_placeholder || shot.sections.length < 4) return { ...s, ...drawn(s.name) };
+  return {
+    ...s,
+    pic: {
+      src: shot.image.src,
+      width: shot.width,
+      height: shot.height,
+      device: 'desktop' as const,
+    },
+    sections: shot.sections.map((x) => ({
+      id: x.id,
+      type: x.type.slug,
+      name: x.type.name,
+      y: x.rect.y,
+      height: x.rect.h,
+      x: x.rect.x,
+      w: x.rect.w,
+    })),
+  };
+});
+const [patou, thursday, youngla] = homes as [
+  (typeof homes)[number],
+  (typeof homes)[number],
+  (typeof homes)[number],
+];
+const crops = details.flatMap((d) =>
+  (d?.pages.find((p) => p.page_type.slug === 'home')?.screenshots.desktop?.sections ?? [])
+    .filter((s) => !s.is_placeholder && s.rect.h > 300 && s.rect.h < 900)
+    .slice(0, 1)
+    .map((s) => ({ section: s, store: d!.store })),
+);
+
+/* ---------- Tokens ---------- */
+const SWATCHES: { token: string; use: string }[] = [
+  { token: '--bg', use: 'The page' },
+  { token: '--bg-subtle', use: 'Footer, quiet panels' },
+  { token: '--surface-2', use: 'Inputs, code, quiet fills' },
+  { token: '--surface-3', use: 'Hover on surface-2' },
+  { token: '--line', use: 'Hairlines' },
+  { token: '--line-strong', use: 'Outlines of controls' },
+  { token: '--ink-3', use: 'Captions' },
+  { token: '--ink-2', use: 'Body text' },
+  { token: '--ink', use: 'Titles, buttons' },
+  { token: '--accent', use: 'Tags, the one key action' },
+  { token: '--focus', use: 'Focus outline' },
+  { token: '--critical', use: 'Errors' },
+];
+const TYPE: { cls: string; size: string; use: string; sample: string }[] = [
+  { cls: 'display-xl', size: '48 to 88', use: 'Home page only', sample: 'Know what they run' },
+  { cls: 'display-lg', size: '40 to 60', use: 'Guides, About', sample: 'See it on a real store' },
+  { cls: 'display-md', size: '36 to 48', use: 'Page titles', sample: 'Themes real stores use' },
+  { cls: 'h2', size: '28 to 34', use: 'Block titles', sample: 'Dawn runs on 8 in 100' },
+  { cls: 'h3', size: '20', use: 'Items in a list', sample: 'Find out what a store runs' },
+  { cls: 'h4', size: '17', use: 'Cards, side notes', sample: 'Something wrong?' },
   {
     cls: 'lead',
-    spec: '18/1.55 · ink-2 (16)',
-    sample: 'See how every Shopify theme and app looks on live stores.',
+    size: '17 to 19',
+    use: 'Under a title',
+    sample: 'One or two sentences that say what the page is for.',
   },
   {
     cls: 'text-body',
-    spec: '15/1.6 · ink-2',
-    sample:
-      'youngla.com runs Prestige 9.3.0 with 11 detected apps. Loox renders the reviews on the product page.',
-  },
-  {
-    cls: 'eyebrow',
-    spec: 'Geist Mono 12 · uppercase · 0.06em · ink-3',
-    sample: 'Theme · Maestrooo',
-  },
-  {
-    cls: 'mono',
-    spec: 'Geist Mono · versions, domains, API paths',
-    sample: 'GET /api/v1/stores/youngla.com · prestige@9.3.0',
+    size: '16',
+    use: 'Reading',
+    sample: 'Plain words, short sentences, nothing smaller than 12 pixels anywhere.',
   },
 ];
+const SPACE = [4, 8, 12, 16, 24, 32, 48, 64, 96];
 const RADII = [
-  ['control', '8'],
-  ['well', '10'],
-  ['card', '12'],
-  ['band', '20'],
-  ['pill', '999'],
-] as const;
-const SHADOWS = ['xs', 'sm', 'md', 'lg'] as const;
-
-const TOC = [
-  ['themes', 'Themes & colour'],
-  ['type', 'Type'],
-  ['shape', 'Radius & depth'],
-  ['buttons', 'Buttons'],
-  ['badges', 'Badges & pills'],
-  ['cards', 'Cards'],
-  ['window', 'Window & tags'],
-  ['switches', 'Tabs & switches'],
-  ['browse', 'Browse bar'],
-  ['data', 'Tables & data'],
-  ['facts', 'Facts & numbers'],
-  ['states', 'Forms & states'],
-  ['domain', 'Product cards'],
-  ['motion', 'Motion'],
-  ['chrome', 'Header & footer'],
-] as const;
-
-const BROWSE_GROUPS = [
-  {
-    key: 'category',
-    label: 'Category',
-    options: [
-      { label: 'All', href: '#', selected: true, count: 930 },
-      { label: 'Apparel', href: '#', count: 214 },
-      { label: 'Beauty', href: '#', count: 121 },
-      { label: 'Food & drink', href: '#', count: 88 },
-      { label: 'Home', href: '#', count: 97 },
-      { label: 'Fitness', href: '#', count: 64 },
-      { label: 'Pets', href: '#', count: 31 },
-    ],
-  },
-  {
-    key: 'theme',
-    label: 'Theme',
-    options: [
-      { label: 'All themes', href: '#' },
-      { label: 'Prestige', href: '#', selected: true, count: 13 },
-      { label: 'Dawn', href: '#', count: 20 },
-    ],
-  },
-  {
-    key: 'app',
-    label: 'App',
-    options: [
-      { label: 'All apps', href: '#', selected: true },
-      { label: 'Judge.me', href: '#', count: 221 },
-      { label: 'Klaviyo', href: '#', count: 383 },
-    ],
-  },
+  { token: '--radius-tag', use: 'Tags' },
+  { token: '--radius-well', use: 'Captures' },
+  { token: '--radius-control', use: 'Controls' },
+  { token: '--radius-card', use: 'Panels' },
+];
+const NAV = [
+  { id: 'colour', label: 'Colour' },
+  { id: 'type', label: 'Type' },
+  { id: 'space', label: 'Space and corners' },
+  { id: 'tag', label: 'Tag' },
+  { id: 'buttons', label: 'Buttons' },
+  { id: 'controls', label: 'Filters and switches' },
+  { id: 'forms', label: 'Forms' },
+  { id: 'captures', label: 'Captures' },
+  { id: 'facts', label: 'Facts and numbers' },
+  { id: 'messages', label: 'Messages' },
+  { id: 'wayfinding', label: 'Finding the way' },
 ];
 ---
 
-<BaseLayout title="Design system" noindex wide>
-  <div class="container--wide ds">
+<BaseLayout
+  title="Design system"
+  description="Tokens and components, drawn by the components themselves."
+  noindex
+>
+  <div class="ds container">
     <PageHeader
-      eyebrow="Foundation · v2"
-      title="Design system."
-      titleMuted="Tokens and components, in both themes."
-      description="The living reference for every page. Captures here are drawn placeholders from the same renderer the site uses until real captures land."
-    >
-      <Breadcrumbs slot="top" items={[{ label: 'Home', href: '/' }, { label: 'Design system' }]} />
-      <div slot="actions" class="ds-themepick">
-        <span class="eyebrow">Theme</span>
-        <ThemeSwitch labels size="md" />
-      </div>
-    </PageHeader>
+      title="Design system"
+      size="lg"
+      description="A street of shop windows: real stores shown large and plain, each with a yellow ticket that says what it runs. This page shows every shared piece. The rules are in docs/DESIGN.md."
+    />
 
-    <div class="ds-layout">
-      <nav class="ds-toc" aria-label="On this page">
-        <p class="eyebrow">On this page</p>
-        <ul>
-          {TOC.map(([id, label]) => (
+    <ul class="ds__rules">
+      <li>
+        <strong>The stores bring the colour</strong> White, black and grey for us. Captures sit on
+        the plain page with a hairline ring.
+      </li>
+      <li>
+        <strong>One yellow, one job</strong> It marks what a store runs, or the single most
+        important button. It is never text on white.
+      </li>
+      <li>
+        <strong>One typeface, two widths</strong> Condensed and bold for titles, normal for the
+        rest. No capitals, no monospace labels.
+      </li>
+      <li>
+        <strong>Flat and calm</strong> No boxes around captures, no gradients, no lift, nothing that
+        fades in. Lines and space group things.
+      </li>
+    </ul>
+
+    <nav class="ds__nav" aria-label="On this page">
+      {NAV.map((n) => (
+        <a href={`#${n.id}`}>{n.label}</a>
+      ))}
+    </nav>
+
+    <section id="colour">
+      <SectionHeader
+        title="Colour"
+        description="The same names in light and dark. A component uses the token and never asks which theme it is in."
+      />
+      <div class="ds__themes">
+        {(['light', 'dark'] as const).map((mode) => (
+          <div class="ds-themepanel" data-theme={mode}>
+            <h3 class="h4">{mode === 'light' ? 'Light' : 'Dark'}</h3>
+            <ul class="ds__swatches">
+              {SWATCHES.map((s) => (
+                <li>
+                  <span style={`background:var(${s.token})`} />
+                  <code>{s.token}</code>
+                  <span class="ds__use">{s.use}</span>
+                </li>
+              ))}
+            </ul>
+            <div class="ds__row">
+              <Tag label="Theme">Prestige</Tag>
+              <Button variant="primary">Check a store</Button>
+              <Button variant="secondary">Compare</Button>
+              <Badge tone="positive">Fixed</Badge>
+              <Badge tone="caution">Waiting</Badge>
+              <Badge tone="critical">Failed</Badge>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+
+    <section id="type">
+      <SectionHeader
+        title="Type"
+        description="Titles use the condensed cut, bold and tight, like a shop sign. Sizes are in pixels and grow with the screen where two are given."
+      />
+      <ul class="ds__type">
+        {TYPE.map((t) => (
+          <li>
+            <span class={t.cls}>{t.sample}</span>
+            <span class="ds__use">
+              <code>.{t.cls}</code> {t.size}. {t.use}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <section id="space">
+      <SectionHeader
+        title="Space and corners"
+        description="Everything sits on a 4 pixel grid. Corners differ on purpose: the smaller the thing, the sharper it is."
+      />
+      <div class="ds__two">
+        <ul class="ds__space">
+          {SPACE.map((n) => (
             <li>
-              <a href={`#${id}`}>{label}</a>
+              <code>--space-{n / 4}</code>
+              <span style={`width:var(--space-${n / 4})`} />
+              <span class="ds__use">{n}</span>
             </li>
           ))}
         </ul>
-      </nav>
-
-      <div class="ds-main">
-        {/* ---------------------------------------------------------------- Themes */}
-        <section class="ds-block" id="themes">
-          <SectionHeader
-            eyebrow="Foundation"
-            title="Themes & colour"
-            description="Light is the default; dark follows the system until someone picks. Any element with data-theme renders its subtree in that theme: the two panels below are the same markup."
-          />
-          <div class="ds-pair">
-            {(['light', 'dark'] as const).map((t) => (
-              <div class="ds-themepanel" data-theme={t}>
-                <div class="ds-themepanel__head">
-                  <span class="eyebrow">data-theme="{t}"</span>
-                  <Badge tone="accent" size="sm">
-                    {t === 'light' ? 'Default' : 'Follows system'}
-                  </Badge>
-                </div>
-                <div class="ds-surfaces">
-                  {['bg', 'bg-subtle', 'surface', 'surface-2', 'surface-3'].map((n) => (
-                    <span class="ds-surface" style={`background:var(--${n})`}>
-                      <code>{n}</code>
-                    </span>
-                  ))}
-                </div>
-                <div class="ds-inks">
-                  {['ink', 'ink-2', 'ink-3', 'ink-4'].map((n) => (
-                    <span style={`color:var(--${n})`}>
-                      Aa <code>{n}</code>
-                    </span>
-                  ))}
-                </div>
-                <div class="ds-mini">
-                  <div class="ds-mini__card">
-                    <div class="ds-mini__row">
-                      <StoreMark domain="youngla.com" name="YoungLA" size={28} />
-                      <div>
-                        <p class="ds-mini__title">YoungLA</p>
-                        <p class="ds-mini__meta">Prestige · 11 apps</p>
-                      </div>
-                      <Badge tone="positive" dot size="sm">
-                        Live
-                      </Badge>
-                    </div>
-                    <div class="ds-mini__actions">
-                      <Button variant="primary" size="sm" arrow>
-                        Open store
-                      </Button>
-                      <Button size="sm">Compare</Button>
-                      <Button variant="accent" size="sm">
-                        Get Pro
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div class="table-wrap ds-tokens">
-            <table class="table">
-              <thead>
-                <tr>
-                  <th>Token</th>
-                  <th>Light</th>
-                  <th>Dark</th>
-                  <th class="ds-hide-sm">Use</th>
-                </tr>
-              </thead>
-              <tbody>
-                {COLOR_TOKENS.map((c) => (
-                  <tr>
-                    <td>
-                      <code class="ds-code">--{c.name}</code>
-                    </td>
-                    <td>
-                      <span class="ds-swatchcell" data-theme="light">
-                        <span class="ds-chip" style={`background:var(--${c.name})`} />
-                        <span class="mono">{c.light}</span>
-                      </span>
-                    </td>
-                    <td>
-                      <span class="ds-swatchcell" data-theme="dark">
-                        <span class="ds-chip" style={`background:var(--${c.name})`} />
-                        <span class="mono">{c.dark}</span>
-                      </span>
-                    </td>
-                    <td class="ds-hide-sm muted">{c.use}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <SourceNote
-            source="docs/design/direction.md → Tokens. v1 names (--tile, --fill, --inverse, --ink-inverse …) still resolve as aliases; migrate them"
-            href=""
-          />
-        </section>
-
-        {/* ---------------------------------------------------------------- Type */}
-        <section class="ds-block" id="type">
-          <SectionHeader
-            eyebrow="Foundation"
-            title="Type"
-            description="Instrument Sans for everything, Geist Mono for eyebrows, versions, domains and numbers in tables. No serif."
-          />
-          <div class="ds-typelist">
-            {TYPE_SCALE.map((t) => (
-              <div class="ds-typerow">
-                <div class="ds-typerow__meta">
-                  <code class="ds-code">.{t.cls}</code>
-                  <span>{t.spec}</span>
-                </div>
-                <p class={t.cls}>{t.sample}</p>
-              </div>
-            ))}
-            <div class="ds-typerow">
-              <div class="ds-typerow__meta">
-                <code class="ds-code">.tone-muted</code>
-                <span>Two-tone heading: once per section, max</span>
-              </div>
-              <p class="display-md">
-                Shopify themes and apps,{' '}
-                <span class="tone-muted">on the stores that run them.</span>
-              </p>
-            </div>
-          </div>
-        </section>
-
-        {/* ---------------------------------------------------------------- Shape */}
-        <section class="ds-block" id="shape">
-          <SectionHeader
-            eyebrow="Foundation"
-            title="Radius & depth"
-            description="Hairlines first, then shadow. In dark, cards and windows also get a lit top edge."
-          />
-          <div class="ds-shapes">
-            {RADII.map(([n, v]) => (
-              <div class="ds-shape">
-                <span class="ds-shape__box" style={`border-radius:var(--radius-${n})`} />
-                <code class="ds-code">--radius-{n}</code>
-                <span class="muted">{v}px</span>
-              </div>
-            ))}
-          </div>
-          <div class="ds-shadows">
-            {SHADOWS.map((n) => (
-              <div class="ds-shadow" style={`box-shadow:var(--shadow-${n}), var(--highlight)`}>
-                <code class="ds-code">--shadow-{n}</code>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* ---------------------------------------------------------------- Buttons */}
-        <section class="ds-block" id="buttons">
-          <SectionHeader
-            eyebrow="Components"
-            title="Buttons"
-            description="Primary is ink, not vermilion. Accent is reserved for Pro CTAs. Sizes 30 / 36 / 44; touch always gets a 44px hit area."
-          />
-          <div class="ds-canvas">
-            <div class="ds-matrix">
-              {(['primary', 'secondary', 'ghost', 'accent'] as const).map((v) => (
-                <div class="ds-matrix__row">
-                  <code class="ds-code ds-matrix__label">{v}</code>
-                  <Button variant={v} size="sm">
-                    Small
-                  </Button>
-                  <Button variant={v}>Medium</Button>
-                  <Button variant={v} size="lg" arrow>
-                    Large
-                  </Button>
-                </div>
-              ))}
-            </div>
-            <div class="ds-row">
-              <Button variant="primary" icon="magnifying-glass">
-                Search
-              </Button>
-              <Button iconRight="arrow-up-right" external href="#">
-                Visit store
-              </Button>
-              <Button variant="link" arrow href="#">
-                All themes
-              </Button>
-              <Button variant="quiet">Quiet (v1)</Button>
-              <Button icon="bookmark-simple" label="Save" />
-              <Button variant="ghost" icon="dots-three" label="More" />
-              <Button disabled>Disabled</Button>
-              <SaveButton itemType="screenshot" itemId={1} />
-            </div>
-          </div>
-        </section>
-
-        {/* ---------------------------------------------------------------- Badges */}
-        <section class="ds-block" id="badges">
-          <SectionHeader
-            eyebrow="Components"
-            title="Badges & pills"
-            description="22px pills, 12px/520. Filter chips are links (URL state); selected is an ink fill."
-          />
-          <div class="ds-canvas ds-stack">
-            <div class="ds-row">
-              <Badge>Neutral</Badge>
-              <Badge tone="outline">Outline</Badge>
-              <Badge tone="accent">Accent</Badge>
-              <Badge tone="positive" dot>
-                Captured
-              </Badge>
-              <Badge tone="caution" dot>
-                Pending
-              </Badge>
-              <Badge tone="critical">Removed</Badge>
-              <Badge tone="outline" size="sm">
-                BFS
-              </Badge>
-              <Badge mono size="sm">
-                v9.3.0
-              </Badge>
-            </div>
-            <div class="ds-row">
-              <AnnouncementPill href="#">Teardown: how YoungLA sells gymwear</AnnouncementPill>
-              <span class="ds-kbd">
-                <Kbd>⌘</Kbd>
-                <Kbd>K</Kbd>
-              </span>
-              <Rating rating={4.9} reviews={50275} source="Shopify App Store, 17 Nov 2026" />
-            </div>
-            <ChipRow label="Page type">
-              <Chip href="#" selected count={20}>
-                All pages
-              </Chip>
-              <Chip href="#" count={20}>
-                Home
-              </Chip>
-              <Chip href="#" count={20}>
-                Collection
-              </Chip>
-              <Chip href="#" count={20}>
-                Product
-              </Chip>
-              <Chip href="#" count={20}>
-                Cart
-              </Chip>
-              <Chip size="sm" selected removable>
-                Theme: Prestige
-              </Chip>
-            </ChipRow>
-          </div>
-        </section>
-
-        {/* ---------------------------------------------------------------- Cards */}
-        <section class="ds-block" id="cards">
-          <SectionHeader
-            eyebrow="Components"
-            title="Cards"
-            description="Surface, 1px line, radius 12, shadow-xs. Interactive cards lift 2px. Media wells hold real UI, never an icon in a circle."
-          />
-          <div class="ds-grid3">
-            <Card>
-              <p class="eyebrow">Static</p>
-              <h3 class="h4 ds-cardtitle">A plain panel</h3>
-              <p class="muted">Use for grouped content and settings. Padding md (20).</p>
-            </Card>
-            <Card href="#" padding="none">
-              <Fragment slot="media">
-                <Shot
-                  src={homeShots[1]!.src}
-                  width={homeShots[1]!.width}
-                  height={homeShots[1]!.height}
-                  device="desktop"
-                  alt="Thursday Boot Co. home page"
-                  ratio="16 / 10"
-                  flush
-                />
-              </Fragment>
-              <div class="ds-cardbody">
-                <h3 class="h4">Interactive, with media</h3>
-                <p class="muted">The whole card is the link.</p>
-              </div>
-            </Card>
-            <Card spotlight interactive>
-              <p class="eyebrow">Spotlight</p>
-              <h3 class="h4 ds-cardtitle">
-                <a href="#" class="stretched-link">
-                  Follows the cursor
-                </a>
-              </h3>
-              <p class="muted">Home feature cards only. Off under reduced motion.</p>
-            </Card>
-            <Card dashed>
-              <p class="eyebrow">Dashed</p>
-              <h3 class="h4 ds-cardtitle">Placeholder / add tile</h3>
-              <p class="muted">Also the empty-state frame.</p>
-            </Card>
-            <Card padding="lg">
-              <h3 class="h3">Padding lg</h3>
-              <p class="muted">24 → 32 at ≥1024. For pricing plans and feature panels.</p>
-              <Fragment slot="footer">
-                <Icon name="clock" size={14} /> Footer slot · hairline above
-              </Fragment>
-            </Card>
-            <Card>
-              <StatList columns={2}>
-                <Stat value={930} label="Stores scanned" size="sm" />
-                <Stat value="41.2%" label="Run Klaviyo" size="sm" />
-              </StatList>
-            </Card>
-          </div>
-        </section>
-
-        {/* ---------------------------------------------------------------- Window */}
-        <section class="ds-block" id="window">
-          <SectionHeader
-            eyebrow="Signature"
-            title="Window & pinned section tags"
-            description="The product frame (neutral dots, mono URL pill) around the full-page viewer. Every section is outlined and labelled; hover a rail item or a section to light it in accent."
-          />
-          <Window url="youngla.com/products/core-hoodie" padded>
-            <Segmented
-              slot="toolbar"
-              label="Device"
-              size="sm"
-              items={[
-                {
-                  label: 'Desktop',
-                  value: 'desktop',
-                  icon: 'desktop',
-                  iconOnly: true,
-                  selected: true,
-                },
-                { label: 'Mobile', value: 'mobile', icon: 'device-mobile', iconOnly: true },
-              ]}
-            />
-            <FullPage
-              src={product.src}
-              width={product.width}
-              height={product.height}
-              device="desktop"
-              alt="YoungLA product page, desktop"
-              bare
-              sections={product.sections.map((s, i) => ({
-                id: `p${i}`,
-                type: s.type,
-                name: sectionTypeName(s.type),
-                y: s.y,
-                height: s.height,
-                x: s.type === 'buy-box' ? 860 : s.type === 'product-gallery' ? 0 : null,
-                w: s.type === 'buy-box' ? 580 : s.type === 'product-gallery' ? 860 : null,
-                app: s.type === 'reviews' ? { name: 'Loox', slug: 'loox' } : null,
-              }))}
-            />
-          </Window>
-        </section>
-
-        {/* ---------------------------------------------------------------- Switches */}
-        <section class="ds-block" id="switches">
-          <SectionHeader
-            eyebrow="Components"
-            title="Tabs & switches"
-            description="Underline tabs for page sub-views; a pill track for 2–3-way switches. Both slide their indicator."
-          />
-          <div class="ds-canvas ds-stack">
-            <Tabs
-              label="Page type"
-              items={[
-                { label: 'Home', href: '#home', selected: true, count: 9 },
-                { label: 'Collection', href: '#collection', count: 7 },
-                { label: 'Product', href: '#product', count: 8 },
-                { label: 'Cart', href: '#cart', count: 5 },
-              ]}
-            />
-            <div class="ds-row">
-              <Segmented
-                label="Billing"
-                name="ds-billing"
-                items={[
-                  { label: 'Monthly', value: 'monthly', selected: true },
-                  { label: 'Yearly · 2 months free', value: 'yearly' },
-                ]}
-              />
-              <Segmented
-                label="Device"
-                size="sm"
-                name="ds-device"
-                items={[
-                  { label: 'Desktop', value: 'desktop', icon: 'desktop', selected: true },
-                  { label: 'Mobile', value: 'mobile', icon: 'device-mobile' },
-                ]}
-              />
-              <ThemeSwitch />
-              <ThemeToggle />
-            </div>
-          </div>
-        </section>
-
-        {/* ---------------------------------------------------------------- Browse */}
-        <section class="ds-block" id="browse">
-          <SectionHeader
-            eyebrow="Pattern"
-            title="Browse bar"
-            description="Index pages: search, pills, dropdown filters, count, sort, grid/list. Sticky under the header on real pages (sticky={false} here)."
-          />
-          <BrowseBar
-            sticky={false}
-            search={{ placeholder: 'Search stores', action: '#' }}
-            pills="category"
-            groups={BROWSE_GROUPS}
-            total={13}
-            noun="stores"
-            clearHref="#"
-            sort={[
-              { label: 'Most apps', href: '#', selected: true },
-              { label: 'Tranco rank', href: '#' },
-              { label: 'Domain A–Z', href: '#' },
-            ]}
-            view={{ current: 'grid', gridHref: '#', indexHref: '#' }}
-          />
-        </section>
-
-        {/* ---------------------------------------------------------------- Data */}
-        <section class="ds-block" id="data">
-          <SectionHeader
-            eyebrow="Components"
-            title="Tables & lists"
-            description="14px rows of 48px, hairlines, sticky header, numbers right-aligned in tabular figures."
-          />
-          <div class="table-wrap">
-            <table class="table">
-              <thead>
-                <tr>
-                  <th>Store</th>
-                  <th>Theme</th>
-                  <th class="ds-hide-sm">Category</th>
-                  <th class="is-num">Apps</th>
-                </tr>
-              </thead>
-              <tbody>
-                {STORES.slice(0, 4).map(([d, n, meta], i) => (
-                  <tr>
-                    <td>
-                      <span class="ds-cell">
-                        <StoreMark domain={d} name={n} size={24} />
-                        <span>
-                          {n} <span class="mono muted ds-hide-sm">{d}</span>
-                        </span>
-                      </span>
-                    </td>
-                    <td>{meta.split(' · ')[0]}</td>
-                    <td class="ds-hide-sm muted">{i % 2 ? 'Food & drink' : 'Apparel'}</td>
-                    <td class="is-num">{meta.split(' · ')[1]!.split(' ')[0]}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <div class="ds-sub">
-            <p class="eyebrow">AppTable + AppRow</p>
-            <AppTable>
-              <AppRow
-                rank={1}
-                slug="klaviyo"
-                name="Klaviyo: Email Marketing & SMS"
-                developer="Klaviyo"
-                category="Email & SMS"
-                rating={4.7}
-                reviews={3450}
-                priceLabel="Free plan"
-                storesCount={383}
-                sharePct={41.18}
-                href="#"
-              />
-              <AppRow
-                rank={2}
-                slug="judgeme"
-                name="Judge.me Product Reviews App"
-                developer="Judge.me"
-                category="Reviews"
-                rating={5}
-                reviews={50275}
-                priceLabel="Free plan"
-                storesCount={221}
-                sharePct={23.76}
-                builtForShopify
-                href="#"
-              />
-              <AppRow
-                rank={3}
-                slug="rebuy"
-                name="Rebuy Personalization Engine"
-                developer="Rebuy"
-                category="Upsell & Bundles"
-                rating={null}
-                priceLabel={null}
-                storesCount={47}
-                sharePct={5.05}
-                href="#"
-              />
-            </AppTable>
-          </div>
-
-          <div class="ds-sub">
-            <p class="eyebrow">IndexList + IndexRow (numbering="rank")</p>
-            <IndexList
-              columns="40px minmax(0,2fr) minmax(0,1.2fr) minmax(0,1fr) 90px"
-              head={['#', 'Store', 'Theme', 'Category', 'Apps']}
-              label="Stores"
-            >
-              {STORES.slice(0, 4).map(([d, n, meta], i) => (
-                <IndexRow
-                  n={i + 1}
-                  numbering="rank"
-                  href="#"
-                  title={n}
-                  subtitle={`${d} · ${meta}`}
-                  preview={homeShots[i]}
-                  cells={[
-                    { value: meta.split(' · ')[0]! },
-                    { value: i % 2 ? 'Food & drink' : 'Apparel', muted: true },
-                    { value: meta.split(' · ')[1]!, mono: true, mobile: true },
-                  ]}
-                />
-              ))}
-            </IndexList>
-          </div>
-        </section>
-
-        {/* ---------------------------------------------------------------- Facts */}
-        <section class="ds-block" id="facts">
-          <SectionHeader
-            eyebrow="Components"
-            title="Facts & numbers"
-            description="Every number carries a source and a date. Facts cards sit sticky beside the main column on detail pages."
-          />
-          <div class="ds-split">
-            <FactsCard
-              title="Theme facts"
-              source="Shopify Theme Store"
-              asOf="17 Nov 2026"
-              items={[
-                { label: 'Vendor', value: 'Maestrooo', href: '#' },
-                { label: 'Price', value: '$400 one-time' },
-                { label: 'Theme Store ID', value: '855', mono: true },
-                { label: 'Latest version seen', value: '9.3.0', mono: true },
-                { label: 'Stores in scan', value: '13' },
-              ]}
-            >
-              <AffiliateCta
-                slot="actions"
-                href="#"
-                label="Get Prestige"
-                isAffiliate
-                size="md"
-                full
-              />
-            </FactsCard>
-            <div class="ds-stack">
-              <Counter
-                items={[
-                  { value: 930, label: 'stores scanned' },
-                  { value: 1294, label: 'sections tagged' },
-                ]}
-                asOf="17 Nov 2026"
-              />
-              <StatList boxed columns={3}>
-                <Stat value={930} label="Stores scanned" source="Our scan" asOf="17 Nov 2026" />
-                <Stat value="41.2%" label="Run Klaviyo" source="383 of 930" />
-                <Stat value={20} label="Themes tracked" source="Theme Store" />
-              </StatList>
-              <StatList columns={3}>
-                <Stat display value={930} label="Stores" source="Scan · 17 Nov 2026" />
-                <Stat display value={102} label="Apps" source="App Store" />
-                <Stat display value="1,294" label="Sections" source="20 stores × 8" />
-              </StatList>
-              <Facts
-                items={[
-                  { label: 'Detected', value: '17 Nov 2026', mono: true },
-                  { label: 'Theme', value: 'Prestige 9.3.0' },
-                ]}
-              />
-              <SourceNote source="Our scan of 930 public Shopify storefronts" asOf="17 Nov 2026" />
-            </div>
-          </div>
-        </section>
-
-        {/* ---------------------------------------------------------------- States */}
-        <section class="ds-block" id="states">
-          <SectionHeader
-            eyebrow="Components"
-            title="Forms & states"
-            description="Empty states say what is missing, why, and offer one way out."
-          />
-          <div class="ds-split">
-            <form class="ds-form" onsubmit="return false">
-              <Field
-                label="Store domain"
-                for="d-domain"
-                hint="The domain customers visit, e.g. example.com"
-              >
-                <Input id="d-domain" name="domain" placeholder="example.com" />
-              </Field>
-              <Field
-                label="Your email"
-                for="d-email"
-                error="Use an address at the store's domain so we can verify ownership."
-              >
-                <Input id="d-email" type="email" value="someone@gmail.com" />
-              </Field>
-              <Field label="What should we remove?" for="d-scope">
-                <Input as="select" id="d-scope">
-                  <option>Screenshots only</option>
-                  <option>Everything</option>
-                </Input>
-              </Field>
-              <Field label="Anything else" for="d-note" optional>
-                <Input as="textarea" id="d-note" rows="3" />
-              </Field>
-              <Checkbox
-                label="I own or manage this store"
-                hint="We may ask for proof before removing anything."
-              />
-              <div class="ds-row">
-                <Button variant="primary" type="submit">
-                  Send request
-                </Button>
-                <Button variant="ghost">Cancel</Button>
-              </div>
-            </form>
-            <div class="ds-stack">
-              <EmptyState
-                icon="funnel-simple"
-                title="No stores match these filters"
-                body="Prestige + Pets has no stores in this scan. Remove a filter, or browse all 930 detected stores."
-              >
-                <Button size="sm">Clear filters</Button>
-              </EmptyState>
-              <Notice title="Screenshots are placeholders">
-                Drawn from each page's detected sections until the first capture run.
-              </Notice>
-              <Notice tone="caution">This store hasn't been rescanned in 90 days.</Notice>
-              <Notice tone="positive">Request received. Reference R-2026-0012.</Notice>
-              <Notice tone="critical">The capture failed. We retry tonight.</Notice>
-              <div class="ds-row ds-skel">
-                <Skeleton variant="tile" />
-                <div class="ds-skel__lines">
-                  <Skeleton lines={3} />
-                </div>
-              </div>
-              <Pagination
-                page={2}
-                pageSize={24}
-                total={930}
-                hrefFor={(p) => `#p${p}`}
-                noun="stores"
-              />
-              <div class="ds-row">
-                <Button data-dialog-open="ds-dialog">Open dialog</Button>
-              </div>
-              <Dialog id="ds-dialog" title="Save to board">
-                <EmptyState
-                  title="Boards are a Pro feature"
-                  body="Collect screens and sections into boards to share with clients."
-                  size="sm"
-                />
-                <Fragment slot="footer">
-                  <Button data-dialog-close>Not now</Button>
-                  <Button variant="primary" href="/pro">
-                    See Pro
-                  </Button>
-                </Fragment>
-              </Dialog>
-            </div>
-          </div>
-        </section>
-
-        {/* ---------------------------------------------------------------- Domain */}
-        <section class="ds-block" id="domain">
-          <SectionHeader
-            eyebrow="Product"
-            title="Store, theme, section and teardown cards"
-            description="Screenshot well, title row with mark or icon, one meta line, badges. One link per card."
-          />
-          <div class="ds-grid3">
-            {homeShots.slice(0, 3).map((s, i) => (
-              <StoreCard
-                domain={STORES[i]![0]}
-                name={STORES[i]![1]}
-                meta={STORES[i]![2]}
-                shot={s}
-                href="#"
-                tag="Home"
-                badges={i === 0 ? [{ label: 'Curated', tone: 'accent' }] : []}
-              />
-            ))}
-          </div>
-          <div class="ds-grid4 ds-sub">
-            {mobileShots.map((s, i) => (
-              <StoreCard
-                domain={STORES[i]![0]}
-                name={STORES[i]![1]}
-                meta="Home · Mobile"
-                shot={s}
-                href="#"
-              />
-            ))}
-          </div>
-          <div class="ds-grid3 ds-sub">
-            <ThemeCard
-              slug="prestige"
-              name="Prestige"
-              vendor="Maestrooo"
-              priceLabel="$400"
-              storesCount={13}
-              shots={homeShots.slice(0, 3)}
-            />
-            <ThemeCard
-              slug="dawn"
-              name="Dawn"
-              vendor="Shopify"
-              priceLabel="Free"
-              storesCount={20}
-              shots={[homeShots[3]!, mobileShots[3]!]}
-            />
-            <StoreCard domain="aetrio.com" meta="Infinity · not captured" shot={null} href="#" />
-          </div>
-          <div class="ds-grid4 ds-sub">
-            <SectionCard
-              href="#"
-              device="desktop"
-              typeName="Hero"
-              storeLabel="YoungLA"
-              meta="Hero · Prestige"
-              crop={crop('youngla.com', 'YoungLA', 'desktop', stack(HOME_D), 'hero')}
-            />
-            <SectionCard
-              href="#"
-              device="desktop"
-              typeName="Reviews"
-              storeLabel="YoungLA"
-              meta="Reviews · Product page"
-              app={{ name: 'Loox' }}
-              crop={crop('youngla.com', 'YoungLA', 'desktop', PRODUCT_D, 'reviews')}
-            />
-            <SectionCard
-              href="#"
-              device="mobile"
-              typeName="Featured collection"
-              storeLabel="The Sill"
-              meta="Featured collection · Mobile"
-              crop={crop('thesill.com', 'The Sill', 'mobile', stack(HOME_M), 'featured-collection')}
-            />
-            <SectionCard
-              href="#"
-              device="desktop"
-              typeName="Footer"
-              storeLabel="Koh"
-              meta="Footer · Impact"
-              crop={crop('koh.com', 'Koh', 'desktop', stack(HOME_D), 'footer')}
-            />
-          </div>
-          <div class="ds-split ds-sub">
-            <TeardownCard
-              slug="youngla"
-              title="How YoungLA runs gymwear on Prestige and eleven apps"
-              dek="A stack built for repeat buyers: photo reviews, SMS and a loyalty program."
-              storeLabel="youngla.com"
-              publishedAt="2026-11-17"
-              shot={homeShots[0]}
-              size="lg"
-              isSample
-            />
-            <div class="ds-stack">
-              <p class="eyebrow">Icons and marks</p>
-              <div class="ds-row">
-                <StoreMark domain="youngla.com" name="YoungLA" />
-                <StoreMark domain="thesill.com" name="The Sill" />
-                <StoreMark domain="koh.com" name="Koh" />
-                <AppIcon name="Loox" size={32} />
-                <AppIcon name="Klaviyo" size={32} />
-              </div>
-              <AffiliateCta href="#" label="View on Theme Store" isAffiliate={false} size="md" />
-            </div>
-          </div>
-        </section>
-
-        {/* ---------------------------------------------------------------- Motion */}
-        <section class="ds-block" id="motion">
-          <SectionHeader
-            eyebrow="Foundation"
-            title="Motion"
-            description="Quick, physical, optional: 120ms colour, 180ms lift, 320ms reveals. Everything goes to 0 under reduced motion."
-          />
-          <div class="ds-grid3">
-            {[
-              [
-                '.reveal',
-                'Fades + rises 8px once in view. Home and Pro only. Stagger with --reveal-delay.',
-              ],
-              [
-                '.spotlight',
-                'Radial highlight follows the cursor through --mx/--my. Home feature cards.',
-              ],
-              ['[data-indicator]', 'Tabs and Segmented slide one indicator between items.'],
-            ].map(([name, body], i) => (
-              <Card class="reveal" style={`--reveal-delay:${i * 80}ms`}>
-                <code class="ds-code">{name}</code>
-                <p class="muted ds-cardtitle">{body}</p>
-              </Card>
-            ))}
-          </div>
-        </section>
-
-        {/* ---------------------------------------------------------------- Chrome */}
-        <section class="ds-block" id="chrome">
-          <SectionHeader
-            eyebrow="Chrome"
-            title="Header & footer"
-            description="Shared by every page through BaseLayout. Pass wide on gallery pages so the chrome lines up with the 1440 container."
-          />
-          <div class="ds-split">
-            <Card>
-              <Logo />
-              <ul class="ds-notes">
-                <li>
-                  64px (56 mobile), sticky, transparent at the top; blur + hairline once scrolled.
-                </li>
-                <li>
-                  Nav: Stores, Themes, Apps, Sections, Teardowns, Compare. Search trigger opens the
-                  command palette (<Kbd>⌘</Kbd>
-                  <Kbd>K</Kbd>), theme toggle, Sign in, Get Pro.
-                </li>
-                <li>
-                  Below 1024: a menu button opens a full-height sheet with counts, the theme switch
-                  and the Pro CTA.
-                </li>
-              </ul>
-            </Card>
-            <Card>
-              <p class="eyebrow">Footer</p>
-              <ul class="ds-notes">
-                <li>
-                  --bg-subtle with a top hairline; logo, one line, System / Light / Dark switch.
-                </li>
-                <li>Explore · Compare · Product · Company · Legal.</li>
-                <li>
-                  Bottom row: © year + LEGAL_ENTITY, the data date, "Not affiliated with Shopify
-                  Inc."
-                </li>
-              </ul>
-            </Card>
-          </div>
-        </section>
+        <ul class="ds__radii">
+          {RADII.map((r) => (
+            <li>
+              <span style={`border-radius:var(${r.token})`} />
+              <code>{r.token}</code>
+              <span class="ds__use">{r.use}</span>
+            </li>
+          ))}
+        </ul>
       </div>
-    </div>
+    </section>
+
+    <section id="tag">
+      <SectionHeader
+        title="Tag"
+        description="The one bold mark. It always says what a store runs: its theme, an app, a section. Never for status, counts or filters."
+      />
+      <div class="ds__row">
+        <Tag label="Theme" size="lg" href="#tag">
+          Prestige
+        </Tag>
+        <Tag label="Reviews" href="#tag">
+          Okendo
+        </Tag>
+        <Tag size="sm">Hero</Tag>
+        <Tag tone="ink" label="Theme">
+          Custom
+        </Tag>
+        <Tag tone="plain" size="sm">
+          Free
+        </Tag>
+      </div>
+      <CodeBlock
+        class="ds__code"
+        label="Astro"
+        code={`<Tag label="Theme" href="/themes/prestige">Prestige</Tag>\n<Tag size="sm">Hero</Tag>`}
+      />
+    </section>
+
+    <section id="buttons">
+      <SectionHeader
+        title="Buttons"
+        description="The label says what happens: “Check this store”, not “Submit”. Black for the main action, yellow at most once on a page, no arrows after the text."
+      />
+      <div class="ds__row">
+        <Button variant="accent" size="lg">
+          Check this store
+        </Button>
+        <Button variant="primary" size="lg">
+          Compare two themes
+        </Button>
+        <Button variant="primary">Save</Button>
+        <Button variant="secondary">Open board</Button>
+        <Button variant="quiet">Show all</Button>
+        <Button variant="ghost">Cancel</Button>
+        <Button variant="link">Read more</Button>
+        <Button variant="secondary" icon="download-simple">
+          Export CSV
+        </Button>
+        <Button variant="secondary" icon="x" label="Close" />
+        <Button variant="primary" disabled>
+          Sending
+        </Button>
+      </div>
+      <div class="ds__row">
+        <Button variant="primary" size="sm">
+          Small, 32
+        </Button>
+        <Button variant="primary">Medium, 40</Button>
+        <Button variant="primary" size="lg">
+          Large, 48
+        </Button>
+        <span class="ds__use">On touch screens every size has a 44 pixel target.</span>
+      </div>
+      <div class="ds__row">
+        <AffiliateCta href="#buttons" label="View on App Store" isAffiliate size="md" />
+      </div>
+    </section>
+
+    <section id="controls">
+      <SectionHeader
+        title="Filters and switches"
+        description="Chips filter a list, a segmented switch picks one of two or three views, tabs move between parts of a page. All of them are links, so they work without JavaScript and can be shared."
+      />
+      <ChipRow label="Industry">
+        <Chip href="#controls" selected count={1023}>
+          All
+        </Chip>
+        <Chip href="#controls" count={77}>
+          Jewelry
+        </Chip>
+        <Chip href="#controls">Beauty</Chip>
+        <Chip href="#controls">Footwear</Chip>
+        <Chip size="sm" selected removable>
+          Theme: Prestige
+        </Chip>
+      </ChipRow>
+      <div class="ds__row">
+        <Segmented
+          label="Billing"
+          name="ds-billing"
+          items={[
+            { label: 'Monthly', value: 'monthly', selected: true },
+            { label: 'Yearly', value: 'yearly' },
+          ]}
+        />
+        <Segmented
+          label="Device"
+          size="sm"
+          name="ds-device"
+          items={[
+            { label: 'Desktop', value: 'desktop', icon: 'desktop', selected: true },
+            { label: 'Phone', value: 'mobile', icon: 'device-mobile' },
+          ]}
+        />
+      </div>
+      <Tabs
+        label="Page type"
+        items={[
+          { label: 'Home', href: '#home', selected: true, count: 9 },
+          { label: 'Collection', href: '#collection', count: 7 },
+          { label: 'Product', href: '#product', count: 8 },
+        ]}
+      />
+    </section>
+
+    <section id="forms">
+      <SectionHeader
+        title="Forms"
+        description="A label above, a hint below, an error that says what to do in place of the hint. 48 pixels tall on phones."
+      />
+      <div class="ds__form">
+        <Field
+          label="Store address"
+          for="ds-domain"
+          hint="The one shoppers visit, like example.com."
+        >
+          <Input id="ds-domain" placeholder="example.com" aria-describedby="ds-domain-hint" />
+        </Field>
+        <Field label="Your email" for="ds-email" error="Enter an email address so we can reply.">
+          <Input id="ds-email" type="email" aria-invalid="true" aria-describedby="ds-email-error" />
+        </Field>
+        <Field label="Industry" for="ds-industry">
+          <Input as="select" id="ds-industry">
+            <option>Jewelry</option>
+            <option>Beauty</option>
+          </Input>
+        </Field>
+        <Field label="Anything we should know?" for="ds-note" optional>
+          <Input as="textarea" id="ds-note" rows={3} />
+        </Field>
+        <Checkbox name="ds-own" label="I own or manage this store." hint="We may ask for proof." />
+        <div>
+          <Button variant="secondary" data-dialog-open="ds-dialog">
+            Open a dialog
+          </Button>
+        </div>
+      </div>
+      <Dialog id="ds-dialog" title="Remove this board?" size="sm">
+        <p>Its five items stay in the library. The board itself can’t be brought back.</p>
+        <Fragment slot="footer">
+          <Button variant="secondary" data-dialog-close>
+            Keep it
+          </Button>
+          <Button variant="primary" data-dialog-close>
+            Remove board
+          </Button>
+        </Fragment>
+      </Dialog>
+    </section>
+
+    <section id="captures">
+      <SectionHeader
+        title="Captures"
+        description="The page edge to edge, a hairline ring, a caption underneath on the plain page. Never a card around it, never a fade."
+      />
+      <div class="grid grid--shots">
+        {homes.map((h) => (
+          <StoreCard domain={h.domain} name={h.name} theme={h.theme} shot={h.pic} />
+        ))}
+      </div>
+      <div class="grid grid--sections">
+        {crops.map(({ section, store }) => (
+          <SectionCard
+            href={section.href}
+            crop={section.crop}
+            device="desktop"
+            typeName={section.type.name}
+            storeLabel={store.display_name}
+            meta="Home page"
+          />
+        ))}
+        <Shot {...patou.pic} alt="Patou home page, without a caption" />
+      </div>
+      <div class="ds__two">
+        <ThemeCard
+          slug="prestige"
+          name="Prestige"
+          vendor="Maestrooo"
+          priceLabel="$400"
+          storesCount={35}
+          shots={[youngla.pic, thursday.pic]}
+        />
+        <TeardownCard
+          slug="youngla"
+          title="How YoungLA builds its home page"
+          storeLabel="YoungLA"
+          theme="Prestige"
+          shot={youngla.pic}
+        />
+      </div>
+      <h3 class="h3 ds__h">The page viewer, with its sections pinned on it</h3>
+      <FullPage
+        src={thursday.pic.src}
+        width={thursday.pic.width}
+        height={thursday.pic.height}
+        device="desktop"
+        alt="Thursday Boot Co. home page, top to bottom"
+        sections={thursday.sections}
+        fold
+      />
+      <h3 class="h3 ds__h">Window: a capture with its address and controls</h3>
+      <Window url="patou.com">
+        <Shot {...patou.pic} alt="Patou home page" ratio="16 / 10" flush />
+      </Window>
+      <div class="ds__row">
+        <StoreMark domain="youngla.com" name="YoungLA" />
+        <StoreMark domain="patou.com" name="Patou" size={28} />
+        <ThemeMark slug="prestige" name="Prestige" />
+        <AppIcon name="Klaviyo" size={32} />
+        <Rating rating={4.7} reviews={2900} />
+        <Rating rating={null} />
+      </div>
+    </section>
+
+    <section id="facts">
+      <SectionHeader
+        title="Facts and numbers"
+        description="A label, a value, a hairline. Say once on a page where the numbers come from and when they were true."
+      />
+      <div class="ds__two">
+        <FactsCard
+          title="Prestige at a glance"
+          items={[
+            { label: 'Made by', value: 'Maestrooo', href: '#facts' },
+            { label: 'Price', value: '$400, once' },
+            { label: 'Newest version', value: '10.5.1', mono: true },
+          ]}
+        >
+          <Button slot="actions" variant="primary" full>
+            View in the Theme Store
+          </Button>
+        </FactsCard>
+        <Card>
+          <h3 class="h4">Card</h3>
+          <p class="text-body">
+            A plain outlined panel. For forms, facts and tools only, never around a capture.
+          </p>
+        </Card>
+      </div>
+      <StatList columns={3}>
+        <Stat value={1650} label="stores checked" source="Our scan" asOf="17 Nov 2026" />
+        <Stat value="74%" label="run Klaviyo" source="Of 1,023 hand-picked stores" />
+        <Stat value={7} label="apps on the median store" />
+      </StatList>
+    </section>
+
+    <section id="messages">
+      <SectionHeader
+        title="Messages"
+        description="Say what happened and what to do next. Colour only when something is good, needs care or went wrong."
+      />
+      <div class="ds__two">
+        <Notice title="This is an example board">Made from our sections library.</Notice>
+        <Notice tone="positive">Board created. Press Save on any store to add to it.</Notice>
+        <Notice tone="caution" title="Not signed in">
+          That sign-in took too long. Try again.
+        </Notice>
+        <Notice tone="critical" title="Please check these">
+          Enter the store’s address.
+        </Notice>
+      </div>
+      <div class="ds__two">
+        <EmptyState
+          title="No themes match these filters"
+          body="Try fewer filters, or look at every theme."
+        >
+          <Button variant="primary">Clear filters</Button>
+        </EmptyState>
+        <div class="ds__loading">
+          <Skeleton variant="tile" />
+          <Skeleton lines={2} />
+        </div>
+      </div>
+    </section>
+
+    <section id="wayfinding">
+      <SectionHeader
+        title="Finding the way"
+        description="Every page opens with a title and a sentence that says what it is for. Block titles state the finding or the use."
+        href="#wayfinding"
+        linkLabel="All themes"
+      />
+      <Breadcrumbs
+        items={[
+          { label: 'Themes', href: '#wayfinding' },
+          { label: 'Prestige', href: '#wayfinding' },
+          { label: 'Stores' },
+        ]}
+      />
+      <Pagination page={3} pageSize={24} total={330} noun="stores" hrefFor={() => '#wayfinding'} />
+      <p class="ds__use">
+        Keys look like this: <Kbd>Ctrl</Kbd> <Kbd>K</Kbd>
+      </p>
+    </section>
   </div>
 </BaseLayout>
 
 <style>
-  .ds {
-    padding-bottom: var(--space-12);
-  }
-  .ds-themepick {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-  }
-  .ds-layout {
+  .ds__rules {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-10);
+    gap: var(--space-5) var(--space-8);
   }
-  @media (min-width: 1200px) {
-    .ds-layout {
-      grid-template-columns: 184px minmax(0, 1fr);
-      gap: var(--space-12);
-    }
+  .ds__rules li {
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--ink);
+    color: var(--ink-2);
+    line-height: 1.5;
   }
-  .ds-toc {
-    display: none;
+  .ds__rules strong {
+    display: block;
+    color: var(--ink);
+    font-size: var(--text-h4);
+    font-weight: var(--weight-semibold);
   }
-  @media (min-width: 1200px) {
-    .ds-toc {
-      display: block;
-      position: sticky;
-      top: calc(var(--header-h) + var(--space-8));
-      align-self: start;
-    }
-    .ds-toc ul {
-      margin-top: var(--space-3);
-      border-left: 1px solid var(--line);
-    }
-    .ds-toc a {
-      display: block;
-      margin-left: -1px;
-      padding: 5px 0 5px var(--space-4);
-      border-left: 1px solid transparent;
-      color: var(--ink-3);
-      font-size: var(--text-sm);
-      transition:
-        color var(--dur-fast) var(--ease-out),
-        border-color var(--dur-fast) var(--ease-out);
-    }
-    .ds-toc a:hover {
-      color: var(--ink);
-      border-left-color: var(--ink-3);
-    }
-  }
-  .ds-main {
-    min-width: 0;
-  }
-  .ds-block {
-    scroll-margin-top: calc(var(--header-h) + var(--space-6));
-  }
-  .ds-block + .ds-block {
-    margin-top: var(--space-16);
-    padding-top: var(--space-12);
-    border-top: 1px solid var(--line);
-  }
-  .ds-sub {
+  .ds__nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-5);
     margin-top: var(--space-8);
   }
-  .ds-sub > .eyebrow {
-    margin-bottom: var(--space-3);
-  }
-  .ds-code {
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
-    color: var(--ink-2);
-  }
-  .ds-canvas {
-    padding: var(--space-5);
-    border-radius: var(--radius-card);
-    background: var(--bg-subtle);
-    box-shadow: inset 0 0 0 1px var(--line);
-  }
-  @media (min-width: 1024px) {
-    .ds-canvas {
-      padding: var(--space-8);
-    }
-  }
-  .ds-row {
-    display: flex;
-    flex-wrap: wrap;
+  .ds__nav a {
+    display: inline-flex;
     align-items: center;
-    gap: var(--space-3);
+    min-height: 44px;
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.2em;
   }
-  .ds-stack {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-    min-width: 0;
-  }
-  .ds-canvas.ds-stack {
-    gap: var(--space-6);
-  }
-  .ds-hide-sm {
-    display: none;
-  }
-  @media (min-width: 640px) {
-    .ds-hide-sm {
-      display: revert;
-    }
-  }
-
-  /* Themes */
-  .ds-pair {
+  .ds > section {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
+    gap: var(--space-6);
+    margin-top: var(--section-y);
+    scroll-margin-top: calc(var(--header-h) + var(--space-6));
   }
-  @media (min-width: 900px) {
-    .ds-pair {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
+  .ds > section > :global(.sh) {
+    margin-bottom: 0;
   }
-  .ds-themepanel {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-    padding: var(--space-5);
-    border-radius: var(--radius-card);
-    background: var(--bg);
-    box-shadow: 0 0 0 1px var(--line-strong);
+  .ds code {
+    font-family: var(--font-code);
+    font-size: var(--text-xs);
   }
-  .ds-themepanel__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .ds-surfaces {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: var(--space-2);
-  }
-  .ds-surface {
-    display: flex;
-    align-items: flex-end;
-    height: 64px;
-    padding: 6px;
-    border-radius: var(--radius-control);
-    box-shadow: inset 0 0 0 1px var(--line);
-  }
-  .ds-surface code,
-  .ds-inks code {
-    font-family: var(--font-mono);
-    font-size: 10px;
-    color: var(--ink-3);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .ds-inks {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2) var(--space-5);
-    font-size: var(--text-lg);
-    font-weight: var(--weight-semibold);
-  }
-  .ds-mini__card {
-    padding: var(--space-4);
-    border-radius: var(--radius-card);
-    background: var(--surface);
-    box-shadow:
-      inset 0 0 0 1px var(--line),
-      var(--shadow-sm),
-      var(--highlight);
-  }
-  .ds-mini__row {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-  }
-  .ds-mini__row > div {
-    flex: 1;
-    min-width: 0;
-  }
-  .ds-mini__title {
-    font-weight: var(--weight-semibold);
-  }
-  .ds-mini__meta {
+  .ds__use {
     color: var(--ink-3);
     font-size: var(--text-sm);
   }
-  .ds-mini__actions {
+  .ds__row {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-2);
-    margin-top: var(--space-4);
-  }
-  .ds-tokens {
-    margin-top: var(--space-6);
-  }
-  .ds-tokens + :global(.source-note) {
-    margin-top: var(--space-3);
-  }
-  .ds-swatchcell {
-    display: inline-flex;
     align-items: center;
-    gap: var(--space-2);
-    padding: 3px 8px 3px 3px;
-    border-radius: var(--radius-pill);
-    background: var(--bg);
-    box-shadow: inset 0 0 0 1px var(--line-strong);
-    color: var(--ink-2);
-    font-size: var(--text-xs);
-    white-space: nowrap;
+    gap: var(--space-3);
   }
-  .ds-chip {
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    box-shadow: inset 0 0 0 1px var(--line-strong);
-  }
-
-  /* Type */
-  .ds-typelist {
-    border-top: 1px solid var(--line);
-  }
-  .ds-typerow {
+  .ds__two,
+  .ds__themes {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-3);
-    padding-block: var(--space-6);
-    border-bottom: 1px solid var(--line);
+    gap: var(--space-6);
+    align-items: start;
   }
-  @media (min-width: 1024px) {
-    .ds-typerow {
-      grid-template-columns: 220px minmax(0, 1fr);
-      gap: var(--space-8);
-      align-items: baseline;
-    }
-  }
-  .ds-typerow__meta {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    color: var(--ink-3);
-    font-size: var(--text-xs);
-  }
-  .ds-typerow p {
-    min-width: 0;
+  .ds__h {
+    margin-top: var(--space-6);
   }
 
-  /* Shape */
-  .ds-shapes {
+  .ds-themepanel {
+    padding: var(--space-5);
+    border-radius: var(--radius-card);
+    background: var(--bg);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .ds__swatches {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-    gap: var(--space-5);
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: var(--space-4) var(--space-3);
+    margin-block: var(--space-4) var(--space-6);
   }
-  .ds-shape {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    font-size: var(--text-xs);
+  .ds__swatches li {
+    display: grid;
+    gap: 2px;
+    align-content: start;
   }
-  .ds-shape__box {
-    height: 72px;
-    margin-bottom: var(--space-2);
-    background: var(--surface-2);
-    box-shadow: inset 0 0 0 1px var(--line-strong);
+  .ds__swatches li > span:first-child {
+    height: 44px;
+    margin-bottom: 4px;
+    border-radius: var(--radius-sm);
+    box-shadow: inset 0 0 0 1px var(--line);
   }
-  .ds-shadows {
+
+  .ds__type li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2) var(--space-8);
+    align-items: baseline;
+    padding-block: var(--space-4);
+    border-top: 1px solid var(--line);
+  }
+  .ds__type li > span:first-child {
+    overflow-wrap: anywhere;
+  }
+  .ds__type .ds__use code {
+    margin-right: var(--space-2);
+    color: var(--ink);
+  }
+
+  .ds__space li {
+    display: grid;
+    grid-template-columns: 6.5rem auto 1fr;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 28px;
+  }
+  .ds__space li > span:first-of-type {
+    height: 14px;
+    background: var(--ink);
+  }
+  .ds__radii {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-5);
-    margin-top: var(--space-8);
-    padding: var(--space-8) var(--space-5);
-    border-radius: var(--radius-card);
-    background: var(--bg-subtle);
   }
-  @media (min-width: 768px) {
-    .ds-shadows {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-  }
-  .ds-shadow {
-    display: flex;
-    align-items: flex-end;
-    height: 96px;
-    padding: var(--space-3);
-    border-radius: var(--radius-card);
-    background: var(--surface);
-  }
-
-  /* Buttons */
-  .ds-matrix {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-    margin-bottom: var(--space-6);
-    padding-bottom: var(--space-6);
-    border-bottom: 1px solid var(--line);
-  }
-  .ds-matrix__row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-3);
-  }
-  .ds-matrix__label {
-    width: 88px;
-  }
-  .ds-kbd {
-    display: inline-flex;
+  .ds__radii li {
+    display: grid;
     gap: 2px;
   }
-
-  /* Cards */
-  .ds-grid3,
-  .ds-grid4 {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-5);
+  .ds__radii li > span:first-child {
+    height: 72px;
+    margin-bottom: var(--space-1);
+    background: var(--surface-2);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
   }
+
+  .ds :global(.ds__code) {
+    max-width: 640px;
+  }
+  .ds__form {
+    display: grid;
+    gap: var(--space-5);
+    max-width: 440px;
+  }
+  .ds__loading {
+    display: grid;
+    gap: var(--space-3);
+    max-width: 320px;
+  }
+
   @media (min-width: 640px) {
-    .ds-grid3,
-    .ds-grid4 {
+    .ds__rules {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
-  @media (min-width: 1024px) {
-    .ds-grid3 {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+  @media (min-width: 768px) {
+    .ds__two {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .ds-grid4 {
+    .ds__type li {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+    }
+  }
+  @media (min-width: 1024px) {
+    .ds__rules {
       grid-template-columns: repeat(4, minmax(0, 1fr));
     }
-  }
-  .ds-cardtitle {
-    margin-top: var(--space-2);
-  }
-  #cards .ds-grid3 {
-    align-items: start;
-  }
-  .ds-cardbody {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: var(--space-4) var(--space-5) var(--space-5);
-  }
-
-  /* Data */
-  .ds-cell {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-3);
-    font-weight: var(--weight-medium);
-  }
-  .ds-cell .mono {
-    margin-left: 6px;
-    font-weight: var(--weight-regular);
-  }
-  .ds-split {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-8);
-    align-items: start;
-  }
-  @media (min-width: 1024px) {
-    .ds-split {
-      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-      gap: var(--space-10);
+    .ds__themes {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-  }
-
-  /* States */
-  .ds-form {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-5);
-    max-width: 480px;
-  }
-  .ds-skel {
-    align-items: stretch;
-    flex-wrap: nowrap;
-  }
-  .ds-skel > :global(.skeleton) {
-    flex: 0 0 120px;
-  }
-  .ds-skel__lines {
-    flex: 1;
-    padding-top: var(--space-2);
-  }
-
-  .ds-notes {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    margin-top: var(--space-4);
-    padding-left: 1.1em;
-    list-style: disc;
-    color: var(--ink-2);
-  }
-  .ds-notes li::marker {
-    color: var(--ink-4);
   }
 </style>

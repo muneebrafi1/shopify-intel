@@ -1,7 +1,7 @@
 ---
 /**
  * The stores table with paging. Paging is a cursor link that works without JS ("?cursor=…&p=2");
- * with JS the next page is fetched and its rows appended in place ("Load more"). Row numbers
+ * with JS the next page is fetched and its rows appended in place. Row numbers
  * continue across pages.
  */
 import Button from '~/components/ui/Button.astro';
@@ -43,29 +43,22 @@ const step = Math.min(items.length, Math.max(0, total - to));
   />
 
   <div class="sindex__foot" data-store-index-foot>
-    <p class="sindex__range visually-hidden">
-      Showing{' '}
+    <p class="sindex__range">
+      Stores{' '}
       <span class="num" data-range>
-        {formatCount(from)}–{formatCount(to)}
+        {formatCount(from)} to {formatCount(to)}
       </span>{' '}
       of <span class="num">{formatCount(total)}</span>
     </p>
     <div class="sindex__actions">
       {firstHref && (
         <a class="sindex__first" href={firstHref} rel="nofollow">
-          Back to the start
+          Back to the first page
         </a>
       )}
       {nextHref && step > 0 && (
-        <Button
-          href={nextHref}
-          size="md"
-          variant="secondary"
-          iconRight="arrow-right"
-          rel="nofollow"
-          data-load-more
-        >
-          Load {step} more
+        <Button href={nextHref} size="lg" variant="secondary" rel="nofollow" data-load-more>
+          Show {step} more
         </Button>
       )}
     </div>
@@ -93,12 +86,12 @@ const step = Math.min(items.length, Math.max(0, total - to));
         const foot = root.querySelector('[data-store-index-foot]');
         const nextFoot = next.querySelector('[data-store-index-foot]');
         if (foot && nextFoot) {
-          // Keep the running range ("1–120 of 930"), take the new load-more link.
-          const start = foot.querySelector('[data-range]')?.textContent?.split('–')[0] ?? '1';
+          // Keep the running range ("1 to 120 of 930"), take the new link.
+          const start = foot.querySelector('[data-range]')?.textContent?.split(' to ')[0] ?? '1';
           foot.replaceWith(document.importNode(nextFoot, true));
           const fresh = root.querySelector('[data-store-index-foot] [data-range]');
           if (fresh)
-            fresh.textContent = `${start.trim()}–${fresh.textContent?.split('–')[1] ?? ''}`;
+            fresh.textContent = `${start.trim()} to ${fresh.textContent?.split(' to ')[1] ?? ''}`;
           root.querySelector('[data-store-index-foot] .sindex__first')?.remove();
         }
       } catch {

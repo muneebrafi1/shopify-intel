@@ -33,6 +33,10 @@ async function devSignIn(page: Page, plan: 'free' | 'pro' | 'team', next = '/acc
   return email;
 }
 
+/** Links to accounts and boards are hidden until PRO_ENABLED; the pages themselves work. */
+const proEnabled = async (page: Page) =>
+  (await page.request.get('/pro', { maxRedirects: 0 })).status() !== 302;
+
 async function firstStore(page: Page): Promise<string> {
   const res = await page.request.get('/api/v1/stores?limit=1');
   const json = (await res.json()) as { data: { items: { domain: string }[] } };
@@ -49,11 +53,12 @@ test.describe('accounts (dev sign-in)', () => {
     await expectNoHorizontalOverflow(page);
 
     const domain = await firstStore(page);
-    await page.goto(`/stores/${domain}`);
-    // Public page, cached for everyone: the header switches from the flag cookie.
-    await expect(page.locator('a[data-auth-link]').first()).toHaveAttribute('href', '/account');
-    await page.getByRole('link', { name: 'Save', exact: true }).first().click();
-    await expect(page).toHaveURL(/\/account\/save\?item=store/);
+    if (await proEnabled(page)) {
+      await page.goto(`/stores/${domain}`);
+      // Public page, cached for everyone: the header switches from the flag cookie.
+      await expect(page.locator('a[data-auth-link]').first()).toHaveAttribute('href', '/account');
+    }
+    await page.goto(`/account/save?item=store:${domain}&back=/stores/${domain}`);
     await expect(page.locator('h1')).toHaveText('Save this store');
     await expectNoHorizontalOverflow(page);
     await page.locator('input[name="board"][value="__new"]').check();
@@ -97,13 +102,19 @@ test.describe('accounts (dev sign-in)', () => {
     await expectNoHorizontalOverflow(page);
   });
 
-  test('a Free user is offered Pro instead of boards', async ({ page }) => {
+  test('a Free user gets no boards, and is told what works instead', async ({ page }) => {
     await prepare(page);
     await devSignIn(page, 'free');
     await expect(page.locator('[data-plan]')).toHaveAttribute('data-plan', 'free');
     const domain = await firstStore(page);
     await page.goto(`/account/save?item=store:${domain}`);
-    await expect(page.locator('h1')).toHaveText('Boards come with Pro');
+    if (await proEnabled(page)) {
+      await expect(page.locator('h1')).toHaveText('Boards come with Pro');
+    } else {
+      await expect(page.locator('h1')).toHaveText('Boards are not open yet');
+      await expect(page.locator('main a[href="/saved"]').first()).toBeVisible();
+      await expect(page.locator('main a[href="/pro"]')).toHaveCount(0);
+    }
     const res = await page.request.post('/account/actions', {
       form: { intent: 'create', name: 'Sneaky' },
       headers: { Origin: new URL(page.url()).origin },
@@ -162,7 +173,9 @@ test.describe('accounts (dev sign-in)', () => {
     await devSignIn(page, 'pro');
     await page.getByRole('button', { name: 'Sign out' }).last().click();
     await expect(page).toHaveURL(/\/\?signed_out=1/);
-    await expect(page.locator('a[data-auth-link]').first()).toHaveAttribute('href', '/sign-in');
+    if (await proEnabled(page)) {
+      await expect(page.locator('a[data-auth-link]').first()).toHaveAttribute('href', '/sign-in');
+    }
     const res = await page.request.get('/account', { maxRedirects: 0 });
     expect(res.status()).toBe(302);
 

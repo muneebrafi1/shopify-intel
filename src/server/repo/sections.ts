@@ -8,6 +8,7 @@ import type { Facet, ScreenshotDetail, SectionCard } from '../api/v1/schemas/com
 import type {
   ListSectionsOutput,
   SectionDetail,
+  SectionTypeDetail,
   SectionTypeInfo,
 } from '../api/v1/schemas/sections.ts';
 import type { SqlValue } from '../db/types.ts';
@@ -34,6 +35,7 @@ export interface SectionFilters {
   themeId?: number | null | undefined;
   appId?: number | null | undefined;
   storeId?: number | null | undefined;
+  ids?: readonly number[] | undefined;
 }
 type Key = keyof SectionFilters;
 
@@ -58,6 +60,7 @@ function sectionWhere(f: SectionFilters, omit: readonly Key[] = [], hideHidden =
   add('themeId', 's.theme_id = ?', f.themeId);
   add('appId', 's.app_id = ?', f.appId);
   add('storeId', 's.store_id = ?', f.storeId);
+  if (f.ids) add('ids', 's.id IN (SELECT value FROM json_each(?))', jsonIds(f.ids));
   return { sql: where.join(' AND '), params };
 }
 
@@ -115,7 +118,8 @@ function facetScope(f: SectionFilters): string | null {
     f.device !== undefined ||
     f.themeId !== undefined ||
     f.appId !== undefined ||
-    f.storeId !== undefined
+    f.storeId !== undefined ||
+    f.ids !== undefined
   )
     return null;
   return f.type ?? '';
@@ -230,6 +234,7 @@ export interface ListSectionsParams {
   theme?: string | undefined;
   app?: string | undefined;
   store?: string | undefined;
+  ids?: readonly number[] | undefined;
   sort?: 'id' | 'mixed' | undefined;
   cursor?: string | undefined;
   limit: number;
@@ -285,6 +290,7 @@ export async function listSections(ctx: Ctx, p: ListSectionsParams) {
     group: p.group,
     page_type: p.page_type,
     device: p.device,
+    ids: p.ids,
   };
   if (p.theme) {
     const t = await ctx.db.first<{ id: number }>(
@@ -330,9 +336,10 @@ export async function listSections(ctx: Ctx, p: ListSectionsParams) {
   // first) so the first fold isn't the same store's desktop and mobile side by side.
   const uniqueOrder = mixed ? mixOrder : 's.id';
   const listed = `${w.sql}${HIDDEN_ID_SQL}`;
-  const uniqueSql = !p.device ? uniqueStoreTypeSql(uniqueOrder, listed) : '';
-  const uniqueParams = !p.device ? [...w.params] : [];
-  const visibleSql = !p.device ? `${w.sql}${uniqueSql}` : listed;
+  const unique = !p.device && !p.ids;
+  const uniqueSql = unique ? uniqueStoreTypeSql(uniqueOrder, listed) : '';
+  const uniqueParams = unique ? [...w.params] : [];
+  const visibleSql = unique ? `${w.sql}${uniqueSql}` : listed;
   const withFacets = p.facets !== false;
   const [items, total, facets, typeInfo] = await Promise.all([
     sectionCards(
@@ -561,10 +568,42 @@ export async function sectionTypeInfos(
   });
 }
 
-export async function listSectionTypes(ctx: Ctx) {
+/** Up to `per` captured sections of every type, one per store, best looking first. */
+async function typeExamples(ctx: Ctx, per: number): Promise<Map<string, SectionCard[]>> {
+  const quality = await hasQualityFlags(ctx);
+  const order = quality
+    ? `COALESCE(s.is_featured, 0) DESC, s.device, COALESCE(s.design_score, 0) DESC, ${MIX_SQL}`
+    : `s.device, ${MIX_SQL}`;
+  const visible = quality ? ` AND ${SECTION_VISIBLE}` : '';
+  // Rank bare ids first (one per store, then per type) and only then join the card columns.
+  const cards = await sectionCards(
+    ctx,
+    `s.id IN (SELECT id FROM (
+       SELECT id, ROW_NUMBER() OVER (PARTITION BY type ORDER BY rn) AS place FROM (
+         SELECT s.id AS id, s.section_type AS type,
+           ROW_NUMBER() OVER (PARTITION BY s.section_type ORDER BY ${order}) AS rn,
+           ROW_NUMBER() OVER (PARTITION BY s.section_type, s.store_id ORDER BY ${order}) AS nth
+         ${FROM} WHERE s.is_current = 1 AND s.is_placeholder = 0${visible}${HIDDEN_ID_SQL}
+       ) WHERE nth = 1
+     ) WHERE place <= ?)`,
+    [per],
+    `ORDER BY s.section_type, ${order}`,
+  );
+  const out = new Map<string, SectionCard[]>();
+  for (const c of cards) out.set(c.type.slug, [...(out.get(c.type.slug) ?? []), c]);
+  return out;
+}
+
+export async function listSectionTypes(ctx: Ctx, examples = 0) {
+  const [infos, crops] = await Promise.all([
+    sectionTypeInfos(ctx),
+    examples > 0 ? typeExamples(ctx, examples) : null,
+  ]);
   // Types with no captured sections (e.g. cart-only ones, since carts are not captured) are left
   // out so browsing never leads to an empty page.
-  const items = (await sectionTypeInfos(ctx)).filter((i) => i.count > 0);
+  const items = infos
+    .filter((i) => i.count > 0)
+    .map((i) => (crops ? { ...i, examples: crops.get(i.slug) ?? [] } : i));
   return {
     items,
     groups: SECTION_GROUPS.map((g) => ({
@@ -572,6 +611,110 @@ export async function listSectionTypes(ctx: Ctx) {
       name: g.name,
       count: items.filter((i) => i.group.slug === g.slug).reduce((sum, i) => sum + i.count, 0),
     })),
+  };
+}
+
+/** Middle value of weighted rows (value, times seen). */
+function weightedMedian(rows: ReadonlyArray<{ value: number; n: number }>): number {
+  const sorted = [...rows].sort((a, b) => a.value - b.value);
+  const total = sorted.reduce((sum, r) => sum + r.n, 0);
+  let seen = 0;
+  for (const r of sorted) {
+    seen += r.n;
+    if (seen * 2 >= total) return r.value;
+  }
+  return 0;
+}
+
+/**
+ * What the captures of one type have in common: heights, how many pages have it, its usual place
+ * and its neighbours. Three statements on top of the type's own info. Desktop captures only for
+ * the page facts, so a page is counted once.
+ */
+export async function getSectionTypeDetail(
+  ctx: Ctx,
+  type: SectionType,
+): Promise<SectionTypeDetail> {
+  const real = 's.is_current = 1 AND s.is_placeholder = 0';
+  const [infos, heights, places, pages] = await Promise.all([
+    sectionTypeInfos(ctx, [type]),
+    ctx.db.all<{ device: 'desktop' | 'mobile'; n: number; p25: number; p50: number; p75: number }>(
+      `SELECT device, n,
+         MAX(CASE WHEN rn = (n + 3) / 4 THEN height END) AS p25,
+         MAX(CASE WHEN rn = (n + 1) / 2 THEN height END) AS p50,
+         MAX(CASE WHEN rn = (3 * n + 3) / 4 THEN height END) AS p75
+       FROM (
+         SELECT s.device, s.height,
+           ROW_NUMBER() OVER (PARTITION BY s.device ORDER BY s.height) AS rn,
+           COUNT(*) OVER (PARTITION BY s.device) AS n
+         ${FROM} WHERE ${real} AND s.section_type = ?
+       ) GROUP BY device ORDER BY device`,
+      [type],
+    ),
+    ctx.db.all<{
+      page_type: string;
+      pos: number;
+      total: number;
+      above: string | null;
+      below: string | null;
+      n: number;
+      shots: number;
+    }>(
+      `SELECT page_type, pos, total, above, below, COUNT(*) AS n, SUM(nth = 1) AS shots FROM (
+         SELECT page_type, section_type,
+           ROW_NUMBER() OVER (PARTITION BY screenshot_id ORDER BY order_index, id) AS pos,
+           ROW_NUMBER() OVER (PARTITION BY screenshot_id, section_type ORDER BY order_index, id) AS nth,
+           COUNT(*) OVER (PARTITION BY screenshot_id) AS total,
+           LAG(section_type) OVER (PARTITION BY screenshot_id ORDER BY order_index, id) AS above,
+           LEAD(section_type) OVER (PARTITION BY screenshot_id ORDER BY order_index, id) AS below
+         FROM sections WHERE screenshot_id IN (
+           SELECT s.screenshot_id ${FROM}
+           WHERE ${real} AND s.section_type = ? AND s.device = 'desktop')
+       ) WHERE section_type = ?
+       GROUP BY page_type, pos, total, above, below`,
+      [type, type],
+    ),
+    ctx.db.all<{ page_type: string; n: number }>(
+      `SELECT sh.page_type, COUNT(*) AS n FROM screenshots sh
+       JOIN stores st ON st.id = sh.store_id AND st.status = 'active'
+       WHERE sh.is_current = 1 AND sh.is_placeholder = 0 AND sh.device = 'desktop'
+       GROUP BY sh.page_type`,
+    ),
+  ]);
+  const info = infos[0];
+  if (!info || info.count === 0) throw notFound(`Section type ${type}`);
+
+  const neighbours = (key: 'above' | 'below') => {
+    const counts = new Map<string, number>();
+    for (const r of places) {
+      const slug = r[key];
+      if (slug && slug !== type) counts.set(slug, (counts.get(slug) ?? 0) + r.n);
+    }
+    return [...counts]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 5)
+      .map(([slug, count]) => ({ type: sectionTypeRef(slug), count }));
+  };
+  const byPage = [...new Set(places.map((r) => r.page_type))].map((page) => {
+    const rows = places.filter((r) => r.page_type === page);
+    return {
+      page_type: pageTypeRef(page).slug,
+      captured: pages.find((p) => p.page_type === page)?.n ?? 0,
+      with_section: rows.reduce((sum, r) => sum + r.shots, 0),
+      position: weightedMedian(rows.map((r) => ({ value: r.pos, n: r.n }))),
+      of: weightedMedian(rows.map((r) => ({ value: r.total, n: r.n }))),
+    };
+  });
+  return {
+    section_type: info,
+    devices: heights.map((h) => ({
+      device: h.device,
+      count: h.n,
+      height: { p25: h.p25, p50: h.p50, p75: h.p75 },
+    })),
+    pages: byPage.sort((a, b) => b.with_section - a.with_section),
+    before: neighbours('above'),
+    after: neighbours('below'),
   };
 }
 
@@ -596,7 +739,7 @@ export async function getSectionDetail(ctx: Ctx, id: number): Promise<SectionDet
     getScreenshot(ctx, card.screenshot.id),
     sectionCards(
       ctx,
-      `s.section_type = ? AND s.id <> ? AND s.is_current = 1 AND s.store_id <> ?${(await hasQualityFlags(ctx)) ? ` AND ${SECTION_VISIBLE}` : ''}`,
+      `s.section_type = ? AND s.id <> ? AND s.is_current = 1 AND s.is_placeholder = 0 AND s.store_id <> ?${(await hasQualityFlags(ctx)) ? ` AND ${SECTION_VISIBLE}` : ''}`,
       // Placeholders in the ORDER BY bind after the WHERE ones (positional).
       [
         card.type.slug,

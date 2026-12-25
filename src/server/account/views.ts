@@ -94,7 +94,7 @@ export async function boardViews(ctx: Ctx, items: BoardItem[]): Promise<BoardVie
       id: s.id,
       href: hrefs.store(s.domain),
       title: s.name ?? s.domain,
-      meta: `Store · ${s.domain}`,
+      meta: s.domain,
       image: previews.get(s.id)?.image ?? null,
       iconUrl: null,
     });
@@ -105,7 +105,7 @@ export async function boardViews(ctx: Ctx, items: BoardItem[]): Promise<BoardVie
       id: t.id,
       href: hrefs.theme(t.slug),
       title: t.name,
-      meta: `Theme${t.vendor ? ` · ${t.vendor}` : ''}`,
+      meta: t.vendor ? `Theme by ${t.vendor}` : 'Theme',
       image: null,
       iconUrl: null,
     });
@@ -116,7 +116,7 @@ export async function boardViews(ctx: Ctx, items: BoardItem[]): Promise<BoardVie
       id: a.id,
       href: hrefs.app(a.slug),
       title: a.name,
-      meta: `App${a.developer ? ` · ${a.developer}` : ''}`,
+      meta: a.developer ? `App by ${a.developer}` : 'App',
       image: null,
       iconUrl: a.icon_url,
     });
@@ -127,7 +127,7 @@ export async function boardViews(ctx: Ctx, items: BoardItem[]): Promise<BoardVie
       id: sh.id,
       href: hrefs.store(sh.domain),
       title: sh.name ?? sh.domain,
-      meta: `${pageTypeRef(sh.page_type).name} page · ${sh.device}`,
+      meta: `${pageTypeRef(sh.page_type).name} page, ${sh.device}`,
       image: screenshotImage(sh, ctx.media),
       iconUrl: null,
     });

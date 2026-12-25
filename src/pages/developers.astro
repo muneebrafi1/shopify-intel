@@ -1,134 +1,121 @@
 ---
 /**
- * API & MCP docs. The endpoint list is read from the API registry (same source as the router
- * and /api/v1/openapi.json), so it can't drift; examples use real seed slugs. Layout: API
- * reference (intro + live request/response, sticky docs nav, endpoint cards with method badges).
+ * API and MCP server: the first request and its real answer, what people build with it, how to
+ * connect an assistant, then the reference. Endpoints and their parameters come from the API
+ * registry (components/static/api-docs.ts); the sample answers are read from the live data, so
+ * neither can drift.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
-import Button from '~/components/ui/Button.astro';
 import Badge from '~/components/ui/Badge.astro';
 import CodeBlock from '~/components/static/CodeBlock.astro';
-import { endpointList } from '~/server/api/v1/registry';
+import { endpointGroups, examplePath, type Examples } from '~/components/static/api-docs';
+import { devInsightsInput, devPairInput, devSectionInput } from '~/components/static/live';
+import { api } from '~/server/api';
+import type { Insights } from '~/server/api/v1/schemas/insights';
 import { MCP_RATE_LIMIT } from '~/server/mcp/rate-limit';
 import { mcpToolMeta } from '~/server/mcp/tools';
+import { RATE_LIMITS } from '~/server/repo/removal';
 import { CONTACT, SITE_NAME, SITE_URL } from '~/config/site';
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 
-const BASE = `${SITE_URL}/api/v1`;
+const ORIGIN = new URL(Astro.site ?? SITE_URL).origin;
+const BASE = `${ORIGIN}/api/v1`;
+const MCP_URL = `${ORIGIN}/mcp`;
+const MCP_NAME = SITE_NAME.toLowerCase();
 
-/** Example values for path params, and a useful query per endpoint. */
-const EXAMPLES: Record<string, string> = {
-  index: '',
-  getMeta: '/meta',
-  search: '/search?q=prestige',
-  listStores: '/stores?theme=prestige&limit=12',
-  getStore: '/stores/youngla.com',
-  listThemes: '/themes',
-  getTheme: '/themes/prestige',
-  listThemeStores: '/themes/prestige/stores',
-  listApps: '/apps?price=free&sort=rating',
-  listAppCategories: '/app-categories',
-  getApp: '/apps/judgeme',
-  listAppStores: '/apps/judgeme/stores',
-  listSections: '/sections?type=reviews&page_type=product&device=mobile',
-  listSectionTypes: '/section-types',
-  getSection: '/sections/1',
-  getScreenshot: '/screenshots/1',
-  listTeardowns: '/teardowns',
-  getTeardown: '/teardowns/youngla',
-  getComparison: '/compare/judgeme-vs-loox',
-  listComparisons: '/comparisons',
-  getAlternatives: '/alternatives/klaviyo',
-  listAlternatives: '/alternatives',
+// ---------- Live answers ----------
+const quiet = <T,>(work: Promise<T>): Promise<T | null> =>
+  work.catch((err: unknown) => (console.error('developers', err), null));
+const [storeAnswer, insightsAnswer, sections, pairs] = await Promise.all([
+  quiet(api.getStore({ domain: 'youngla.com' })),
+  quiet(api.getInsights(devInsightsInput)),
+  quiet(api.listSections(devSectionInput)),
+  quiet(api.listComparisons(devPairInput)),
+]);
+const store = storeAnswer?.data;
+const insights = insightsAnswer?.data;
+const hero = sections?.data.items[0];
+const examples: Examples = {
+  section: hero?.id ?? 1,
+  screenshot: hero?.screenshot.id ?? 1,
+  pair: pairs?.data.items[0]?.href.split('/').pop() ?? 'dawn-vs-horizon',
 };
 
+const firstAnswer = store
+  ? `{
+  "data": {
+    "store": { "display_name": ${JSON.stringify(store.store.display_name)}, … },
+    "theme": {
+      "current": { "label": ${JSON.stringify(store.theme.current.label)}, … }
+    },
+    "apps": {
+      "total": ${store.apps.total},
+      "groups": [${store.apps.groups
+        .slice(0, 3)
+        .map(
+          (g) => `
+        { "category": { "name": ${JSON.stringify(g.category.name)}, … },
+          "apps": [{ "short_name": ${JSON.stringify(g.apps[0]?.short_name ?? '')}, … }] },`,
+        )
+        .join('')}
+        …
+      ]
+    },
+    "pages": [ … ]
+  },
+  "meta": { "data_as_of": "${storeAnswer?.meta.data_as_of ?? ''}", … }
+}`
+  : null;
+
+const pct = (share: number) => `${Math.round(share * 100)}%`;
+const JS_JOBS = 5;
+const jsLines = (data: Insights) =>
+  data.jobs
+    .slice(0, JS_JOBS)
+    .flatMap((job) => {
+      const top = job.apps[0];
+      return top ? [`${job.category.name}: ${top.app.short_name}, ${pct(top.share)}`] : [];
+    })
+    .join('\n');
+const JS = `const res = await fetch('${BASE}/insights?category=jewelry');
+const { data } = await res.json();
+
+for (const job of data.jobs.slice(0, ${JS_JOBS})) {
+  const top = job.apps[0];
+  const share = Math.round(top.share * 100);
+  console.log(\`\${job.category.name}: \${top.app.short_name}, \${share}%\`);
+}`;
+
+const RECIPES: { title: string; text: string; path: string }[] = [
+  {
+    title: 'A “what does this shop run?” box',
+    text: 'Look up one store by its address: theme, version, apps by job, and its pages.',
+    path: '/stores/youngla.com',
+  },
+  {
+    title: 'A benchmark for one industry',
+    text: 'The themes and apps our hand-picked stores in that industry run, next to the overall share.',
+    path: '/insights?category=beauty',
+  },
+  {
+    title: 'A list of stores to look at',
+    text: 'Filter by theme, app, industry, country or currency, and combine them.',
+    path: '/stores?theme=prestige&category=jewelry',
+  },
+  {
+    title: 'A mood board that fills itself',
+    text: 'Real sections by type, page and device, each with its picture and its store.',
+    path: '/sections?type=hero&page_type=home&device=mobile',
+  },
+];
+
+// ---------- Reference ----------
+const groups = endpointGroups();
+const endpointCount = groups.reduce((n, g) => n + g.items.length, 0);
 const REMOVAL_EXAMPLE = `curl -X POST ${BASE}/removal-requests \\
   -H 'Content-Type: application/json' \\
   -d '{"domain":"example.com","email":"owner@example.com","scope":"store","reason":"I own this store and want it removed."}'`;
-
-const exampleFor = (id: string, method: string, path: string) => {
-  if (method === 'POST') return REMOVAL_EXAMPLE;
-  const p = EXAMPLES[id] ?? path.replace(/\{[a-z_]+\}/g, 'example');
-  return `curl ${BASE}${p}`;
-};
-
-const GROUP_ORDER = [
-  'Stores',
-  'Themes',
-  'Apps',
-  'Sections',
-  'Teardowns',
-  'Compare',
-  'Search',
-  'Meta',
-  'Removal',
-];
-const GROUP_NOTES: Record<string, string> = {
-  Stores: 'Scanned stores with their theme, apps and captures.',
-  Themes: 'Themes with the stores using them.',
-  Apps: 'App Store facts, where each app is seen, co-installs and alternatives.',
-  Sections: 'The sliced library: sections, section types and full screenshots.',
-  Teardowns: 'Editorial deep dives on one store.',
-  Compare: 'Side-by-side comparisons and alternatives.',
-  Search: 'One query across stores, themes, apps, categories and section types.',
-  Meta: 'Data dates, sources and headline counts.',
-  Removal: 'Store owners asking to be removed. Rate limited.',
-};
-const groups = GROUP_ORDER.map((tag) => ({
-  tag,
-  id: `api-${tag.toLowerCase()}`,
-  items: endpointList.filter((e) => (e.tags[0] ?? 'Other') === tag && e.id !== 'index'),
-})).filter((g) => g.items.length > 0);
-const endpointCount = groups.reduce((n, g) => n + g.items.length, 0);
-
-const ENVELOPE = `{
-  "data": { "domain": "youngla.com", "theme": { … }, "apps": [ … ] },
-  "meta": {
-    "api_version": "v1",
-    "data_version": "2026-11-17.1",
-    "data_as_of": "2026-11-17",
-    "sources": {
-      "scan": { "label": "Store scan", "as_of": "2026-11-17", "url": "/methodology" }
-    },
-    "canonical": "/stores/youngla.com"
-  }
-}`;
-
-const ERROR = `{
-  "error": {
-    "code": "validation_error",
-    "message": "Invalid input for listStores",
-    "details": [{ "path": "limit", "message": "Too big: expected number to be <=100" }]
-  }
-}`;
-
-const MCP_URL = `${SITE_URL}/mcp`;
-const MCP_CONFIG = JSON.stringify(
-  { mcpServers: { [SITE_NAME.toLowerCase()]: { url: MCP_URL } } },
-  null,
-  2,
-);
-const MCP_CURL = `curl -X POST ${MCP_URL} \\
-  -H 'Content-Type: application/json' \\
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search","arguments":{"q":"prestige"}}}'`;
-
-const NAV = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'quick-start', label: 'Quick start' },
-  {
-    id: 'endpoints',
-    label: 'Endpoints',
-    children: groups.map((g) => ({ id: g.id, label: g.tag })),
-  },
-  { id: 'responses', label: 'Responses' },
-  { id: 'pagination', label: 'Pagination' },
-  { id: 'caching', label: 'Caching' },
-  { id: 'versioning', label: 'Versioning' },
-  { id: 'fair-use', label: 'Fair use' },
-  { id: 'attribution', label: 'Attribution' },
-  { id: 'mcp', label: 'MCP server' },
-];
 
 /** Split a path into literal parts and {params}, so params can be set off visually. */
 const pathParts = (path: string) =>
@@ -137,74 +124,105 @@ const pathParts = (path: string) =>
     .filter(Boolean)
     .map((part) => ({ part, param: part.startsWith('{') }));
 
-const QUICK_RESPONSE = `{
-  "data": {
-    "domain": "youngla.com",
-    "theme": { "label": "Prestige 9.3.0", … },
-    "apps": { "total": 11, "groups": [ … ] }
-  },
-  "meta": { "data_as_of": "2026-11-17", … }
+const ERROR = `{
+  "error": {
+    "code": "validation_error",
+    "message": "Invalid input for listStores",
+    "details": [{ "path": "limit", "message": "Too big: expected number to be <=60" }]
+  }
 }`;
+const MCP_JSON = JSON.stringify({ mcpServers: { [MCP_NAME]: { url: MCP_URL } } }, null, 2);
+const MCP_CURL = `curl -X POST ${MCP_URL} \\
+  -H 'Content-Type: application/json' \\
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search","arguments":{"q":"prestige"}}}'`;
+
+const NAV = [
+  { id: 'quick-start', label: 'Your first request' },
+  { id: 'build', label: 'What you can build' },
+  { id: 'mcp', label: 'Connect Claude or ChatGPT' },
+  { id: 'endpoints', label: 'Every endpoint' },
+  { id: 'responses', label: 'Answers and errors' },
+  { id: 'pagination', label: 'Long lists' },
+  { id: 'caching', label: 'Caching' },
+  { id: 'fair-use', label: 'Limits and rules' },
+];
+
+const TITLE = 'Use our store data in your own tools';
+const DESCRIPTION = `A free JSON API and MCP server with the themes and apps of real Shopify stores, app facts and page captures. No key, no sign-up. Works with Claude, ChatGPT and Cursor.`;
+const site = Astro.site ?? Astro.url;
+const jsonLd = [
+  {
+    '@type': 'WebAPI',
+    name: `${SITE_NAME} API`,
+    description: DESCRIPTION,
+    url: new URL('/developers', site).href,
+    documentation: new URL('/developers', site).href,
+    termsOfService: new URL('/terms#api', site).href,
+    provider: { '@type': 'Organization', name: SITE_NAME, url: new URL('/', site).href },
+  },
+  {
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: new URL('/', site).href },
+      {
+        '@type': 'ListItem',
+        position: 2,
+        name: 'API and MCP server',
+        item: new URL('/developers', site).href,
+      },
+    ],
+  },
+];
 ---
 
 <BaseLayout
-  title="API & MCP"
-  description={`The public ${SITE_NAME} JSON API and read-only MCP server: stores, themes, apps, sections and screenshots, versioned and cacheable.`}
-  jsonLd={{
-    '@type': 'TechArticle',
-    headline: `${SITE_NAME} API & MCP`,
-    url: `${SITE_URL}/developers`,
-  }}
+  title="Shopify store data API and MCP server"
+  description={DESCRIPTION}
+  jsonLd={jsonLd}
   canonical="/developers"
 >
   <div class="dev container">
-    <!-- ============================== Header ============================== -->
     <header class="dev__head">
-      <div class="dev__intro">
-        <p class="eyebrow">API & MCP · v1</p>
-        <h1 class="display-lg dev__title">The library, as JSON.</h1>
-        <p class="lead dev__lead">
-          Every page on {SITE_NAME} reads from the same public API. Use it in your own tools, or
-          from Claude, ChatGPT and Cursor through our read-only MCP server at <code>/mcp</code>. No
-          key needed.
-        </p>
-        <dl class="dev__spec">
-          <div>
-            <dt>Base URL</dt>
-            <dd class="mono">{BASE}</dd>
-          </div>
-          <div>
-            <dt>Format</dt>
-            <dd>JSON, OpenAPI 3.1</dd>
-          </div>
-          <div>
-            <dt>Auth</dt>
-            <dd>None for reading</dd>
-          </div>
-          <div>
-            <dt>Endpoints</dt>
-            <dd class="num">{endpointCount}</dd>
-          </div>
-        </dl>
-        <div class="dev__actions">
-          <Button href="/api/v1/openapi.json" variant="primary" iconRight="arrow-up-right">
-            openapi.json
-          </Button>
-          <Button href="/api/v1" variant="secondary">
-            API index
-          </Button>
-          <Button href="#mcp" variant="secondary">
-            MCP server
-          </Button>
-        </div>
-      </div>
-      <div class="dev__sample" aria-label="Example request and response">
-        <CodeBlock code={`curl ${BASE}/stores/youngla.com`} label="Request" prompt />
-        <CodeBlock code={QUICK_RESPONSE} label="200 · application/json" class="dev__sample-res" />
-      </div>
+      <h1 class="display-lg">{TITLE}</h1>
+      <p class="lead">
+        Every page on {SITE_NAME} is built on a public JSON API, and you can use the same one. It is
+        free, needs no key and works from a browser. Claude, ChatGPT and Cursor can use it too.
+      </p>
     </header>
 
-    <div class="dev__body">
+    <section class="first" aria-labelledby="quick-start">
+      <h2 class="h2" id="quick-start">
+        Your first request
+      </h2>
+      <p class="first__text">
+        Which theme and apps does YoungLA run? Paste this into a terminal, or{' '}
+        <a class="link" href="/api/v1/stores/youngla.com">
+          open the answer in your browser
+        </a>
+        .
+      </p>
+      <div class="first__grid">
+        <CodeBlock
+          class="first__ask"
+          label="Terminal"
+          code={`curl ${BASE}/stores/youngla.com`}
+          prompt
+        />
+        {firstAnswer && (
+          <CodeBlock class="first__answer" label="The answer, shortened" code={firstAnswer} />
+        )}
+        <CodeBlock class="first__js" label="JavaScript: what do jewelry stores run?" code={JS} />
+        {insights && (
+          <CodeBlock
+            class="first__prints"
+            label={`It prints, as a share of our ${insights.sample.stores} jewelry stores`}
+            code={jsLines(insights)}
+          />
+        )}
+      </div>
+    </section>
+
+    <div class="dev__cols">
       <nav class="dev__nav" aria-label="On this page">
         <div class="dev__nav-inner">
           <p class="dev__nav-title">On this page</p>
@@ -214,226 +232,277 @@ const QUICK_RESPONSE = `{
                 <a href={`#${item.id}`} data-toc-link={item.id}>
                   {item.label}
                 </a>
-                {item.children && (
-                  <ul class="dev__nav-sub">
-                    {item.children.map((c) => (
-                      <li>
-                        <a href={`#${c.id}`} data-toc-link={c.id}>
-                          {c.label}
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                )}
               </li>
             ))}
           </ul>
         </div>
       </nav>
 
-      <article class="dev__main">
-        <section class="dev__sec" aria-labelledby="overview">
-          <h2 id="overview">Overview</h2>
-          <p>
-            The API serves the same data as the website: stores we scanned, the theme and apps we
-            detected on each, App Store facts, and the screenshot library sliced into sections.
-            Every response says where its numbers come from and the date they were true.
-          </p>
-          <ul>
-            <li>
-              Read-only and public. CORS is open for <code>GET</code>, so it works from a browser.
-            </li>
-            <li>
-              Stable under <code>/api/v1</code>. Changes are additive.
-            </li>
-            <li>
-              Screenshots are layout previews until our first capture run; responses mark them with{' '}
-              <code>is_placeholder</code>.
-            </li>
+      <div class="dev__main">
+        <section aria-labelledby="build">
+          <h2 class="h2" id="build">
+            What you can build
+          </h2>
+          <ul class="recipes">
+            {RECIPES.map((r) => (
+              <li>
+                <h3>{r.title}</h3>
+                <p>{r.text}</p>
+                <a href={`/api/v1${r.path}`}>
+                  <code>{r.path}</code>
+                </a>
+              </li>
+            ))}
           </ul>
         </section>
 
-        <section class="dev__sec" aria-labelledby="quick-start">
-          <h2 id="quick-start">Quick start</h2>
-          <p>Get a store’s theme and apps:</p>
-          <CodeBlock code={`curl ${BASE}/stores/youngla.com`} prompt />
-          <p>Find stores running a theme and an app together:</p>
-          <CodeBlock code={`curl '${BASE}/stores?theme=prestige&app=judgeme'`} prompt />
-        </section>
-
-        <section class="dev__sec" aria-labelledby="endpoints">
-          <h2 id="endpoints">
-            Endpoints <span class="dev__count num">{endpointCount}</span>
+        <section aria-labelledby="mcp">
+          <h2 class="h2" id="mcp">
+            Connect Claude, ChatGPT or Cursor
           </h2>
           <p>
-            Parameters for each endpoint are in the{' '}
-            <a href="/api/v1/openapi.json">OpenAPI document</a>. List endpoints take{' '}
-            <code>limit</code> and <code>cursor</code>.
+            Give your assistant our data with an MCP server. It can look things up and nothing else:
+            every tool is <strong>read-only</strong>. This is the address, and there is no key:
+          </p>
+          <CodeBlock label="MCP server address" code={MCP_URL} />
+
+          <div class="clients">
+            <div>
+              <h3>Claude</h3>
+              <p>
+                In the app’s settings for connectors, add a <strong>custom connector</strong> and
+                paste the address. Leave sign-in empty.
+              </p>
+            </div>
+            <div>
+              <h3>ChatGPT</h3>
+              <p>
+                Add a <strong>custom MCP server</strong>, paste the address and choose no
+                authentication. Your plan or workspace has to allow custom servers.
+              </p>
+            </div>
+          </div>
+          <h3>Claude Code</h3>
+          <CodeBlock
+            label="Terminal"
+            code={`claude mcp add --transport http ${MCP_NAME} ${MCP_URL}`}
+            prompt
+          />
+          <h3>Cursor, and other apps that read an MCP config file</h3>
+          <CodeBlock label="mcp.json" code={MCP_JSON} />
+
+          <h3>Then ask something like</h3>
+          <ul class="asks">
+            <li>“Which theme does youngla.com run, and what does it cost?”</li>
+            <li>
+              “What do beauty stores use for reviews? How does that differ from other stores?”
+            </li>
+            <li>“Show me five stores on Prestige that sell jewelry, with links.”</li>
+          </ul>
+
+          <details class="disclosure">
+            <summary>
+              The {mcpToolMeta.length} tools it offers
+              <Badge size="sm">Read-only</Badge>
+            </summary>
+            <ul class="tools">
+              {mcpToolMeta.map((t) => (
+                <li class="tools__row">
+                  <code class="tools__name">{t.name}</code>
+                  <span>{t.summary}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+          <details class="disclosure">
+            <summary>Call a tool without an assistant</summary>
+            <div>
+              <CodeBlock label="Terminal" code={MCP_CURL} prompt />
+            </div>
+          </details>
+        </section>
+
+        <section aria-labelledby="endpoints">
+          <h2 class="h2" id="endpoints">
+            Every endpoint
+          </h2>
+          <p>
+            All {endpointCount} start with <code>{BASE}</code>. Open one to see its parameters and
+            an example. The same list for machines: <a href="/api/v1/openapi.json">openapi.json</a>{' '}
+            (OpenAPI 3.1).
           </p>
           {groups.map((g) => (
             <div class="eg">
-              <div class="eg__head">
-                <h3 id={g.id} class="eg__title">
-                  {g.tag}
-                </h3>
-                <p class="eg__note">{GROUP_NOTES[g.tag]}</p>
-              </div>
-              <ul class="eg__list">
-                {g.items.map((e) => (
-                  <li class="ep">
-                    <div class="ep__line">
-                      <span class:list={['ep__method', `ep__method--${e.method.toLowerCase()}`]}>
-                        {e.method}
+              <h3 id={g.id}>{g.tag}</h3>
+              <p class="eg__note">{g.note}</p>
+              {g.items.map((e) => {
+                const example = examplePath(e.id, e.path, examples);
+                return (
+                  <details class="ep">
+                    <summary>
+                      <span class="ep__line">
+                        <code class="ep__path">
+                          <span class="visually-hidden">/api/v1</span>
+                          {pathParts(e.path).map((p) =>
+                            p.param ? <span class="ep__param">{p.part}</span> : p.part,
+                          )}
+                        </code>
+                        {e.method !== 'GET' && <span class="ep__method">{e.method}</span>}
                       </span>
-                      <code class="ep__path">
-                        /api/v1
-                        {pathParts(e.path).map((p) =>
-                          p.param ? <span class="ep__param">{p.part}</span> : p.part,
-                        )}
-                      </code>
                       <span class="ep__summary">{e.summary}</span>
+                    </summary>
+                    <div class="ep__body">
+                      {e.description && <p>{e.description}</p>}
+                      {e.params.length > 0 && (
+                        <dl class="params">
+                          {e.params.map((p) => (
+                            <div>
+                              <dt>
+                                <code>{p.name}</code>
+                                {p.required && <span class="params__need">required</span>}
+                              </dt>
+                              <dd>
+                                <span class="params__type">
+                                  {p.type}
+                                  {p.fallback !== null && `. Default: ${p.fallback}`}
+                                </span>
+                                {p.description && <span>{p.description}</span>}
+                              </dd>
+                            </div>
+                          ))}
+                        </dl>
+                      )}
+                      <CodeBlock
+                        code={e.method === 'POST' ? REMOVAL_EXAMPLE : `curl '${BASE}${example}'`}
+                        label="Example"
+                        prompt
+                      />
+                      {e.method === 'GET' && (
+                        <p>
+                          <a href={`/api/v1${example}`}>Open this example in your browser</a>
+                        </p>
+                      )}
                     </div>
-                    <CodeBlock
-                      code={exampleFor(e.id, e.method, e.path)}
-                      variant="line"
-                      prompt
-                      class="ep__example"
-                    />
-                  </li>
-                ))}
-              </ul>
+                  </details>
+                );
+              })}
             </div>
           ))}
         </section>
 
-        <section class="dev__sec" aria-labelledby="responses">
-          <h2 id="responses">Responses</h2>
+        <section aria-labelledby="responses">
+          <h2 class="h2" id="responses">
+            Answers and errors
+          </h2>
           <p>
-            Every success has the same envelope: the resource in <code>data</code>, provenance in{' '}
-            <code>meta</code>. Numbers inside <code>data</code> name their source by key in{' '}
-            <code>meta.sources</code>.
+            Every answer has two parts. <code>data</code> is what you asked for. <code>meta</code>{' '}
+            says how old it is (<code>data_as_of</code>), where each number comes from (
+            <code>sources</code>) and, when there is one, which page of this site shows the same
+            thing (<code>canonical</code>).
           </p>
-          <CodeBlock code={ENVELOPE} label="200 · application/json" />
-          <p>Errors use HTTP status codes and one shape:</p>
-          <CodeBlock code={ERROR} label="400 · application/json" />
           <p>
-            Codes: <code>bad_request</code>, <code>validation_error</code>, <code>not_found</code>,{' '}
-            <code>method_not_allowed</code>, <code>payload_too_large</code>,{' '}
+            Some pictures are drawn layouts instead of captures. They are marked with{' '}
+            <code>is_placeholder: true</code>.
+          </p>
+          <p>When something is wrong you get a matching HTTP status and one shape:</p>
+          <CodeBlock code={ERROR} label="400" />
+          <p>
+            The codes are <code>bad_request</code>, <code>validation_error</code>,{' '}
+            <code>not_found</code>, <code>method_not_allowed</code>, <code>payload_too_large</code>,{' '}
             <code>unsupported_media_type</code>, <code>rate_limited</code> and{' '}
             <code>internal_error</code>.
           </p>
         </section>
 
-        <section class="dev__sec" aria-labelledby="pagination">
-          <h2 id="pagination">Pagination</h2>
+        <section aria-labelledby="pagination">
+          <h2 class="h2" id="pagination">
+            Long lists
+          </h2>
           <p>
-            Lists return up to <code>limit</code> items. When there are more,{' '}
-            <code>meta.pagination.next_cursor</code> holds an opaque cursor: pass it back as{' '}
-            <code>?cursor=</code> with the same filters. A <code>null</code> cursor means you have
+            Lists take <code>limit</code>. When there is more,{' '}
+            <code>meta.pagination.next_cursor</code> has a value: send it back as{' '}
+            <code>cursor</code> with the same filters. When it is <code>null</code>, you have
             everything.
           </p>
         </section>
 
-        <section class="dev__sec" aria-labelledby="caching">
-          <h2 id="caching">Caching</h2>
-          <p>
-            Public responses are cacheable for a minute in browsers and ten minutes at the edge, and
-            carry a weak <code>ETag</code> tied to <code>data_version</code>. Send it back in{' '}
-            <code>If-None-Match</code> and you get a <code>304</code> until our data changes, which
-            happens when a scan is imported.
-          </p>
-          <CodeBlock
-            code={`Cache-Control: public, max-age=60, s-maxage=600, stale-while-revalidate=86400
-ETag: W/"…"`}
-            label="Response headers"
-          />
-        </section>
-
-        <section class="dev__sec" aria-labelledby="versioning">
-          <h2 id="versioning">Versioning</h2>
-          <p>
-            The version is in the path. Inside <code>v1</code> we only add: new endpoints, new
-            optional parameters and new fields. Ignore fields you don’t know. Anything that would
-            break a client ships as <code>v2</code>, with <code>v1</code> kept running alongside.
-          </p>
-        </section>
-
-        <section class="dev__sec" aria-labelledby="fair-use">
-          <h2 id="fair-use">Fair use</h2>
-          <ul>
-            <li>
-              No key is needed to read. Keep to a modest request rate and cache what you fetch.
-            </li>
-            <li>Removal requests are limited per connection and per domain.</li>
-            <li>
-              We may slow down or block clients that hammer the API or copy the data set in bulk.
-            </li>
-            <li>
-              Need more? Tell us what you’re building at{' '}
-              <a href={`mailto:${CONTACT.hello}`}>{CONTACT.hello}</a>.
-            </li>
-          </ul>
-          <p>
-            The full rules are in the <a href="/terms#api">terms</a>.
-          </p>
-        </section>
-
-        <section class="dev__sec" aria-labelledby="attribution">
-          <h2 id="attribution">Attribution</h2>
-          <p>
-            When you show our data to people, show where it came from: our name, linked to the page
-            the result describes. Each response has that page in <code>meta.canonical</code> (and a{' '}
-            <code>Link: rel="canonical"</code> header) as a path on {SITE_URL}.
-          </p>
-          <p>
-            Some app and theme links in responses are affiliate links (<code>cta.is_affiliate</code>
-            ). Keep them as they are and keep their label next to them.
-          </p>
-        </section>
-
-        <section class="dev__sec" aria-labelledby="mcp">
-          <h2 id="mcp">
-            MCP server{' '}
-            <Badge tone="positive" size="sm" class="dev__status">
-              Read-only · {mcpToolMeta.length} tools
-            </Badge>
+        <section aria-labelledby="caching">
+          <h2 class="h2" id="caching">
+            Caching
           </h2>
           <p>
-            Connect Claude, ChatGPT, Cursor or any Streamable HTTP MCP client to{' '}
-            <code>{MCP_URL}</code>. Every tool is read-only and calls the v1 endpoints above, so
-            answers carry the same sources, dates and canonical links.
+            Our data changes when stores are scanned, not every minute, so keep what you fetch.
+            Answers carry an <code>ETag</code>: send it back in <code>If-None-Match</code> and you
+            get an empty <code>304</code> until something has changed.
           </p>
-          <CodeBlock code={MCP_CONFIG} label="Client config (Streamable HTTP)" />
-          <CodeBlock code={MCP_CURL} label="Call a tool directly" prompt />
-          <p>
-            <strong>Rate limit:</strong> {MCP_RATE_LIMIT.maxRequests} requests per{' '}
-            {MCP_RATE_LIMIT.windowSeconds} seconds per IP (no API key needed; <code>429</code> with{' '}
-            <code>Retry-After</code> when exceeded).
-          </p>
-          <ul class="tools">
-            {mcpToolMeta.map((t) => (
-              <li class="tools__row">
-                <code class="tools__name">{t.name}</code>
-                <span class="tools__what">{t.summary}</span>
-              </li>
-            ))}
-          </ul>
         </section>
-      </article>
+
+        <section aria-labelledby="fair-use">
+          <h2 class="h2" id="fair-use">
+            Limits and rules
+          </h2>
+          <dl class="limits">
+            <div>
+              <dt>JSON API</dt>
+              <dd>
+                No fixed number. Keep to a modest pace and cache what you fetch. We may slow down or
+                block clients that hammer it.
+              </dd>
+            </div>
+            <div>
+              <dt>MCP server</dt>
+              <dd>
+                {MCP_RATE_LIMIT.maxRequests} requests every {MCP_RATE_LIMIT.windowSeconds} seconds
+                for each IP address. Over that you get a <code>429</code> with{' '}
+                <code>Retry-After</code>.
+              </dd>
+            </div>
+            <div>
+              <dt>Removal requests</dt>
+              <dd>
+                {RATE_LIMITS.perIpPerHour} an hour for each connection,{' '}
+                {RATE_LIMITS.perDomainPerDay} a day for each store.
+              </dd>
+            </div>
+          </dl>
+          <ul>
+            <li>
+              <strong id="attribution">Say where it comes from.</strong> When you show our data to
+              people, show our name with a link to the page in <code>meta.canonical</code>.
+            </li>
+            <li>
+              <strong>Leave affiliate labels on.</strong> Some links in answers are affiliate links
+              (<code>is_affiliate</code>). Keep the link and its label together.
+            </li>
+            <li>
+              <strong>Don’t copy the whole data set</strong> or resell it. If you need data at
+              scale, write to <a href={`mailto:${CONTACT.hello}`}>{CONTACT.hello}</a>.
+            </li>
+            <li>
+              <strong id="versioning">Version 1 stays compatible.</strong> We only add to it, so
+              ignore fields you don’t know. Anything that would break your code becomes v2, with v1
+              still running. There is no uptime promise on the free API.
+            </li>
+          </ul>
+          <p>
+            The full rules are in the <a href="/terms#api">terms</a>. How the data is made, and what
+            it misses, is in <a href="/methodology">how we check stores</a>.
+          </p>
+        </section>
+      </div>
     </div>
   </div>
 </BaseLayout>
 
 <script>
-  // Scroll-spy for the docs nav (same behaviour as the reading pages).
+  // Mark the contents entry of the section being read (same behaviour as the reading pages).
   const links = new Map<string, HTMLAnchorElement>();
   document.querySelectorAll<HTMLAnchorElement>('.dev__nav [data-toc-link]').forEach((a) => {
     links.set(a.dataset.tocLink ?? '', a);
   });
   const targets = [...links.keys()]
     .map((id) => document.getElementById(id))
-    .filter((el): el is HTMLElement => !!el)
-    .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+    .filter((el): el is HTMLElement => !!el);
   let current = '';
   let queued = false;
   const update = () => {
@@ -464,347 +533,340 @@ ETag: W/"…"`}
     );
     update();
   }
+
+  // A link to an endpoint group or a section inside a closed <details> still lands on it.
+  const openTarget = () => {
+    const el = location.hash ? document.getElementById(location.hash.slice(1)) : null;
+    const box = el?.closest('details');
+    if (box) box.open = true;
+  };
+  window.addEventListener('hashchange', openTarget);
+  openTarget();
 </script>
 
 <style>
-  .dev {
-    padding-bottom: var(--section-y);
-  }
-
-  /* ---------- Header: intro left, a live request/response right ---------- */
   .dev__head {
-    display: grid;
-    gap: var(--space-10);
-    padding-block: var(--space-12) var(--space-12);
-    border-bottom: 1px solid var(--line);
+    max-width: 780px;
+    padding-top: var(--space-8);
   }
-  .dev__intro {
-    min-width: 0;
-  }
-  .dev__title {
+  .dev__head .lead {
+    max-width: 60ch;
     margin-top: var(--space-4);
-  }
-  .dev__lead {
-    max-width: 560px;
-    margin-top: var(--space-4);
-  }
-  .dev__spec {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1px;
-    max-width: 560px;
-    margin-top: var(--space-8);
-    overflow: hidden;
-    padding: 1px;
-    border-radius: var(--radius-card);
-    background: var(--line);
-    box-shadow: var(--shadow-xs);
-  }
-  .dev__spec > div {
-    min-width: 0;
-    padding: var(--space-3) var(--space-4);
-    background: var(--surface);
-  }
-  .dev__spec > div:first-child {
-    grid-column: 1 / -1;
-  }
-  .dev__spec dt {
-    color: var(--ink-3);
-    font-size: var(--text-xs);
-  }
-  .dev__spec dd {
-    margin-top: 2px;
-    color: var(--ink);
-    font-size: var(--text-ui);
-    overflow-wrap: anywhere;
-  }
-  .dev__actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    margin-top: var(--space-6);
-  }
-  .dev__sample {
-    display: none;
-    gap: var(--space-3);
-    min-width: 0;
-    align-content: start;
   }
 
-  /* ---------- Body: nav + main ---------- */
-  .dev__body {
+  /* ---------- First request ---------- */
+  .first {
+    margin-top: var(--space-10);
+  }
+  .first__text {
+    margin-top: var(--space-2);
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    line-height: 1.55;
+  }
+  .first__grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+    margin-top: var(--space-5);
+  }
+  /* ---------- Contents and text ---------- */
+  .dev__cols {
+    margin-top: var(--section-y);
   }
   .dev__nav {
     display: none;
   }
+  .dev__nav-inner {
+    position: sticky;
+    top: calc(var(--header-h) + var(--space-8));
+  }
+  .dev__nav-title {
+    margin-bottom: var(--space-2);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-semibold);
+  }
+  .dev__nav a {
+    display: block;
+    padding: 5px 0;
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+    line-height: 1.4;
+  }
+  .dev__nav a:hover {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .dev__nav a[aria-current='true'] {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+  }
+
   .dev__main {
     min-width: 0;
-    max-width: 760px;
+    max-width: 860px;
   }
-  .dev__sec {
-    padding-top: var(--space-12);
-    color: var(--ink-2);
-    font-size: var(--text-body);
-    line-height: var(--leading-relaxed);
+  .dev__main > section + section {
+    margin-top: var(--section-y);
   }
-  .dev__sec > * + * {
-    margin-top: var(--space-4);
-  }
-  .dev__sec h2 {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-3);
-    color: var(--ink);
-    font-size: var(--text-h2);
-    font-weight: var(--weight-semibold);
-    line-height: 1.15;
-    letter-spacing: -0.025em;
+  .dev :is(h2, h3, [id]) {
     scroll-margin-top: calc(var(--header-h) + var(--space-6));
   }
-  .dev__sec h2 + * {
-    margin-top: var(--space-3);
+  .dev__main > section > :global(* + *),
+  .ep__body > :global(* + *) {
+    margin-top: var(--space-4);
   }
-  .dev__count {
-    color: var(--ink-3);
-    font-family: var(--font-code);
-    font-size: var(--text-sm);
-    font-weight: 450;
-    letter-spacing: 0;
+  .dev__main h3 {
+    font-size: var(--text-h4);
+    line-height: 1.3;
   }
-  .dev__sec ul:not([class]) {
-    padding-left: 1.2em;
+  .dev__main > section > h3 {
+    margin-top: var(--space-8);
+  }
+  .dev__main > section > h3 + :global(*) {
+    margin-top: var(--space-2);
+  }
+  .dev__main :is(p, li, dd) {
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    line-height: 1.6;
+  }
+  .dev__main > section > :is(p, ul:not([class])) {
+    max-width: 68ch;
+  }
+  .dev__main > section > ul:not([class]) {
+    padding-left: 1.25em;
     list-style: disc;
   }
-  .dev__sec ul:not([class]) li + li {
-    margin-top: var(--space-1-5);
+  .dev__main > section > ul:not([class]) li + li {
+    margin-top: var(--space-2);
   }
-  .dev__sec ul:not([class]) li::marker {
-    color: var(--ink-4);
-  }
-  .dev__sec p code,
-  .dev__sec ul:not([class]) li code {
-    padding: 0.1em 0.35em;
-    border-radius: var(--radius-xs);
-    background: var(--surface-2);
-    box-shadow: inset 0 0 0 1px var(--line);
+  .dev__main strong {
     color: var(--ink);
-    font-family: var(--font-code);
-    font-size: 0.86em;
+    font-weight: var(--weight-semibold);
   }
-  .dev__sec a:not(.btn) {
+  .dev__main :is(p, li, dd) a {
     color: var(--ink);
     text-decoration: underline;
     text-decoration-color: var(--line-strong);
     text-underline-offset: 0.2em;
   }
-  .dev__sec a:not(.btn):hover {
+  .dev__main :is(p, li, dd) a:hover {
     text-decoration-color: currentColor;
   }
-  .dev__sec > :global(.code) {
-    margin-block: var(--space-4) var(--space-6);
+  .dev__main code {
+    color: var(--ink);
+    font-family: var(--font-code);
+    font-size: 0.88em;
+    overflow-wrap: anywhere;
   }
 
-  /* ---------- Endpoint groups: a card of rows per tag ---------- */
-  .eg {
-    margin-top: var(--space-8);
-    scroll-margin-top: calc(var(--header-h) + var(--space-6));
-  }
-  .eg__head {
-    margin-bottom: var(--space-3);
-  }
-  .eg__title {
-    color: var(--ink);
-    font-size: var(--text-h3);
-    font-weight: var(--weight-semibold);
-    letter-spacing: -0.015em;
-    scroll-margin-top: calc(var(--header-h) + var(--space-6));
-  }
-  .eg__note {
-    margin-top: 2px;
-    color: var(--ink-3);
-    font-size: var(--text-sm);
-  }
-  .eg__list {
-    overflow: hidden;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-card);
-    background: var(--surface);
-    box-shadow: var(--shadow-xs);
-  }
-  .ep {
-    padding: var(--space-4);
-    transition: background-color var(--dur-fast) var(--ease-out);
-  }
-  .ep + .ep {
-    border-top: 1px solid var(--line);
-  }
-  .ep:hover {
-    background: color-mix(in srgb, var(--surface-2) 50%, transparent);
-  }
-  .ep__line {
+  /* ---------- Recipes ---------- */
+  .recipes {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: var(--space-1) var(--space-3);
-    align-items: center;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6) var(--space-8);
   }
-  .ep__method {
+  .recipes li {
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--ink);
+  }
+  .recipes p {
+    margin-top: var(--space-1);
+  }
+  .recipes a {
     display: inline-flex;
     align-items: center;
-    justify-content: center;
-    min-width: 46px;
-    height: 22px;
-    padding: 0 var(--space-2);
-    border-radius: var(--radius-pill);
-    background: var(--positive-soft);
-    color: var(--positive);
-    font-family: var(--font-code);
-    font-size: var(--text-2xs);
-    font-weight: 500;
-    letter-spacing: 0.04em;
+    min-height: 44px;
   }
-  .ep__method--post {
-    background: var(--caution-soft);
-    color: var(--caution);
+
+  /* ---------- MCP ---------- */
+  .clients {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6) var(--space-8);
+    margin-top: var(--space-6) !important;
   }
-  .ep__path {
-    min-width: 0;
+  .clients p {
+    margin-top: var(--space-1);
+  }
+  .asks li {
+    padding-block: var(--space-2);
+    border-top: 1px solid var(--line);
     color: var(--ink);
-    font-family: var(--font-code);
+  }
+  .disclosure > summary {
+    justify-content: flex-start;
+  }
+  .disclosure > summary::after {
+    margin-left: auto;
+  }
+  .disclosure > :not(summary) {
+    max-width: none;
+  }
+  .tools__row {
+    display: grid;
+    gap: 0 var(--space-4);
+    padding-block: var(--space-2);
+    border-top: 1px solid var(--line);
+  }
+  .dev__main .tools__row {
+    font-size: var(--text-ui);
+    line-height: 1.5;
+  }
+
+  /* ---------- Endpoints ---------- */
+  .eg {
+    margin-top: var(--space-8) !important;
+  }
+  .eg h3 {
+    font-size: var(--text-h3);
+  }
+  .eg__note {
+    margin-block: 2px var(--space-3);
+  }
+  .ep {
+    border-top: 1px solid var(--line);
+  }
+  .ep:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+  .ep > summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 14px;
+    align-items: center;
+    gap: 0 var(--space-4);
+    min-height: 48px;
+    padding-block: var(--space-2);
+    cursor: pointer;
+    list-style: none;
+  }
+  .ep > summary::-webkit-details-marker {
+    display: none;
+  }
+  .ep > summary::after {
+    content: '';
+    grid-area: 1 / 2 / span 2;
+    justify-self: center;
+    width: 7px;
+    height: 7px;
+    border-right: 1.5px solid var(--ink-3);
+    border-bottom: 1.5px solid var(--ink-3);
+    transform: translateY(-2px) rotate(45deg);
+  }
+  .ep[open] > summary::after {
+    transform: translateY(2px) rotate(-135deg);
+  }
+  .ep > summary:hover .ep__path {
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+  .ep__line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+  .dev__main .ep__path {
     font-size: var(--text-sm);
-    overflow-wrap: anywhere;
   }
   .ep__param {
     color: var(--ink-3);
   }
+  .ep__method {
+    padding: 2px 6px;
+    border-radius: var(--radius-xs);
+    background: var(--surface-3);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-strong);
+  }
   .ep__summary {
-    grid-column: 2;
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+    line-height: 1.4;
+  }
+  .ep__body {
+    padding-block: var(--space-2) var(--space-6);
+  }
+  .ep__body p {
+    font-size: var(--text-ui);
+  }
+  .params {
+    border-bottom: 1px solid var(--line);
+  }
+  .params > div,
+  .limits > div {
+    padding-block: var(--space-2);
+    border-top: 1px solid var(--line);
+  }
+  .dev__main .params dd {
+    display: grid;
+    font-size: var(--text-ui);
+    line-height: 1.5;
+  }
+  .params__type {
+    color: var(--ink-3);
+  }
+  .params__need {
+    margin-left: var(--space-2);
     color: var(--ink-3);
     font-size: var(--text-sm);
   }
-  .ep :global(.ep__example) {
-    margin-top: var(--space-3);
+  .limits > div {
+    padding-block: var(--space-3);
+  }
+  .limits > div:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+  .limits dt {
+    font-weight: var(--weight-strong);
   }
 
-  .tools {
-    overflow: hidden;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-card);
-    background: var(--surface);
-    box-shadow: var(--shadow-xs);
-  }
-  .tools__row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-    padding: var(--space-3) var(--space-4);
-  }
-  .tools__row + .tools__row {
-    border-top: 1px solid var(--line);
-  }
-  .tools__name {
-    color: var(--ink);
-    font-family: var(--font-code);
-    font-size: var(--text-sm);
-  }
-  .tools__what {
-    color: var(--ink-2);
-    font-size: var(--text-sm);
-  }
-
-  @media (max-width: 639px) {
-    .dev__spec > div:last-child:nth-child(even) {
-      grid-column: 1 / -1;
-    }
-  }
   @media (min-width: 640px) {
-    .dev__sample {
+    .recipes,
+    .clients {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .params > div,
+    .limits > div {
       display: grid;
-    }
-    .ep__line {
-      grid-template-columns: auto minmax(0, 1fr) auto;
-    }
-    .ep__summary {
-      grid-column: 3;
-      text-align: right;
-    }
-    .ep :global(.ep__example) {
-      margin-left: calc(46px + var(--space-3));
-    }
-    .tools__row {
-      grid-template-columns: 13.5rem minmax(0, 1fr);
+      grid-template-columns: 11rem minmax(0, 1fr);
       gap: var(--space-4);
     }
-    .dev__spec {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+    .tools__row {
+      grid-template-columns: 11rem minmax(0, 1fr);
+    }
+    .ep > summary {
+      grid-template-columns: minmax(0, 6fr) minmax(0, 5fr) 14px;
+    }
+    .ep > summary::after {
+      grid-area: 1 / 3;
     }
   }
-
   @media (min-width: 1024px) {
     .dev__head {
-      grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
-      align-items: center;
-      gap: var(--space-12);
-      padding-block: var(--space-20) var(--space-16);
+      padding-top: var(--space-14);
     }
-    .dev__body {
-      grid-template-columns: 200px minmax(0, 1fr);
-      column-gap: var(--space-16);
+    .first {
+      margin-top: var(--space-14);
+    }
+    .first__grid {
+      grid-template: auto auto 1fr / repeat(2, minmax(0, 1fr));
+      gap: var(--space-5);
+      align-items: start;
+    }
+    .first__grid > :global(.first__answer) {
+      grid-area: 1 / 2 / span 3;
+    }
+    .dev__cols {
+      display: grid;
+      grid-template-columns: 232px minmax(0, 860px);
+      column-gap: var(--space-14);
     }
     .dev__nav {
       display: block;
-    }
-    .dev__nav-inner {
-      position: sticky;
-      top: calc(var(--header-h) + var(--space-8));
-      max-height: calc(100dvh - var(--header-h) - var(--space-12));
-      overflow-y: auto;
-      padding-top: var(--space-12);
-    }
-    .dev__nav-title {
-      margin-bottom: var(--space-3);
-      color: var(--ink);
-      font-size: var(--text-sm);
-      font-weight: var(--weight-semibold);
-    }
-    .dev__nav a {
-      position: relative;
-      display: block;
-      padding: 4px 0 4px var(--space-4);
-      border-left: 1px solid var(--line);
-      color: var(--ink-3);
-      font-size: var(--text-sm);
-      transition: color var(--dur-fast) var(--ease-out);
-    }
-    .dev__nav a:hover {
-      color: var(--ink);
-    }
-    .dev__nav a[aria-current='true'] {
-      color: var(--ink);
-    }
-    .dev__nav a[aria-current='true']::before {
-      content: '';
-      position: absolute;
-      left: -1px;
-      top: 4px;
-      bottom: 4px;
-      width: 2px;
-      border-radius: 2px;
-      background: var(--accent);
-    }
-    .dev__nav-sub a {
-      padding-left: var(--space-6);
-      font-size: var(--text-xs);
-    }
-    .dev__main {
-      grid-column: 2;
-    }
-  }
-  @media (min-width: 1280px) {
-    .dev__body {
-      grid-template-columns: 220px minmax(0, 760px) minmax(0, 1fr);
     }
   }
 </style>

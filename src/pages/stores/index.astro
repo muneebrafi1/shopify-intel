@@ -1,10 +1,10 @@
 ---
 /**
- * /stores — the stores catalogue (Base44 browse pattern).
- * Page header with a Curated / All detected switch (owner decision: curated by default, with or
- * without filters; `scope=all` includes every detected store) → browse bar (search, pills,
- * filters, sort, grid/table) → curated stores as capture cards, or the stores table where the
- * data is the point. All state is in the URL (see components/stores/query.ts).
+ * /stores: the way into every store. First-time visitors see the industries, then the hand-picked
+ * stores as a wall of their pages. The browse bar filters and sorts them (as pages or as a list),
+ * and a switch opens every store we scanned, as a table, since most of those have no photos.
+ * Once something is filtered or searched the industries step aside and the title says what is
+ * shown. All state is in the URL (see components/stores/query.ts).
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import PageHeader from '~/components/ui/PageHeader.astro';
@@ -12,13 +12,16 @@ import Segmented from '~/components/ui/Segmented.astro';
 import BrowseBar, { type FilterGroup } from '~/components/ui/BrowseBar.astro';
 import EmptyState from '~/components/ui/EmptyState.astro';
 import Button from '~/components/ui/Button.astro';
-import StoreMark from '~/components/ui/StoreMark.astro';
-import StoreCard from '~/components/domain/StoreCard.astro';
+import IndustryTiles from '~/components/stores/IndustryTiles.astro';
+import StoreGrid from '~/components/stores/StoreGrid.astro';
 import StoreIndex from '~/components/stores/StoreIndex.astro';
+import { industryWord, pickLeads } from '~/components/stores/industries';
+import { INDUSTRY_LEADS } from '~/components/stores/inputs';
 import { api, isApiError } from '~/server/api';
 import type { Facet, ListStoresOutput, PageInfo } from '~/server/api/v1/types';
-import { formatCount } from '~/lib/format';
+import { formatCount, pluralize } from '~/lib/format';
 import {
+  DEFAULT_SORT,
   STORE_SORTS,
   apiFilters,
   parseStoreQuery,
@@ -49,20 +52,17 @@ try {
   }
   throw error;
 }
-const [{ data: meta }, detectedRes] = await Promise.all([
-  api.getMeta({}),
-  // Under the curated grid: a few of the stores we only detected, as a way into the table.
-  q.scope === 'curated' && q.view === 'grid' && !q.cursor
-    ? api.listStores({ ...filters, curated: false, sort: q.sort, limit: 4 })
-    : null,
-]);
+const filterCount = Object.keys(q.filters).length;
+const hasFilters = filterCount > 0 || !!q.q;
+/** The page a first-time visitor lands on: nothing filtered, searched or paged. */
+const plain = q.scope === 'curated' && !hasFilters && !q.cursor;
+const [insights, leadStores] = plain
+  ? await Promise.all([api.getInsights({}), api.listStores(INDUSTRY_LEADS)])
+  : [null, null];
 
 const items = res.data.items;
 const facets = res.data.facets;
 const total = res.meta.pagination?.total ?? items.length;
-const counts = meta.counts;
-const filterCount = Object.keys(q.filters).length;
-const hasFilters = filterCount > 0 || !!q.q;
 
 // ---- Filter groups (links that set/unset one param; they keep search, scope, sort, view) ---
 const shortAppName = (label: string) => label.split(/\s*[:|]\s*|\s+[‑–-]\s+/)[0]!.trim();
@@ -117,25 +117,28 @@ const group = (
 const byCount = (list: Facet[]) => [...list].sort((a, b) => b.count - a.count);
 const captureOptions: Facet[] = [
   ...(q.filters.capture === 'planned'
-    ? [{ value: 'planned', label: 'Layout preview', count: facets.curated }]
+    ? [{ value: 'planned', label: 'Photos planned', count: facets.curated }]
     : []),
-  { value: 'captured', label: 'Captured', count: facets.captured },
+  { value: 'captured', label: 'With photos of its pages', count: facets.captured },
 ];
 const groups: FilterGroup[] = [
-  group('category', 'Category', 'All categories', byCount(facets.categories)),
+  group('category', 'Industry', 'All industries', byCount(facets.categories)),
   group('theme', 'Theme', 'All themes', byCount(facets.themes)),
   group('app', 'App', 'All apps', facets.apps, (f) => shortAppName(f.label)),
-  group('currency', 'Currency', 'Any currency', facets.currencies),
   group('country', 'Country', 'Any country', facets.countries, (f) => countryName(f.value)),
+  // Rarely what people look for: only shown when a link already filters by it.
+  ...(q.filters.currency ? [group('currency', 'Currency', 'Any currency', facets.currencies)] : []),
   // Nothing is captured before the first capture run: the group only appears once it can match
   // (or when the URL already sets it).
   ...(facets.captured > 0 || q.filters.capture
-    ? [group('capture', 'Capture', 'Any', captureOptions)]
+    ? [group('capture', 'Photos', 'Any', captureOptions)]
     : []),
 ];
-// The inline pills: categories for the curated stores (what people browse them by), themes
-// for every detected store (categories only cover a handful of them).
-const pills = q.scope === 'curated' ? 'category' : 'theme';
+// The inline row: industries for the hand-picked stores, unless the tiles above already offer
+// them; themes for the whole scan, where most stores have no industry. With other filters set the
+// bar has no room left for a row, so it becomes one of the menus.
+const inline = q.scope === 'all' ? 'theme' : 'category';
+const pills = plain || Object.keys(q.filters).some((k) => k !== inline) ? undefined : inline;
 
 const sortOptions = STORE_SORTS.map((s) => ({
   label: s.label,
@@ -156,26 +159,41 @@ const nextHref = nextCursor
 const firstHref = q.cursor ? storesHref(q.filters, { ...base, view: q.viewParam }) : null;
 
 // ---- Copy ---------------------------------------------------------------------------------
-const filterSummary = (() => {
-  const parts: string[] = [];
-  const themeLabel =
-    facets.themes.find((f) => f.value === q.filters.theme)?.label ?? q.filters.theme;
-  const appLabel = facets.apps.find((f) => f.value === q.filters.app)?.label;
-  const categoryLabel = facets.categories.find((f) => f.value === q.filters.category)?.label;
-  if (q.filters.category) parts.push(`in ${categoryLabel ?? q.filters.category}`);
-  if (q.filters.theme) parts.push(`on ${themeLabel}`);
-  if (q.filters.app) parts.push(`running ${appLabel ? shortAppName(appLabel) : q.filters.app}`);
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** What is shown, in words: "jewelry stores on Prestige running Klaviyo". */
+const shownAs = (noun: string) => {
+  const category = facets.categories.find((f) => f.value === q.filters.category);
+  const theme = facets.themes.find((f) => f.value === q.filters.theme)?.label ?? q.filters.theme;
+  const app = facets.apps.find((f) => f.value === q.filters.app)?.label;
+  const parts = [
+    category ? `${industryWord({ slug: category.value, name: category.label })} ${noun}` : noun,
+  ];
+  if (q.filters.category && !category) parts.push(`in ${q.filters.category}`);
+  if (q.filters.theme) parts.push(`on ${theme}`);
+  if (q.filters.app) parts.push(`running ${app ? shortAppName(app) : q.filters.app}`);
+  if (q.filters.country) parts.push(`in ${countryName(q.filters.country)}`);
+  if (q.filters.currency) parts.push(`selling in ${q.filters.currency}`);
+  if (q.filters.capture === 'captured') parts.push('with photos of their pages');
+  if (q.q) parts.push(`matching “${q.q}”`);
   return parts.join(' ');
-})();
-const detectedOnly = Math.max(0, facets.scope.all - facets.scope.curated);
-const noun =
-  q.scope === 'curated'
-    ? total === 1
-      ? 'curated store'
-      : 'curated stores'
-    : total === 1
-      ? 'store'
-      : 'stores';
+};
+const scanned = facets.scope.all;
+const picked = facets.scope.curated;
+const heading = hasFilters
+  ? cap(shownAs('stores'))
+  : q.scope === 'all'
+    ? 'Every store we have scanned'
+    : 'Good stores, and what they run on';
+const lead =
+  q.scope === 'all'
+    ? hasFilters
+      ? `${pluralize(total, 'store')} from our whole scan, with the theme and apps we found on each.`
+      : `${formatCount(scanned)} stores, with the theme and apps we found on each. For the ${formatCount(picked)} we picked by hand you can also see their pages, section by section.`
+    : hasFilters
+      ? total === 0
+        ? 'Nothing among the stores we picked by hand.'
+        : `${pluralize(total, 'store')} we picked by hand${scanned > picked ? `. The whole scan has ${formatCount(scanned)} that match` : ''}. Open one to see its pages and every app we found.`
+      : `${formatCount(picked)} stores we picked by hand, each with its theme, its apps and photos of its pages. Start with what you sell.`;
 
 // ---- SEO ----------------------------------------------------------------------------------
 const singleParam =
@@ -199,319 +217,186 @@ const noindex =
   q.viewParam !== null ||
   q.filters.capture !== undefined;
 const site = Astro.site ?? Astro.url;
-const jsonLd = {
-  '@context': 'https://schema.org',
-  '@type': 'ItemList',
-  name: q.scope === 'curated' ? 'Curated Shopify stores' : 'Detected Shopify stores',
-  numberOfItems: total,
-  itemListElement: items.slice(0, 30).map((s, i) => ({
-    '@type': 'ListItem',
-    position: offset + i + 1,
-    name: s.display_name,
-    url: new URL(s.href, site).href,
-  })),
-};
+const jsonLd = [
+  {
+    '@type': 'ItemList',
+    name: hasFilters ? cap(shownAs('Shopify stores')) : 'Shopify stores with their theme and apps',
+    numberOfItems: total,
+    itemListElement: items.slice(0, 30).map((s, i) => ({
+      '@type': 'ListItem',
+      position: offset + i + 1,
+      name: s.display_name,
+      url: new URL(s.href, site).href,
+    })),
+  },
+];
+const title = hasFilters
+  ? cap(shownAs('Shopify stores'))
+  : 'Shopify store examples by industry, with their themes and apps';
+const description = hasFilters
+  ? `${formatCount(total)} ${shownAs(total === 1 ? 'Shopify store' : 'Shopify stores')}, with the theme and apps we found on each.`
+  : `${formatCount(picked)} hand-picked Shopify stores, sorted by what they sell. See the theme, the apps and the full pages of each one.`;
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
-const title = hasFilters
-  ? `Shopify stores ${filterSummary || (q.q ? `matching “${q.q}”` : 'filtered')}`.trim()
-  : 'Shopify stores, page by page';
 ---
 
 <BaseLayout
   title={title}
-  description={
-    singleParam
-      ? `${formatCount(total)} ${q.scope === 'curated' ? 'curated ' : ''}Shopify ${total === 1 ? 'store' : 'stores'} ${filterSummary}, with the theme and apps we detected on each. Curated stores are mapped page by page: home, collection and product, on desktop and mobile.`
-      : `${formatCount(counts.stores_scanned)} Shopify stores with their detected theme and apps. ${counts.stores_curated} curated stores are mapped page by page — home, collection and product, on desktop and mobile.`
-  }
+  description={description}
   canonical={canonical}
   noindex={noindex}
   jsonLd={jsonLd}
   wide
 >
-  <div class="container--wide stores" data-scope={q.scope}>
-    <PageHeader title="Stores">
-      <div slot="actions" class="stores__scope">
+  <div class="container stores" data-scope={q.scope}>
+    <PageHeader title={heading} description={lead} class="stores__head" />
+
+    {insights && leadStores && (
+      <nav class="stores__inds" aria-label="Stores by industry">
+        <IndustryTiles
+          industries={insights.data.industries}
+          leads={pickLeads(leadStores.data.items)}
+          eager
+        />
+      </nav>
+    )}
+
+    <section class="stores__results" aria-labelledby="results-title">
+      <div class="stores__bar-head">
+        <h2 id="results-title" class:list={[plain ? 'h2' : 'visually-hidden']}>
+          {plain ? 'All hand-picked stores' : 'Results'}
+        </h2>
         <Segmented
-          label="Which stores"
+          label="Which stores to show"
+          class="stores__scope"
           items={[
             {
-              label: 'Curated',
+              label: 'Hand-picked',
               value: 'curated',
               href: scopeHref('curated'),
               selected: q.scope === 'curated',
+              count: picked,
             },
             {
-              label: 'All detected',
+              label: 'Whole scan',
               value: 'all',
               href: scopeHref('all'),
               selected: q.scope === 'all',
+              count: scanned,
             },
           ]}
         />
       </div>
-    </PageHeader>
 
-    <BrowseBar
-      groups={groups}
-      pills={pills}
-      total={total}
-      noun={noun}
-      sort={sortOptions}
-      view={q.scope === 'curated' ? { current: q.view, gridHref, indexHref } : undefined}
-      clearHref={clearHref}
-      search={{
-        value: q.q ?? '',
-        placeholder: 'Search stores',
-        hidden: {
-          ...(q.scope === 'all' ? { scope: 'all' } : {}),
-          ...q.filters,
-          ...(q.sort !== 'rank' ? { sort: q.sort } : {}),
-          ...(q.scope === 'curated' && q.viewParam ? { view: q.viewParam } : {}),
-        },
-      }}
-      class="stores__bar"
-    />
+      <BrowseBar
+        groups={groups}
+        pills={pills}
+        total={total}
+        noun={total === 1 ? 'store' : 'stores'}
+        sort={sortOptions}
+        view={q.scope === 'curated' ? { current: q.view, gridHref, indexHref } : undefined}
+        clearHref={clearHref}
+        search={{
+          value: q.q ?? '',
+          placeholder: 'Search by store name',
+          hidden: {
+            ...(q.scope === 'all' ? { scope: 'all' } : {}),
+            ...q.filters,
+            ...(q.sort !== DEFAULT_SORT ? { sort: q.sort } : {}),
+            ...(q.scope === 'curated' && q.viewParam ? { view: q.viewParam } : {}),
+          },
+        }}
+        class="stores__bar"
+      />
 
-    <section class="stores__results" aria-labelledby="results-title">
-      <h2 id="results-title" class="visually-hidden">
-        {q.scope === 'curated' ? 'Curated stores' : 'All detected stores'}
-      </h2>
-      {items.length === 0 ? (
-        q.scope === 'curated' && facets.scope.all > 0 ? (
-          <EmptyState
-            title="No curated store matches"
-            body={`${formatCount(facets.scope.all)} detected ${facets.scope.all === 1 ? 'store matches' : 'stores match'}. They have their theme and apps on file, without captures.`}
-          >
-            <Button href={scopeHref('all')} variant="primary" size="sm" arrow>
-              Show all detected stores
-            </Button>
-          </EmptyState>
-        ) : q.q && filterCount === 0 ? (
-          <EmptyState
-            title={`No store matches “${q.q}”`}
-            body="Search looks at the start of a store’s domain or name, across every detected store."
-          >
-            <Button href={clearHref} size="sm">
-              Clear search
-            </Button>
-          </EmptyState>
+      <div class="stores__list">
+        {items.length === 0 ? (
+          q.scope === 'curated' && scanned > 0 ? (
+            <EmptyState
+              title="None of our hand-picked stores match"
+              body={`The whole scan has ${pluralize(scanned, 'store')} that ${scanned === 1 ? 'does' : 'do'}, with the theme and apps we found but no photos of the pages.`}
+            >
+              <Button href={scopeHref('all')} variant="primary">
+                Show {scanned === 1 ? 'that store' : 'those stores'}
+              </Button>
+            </EmptyState>
+          ) : q.q && filterCount === 0 ? (
+            <EmptyState
+              title={`We have not scanned a store called “${q.q}”`}
+              body="Search looks at the start of a store’s name or web address. If the store is not here yet, you can check it live."
+            >
+              <Button href="/theme-detector" variant="primary">
+                Check a store
+              </Button>
+              <Button href={clearHref}>Clear search</Button>
+            </EmptyState>
+          ) : (
+            <EmptyState
+              title="No store matches all of these filters"
+              body="Remove one, or start again with every store."
+            >
+              <Button href={clearHref}>Clear filters</Button>
+            </EmptyState>
+          )
+        ) : q.view === 'grid' ? (
+          <StoreGrid
+            items={items}
+            offset={offset}
+            total={total}
+            nextHref={nextHref}
+            firstHref={firstHref}
+            showCategory={!q.filters.category}
+            showTheme={!q.filters.theme}
+            eager={plain ? 0 : 3}
+            class="stores__grid"
+          />
         ) : (
-          <EmptyState
-            title="No stores match these filters"
-            body={'Try a shorter search or remove a filter.'}
-          >
-            <Button href={clearHref} size="sm">
-              Clear filters
-            </Button>
-          </EmptyState>
-        )
-      ) : q.view === 'grid' ? (
-        <>
-          <div class="grid grid--shots stores__grid">
-            {items.map((s, i) => (
-              <StoreCard
-                domain={s.domain}
-                name={s.name}
-                href={s.href}
-                shot={s.preview ? { ...s.preview.image, device: s.preview.device } : null}
-                meta={
-                  [s.theme?.theme?.name, s.category?.name].filter(Boolean).join(' · ') || s.domain
-                }
-                eager={i < 4}
-              />
-            ))}
-          </div>
-          {(nextHref || firstHref) && (
-            <div class="stores__paging">
-              {firstHref && (
-                <Button href={firstHref} variant="ghost" size="sm" rel="nofollow">
-                  Back to the start
-                </Button>
-              )}
-              {nextHref && (
-                <Button href={nextHref} variant="secondary" iconRight="arrow-right" rel="nofollow">
-                  Next page
-                </Button>
-              )}
-            </div>
-          )}
-        </>
-      ) : (
-        <StoreIndex
-          items={items}
-          offset={offset}
-          total={total}
-          nextHref={nextHref}
-          firstHref={firstHref}
-          label={q.scope === 'curated' ? 'Curated stores' : 'Detected stores'}
-          markCurated={q.scope === 'all'}
-        />
-      )}
-    </section>
-
-    {q.scope === 'curated' && q.view === 'grid' && detectedOnly > 0 && items.length > 0 && (
-      <aside class="stores__more" aria-labelledby="more-title">
-        <div class="stores__more-text">
-          <h2 id="more-title" class="stores__more-title">
-            More stores
-          </h2>
-        </div>
-        {(detectedRes?.data.items.length ?? 0) > 0 && (
-          <ul class="stores__peek" aria-label="A few of them">
-            {detectedRes!.data.items.map((s) => (
-              <li>
-                <a href={s.href} class="stores__peek-item">
-                  <StoreMark domain={s.domain} name={s.name} size={20} />
-                  <span>{s.domain}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
+          <StoreIndex
+            items={items}
+            offset={offset}
+            total={total}
+            nextHref={nextHref}
+            firstHref={firstHref}
+            label={heading}
+            markCurated={q.scope === 'all'}
+          />
         )}
-        <Button href={scopeHref('all')} variant="secondary" arrow class="stores__more-cta">
-          Browse all detected
-        </Button>
-      </aside>
-    )}
+      </div>
+    </section>
   </div>
 </BaseLayout>
 
 <style>
   .stores {
-    padding-bottom: var(--space-16);
+    padding-bottom: var(--space-20);
   }
-  .stores__facts {
+  .stores__inds {
+    margin-bottom: var(--section-y);
+  }
+  .stores__bar-head {
     display: flex;
     flex-wrap: wrap;
-    gap: 2px var(--space-2);
-    margin-top: var(--space-4);
-    color: var(--ink-3);
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
-    letter-spacing: 0.01em;
-  }
-  .stores__sep {
-    color: var(--ink-4);
-  }
-  .stores__scope {
-    display: flex;
     align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4) var(--space-6);
+    margin-bottom: var(--space-3);
   }
-  .stores__results {
+  .stores__list {
     margin-top: var(--space-6);
   }
   @media (min-width: 1024px) {
-    .stores__results {
+    .stores__list {
       margin-top: var(--space-8);
     }
   }
-  /* The wide gallery holds four captures a row on large screens (20 curated = 5 even rows). */
-  @media (min-width: 1280px) {
-    .stores__grid {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+  @media (max-width: 639px) {
+    .stores :global(.stores__scope) {
+      --seg-h: 48px;
+      display: flex;
+      width: 100%;
     }
-  }
-  .stores__aside {
-    display: flex;
-    flex: none;
-    flex-direction: column;
-    align-items: flex-end;
-    max-width: 44%;
-    text-align: right;
-  }
-  .stores__theme {
-    max-width: 100%;
-    color: var(--ink-2);
-    font-size: var(--text-sm);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .stores__theme.is-muted {
-    color: var(--ink-3);
-  }
-  .stores__apps {
-    color: var(--ink-3);
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
-  }
-  .stores__paging {
-    display: flex;
-    justify-content: flex-end;
-    align-items: center;
-    gap: var(--space-3);
-    margin-top: var(--space-10);
-    padding-top: var(--space-6);
-    border-top: 1px solid var(--line);
-  }
-
-  /* The way into every detected store, under the curated grid. */
-  .stores__more {
-    display: grid;
-    gap: var(--space-4);
-    margin-top: var(--space-12);
-    padding: var(--space-5);
-    border-radius: var(--radius-card);
-    background: var(--bg-subtle);
-    box-shadow: inset 0 0 0 1px var(--line);
-  }
-  @media (min-width: 1024px) {
-    .stores__more {
-      grid-template-columns: minmax(300px, 1fr) auto auto;
-      align-items: center;
-      gap: var(--space-8);
-      margin-top: var(--space-16);
-      padding: var(--space-6) var(--space-8);
+    .stores :global(.stores__scope .seg__item) {
+      flex: 1;
     }
-  }
-  .stores__more-title {
-    color: var(--ink);
-    font-size: var(--text-h4);
-    font-weight: var(--weight-semibold);
-    letter-spacing: -0.01em;
-    line-height: 1.35;
-  }
-  .stores__more-body {
-    margin-top: 2px;
-    color: var(--ink-3);
-    font-size: var(--text-sm);
-  }
-  .stores__peek {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-1-5);
-  }
-  .stores__peek-item {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    height: 32px;
-    padding: 0 var(--space-3) 0 6px;
-    border-radius: var(--radius-pill);
-    background: var(--surface);
-    box-shadow: inset 0 0 0 1px var(--line);
-    color: var(--ink-2);
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
-    transition:
-      box-shadow var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
-  }
-  .stores__peek-item:hover {
-    color: var(--ink);
-    box-shadow: inset 0 0 0 1px var(--line-strong);
-  }
-  @media (min-width: 1024px) and (max-width: 1279px) {
-    .stores__peek li:nth-child(n + 3) {
-      display: none;
-    }
-  }
-  .stores__more :global(.stores__more-cta) {
-    justify-self: start;
-  }
-  .stores :global(.stores__source) {
-    margin-top: var(--space-10);
   }
 </style>

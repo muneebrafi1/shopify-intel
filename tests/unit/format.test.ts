@@ -49,8 +49,8 @@ describe('storeDisplayName', () => {
       },
     };
     applyStoreDisplayNames(payload);
-    expect(payload.data.items[0].display_name).toBe('Aura Frames');
-    expect(payload.data.items[1].display_name).toBe('Paloma Wool');
+    expect(payload.data.items[0]!.display_name).toBe('Aura Frames');
+    expect(payload.data.items[1]!.display_name).toBe('Paloma Wool');
   });
 
   it('splits concatenated domain labels only when every part is a known word', () => {
@@ -106,6 +106,7 @@ describe('displayThemeName', () => {
     expect(displayThemeName({ rawName: 'Pipeline' })).toBe('Pipeline');
     expect(displayThemeName({ rawName: 'on/Sight Base Theme' })).toBe('on/Sight Base Theme');
     expect(displayThemeName({ rawName: 'Masterbuilt 2021' })).toBe('Masterbuilt 2021');
-    expect(tidyStoreSubtitle('release/1.45.1 theme · 4 apps')).toBe('Custom theme · 4 apps');
+    expect(tidyStoreSubtitle('release/1.45.1 theme · 4 apps')).toBe('Custom theme, 4 apps');
+    expect(tidyStoreSubtitle('Prestige theme, 1 app')).toBe('Prestige theme, 1 app');
   });
 });

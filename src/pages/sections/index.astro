@@ -1,22 +1,21 @@
 ---
 /**
- * /sections — the sections library ("Mobbin for Shopify"): every captured page sliced into
- * typed sections. Page header with the Desktop/Mobile switch, the browse bar (search, type
- * pills, page/theme/app filters, sort, grid/list), a "browse by type" overview on the plain
- * first page, then the crop grid with cursor pagination and a lightbox.
+ * /sections: every captured page, cut into its parts. The plain first page opens with four
+ * shelves of section types (home page, product page, collection page, every page), each type
+ * shown by a few real examples, and ends with a mixed wall. Filters (device, page, theme, app,
+ * store) go straight to the wall.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import PageHeader from '~/components/ui/PageHeader.astro';
-import Segmented from '~/components/ui/Segmented.astro';
 import LibraryBrowse from '~/components/sections/LibraryBrowse.astro';
-import TypeOverview from '~/components/sections/TypeOverview.astro';
-import TypeExplorer from '~/components/sections/TypeExplorer.astro';
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import TypeShelf from '~/components/sections/TypeShelf.astro';
 import {
   PAGE_SIZE,
+  PLACES,
   activeFilterCount,
   apiSort,
   buildFilterGroups,
-  buildSort,
   deviceItems,
   filterQuery,
   fmt,
@@ -24,7 +23,6 @@ import {
   readFilters,
   resolveSearch,
 } from '~/components/sections/library';
-import { SECTION_GROUPS, SECTION_TYPES } from '~/lib/taxonomy';
 import { api, isApiError } from '~/server/api';
 
 const url = Astro.url;
@@ -55,7 +53,7 @@ try {
       cursor,
       limit: PAGE_SIZE,
     }),
-    showOverview ? api.listSectionTypes({}) : Promise.resolve(null),
+    showOverview ? api.listSectionTypes({ examples: 10 }) : Promise.resolve(null),
   ]);
 } catch (err) {
   // A stale or hand-edited cursor: start the same filters from the top.
@@ -75,68 +73,70 @@ const nextHref = nextCursor
   ? `/sections${filterQuery(filters, { cursor: nextCursor, p: String(page + 1) })}`
   : null;
 const groups = buildFilterGroups(data.facets, null, filters);
-const deviceAll = (data.facets.devices.find((d) => d.value === 'desktop')?.count ?? 0)
-  + (data.facets.devices.find((d) => d.value === 'mobile')?.count ?? 0);
-const libraryCount = deviceAll || counts.sections;
 
-const description = `${fmt(counts.sections)} page sections (headers, heroes, buy boxes, reviews, footers and more) sliced from ${counts.stores_with_capture_plan} Shopify stores on desktop and mobile. Filter by type, page, device, theme and app.`;
+// One shelf per place on a store. A type nobody put on a shelf yet still shows, on the last one.
+const infos = types?.data.items ?? [];
+const placed = new Set<string>(PLACES.flatMap((p) => p.types));
+const seen = new Set<string>();
+const shelves = PLACES.map((place, i) => ({
+  ...place,
+  types: [
+    ...place.types.flatMap((slug) => infos.filter((t) => t.slug === slug)),
+    ...(i === PLACES.length - 1 ? infos.filter((t) => !placed.has(t.slug)) : []),
+  ],
+})).filter((shelf) => shelf.types.length > 0);
 
-const jsonLd = {
-  '@type': 'CollectionPage',
-  name: 'Sections',
-  description,
-  url: new URL('/sections', Astro.site ?? url).href,
-  hasPart: {
-    '@type': 'ItemList',
-    numberOfItems: SECTION_TYPES.length,
-    itemListElement: SECTION_TYPES.map((t, i) => ({
-      '@type': 'ListItem',
-      position: i + 1,
-      name: t.name,
-      url: new URL(`/sections/${t.slug}`, Astro.site ?? url).href,
-    })),
-  },
-};
+const stores = fmt(counts.stores_captured);
+const description = `Pick a part of the page, like the hero, the buy box or the footer, and see how ${stores} stores built theirs, on desktop and on a phone.`;
+const metaDescription = `${fmt(counts.sections)} page sections from ${stores} real Shopify stores: heroes, buy boxes, reviews, headers, footers and more. Filter by device, page, theme and app.`;
+
+const site = Astro.site ?? url;
+const abs = (path: string) => new URL(path, site).href;
+const jsonLd =
+  infos.length > 0
+    ? {
+        '@type': 'CollectionPage',
+        name: 'Page sections from real stores',
+        description: metaDescription,
+        url: abs('/sections'),
+        mainEntity: {
+          '@type': 'ItemList',
+          numberOfItems: infos.length,
+          itemListElement: shelves
+            .flatMap((s) => s.types)
+            .map((t, i) => ({
+              '@type': 'ListItem',
+              position: i + 1,
+              name: t.name,
+              url: abs(t.href),
+            })),
+        },
+      }
+    : undefined;
 ---
 
 <BaseLayout
-  title={page > 1 ? `Sections — page ${page}` : 'Sections library: every Shopify page, sliced'}
-  description={description}
+  title={page > 1 ? `Page sections, page ${page}` : 'Shopify section examples from real stores'}
+  description={metaDescription}
   canonical="/sections"
   noindex={!!cursor || filtered > 1 || !!q || !!filters.store || !!filters.sort}
   jsonLd={jsonLd}
   wide
 >
   <div class="container--wide sx">
-    <PageHeader
-      class="sx__header"
-      title="Sections"
-    >
-      <Segmented
-        slot="actions"
-        label="Device"
-        items={deviceItems(data.facets.devices, null, filters)}
-      />
-    </PageHeader>
+    <PageHeader title="Page sections from real stores" description={description} />
 
     <LibraryBrowse
-      class="sx__browse"
       groups={groups}
-      sort={buildSort(null, filters)}
       items={data.items}
       total={total}
-      tag="type"
+      label="type"
       page={page}
       pageSize={PAGE_SIZE}
       nextHref={nextHref}
       firstHref={libraryHref(null, filters)}
-      clearHref={libraryHref(null, { view: filters.view })}
-      device={filters.device}
-      view={{
-        current: filters.view ?? 'grid',
-        gridHref: libraryHref(null, { ...filters, view: undefined }),
-        indexHref: libraryHref(null, { ...filters, view: 'index' }),
-      }}
+      clearHref={libraryHref(null)}
+      devices={deviceItems(null, filters)}
       search={{
         value: q,
         hidden: {
@@ -146,18 +146,29 @@ const jsonLd = {
           app: filters.app,
           store: filters.store,
           sort: filters.sort,
-          view: filters.view,
         },
       }}
       unmatched={q || null}
     >
-      {showOverview && types && (
+      {shelves.length > 0 && (
         <Fragment slot="lead">
-          <TypeExplorer types={types.data.items} />
-          <TypeOverview types={types.data.items} groupCount={SECTION_GROUPS.length} />
-          <h2 id="all-sections" class="sx__feed">
-            All sections
-          </h2>
+          {shelves.map((shelf, i) => (
+            <TypeShelf
+              id={`shelf-${shelf.slug}`}
+              title={shelf.title}
+              description={shelf.description}
+              types={shelf.types}
+              seen={seen}
+              lead={shelf.slug !== 'everywhere'}
+              eager={i === 0 ? 3 : 0}
+              class="sx__shelf"
+            />
+          ))}
+          <SectionHeader
+            id="all-sections"
+            title="Everything, mixed together"
+            description="For when you do not know what you are looking for yet."
+          />
         </Fragment>
       )}
     </LibraryBrowse>
@@ -166,27 +177,9 @@ const jsonLd = {
 
 <style>
   .sx {
-    padding-bottom: var(--section-y-app);
+    padding-bottom: var(--section-y);
   }
-  .sx__feed {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--space-1) var(--space-4);
-    margin: var(--space-10) 0 var(--space-4);
-    padding-top: var(--space-6);
-    border-top: 1px solid var(--line);
-    font-size: var(--text-h3);
-    font-weight: var(--weight-semibold);
-    letter-spacing: -0.015em;
-    scroll-margin-top: calc(var(--header-h) + 72px);
-  }
-  .sx :global(.sx__browse) {
-    margin-top: 0;
-  }
-  @media (min-width: 1024px) {
-    .sx :global(.sx__browse) {
-      margin-top: var(--space-4);
-    }
+  .sx :global(.sx__shelf) {
+    margin-bottom: var(--section-y);
   }
 </style>

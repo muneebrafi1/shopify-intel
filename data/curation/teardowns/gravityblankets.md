@@ -1,8 +1,8 @@
 ---
 slug: gravityblankets
 store: gravityblankets.com
-title: 'Gravity Blankets: a long, proof-heavy home page on Horizon'
-dek: "What our scan and 25 Nov 2026 captures show on gravityblankets.com, a weighted-blanket brand on Shopify's free Horizon theme with six apps."
+title: 'Gravity Blankets answers every doubt before the footer'
+dek: 'A weighted blanket is an odd thing to buy unseen. The second half of this home page is press, customer photos, reviews and answers, on a free theme.'
 published_at: '2026-11-26'
 is_sample: false
 notes:
@@ -10,57 +10,48 @@ notes:
     page_type: home
     device: desktop
     section_type: logo-list
-    title: 'Press logos halfway down'
-    body: 'After the hero, a rich-text block, a product row and an image-with-text band, a logo list of press mentions sits mid-page, before a second rich-text block.'
+    title: 'Press halfway down'
+    body: 'After the banner, a short text, a product row and an image with text comes a row of press logos. By then you know what the product is, so the names mean something.'
   - n: 2
     page_type: home
     device: desktop
     section_type: ugc-gallery
-    title: 'Social photos, then reviews, then FAQ'
-    body: 'The lower half stacks proof: a customer photo gallery, a reviews band and an FAQ before the footer. Instafeed (157 of 930 scanned stores) is the photo-feed app detected on the store.'
+    title: 'Photos, reviews, then questions'
+    body: 'A gallery of customer photos, a band of reviews and an FAQ follow each other down to the footer. [Instafeed](/apps/instafeed) is the photo app on the store.'
   - n: 3
     page_type: product
     device: desktop
     section_type: upsell
-    title: 'An upsell row right under the buy box'
-    body: 'The product page puts an upsell row directly under the gallery and buy box, ahead of the product story. Rebuy (47 of 930 stores) is the upsell app detected here.'
+    title: 'Add-ons right under the buy box'
+    body: 'The related products come before the product story, not after it. [Rebuy](/apps/rebuy) is the upsell app we found.'
   - n: 4
     page_type: collection
     device: desktop
     section_type: faq
-    title: 'An FAQ on the collection page too'
-    body: 'The collection page ends with the same FAQ block before the footer, so buying questions are answered without opening a product.'
+    title: 'The same FAQ on the collection page'
+    body: 'The questions from the home page are repeated under the products, so nobody has to go looking for them.'
 ---
 
-> **How this was written.** From our 17 Nov 2026 scan of 930 Shopify stores and our captures of
-> 25 November 2026 (home, collection and product pages, desktop and mobile) of gravityblankets.com.
-> Apps are matched to sections from the page code; where an app could render in more than one
-> place, we say so. No revenue or traffic estimates are used.
+## What you can take from it
 
-## Theme
+1. **If your product needs explaining, let the home page do it.** This one has eleven sections. That would be too many for socks. For something people have never tried, it is about right.
+2. **Put proof in the order people doubt.** Is it real, do others like it, will it suit me. Press, photos, reviews and an FAQ answer them in turn.
+3. **Reuse your FAQ.** Writing it once and showing it on three kinds of page is the cheapest improvement on this list.
 
-gravityblankets.com runs [Horizon](/themes/horizon), Shopify's newer free theme, detected on 14 of
-the 930 stores in the scan. The home page has eleven sections on both desktop and mobile.
+## The theme
 
-## Apps
+The store runs [Horizon](/themes/horizon), the newer of the two free themes we follow. The home page has the same eleven sections on a computer and on a phone.
 
-Six apps were identified on `gravityblankets.com`:
+## What stands out in the apps
 
-- **Email & SMS:** [Klaviyo](/apps/klaviyo) and [Justuno](/apps/justuno)
-- **Video & UGC:** [Instafeed](/apps/instafeed)
-- **Upsell & Bundles:** [Rebuy](/apps/rebuy)
+Six apps, and hardly any overlap.
+
+- **Email and sign-up:** [Klaviyo](/apps/klaviyo) and [Justuno](/apps/justuno)
 - **Reviews:** [Junip](/apps/junip)
-- **Payments & BNPL:** [Klarna On-Site Messaging](/apps/klarnaosm)
+- **Pay later:** [Klarna](/apps/klarnaosm)
+- **Photos and upsells:** [Instafeed](/apps/instafeed) and [Rebuy](/apps/rebuy)
 
-## What stands out
+## What we could not see
 
-1. **Proof before the footer.** Press logos, customer photos, reviews and an FAQ take up most of
-   the lower home page: a pattern for a product people want reassurance about before buying.
-2. **The same FAQ on two page types.** Collection and product pages both end with an FAQ block.
-3. **A small, focused stack.** Six apps, each covering a different job, with no overlapping tools
-   in the same category apart from email capture.
-
-## Open questions
-
-1. Whether the home-page reviews band is Junip's widget or theme content.
-2. Where Klarna's messaging shows: in the buy box, the cart (not captured) or both.
+- Whether the reviews band on the home page is filled by Junip or typed in by hand.
+- Where the Klarna message shows: by the price, in the cart, or both.

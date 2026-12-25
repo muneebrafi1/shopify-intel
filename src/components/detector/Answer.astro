@@ -1,0 +1,258 @@
+---
+/**
+ * The answer: one sentence, the swing tags, then the facts about the theme. The store's own page
+ * sits beside it when we have a capture; a live check of a new store shows the lines we read.
+ */
+import Tag from '~/components/ui/Tag.astro';
+import Button from '~/components/ui/Button.astro';
+import Shot from '~/components/media/Shot.astro';
+import Recheck from './Recheck.astro';
+import Printed from './Printed.astro';
+import { formatDate } from '~/lib/format';
+import type { DetectorAnswer } from './view';
+
+interface Props {
+  answer: DetectorAnswer;
+}
+const { answer: a } = Astro.props;
+const MAX_TAGS = 6;
+const shown = a.tags.slice(0, MAX_TAGS);
+const hiddenApps = a.appCount - shown.filter((t) => t.label !== 'Theme').length;
+const day = formatDate(a.checkedAt);
+const side = a.preview ? 'shot' : a.printed.length > 0 ? 'printed' : 'none';
+---
+
+<section class:list={['answer', `answer--${side}`]} aria-labelledby="answer-title">
+  <div class="answer__head">
+    <h1 id="answer-title" class="display-lg answer__title">
+      {a.headline}
+    </h1>
+    {shown.length > 0 && (
+      <ul class="answer__tags" aria-label="What this store runs">
+        {shown.map((t) => (
+          <li>
+            <Tag label={t.label} href={t.href ?? undefined} size="lg">
+              {t.value}
+            </Tag>
+          </li>
+        ))}
+        {hiddenApps > 0 && (
+          <li>
+            <a class="answer__more" href="#apps">
+              {hiddenApps === 1 ? '1 more app' : `${hiddenApps} more apps`}
+            </a>
+          </li>
+        )}
+      </ul>
+    )}
+    <p class="answer__summary lead">{a.summary.join(' ')}</p>
+    {a.caveats.map((c) => (
+      <p class="answer__caveat">{c}</p>
+    ))}
+  </div>
+  {a.preview && (
+    <figure class="answer__side">
+      <Shot
+        src={a.preview.image.src}
+        width={a.preview.image.width}
+        height={a.preview.image.height}
+        device={a.preview.device}
+        alt={`${a.name} home page`}
+        href={a.storeHref ?? undefined}
+        ratio="4 / 3"
+        priority
+      />
+      <figcaption>
+        The home page
+        {a.preview.captured_at ? ` on ${formatDate(a.preview.captured_at)}` : ''}
+      </figcaption>
+    </figure>
+  )}
+  {side === 'printed' && (
+    <div class="answer__side">
+      <Printed rows={a.printed} domain={a.domain} />
+    </div>
+  )}
+  <div class="answer__rest">
+    {a.facts.length > 0 && (
+      <dl class="answer__facts">
+        {a.facts.map((f) => (
+          <div>
+            <dt>{f.label}</dt>
+            <dd>{f.href ? <a href={f.href}>{f.value}</a> : f.value}</dd>
+          </div>
+        ))}
+      </dl>
+    )}
+    <div class="answer__actions">
+      {a.storeHref && (
+        <Button href={a.storeHref} variant="primary" size="md">
+          {a.preview ? 'See all its pages' : 'What we know about it'}
+        </Button>
+      )}
+      <Button href={a.visitUrl} variant="secondary" size="md" external rel="nofollow">
+        Open the store
+      </Button>
+      {a.canRecheck && <Recheck domain={a.domain} />}
+    </div>
+    <p class="answer__date">
+      {a.source === 'live'
+        ? `We opened ${a.domain} on ${day}. We keep a check for six hours, so a store is not opened again and again.`
+        : `This is what we saw on ${a.domain} when we last checked it, on ${day}.`}
+    </p>
+  </div>
+</section>
+
+<style>
+  .answer {
+    display: grid;
+    gap: var(--space-6);
+    padding-block: var(--space-8) 0;
+  }
+  @media (min-width: 1024px) {
+    .answer {
+      padding-top: var(--space-12);
+    }
+    .answer--shot,
+    .answer--printed {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 6fr);
+      grid-template-rows: auto 1fr;
+      gap: 0 var(--space-14);
+      align-items: start;
+    }
+    .answer--shot .answer__side,
+    .answer--printed .answer__side {
+      grid-area: 1 / 2 / span 2;
+    }
+    .answer--printed {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    }
+  }
+  .answer__head,
+  .answer__rest {
+    min-width: 0;
+    max-width: 760px;
+  }
+  @media (min-width: 1024px) {
+    .answer__rest {
+      margin-top: var(--space-6);
+    }
+  }
+  .answer__title {
+    overflow-wrap: anywhere;
+  }
+  .answer__tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-5);
+  }
+  .answer__tags li {
+    max-width: 100%;
+    min-width: 0;
+  }
+  .answer__more {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-left: var(--space-1);
+    font-size: var(--text-body);
+    font-weight: var(--weight-medium);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.25em;
+  }
+  .answer__more:hover {
+    text-decoration-color: currentColor;
+  }
+  @media (max-width: 639px) {
+    .answer__tags :global(.tag) {
+      --tag-h: 31px;
+      --tag-cut: 8px;
+      padding: 0 11px 0 23px;
+      font-size: var(--text-ui);
+    }
+    .answer__tags :global(.tag::before) {
+      left: 10px;
+    }
+  }
+  .answer__summary {
+    margin-top: var(--space-5);
+  }
+  .answer__caveat {
+    margin-top: var(--space-3);
+    padding-left: var(--space-4);
+    border-left: 2px solid var(--ink);
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+    line-height: 1.5;
+  }
+  .answer__facts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 var(--space-6);
+    border-bottom: 1px solid var(--line);
+  }
+  @media (min-width: 640px) {
+    .answer__facts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  .answer__facts > div {
+    padding-block: var(--space-3);
+    border-top: 1px solid var(--line);
+  }
+  .answer__facts dt {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .answer__facts dd {
+    margin-top: 2px;
+    color: var(--ink);
+    font-size: var(--text-body);
+    font-weight: var(--weight-strong);
+    line-height: 1.35;
+  }
+  .answer__facts a {
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.2em;
+  }
+  .answer__facts a:hover {
+    text-decoration-color: currentColor;
+  }
+  .answer__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .answer__facts + .answer__actions {
+    margin-top: var(--space-6);
+  }
+  @media (max-width: 639px) {
+    .answer__actions :global(.btn) {
+      height: 44px;
+    }
+  }
+  .answer__date {
+    margin-top: var(--space-4);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+  }
+  .answer__side {
+    min-width: 0;
+  }
+  /* The answer and its facts first, then the evidence. */
+  @media (max-width: 1023px) {
+    .answer--printed .answer__side {
+      order: 1;
+    }
+  }
+  .answer__side figcaption {
+    margin-top: var(--space-2);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+</style>

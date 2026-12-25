@@ -255,13 +255,13 @@ const LABEL_SQL = `CASE i.item_type
          WHEN 'store' THEN (SELECT COALESCE(name, domain) FROM stores WHERE id = i.item_id)
          WHEN 'theme' THEN (SELECT name FROM themes WHERE id = i.item_id)
          WHEN 'app' THEN (SELECT name FROM apps WHERE id = i.item_id)
-         WHEN 'section' THEN (SELECT COALESCE(st.name, st.domain) || ' · ' || s.section_type || ' · ' || s.page_type || ' · ' || s.device
+         WHEN 'section' THEN (SELECT COALESCE(st.name, st.domain) || ', ' || s.section_type || ', ' || s.page_type || ', ' || s.device
                               FROM sections s JOIN stores st ON st.id = s.store_id WHERE s.id = i.item_id)
-         WHEN 'screenshot' THEN (SELECT COALESCE(st.name, st.domain) || ' · ' || sh.page_type || ' · ' || sh.device
+         WHEN 'screenshot' THEN (SELECT COALESCE(st.name, st.domain) || ', ' || sh.page_type || ', ' || sh.device
                               FROM screenshots sh JOIN stores st ON st.id = sh.store_id WHERE sh.id = i.item_id)
        END`;
 
-/** A short human label for one item ("YoungLA · hero · home · desktop"), or null. */
+/** A short human label for one item ("YoungLA, hero, home, desktop"), or null. */
 export async function itemLabel(db: Db, type: ItemType, id: number): Promise<string | null> {
   const row = await db.first<{ label: string | null }>(
     `SELECT ${LABEL_SQL} AS label FROM (SELECT ? AS item_type, ? AS item_id) i`,

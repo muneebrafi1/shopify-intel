@@ -54,14 +54,14 @@ test('the toggle switches to dark and the choice survives a reload', async ({ pa
   await page.goto('/design-system');
   await chooseDark(page);
   expect(await theme(page)).toBe('dark');
-  expect(await rootToken(page, '--bg')).toBe('rgb(10, 10, 11)');
+  expect(await rootToken(page, '--bg')).toBe('rgb(0, 0, 0)');
   expect(await page.evaluate(() => localStorage.getItem('theme'))).toBe('dark');
-  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#0a0a0b');
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#000000');
 
   await page.reload();
   expect(await theme(page)).toBe('dark');
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(
-    'rgb(10, 10, 11)',
+    'rgb(0, 0, 0)',
   );
   // The footer switch reflects the stored preference.
   await expect(page.locator('footer').getByRole('radio', { name: 'Dark' })).toHaveAttribute(
@@ -82,8 +82,8 @@ test('prefers-color-scheme: dark yields dark tokens without a stored choice', as
   await page.goto('/');
   expect(await page.evaluate(() => localStorage.getItem('theme'))).toBeNull();
   expect(await theme(page)).toBe('dark');
-  expect(await rootToken(page, '--bg')).toBe('rgb(10, 10, 11)');
-  expect(await rootToken(page, '--ink')).toBe('rgb(242, 242, 240)');
+  expect(await rootToken(page, '--bg')).toBe('rgb(0, 0, 0)');
+  expect(await rootToken(page, '--ink')).toBe('rgb(255, 255, 255)');
   // While on "system", a change of the OS preference is followed live.
   await page.emulateMedia({ colorScheme: 'light' });
   await expect.poll(() => theme(page)).toBe('light');
@@ -94,7 +94,7 @@ test('without JavaScript the media query still themes the page', async ({ browse
   const page = await context.newPage();
   await page.goto('/design-system');
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(
-    'rgb(10, 10, 11)',
+    'rgb(0, 0, 0)',
   );
   await context.close();
 });
@@ -128,7 +128,7 @@ test.describe('dark theme pages are healthy', () => {
       }
     });
   });
-  for (const path of ['/', '/design-system']) {
+  for (const path of ['/', '/design-system', '/about', '/methodology', '/developers', '/opt-out']) {
     test(path, async ({ page }) => {
       await expectHealthyPage(page, path);
       expect(await theme(page)).toBe('dark');

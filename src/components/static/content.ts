@@ -4,7 +4,7 @@
  */
 
 /** Date shown as "last updated" on the legal drafts (YYYY-MM-DD). OWNER: bump when you edit. */
-export const LEGAL_UPDATED = '2026-11-17';
+export const LEGAL_UPDATED = '2026-12-26';
 
 /**
  * OWNER: draft. Promised handling time for removal requests. Shown on /opt-out and in the
@@ -18,14 +18,30 @@ export const REMOVAL_RETENTION = '2 years';
 /** OWNER: draft. Governing law of the terms (the operator is LEGAL_ENTITY in config/site). */
 export const GOVERNING_LAW = 'Pakistan';
 
-/** The trust/legal documents, in the order the doc switcher lists them. */
+/** Pages about how the site works and its rules, listed at the foot of each of them. */
 export const TRUST_DOCS = [
-  { href: '/about', label: 'About' },
-  { href: '/methodology', label: 'Methodology' },
-  { href: '/affiliate-disclosure', label: 'Affiliate disclosure' },
-  { href: '/privacy', label: 'Privacy' },
-  { href: '/terms', label: 'Terms' },
-  { href: '/opt-out', label: 'Remove your store' },
+  {
+    href: '/methodology',
+    label: 'How we check stores',
+    hint: 'Where the data comes from, how fresh it is and what we can’t see.',
+  },
+  {
+    href: '/about',
+    label: 'About us',
+    hint: 'Who runs this, why it exists and what we will never do.',
+  },
+  {
+    href: '/affiliate-disclosure',
+    label: 'Affiliate disclosure',
+    hint: 'Which links earn us money, and what that never changes.',
+  },
+  {
+    href: '/opt-out',
+    label: 'Remove your store',
+    hint: 'Take a store down, or have a detail corrected.',
+  },
+  { href: '/privacy', label: 'Privacy', hint: 'The little we collect, and how long we keep it.' },
+  { href: '/terms', label: 'Terms', hint: 'How you can use the site, the data and the API.' },
 ] as const;
 
 export interface TocItem {

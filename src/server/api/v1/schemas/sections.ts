@@ -7,6 +7,7 @@ import {
   SectionCardSchema,
   SectionGroupEnum,
   SectionTypeEnum,
+  SectionTypeRefSchema,
   facetsFlag,
   int,
   named,
@@ -20,6 +21,11 @@ export const ListSectionsInput = z.object({
   theme: z.string().optional().describe('Theme slug.'),
   app: z.string().optional().describe('App slug.'),
   store: z.string().optional().describe('Store domain.'),
+  ids: z
+    .array(int().positive())
+    .max(60)
+    .optional()
+    .describe('Only these sections, comma-separated in a query string (a saved or shared list).'),
   sort: z
     .enum(['id', 'mixed'])
     .default('id')
@@ -78,6 +84,10 @@ export const SectionTypeInfoSchema = named(
     pages: z.array(PageTypeEnum).describe('Page types where it usually appears.'),
     app_categories: z.array(z.string()).describe('App categories that render this section.'),
     preview: SectionCardSchema.nullable(),
+    examples: z
+      .array(SectionCardSchema)
+      .optional()
+      .describe('Up to `examples` captured sections, one per store (listSectionTypes only).'),
   }),
 );
 
@@ -93,6 +103,52 @@ export const ListSectionsOutput = z.object({
   }),
   section_type: SectionTypeInfoSchema.nullable().describe('Set when filtering by one type.'),
 });
+
+export const ListSectionTypesInput = z.object({
+  examples: int()
+    .min(0)
+    .max(12)
+    .default(0)
+    .describe('Also return this many captured examples of each type, one per store.'),
+});
+
+export const GetSectionTypeInput = z.object({ type: SectionTypeEnum });
+
+const QuartilesSchema = z.object({ p25: int(), p50: int(), p75: int() });
+
+export const SectionTypeDetailSchema = named(
+  'SectionTypeDetail',
+  z.object({
+    section_type: SectionTypeInfoSchema,
+    devices: z
+      .array(
+        z.object({
+          device: DeviceEnum,
+          count: int(),
+          height: QuartilesSchema.describe('Heights in CSS px: a quarter, half, three quarters.'),
+        }),
+      )
+      .describe('How tall the captured sections are, per device.'),
+    pages: z
+      .array(
+        z.object({
+          page_type: PageTypeEnum,
+          captured: int().describe('Captured desktop pages of this type.'),
+          with_section: int().describe('How many of them have at least one of these sections.'),
+          position: int().describe('Median place from the top of the page (1 = first).'),
+          of: int().describe('Median number of sections on those pages.'),
+        }),
+      )
+      .describe('Where it sits, most common page first (desktop captures).'),
+    before: z
+      .array(z.object({ type: SectionTypeRefSchema, count: int() }))
+      .describe('The sections most often right above it (desktop captures).'),
+    after: z
+      .array(z.object({ type: SectionTypeRefSchema, count: int() }))
+      .describe('The sections most often right below it (desktop captures).'),
+  }),
+  'What our captures show about one section type: height, place on the page and neighbours.',
+);
 
 export const ListSectionTypesOutput = z.object({
   items: z.array(SectionTypeInfoSchema),
@@ -128,6 +184,7 @@ export type ListSectionsInput = z.input<typeof ListSectionsInput>;
 export type ListSectionsByAppsInput = z.input<typeof ListSectionsByAppsInput>;
 export type ListSectionsByAppsOutput = z.infer<typeof ListSectionsByAppsOutput>;
 export type SectionTypeInfo = z.infer<typeof SectionTypeInfoSchema>;
+export type SectionTypeDetail = z.infer<typeof SectionTypeDetailSchema>;
 export type ListSectionsOutput = z.infer<typeof ListSectionsOutput>;
 export type ListSectionTypesOutput = z.infer<typeof ListSectionTypesOutput>;
 export type SectionDetail = z.infer<typeof SectionDetailSchema>;

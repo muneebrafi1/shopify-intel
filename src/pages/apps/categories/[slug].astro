@@ -1,109 +1,176 @@
 ---
 /**
- * /apps/categories/<slug> — one kind of app: header with what it is and its reach, a metrics
- * strip, the apps ranked by use within the category (the API's `category_rank`, competition
- * ranking), where these apps show up on real store pages (their own sections, pinned on the
- * page), curated head-to-head comparisons, and the other categories.
+ * /apps/categories/<slug>: the buyer's page for one job ("Reviews apps: what 764 stores chose").
+ * The short answer first (most used, best rated, free plan, cheapest), then the comparison table,
+ * the apps in place on real store pages, what to check before choosing (./jobs), how the choice
+ * differs by industry, head-to-head pages and related jobs.
  *
- * URL state: ?device=mobile for the "where they show up" captures.
+ * URL state: ?device=mobile for the captures.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import PageHeader from '~/components/ui/PageHeader.astro';
 import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
-import Button from '~/components/ui/Button.astro';
-import EmptyState from '~/components/ui/EmptyState.astro';
-import Icon from '~/components/ui/Icon.astro';
+import AppIcon from '~/components/ui/AppIcon.astro';
 import SectionHeader from '~/components/ui/SectionHeader.astro';
 import Segmented from '~/components/ui/Segmented.astro';
-import Stat from '~/components/ui/Stat.astro';
-import StatList from '~/components/ui/StatList.astro';
 import RankTable from '~/components/apps/RankTable.astro';
 import CaptureCard from '~/components/apps/CaptureCard.astro';
 import PairList, { type Pair } from '~/components/apps/PairList.astro';
+import Picks from '~/components/apps/Picks.astro';
 import { api } from '~/server/api';
 import type { SectionCard as SectionCardData } from '~/server/api/v1/types';
 import type { Device } from '~/lib/taxonomy';
+import { formatDate } from '~/lib/format';
+import { GOALS, jobFor, sentenceCase } from '~/components/apps/jobs';
+import { pickAnswers } from '~/components/apps/picks';
 import {
   appStoreSource,
   breadcrumbLd,
+  listNames,
   pageName,
+  pctShort,
   sectionViewerHref,
-  sharePct,
   urlWith,
 } from '~/components/apps/helpers';
 
 const slug = Astro.params.slug ?? '';
 const { data: catData } = await api.listAppCategories({});
-const ordered = [...catData.items].sort(
-  (a, b) => b.store_count - a.store_count || a.name.localeCompare(b.name),
-);
-const cat = ordered.find((c) => c.slug === slug);
+const cat = catData.items.find((c) => c.slug === slug);
 if (!cat) return Astro.rewrite('/404');
 
 const url = Astro.url;
 const device: Device = url.searchParams.get('device') === 'mobile' ? 'mobile' : 'desktop';
 
-const [{ data: list, meta: listMeta }, comparisons] = await Promise.all([
+const [{ data: list, meta: listMeta }, { data: detail }, comparisons] = await Promise.all([
   api.listApps({ category: cat.slug, sort: 'usage', limit: 100 }),
+  api.getAppCategory({ slug: cat.slug }),
   api.listComparisons({ kind: 'app', limit: 200 }),
 ]);
 const apps = list.items;
-const inCategory = new Set(apps.map((a) => a.slug));
-const shortName = new Map(apps.map((a) => [a.slug, a.short_name]));
-const leader = apps[0];
+const job = jobFor(cat);
+const n = (x: number) => x.toLocaleString('en-US');
+const stores = detail.stores;
+const scanned = detail.denominator;
+const leader = apps.find((a) => a.usage.stores > 0);
+const second = apps.filter((a) => a.usage.stores > 0)[1];
+const picks = pickAnswers(apps);
+const enough = stores >= 5 && apps.length >= 3;
+
+// Table: the leaders, with the long tail folded away.
+const SHOWN = 10;
+const top = apps.length <= SHOWN + 3 ? apps : apps.slice(0, SHOWN);
+const rest = apps.slice(top.length);
+const rows = (items: typeof apps) => items.map((app) => ({ app, rank: app.category_rank }));
 
 // Where these apps render: each leader's own attributed sections, interleaved so one app does
-// not fill the grid alone. Only categories that render a section are asked (one call, one
-// query, for all eight leaders).
+// not fill the grid alone. Only jobs that render a section are asked (one call, one query).
 const leaders = apps.slice(0, 8);
 const byApp =
   cat.surfaces.length && leaders.length
     ? new Map(
         (
           await api.listSectionsByApps({ apps: leaders.map((a) => a.slug), device, per_app: 4 })
-        ).data.items.map((i) => [i.app_slug, i]),
+        ).data.items.map((i) => [i.app_slug, i.sections]),
       )
-    : null;
-const perApp = byApp
-  ? leaders.map((a) => ({
-      app: a,
-      total: byApp.get(a.slug)?.total ?? 0,
-      items: byApp.get(a.slug)?.sections ?? [],
-    }))
-  : [];
+    : new Map<string, SectionCardData[]>();
+const WANTED = device === 'mobile' ? 8 : 6;
 const sections: SectionCardData[] = [];
-for (let round = 0; round < 4 && sections.length < 8; round++) {
-  for (const p of perApp) {
-    const s = p.items[round];
-    if (s && sections.length < 8) sections.push(s);
+const seenStores = new Set<string>();
+for (let round = 0; round < 4 && sections.length < WANTED; round++) {
+  for (const a of leaders) {
+    const s = byApp.get(a.slug)?.[round];
+    if (!s || sections.length >= WANTED || seenStores.has(s.store.domain)) continue;
+    seenStores.add(s.store.domain);
+    sections.push(s);
   }
 }
-const otherDevice: Device = device === 'desktop' ? 'mobile' : 'desktop';
-const surfaceNames = cat.surfaces.map((s) => s.name);
+const surface = cat.surfaces[0];
+// Keep the device switch when the other device may have captures.
+const showWhere = sections.length > 0 || device === 'mobile';
 
-// Curated head-to-head pages between apps of this category (the API only lists curated pairs).
+// What each industry chose (hand-picked stores). A leader is strictly ahead, on 3 stores or more.
+const industries = detail.industries.filter((i) => i.sample >= 15 && i.stores >= 5);
+const ahead = (i: (typeof industries)[number]) =>
+  (i.apps[0]?.stores ?? 0) > Math.max(2, i.apps[1]?.stores ?? 0) ? i.apps[0]!.app : null;
+const same = industries.filter((i) => ahead(i)?.slug === leader?.slug);
+const others = new Map<string, { name: string; industries: string[] }>();
+for (const i of industries) {
+  const a = ahead(i);
+  if (!a || a.slug === leader?.slug) continue;
+  const row = others.get(a.slug) ?? { name: a.short_name, industries: [] };
+  row.industries.push(i.industry.name);
+  others.set(a.slug, row);
+}
+const exceptions = [...others.values()]
+  .sort((a, b) => b.industries.length - a.industries.length)
+  .slice(0, 2)
+  .map((o) => `${o.name} leads in ${listNames(o.industries.map((x) => x.toLowerCase()))}`);
+const industryLine = leader
+  ? same.length === industries.length
+    ? `${leader.short_name} leads in every one of the ${industries.length} lines of business below.`
+    : [
+        same.length * 2 < industries.length
+          ? `No app leads everywhere: ${leader.short_name} is ahead in ${same.length} of ${industries.length} lines of business.`
+          : `${leader.short_name} leads in ${same.length} of ${industries.length} lines of business.`,
+        exceptions.length ? `${exceptions.join('. ')}.` : '',
+      ]
+        .filter(Boolean)
+        .join(' ')
+  : '';
+const showIndustries = industries.length >= 4;
+
+// Curated head-to-head pages between apps of this job (the API only lists curated pairs).
+const nameOf = new Map(apps.map((a) => [a.slug, a.short_name]));
 const pairs: Pair[] = comparisons.data.items
-  .filter((c) => inCategory.has(c.a.slug) && inCategory.has(c.b.slug))
+  .filter((c) => nameOf.has(c.a.slug) && nameOf.has(c.b.slug))
   .slice(0, 6)
   .map((c) => ({
     href: c.href,
-    a: { name: shortName.get(c.a.slug) ?? c.a.name, iconUrl: c.a.icon_url },
-    b: { name: shortName.get(c.b.slug) ?? c.b.name, iconUrl: c.b.icon_url },
+    a: { name: nameOf.get(c.a.slug) ?? c.a.name, iconUrl: c.a.icon_url },
+    b: { name: nameOf.get(c.b.slug) ?? c.b.name, iconUrl: c.b.icon_url },
   }));
+const leaving = apps.length > 1 ? apps.filter((a) => a.usage.stores > 0).slice(0, 5) : [];
 
-const appStore = listMeta.sources['shopify-app-store'];
+const goal = GOALS.find((g) => g.jobs.includes(cat.slug));
+const bySlug = new Map(catData.items.map((c) => [c.slug, c]));
+const related = (goal?.jobs ?? [])
+  .filter((s) => s !== cat.slug)
+  .flatMap((s) => bySlug.get(s) ?? [])
+  .filter((c) => c.store_count > 0);
+
+const appStoreAsOf = listMeta.sources['shopify-app-store']?.as_of;
+const source = `Shopify App Store, read by ${formatDate(appStoreAsOf)}`;
+const plural = sentenceCase(job.plural);
 const crumbs = [
   { label: 'Apps', href: '/apps' },
-  { label: 'Categories', href: '/apps/categories' },
+  { label: 'All jobs', href: '/apps/categories' },
   { label: cat.name, href: cat.href },
 ];
+const h1 = enough ? `${plural}: what ${n(stores)} stores chose` : plural;
+const lead = [
+  job.does,
+  leader && enough
+    ? `Of the ${n(stores)} stores we scanned that run one, ${pctShort(leader.usage.stores / stores)} use ${leader.short_name}${second ? ` and ${pctShort(second.usage.stores / stores)} use ${second.short_name}` : ''}.`
+    : stores > 0
+      ? `We found one on ${n(stores)} of the ${n(scanned)} stores we scanned.`
+      : `We did not find one on the ${n(scanned)} stores we scanned.`,
+]
+  .filter(Boolean)
+  .join(' ');
+const title = enough
+  ? `${cat.name} apps for Shopify: what ${n(stores)} stores chose`
+  : `${cat.name} apps for Shopify`;
+const description =
+  leader && enough
+    ? `${leader.short_name} is the most used of ${apps.length} ${job.plural} on the ${n(stores)} Shopify stores we found running one. Compare share, rating, free plan and price.`
+    : `${apps.length} ${job.plural} for Shopify with App Store ratings and prices.`;
 const base = Astro.site ?? url;
 const jsonLd = [
   {
     '@type': 'ItemList',
-    name: `${cat.name} apps for Shopify, by usage`,
+    name: `${plural} for Shopify, by use`,
     numberOfItems: apps.length,
-    itemListElement: apps.map((a, i) => ({
+    itemListElement: apps.slice(0, 30).map((a, i) => ({
       '@type': 'ListItem',
       position: i + 1,
       url: new URL(a.href, base).href,
@@ -112,73 +179,84 @@ const jsonLd = [
   },
   breadcrumbLd(base, crumbs),
 ];
-const others = ordered.filter((c) => c.slug !== cat.slug);
-const description = `${cat.name} apps for Shopify${
-  surfaceNames.length
-    ? `, rendering as ${surfaceNames.join(' and ').toLowerCase()} on real storefronts`
-    : ', working behind the scenes on real storefronts'
-}.`;
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 ---
 
 <BaseLayout
-  title={`${cat.name} apps for Shopify, ranked by use`}
+  title={title}
   description={description}
   canonical={cat.href}
-  noindex={[...url.searchParams.keys()].length > 0}
+  noindex={[...url.searchParams.keys()].length > 0 || !enough}
   jsonLd={jsonLd}
 >
   <div class="container cat">
-    <PageHeader title={cat.name}>
+    <PageHeader title={h1} description={lead}>
       <Breadcrumbs slot="top" items={crumbs} />
-      <Fragment slot="actions">
-        {pairs.length > 0 && (
-          <Button href="#compare" icon="scales">
-            Compare
-          </Button>
-        )}
-        <Button
-          href={`/apps?category=${encodeURIComponent(cat.slug)}`}
-          variant="ghost"
-          iconRight="arrow-right"
-        >
-          Filter all apps
-        </Button>
-      </Fragment>
     </PageHeader>
 
-    <StatList boxed columns={3} class="cat__stats">
-      <Stat value={sharePct(cat.share)} label="Reach" />
-      <Stat value={leader ? leader.short_name : '—'} label="Most used" />
-      <Stat
-        value={surfaceNames.length ? surfaceNames.join(', ') : 'No section'}
-        label="Renders as"
-      />
-    </StatList>
+    {enough && picks.length > 1 && (
+      <section class="cat__picks" aria-labelledby="picks-title">
+        <h2 class="visually-hidden" id="picks-title">
+          The short answer
+        </h2>
+        <Picks picks={picks} of={stores} freePlans={detail.free_plans} source={source} />
+      </section>
+    )}
 
     <section class="cat__block" id="ranking" aria-labelledby="ranked-title">
-      <SectionHeader title="Apps" id="ranked-title" />
-      <RankTable
-        items={apps.map((a) => ({
-          app: a,
-          rank: a.category_rank,
-          sub: a.developer ?? undefined,
-        }))}
-        max={leader?.usage.stores ?? 0}
-        showCategory={false}
-        label={`${cat.name} apps ranked by stores running them`}
-        rankTitle={`Rank in ${cat.name}`}
-        ratingSource={appStoreSource(appStore?.as_of)}
+      <SectionHeader
+        title={apps.length > 1 ? `${sentenceCase(job.plural)} compared` : 'The app we track'}
+        id="ranked-title"
+        description={[
+          `Ranked by how many of the ${n(scanned)} stores we scanned run each one.`,
+          detail.several > 0
+            ? `${n(detail.several)} ${detail.several === 1 ? 'store runs' : 'stores run'} two or more, so the shares add up to more than 100%.`
+            : '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
       />
+      <RankTable
+        items={rows(top)}
+        max={leader?.usage.stores ?? 0}
+        of={stores}
+        label={`${plural} ranked by stores running them`}
+        rankTitle={`Rank in ${cat.name}`}
+        ratingSource={appStoreSource(appStoreAsOf)}
+      />
+      {rest.length > 0 && (
+        <details class="more">
+          <summary>Show the other {rest.length} apps</summary>
+          <RankTable
+            items={rows(rest)}
+            max={leader?.usage.stores ?? 0}
+            of={stores}
+            label={`More ${job.plural}`}
+            rankTitle={`Rank in ${cat.name}`}
+            ratingSource={appStoreSource(appStoreAsOf)}
+            headless
+          />
+        </details>
+      )}
+      {apps.length > 3 && (
+        <p class:list={['cat__foot', { 'cat__foot--close': rest.length > 0 }]}>
+          <a href={`/apps?category=${encodeURIComponent(cat.slug)}`} class="link">
+            Filter these apps by price, rating or badge
+          </a>
+        </p>
+      )}
     </section>
 
-    <section class="cat__block" id="where" aria-labelledby="where-title">
-      <SectionHeader title="Where these apps show up" id="where-title">
-        {cat.surfaces.length > 0 && (
+    {showWhere && surface && (
+      <section class="cat__block" id="where" aria-labelledby="where-title">
+        <SectionHeader
+          title="How they look on real stores"
+          id="where-title"
+          description="The part of the page the app draws is outlined. Open one to see the whole page and what else the store runs."
+        >
           <Segmented
             label="Device"
-            size="sm"
             items={[
               {
                 label: 'Desktop',
@@ -188,7 +266,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
                 selected: device === 'desktop',
               },
               {
-                label: 'Mobile',
+                label: 'Phone',
                 value: 'mobile',
                 icon: 'device-mobile',
                 href: `${urlWith(url, { device: 'mobile' })}#where`,
@@ -196,208 +274,394 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
               },
             ]}
           />
-        )}
-      </SectionHeader>
-      {sections.length > 0 ? (
-        <>
-          <ul class="cat__captures">
-            {sections.map((s, i) => (
+        </SectionHeader>
+        {sections.length > 0 ? (
+          <ul class:list={['grid', device === 'mobile' ? 'cat__phones' : 'grid--shots']}>
+            {sections.map((s) => (
               <li>
                 <CaptureCard
                   section={s}
                   href={sectionViewerHref(s)}
                   label={s.type.name}
-                  labelMuted={s.app?.short_name}
+                  app={s.app?.short_name}
                   alt={`${s.app?.short_name ?? cat.name}: ${s.type.name.toLowerCase()} section on ${s.store.display_name}, ${pageName(s.page_type).toLowerCase()} page (${s.device}${s.is_placeholder ? ', layout preview' : ''})`}
-                  title={s.app?.short_name ?? s.type.name}
-                  meta={`${s.store.display_name} · ${pageName(s.page_type)}`}
-                  icon={
-                    s.app
-                      ? { kind: 'app', src: s.app.icon_url, name: s.app.short_name }
-                      : { kind: 'store', domain: s.store.domain, name: s.store.name }
-                  }
-                  eager={i < 2}
+                  title={s.store.display_name}
+                  meta={`${pageName(s.page_type)} page`}
+                  icon={{ kind: 'store', domain: s.store.domain, name: s.store.name }}
                 />
               </li>
             ))}
           </ul>
-          {cat.surfaces[0] && (
-            <div class="cat__foot">
-              <a href={cat.surfaces[0].href} class="cat__more">
-                All {cat.surfaces[0].name.toLowerCase()} sections
-                <Icon name="arrow-right" size={14} />
-              </a>
-            </div>
-          )}
-        </>
-      ) : cat.surfaces.length > 0 ? (
-        <EmptyState
-          level={3}
-          icon="device-mobile"
-          title={`No ${surfaceNames.join(' or ').toLowerCase()} sections on ${device} yet`}
-          body={`None captured on ${device} yet.`}
-        >
-          <Button
-            href={`${urlWith(url, { device: otherDevice === 'desktop' ? null : otherDevice })}#where`}
-            size="sm"
-          >
-            Try {otherDevice}
-          </Button>
-        </EmptyState>
-      ) : (
-        <EmptyState
-          level={3}
-          icon="gear"
-          title="Nothing to pin on the page"
-          body={`${cat.name} apps run in the background. Each app’s page lists the stores running them.`}
-        >
-          {leader && (
-            <Button href={leader.href} size="sm" iconRight="arrow-right">
-              Stores running {leader.short_name}
-            </Button>
-          )}
-        </EmptyState>
-      )}
-    </section>
-
-    {pairs.length > 0 && (
-      <section class="cat__block" id="compare" aria-labelledby="compare-title">
-        <SectionHeader title="Compare" id="compare-title" />
-        <PairList items={pairs} label={`${cat.name} comparisons`} />
+        ) : (
+          <p class="cat__none">
+            We have no phone captures of these apps yet.{' '}
+            <a class="link" href={`${urlWith(url, { device: null })}#where`}>
+              Show desktop pages
+            </a>
+          </p>
+        )}
+        <p class="cat__foot">
+          <a href={surface.href} class="link">
+            All {surface.name.toLowerCase()} sections we have photographed
+          </a>
+        </p>
       </section>
     )}
 
-    <section class="cat__block cat__others" aria-labelledby="others-title">
-      <SectionHeader
-        title="Other categories"
-        id="others-title"
-        count={others.length}
-        href="/apps/categories"
-        linkLabel="All categories"
-      />
-      <ul class="others">
-        {others.map((c) => (
-          <li>
-            <a href={c.href} class="others__link">
-              <span class="others__name">{c.name}</span>
-              <span class="others__meta num">{sharePct(c.share)}</span>
-            </a>
-          </li>
-        ))}
-      </ul>
-    </section>
+    {job.checks.length > 0 && (
+      <section class="cat__block" id="check" aria-labelledby="check-title">
+        <SectionHeader title={`Before you choose ${job.one}`} id="check-title" />
+        <ul class="checks">
+          {job.checks.map((c) => (
+            <li class="check">
+              <h3 class="check__title">{c.title}</h3>
+              <p class="check__text">{c.text}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+
+    {showIndustries && (
+      <section class="cat__block" id="industries" aria-labelledby="industries-title">
+        <SectionHeader
+          title="What stores like yours chose"
+          id="industries-title"
+          description={`${industryLine} Counted on our hand-picked stores; the number after each app is how many run it.`}
+        />
+        <div class="table-wrap">
+          <table class="table ind">
+            <caption class="visually-hidden">Most used {job.plural} by line of business</caption>
+            <thead>
+              <tr>
+                <th scope="col">Line of business</th>
+                <th scope="col">Run {job.one}</th>
+                <th scope="col">Most used</th>
+                <th scope="col">Second</th>
+              </tr>
+            </thead>
+            <tbody>
+              {industries.map((i) => (
+                <tr>
+                  <th scope="row">
+                    <a href={i.industry.href}>{i.industry.name}</a>
+                  </th>
+                  <td data-label={`Run ${job.one}`}>
+                    <strong>{pctShort(i.share)}</strong> of {i.sample}
+                  </td>
+                  {[0, 1].map((k) => {
+                    const a = i.apps[k];
+                    return (
+                      <td data-label={k === 0 ? 'Most used' : 'Second'}>
+                        {a ? (
+                          <a href={a.app.href} class="ind__app">
+                            <AppIcon src={a.app.icon_url} name={a.app.short_name} size={24} />
+                            <span class="ind__name">{a.app.short_name}</span>
+                            <span class="ind__n">
+                              {a.stores}
+                              <span class="visually-hidden"> stores</span>
+                            </span>
+                          </a>
+                        ) : (
+                          <span class="ind__none">No second app</span>
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    )}
+
+    {(pairs.length > 0 || leaving.length > 1) && (
+      <section class="cat__block" id="compare" aria-labelledby="compare-title">
+        <SectionHeader
+          title={pairs.length > 0 ? 'Down to two? Compare them' : 'Already using one?'}
+          id="compare-title"
+        />
+        {pairs.length > 0 && <PairList items={pairs} label={`${cat.name} comparisons`} />}
+        {leaving.length > 1 && (
+          <p class="leaving">
+            <span>Alternatives to</span>
+            {leaving.map((a) => (
+              <a href={`/alternatives/${a.slug}`} class="link">
+                {a.short_name}
+              </a>
+            ))}
+          </p>
+        )}
+      </section>
+    )}
+
+    {related.length > 0 && goal && (
+      <section class="cat__block" aria-labelledby="related-title">
+        <SectionHeader
+          title={`More ways to ${goal.title.charAt(0).toLowerCase()}${goal.title.slice(1)}`}
+          id="related-title"
+          href="/apps/categories"
+          linkLabel="All jobs"
+        />
+        <ul class="related">
+          {related.map((c) => (
+            <li>
+              <a href={c.href} class="related__link">
+                <span class="related__name">{sentenceCase(jobFor(c).plural)}</span>
+                <span class="related__meta">
+                  {pctShort(c.share)} of stores run one
+                  {c.top_apps[0] ? `, mostly ${c.top_apps[0].short_name}` : ''}
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
   </div>
 </BaseLayout>
 
 <style>
   .cat {
-    padding-bottom: var(--space-16);
+    padding-bottom: var(--space-20);
   }
-  :global(.cat__stats) {
+  .cat__picks {
     margin-top: var(--space-2);
   }
   .cat__block {
-    margin-top: var(--section-y-app);
-    scroll-margin-top: calc(var(--header-h) + var(--space-4));
+    margin-top: var(--section-y);
   }
 
-  .cat__captures {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-3);
+  .more {
+    position: relative;
   }
-  @media (min-width: 1024px) {
-    .cat__captures {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: var(--space-5);
-    }
-  }
-  .cat__captures > li {
+  .more summary {
     display: flex;
-    min-width: 0;
-  }
-  .cat__captures > li > :global(.capcard) {
-    flex: 1;
-  }
-  .cat__foot {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--space-2) var(--space-6);
-    margin-top: var(--space-4);
-    color: var(--ink-3);
-    font-size: var(--text-xs);
-  }
-  .cat__more {
-    display: inline-flex;
     align-items: center;
-    gap: 4px;
+    min-height: 56px;
     color: var(--ink);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
+    font-weight: var(--weight-strong);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.25em;
+    cursor: pointer;
+    list-style: none;
   }
-  .cat__more :global(svg) {
-    transition: transform var(--dur-base) var(--ease-out);
+  .more summary::-webkit-details-marker {
+    display: none;
   }
-  .cat__more:hover :global(svg) {
-    transform: translateX(2px);
+  /* Out of sight once open, but still there, so keyboard focus is not lost. */
+  .more[open] summary {
+    position: absolute;
+    min-height: 0;
+    clip-path: inset(50%);
   }
-  .cat__more:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
+  .more :global(.rtable__list) {
+    border-top: 0;
   }
 
-  .others {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    column-gap: var(--space-8);
-    border-top: 1px solid var(--line);
+  .cat__phones {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-6) var(--space-3);
   }
   @media (min-width: 640px) {
-    .others {
+    .cat__phones {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: var(--space-8) var(--space-5);
+    }
+  }
+  .grid > li {
+    min-width: 0;
+  }
+  /* Phones: three stacked pictures make the point; the rest are one tap away. */
+  @media (max-width: 639px) {
+    .grid--shots > li:nth-child(n + 4) {
+      display: none;
+    }
+  }
+  .cat__foot {
+    margin-top: var(--space-6);
+  }
+  .cat__foot--close {
+    margin-top: var(--space-2);
+  }
+  .cat__none {
+    color: var(--ink-2);
+  }
+
+  /* What to check: a rule, a claim, a reason. */
+  .checks {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: var(--space-12);
+  }
+  .check {
+    padding-block: var(--space-4);
+    border-top: 1px solid var(--line);
+  }
+  .check__title {
+    font-size: var(--text-h3);
+    line-height: 1.3;
+  }
+  .check__text {
+    margin-top: var(--space-1);
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    line-height: var(--leading-relaxed);
+    max-width: 62ch;
+  }
+  @media (min-width: 768px) {
+    .checks {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-  }
-  @media (min-width: 1024px) {
-    .others {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+    .check {
+      padding-block: var(--space-5) var(--space-6);
     }
   }
-  .others li {
-    min-width: 0;
-    border-bottom: 1px solid var(--line);
+
+  /* By line of business: a table from 768, two short lines per business below. */
+  .ind {
+    font-variant-numeric: normal;
   }
-  .others__link {
-    display: flex;
+  @media (min-width: 768px) {
+    .ind {
+      table-layout: fixed;
+    }
+    .ind th:first-child {
+      width: 22%;
+    }
+    .ind th:nth-child(2) {
+      width: 20%;
+    }
+  }
+  .ind tbody th {
+    height: 56px;
+    color: var(--ink);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-strong);
+  }
+  .ind tbody th a {
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.2em;
+  }
+  .ind tbody th a:hover {
+    text-decoration-color: currentColor;
+  }
+  .ind td {
+    color: var(--ink-2);
+  }
+  .ind strong {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+  }
+  .ind__app {
+    display: inline-grid;
+    grid-template-columns: 24px auto auto;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-    min-height: 44px;
-    padding: var(--space-2);
-    margin-inline: calc(var(--space-2) * -1);
-    border-radius: var(--radius-control);
-    transition: background-color var(--dur-fast) var(--ease-out);
+    gap: var(--space-2);
+    max-width: 100%;
+    color: var(--ink);
   }
-  .others__link:hover {
-    background: var(--surface-2);
-  }
-  .others__link:active {
-    background: color-mix(in srgb, var(--ink) 6%, var(--surface-2));
-  }
-  .others__link:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
-  }
-  .others__name {
+  .ind__name {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-weight: var(--weight-medium);
   }
-  .others__meta {
-    flex: none;
+  .ind__app:hover .ind__name {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .ind__n {
     color: var(--ink-3);
-    font-size: var(--text-xs);
+  }
+  .ind__none {
+    color: var(--ink-3);
+  }
+  @media (max-width: 767px) {
+    .ind thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+    }
+    .ind,
+    .ind tbody {
+      display: block;
+    }
+    .ind tr {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: center;
+      gap: 0 var(--space-4);
+      padding-block: var(--space-3);
+      border-bottom: 1px solid var(--line);
+    }
+    .ind tbody th {
+      display: flex;
+      align-items: center;
+      height: auto;
+      min-height: 32px;
+      padding: 0;
+      border: 0;
+      white-space: normal;
+    }
+    .ind td {
+      display: block;
+      height: auto;
+      min-width: 0;
+      padding: 0;
+      border: 0;
+    }
+    .ind td:nth-of-type(2),
+    .ind td:nth-of-type(3) {
+      display: flex;
+      align-items: center;
+      min-height: 40px;
+    }
+  }
+
+  .leaving {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-3) var(--space-4);
+    margin-top: var(--space-6);
+    color: var(--ink-2);
+    font-size: var(--text-body);
+  }
+
+  .related {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: var(--space-8);
+  }
+  @media (min-width: 768px) {
+    .related {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .related li {
+    border-top: 1px solid var(--line);
+  }
+  .related__link {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 72px;
+    padding-block: var(--space-3);
+  }
+  .related__name {
+    font-size: var(--text-h4);
+    font-weight: var(--weight-semibold);
+  }
+  .related__link:hover .related__name {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .related__meta {
+    color: var(--ink-3);
   }
 </style>

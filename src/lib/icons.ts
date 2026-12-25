@@ -3,6 +3,8 @@ import manifest from '../../data/curation/icons.json';
 
 type StoreIcon = { key: string; w?: number; h?: number };
 const stores = (manifest as { stores: Record<string, StoreIcon> }).stores;
+/** Mirrored files that may not be the store's own logo (scripts/icons/audit-stores.ts). */
+const unverified = new Set((manifest as { unverified?: string[] }).unverified ?? []);
 const themes = (manifest as { themes?: Record<string, StoreIcon> }).themes ?? {};
 const apps = (manifest as { apps?: Record<string, StoreIcon> }).apps ?? {};
 
@@ -15,8 +17,9 @@ export function storeLogoSrc(domain: string): string | null {
 
 /** Logo URL plus intrinsic size (for aspect-aware tiles). Square when size is unknown. */
 export function storeLogo(domain: string): StoreLogo | null {
-  const hit = stores[domain.replace(/^www\./, '')];
-  if (!hit) return null;
+  const key = domain.replace(/^www\./, '');
+  const hit = stores[key];
+  if (!hit || unverified.has(key)) return null;
   return { src: `/media/${hit.key}`, w: hit.w ?? 128, h: hit.h ?? 128 };
 }
 

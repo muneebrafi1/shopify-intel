@@ -1,36 +1,58 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectHealthyPage, prepare } from './helpers';
+import { expectHealthyPage, expectNoHorizontalOverflow, prepare } from './helpers';
 
 /**
- * /stores (curated grid by default, Curated / All detected scope, the stores table, filters,
- * search, paging) and /stores/<domain> (the viewer, facts, detected apps, similar stores,
- * removal link; the not-captured state; 404s). Runs at 390px and 1440px (playwright.config.ts).
+ * /stores (industries, the hand-picked stores as a wall, filters, search, paging, the whole scan
+ * as a table), /stores/category (industries side by side), /stores/category/<industry> (what one
+ * kind of store runs) and /stores/<domain> (the answer, the page viewer, the app list, similar
+ * stores, the state without photos, 404s). Runs at 390px and 1440px (playwright.config.ts).
+ *
+ * Expected numbers come from the API, so the tests hold for any seed and with drawn layouts or
+ * real captures.
  */
+
+const api = async <T>(page: Page, path: string): Promise<{ data: T; meta: Meta }> =>
+  (await page.request.get(`/api/v1${path}`)).json();
+interface Meta {
+  pagination?: { total: number };
+}
+interface ApiSection {
+  id: number;
+  type: { name: string };
+  app: { short_name: string } | null;
+}
+interface ApiShot {
+  is_placeholder: boolean;
+  sections: ApiSection[];
+}
+interface ApiStore {
+  store: { theme: { theme: { name: string; href: string } | null }; app_count: number };
+  apps: { total: number; groups: Array<{ apps: Array<{ href: string; short_name: string }> }> };
+  pages: Array<{
+    page_type: { slug: string };
+    screenshots: { desktop: ApiShot | null; mobile: ApiShot | null };
+  }>;
+}
+interface ApiInsights {
+  sample: { stores: number };
+  themes: { items: Array<{ theme: { name: string; href: string }; stores: number }> };
+  jobs: Array<{ apps: Array<{ app: { short_name: string }; stores: number }> }>;
+  industries: Array<{ slug: string; href: string; stores: number }>;
+}
+interface ApiStores {
+  facets: { scope: { curated: number; all: number } };
+}
+const scopeOf = async (page: Page, query = '') =>
+  (await api<ApiStores>(page, `/stores?limit=1${query}`)).data.facets.scope;
+const num = (n: number) => n.toLocaleString('en-US');
 
 const total = async (page: Page) => {
   const text = (await page.locator('.fbar__total').first().textContent()) ?? '';
   return Number(text.replace(/[^\d]/g, ''));
 };
 const rows = (page: Page) => page.locator('[data-store-index] tbody tr');
-
-interface ApiShot {
-  is_placeholder: boolean;
-  sections: Array<{ id: number; type: { name: string }; app: { short_name: string } | null }>;
-}
-interface ApiStore {
-  apps: { total: number };
-  pages: Array<{
-    page_type: { slug: string };
-    screenshots: { desktop: ApiShot | null; mobile: ApiShot | null };
-  }>;
-}
-/** The store as the API sees it, so tests hold with placeholder fixtures or real captures. */
-const storeDetail = async (page: Page, domain: string) =>
-  ((await (await page.request.get(`/api/v1/stores/${domain}`)).json()) as { data: ApiStore }).data;
-const homeShot = async (page: Page, domain: string) => {
-  const home = (await storeDetail(page, domain)).pages.find((p) => p.page_type.slug === 'home');
-  return home!.screenshots.desktop!;
-};
+const cards = (page: Page) => page.locator('.stores__grid .store-card');
+const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1440) < 640;
 
 test.describe('stores index', () => {
   for (const path of [
@@ -38,6 +60,7 @@ test.describe('stores index', () => {
     '/stores?view=index',
     '/stores?scope=all',
     '/stores?theme=prestige',
+    '/stores?category=jewelry&app=klaviyo-email-marketing',
     '/stores?scope=all&sort=apps',
     '/stores?q=you',
     '/stores?capture=captured',
@@ -47,69 +70,93 @@ test.describe('stores index', () => {
     });
   }
 
-  test('default view is the curated capture grid', async ({ page }) => {
+  test('opens with every industry, then the hand-picked stores', async ({ page }) => {
     await prepare(page);
+    const { curated, all } = await scopeOf(page);
+    const { industries } = (await api<ApiInsights>(page, '/insights')).data;
     await page.goto('/stores');
-    const cards = page.locator('.stores__grid .store-card');
-    await expect(cards).toHaveCount(50);
-    expect(await total(page)).toBe(50);
+
+    const tiles = page.locator('.stores__inds a');
+    await expect(tiles).toHaveCount(industries.length);
+    for (const [i, industry] of industries.entries()) {
+      await expect(tiles.nth(i)).toHaveAttribute('href', industry.href);
+      await expect(tiles.nth(i)).toContainText(`${industry.stores} stores`);
+    }
+    // They are on the first screen.
+    const box = await tiles.first().boundingBox();
+    expect(box!.y).toBeLessThan(page.viewportSize()!.height * 0.6);
+
+    await expect(cards(page)).toHaveCount(Math.min(60, curated));
+    expect(await total(page)).toBe(curated);
     const scope = page.locator('.stores__scope .seg__item');
     await expect(scope.first()).toHaveAttribute('aria-current', 'true');
-    await expect(scope.first()).toContainText('Curated');
-    await expect(scope.nth(1)).toContainText('930');
+    await expect(scope.first()).toContainText(num(curated));
+    await expect(scope.nth(1)).toContainText(num(all));
     await expect(scope.nth(1)).toHaveAttribute('href', '/stores?scope=all');
-    await expect(page.locator('.stores__more')).toContainText('detected but not captured');
-    // No v1 specimen numbering anywhere.
     expect(await page.locator('main').textContent()).not.toContain('N°');
   });
 
-  test('the curated list view is a table of the same stores', async ({ page }) => {
+  test('the list view is a table of the same stores', async ({ page }) => {
     await prepare(page);
+    await page.goto('/stores');
+    const first = await cards(page).first().locator('.store-card__title').textContent();
     await page.goto('/stores?view=index');
-    expect(await total(page)).toBe(50);
-    await expect(rows(page)).toHaveCount(50);
-    await expect(rows(page).first().locator('.srow__name')).toHaveText('YoungLA');
+    await expect(rows(page)).toHaveCount(Math.min(60, await total(page)));
+    await expect(rows(page).first().locator('.srow__name')).toHaveText(first!.trim());
+    await expect(page.locator('.stores__inds')).toHaveCount(1);
   });
 
-  test('all detected stores: the full table, in order, numbered without N°', async ({ page }) => {
-    await prepare(page);
-    await page.goto('/stores?scope=all');
-    expect(await total(page)).toBe(930);
-    await expect(rows(page)).toHaveCount(60);
-    await expect(rows(page).first().locator('.srow__n')).toHaveText('1');
-    await expect(rows(page).nth(59).locator('.srow__n')).toHaveText('60');
-    // Curated stores lead the default order and are marked as such (or as captured).
-    await expect(rows(page).first().locator('.srow__capture')).toContainText(/Curated|Captured/);
-    await expect(rows(page).nth(50).locator('.srow__capture')).toContainText('Detected');
-    expect(await page.locator('main').textContent()).not.toContain('N°');
-  });
-
-  test('a filter keeps the curated scope; the switch offers every detected store', async ({
+  test('the whole scan: every store in a table, numbered, saying which we picked', async ({
     page,
   }) => {
     await prepare(page);
+    const { all } = await scopeOf(page);
+    await page.goto('/stores?scope=all');
+    expect(await total(page)).toBe(all);
+    await expect(page.locator('.stores__inds')).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(60);
+    await expect(rows(page).first().locator('.srow__n')).toHaveText('1');
+    await expect(rows(page).nth(59).locator('.srow__n')).toHaveText('60');
+    await expect(rows(page).first().locator('.srow__capture')).toContainText('Hand-picked');
+  });
+
+  test('a filter keeps to the hand-picked stores; the switch offers the whole scan', async ({
+    page,
+  }) => {
+    await prepare(page);
+    const { curated, all } = await scopeOf(page, '&theme=prestige');
     await page.goto('/stores?theme=prestige');
-    const curated = await total(page);
-    expect(curated).toBeGreaterThan(0);
-    expect(curated).toBeLessThan(20);
-    const cards = page.locator('.stores__grid .store-card');
-    await expect(cards).toHaveCount(curated);
-    for (const text of await cards.allTextContents()) expect(text).toContain('Prestige');
+    await expect(page.locator('h1')).toHaveText('Stores on Prestige');
+    expect(await total(page)).toBe(curated);
+    await expect(cards(page)).toHaveCount(Math.min(60, curated));
     // The active filter is shown as a removable chip that clears it.
     await expect(page.locator('.fbar__active a').first()).toHaveAttribute('href', '/stores');
 
-    const all = page.locator('.stores__scope .seg__item').nth(1);
-    await expect(all).toHaveAttribute('href', '/stores?scope=all&theme=prestige');
-    await all.click();
+    const whole = page.locator('.stores__scope .seg__item').nth(1);
+    await expect(whole).toHaveAttribute('href', '/stores?scope=all&theme=prestige');
+    await whole.click();
     await expect(page).toHaveURL(/scope=all&theme=prestige/);
-    const n = await total(page);
-    expect(n).toBeGreaterThan(curated);
-    expect(n).toBeLessThan(930);
-    await expect(rows(page)).toHaveCount(n);
+    expect(await total(page)).toBe(all);
+    await expect(rows(page)).toHaveCount(Math.min(60, all));
     for (const text of await rows(page).allTextContents()) expect(text).toContain('Prestige');
   });
 
-  test('search finds a store by domain; a detected-only match points to all stores', async ({
+  test('sorting is in the URL and the default order is not', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/stores');
+    const hrefs = await page
+      .locator('.fpill--sort .fpill__menu a')
+      .evaluateAll((els) => els.map((el) => el.getAttribute('href')));
+    expect(hrefs).toEqual([
+      '/stores',
+      '/stores?sort=rank',
+      '/stores?sort=apps',
+      '/stores?sort=recent',
+      '/stores?sort=domain',
+    ]);
+  });
+
+  test('search finds a store by name; a store we did not pick points to the whole scan', async ({
     page,
   }) => {
     await prepare(page);
@@ -118,63 +165,133 @@ test.describe('stores index', () => {
     await search.fill('youngla');
     await search.press('Enter');
     await expect(page).toHaveURL(/[?&]q=youngla/);
-    await expect(page.locator('.stores__grid .store-card')).toHaveCount(1);
+    await expect(cards(page)).toHaveCount(1);
 
     await page.goto('/stores?q=muji');
-    await expect(page.locator('.empty')).toContainText('No curated store matches');
-    await page.locator('.empty a', { hasText: 'Show all detected stores' }).click();
+    await expect(page.locator('.empty')).toContainText('None of our hand-picked stores match');
+    await page.locator('.empty a').first().click();
     await expect(page).toHaveURL(/q=muji&scope=all/);
     await expect(rows(page).first()).toContainText('muji.ca');
   });
 
-  test('load more appends the next page of the table', async ({ page }) => {
+  test('"show more" adds the next stores under these ones', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/stores');
+    const more = page.locator('a[data-grid-more]');
+    await expect(more).toHaveAttribute('href', /cursor=.+&p=2/);
+    await more.click();
+    await expect(cards(page)).toHaveCount(120);
+    await expect(page.locator('[data-grid-shown]')).toHaveText('120');
+    const hrefs = await cards(page)
+      .locator('.stretched-link')
+      .evaluateAll((els) => els.map((el) => el.getAttribute('href')));
+    expect(new Set(hrefs).size).toBe(120);
+    await expect(page).toHaveURL(/\/stores$/);
+  });
+
+  test('"show more" adds rows to the table', async ({ page }) => {
     await prepare(page);
     await page.goto('/stores?scope=all');
     const more = page.locator('a[data-load-more]');
     await expect(more).toHaveAttribute('href', /scope=all.*cursor=.+&p=2/);
-    const href = await more.getAttribute('href');
-    const secondFirst = await (async () => {
-      const res = await page.request.get(href!);
-      const html = await res.text();
-      return /class="srow__name[^"]*"[^>]*>\s*([^<\s][^<]*?)\s*</.exec(html)?.[1];
-    })();
     await more.click();
     await expect(rows(page)).toHaveCount(120);
     await expect(rows(page).nth(60).locator('.srow__n')).toHaveText('61');
-    await expect(rows(page).nth(60).locator('.srow__name')).toHaveText(secondFirst!);
-    await expect(page.locator('[data-range]')).toHaveText('1–120');
-    // Every row is a different store.
-    const names = await page.locator('[data-store-index] .srow__name').allTextContents();
-    expect(new Set(names).size).toBe(120);
+    await expect(page.locator('[data-range]')).toHaveText('1 to 120');
+    const links = await rows(page)
+      .locator('.srow__name')
+      .evaluateAll((els) => els.map((el) => el.getAttribute('href')));
+    expect(new Set(links).size).toBe(120);
   });
 
-  test('the second page also works without JavaScript', async ({ page }) => {
+  test('the second page also works without JavaScript and is not indexed', async ({ page }) => {
     await prepare(page);
     await page.goto('/stores?scope=all');
     const href = await page.locator('a[data-load-more]').getAttribute('href');
     await page.goto(href!);
     await expect(rows(page).first().locator('.srow__n')).toHaveText('61');
     await expect(page.locator('.sindex__first')).toHaveAttribute('href', '/stores?scope=all');
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
   });
 
   test('an empty filter result explains itself', async ({ page }) => {
     await prepare(page);
-    // Empty whether or not a capture run has happened locally.
     await page.goto('/stores?scope=all&capture=captured&q=zzzz-no-such-store');
-    await expect(page.locator('.empty')).toContainText('No stores match');
+    await expect(page.locator('.empty')).toContainText('No store matches');
+  });
+});
+
+test.describe('industries', () => {
+  test('side by side: a row per industry that opens its page', async ({ page }) => {
+    await expectHealthyPage(page, '/stores/category');
+    const { industries } = (await api<ApiInsights>(page, '/insights')).data;
+    const links = page.locator('.itable__ind a');
+    await expect(links).toHaveCount(industries.length);
+    await expect(links.first()).toHaveAttribute('href', industries[0]!.href);
+    await expect(links.first()).toContainText(`${industries[0]!.stores} stores`);
+  });
+
+  test('an industry opens with the answer, then themes, apps and every store', async ({ page }) => {
+    await expectHealthyPage(page, '/stores/category/jewelry');
+    const { data } = await api<ApiInsights>(page, '/insights?category=jewelry');
+    const n = data.sample.stores;
+    const top = data.themes.items[0]!;
+    await expect(page.locator('h1')).toHaveText('The best jewelry stores and what they run on');
+    await expect(page.locator('h1')).not.toContainText('Shopify');
+
+    const answer = page.locator('.hub__lead');
+    await expect(answer).toContainText(top.theme.name);
+    await expect(answer).toContainText(`${top.stores} of ${n}`);
+    const tags = page.locator('.hub__tags a');
+    await expect(tags.first()).toHaveAttribute('href', top.theme.href);
+    expect(await tags.count()).toBeGreaterThan(2);
+
+    // Every theme row says how many stores run it and shows some of them.
+    const themes = page.locator('.itheme');
+    expect(await themes.count()).toBeGreaterThan(1);
+    for (const row of await themes.all()) {
+      await expect(row.locator('.itheme__n')).toContainText(`of ${n}`);
+      expect(await row.locator('.itheme__store').count()).toBeGreaterThan(0);
+    }
+    // Shares never stand without their count.
+    const app = data.jobs[0]!.apps[0]!;
+    const first = page.locator('.iapp').first();
+    await expect(first).toContainText(app.app.short_name);
+    await expect(first).toContainText(`${app.stores} stores`);
+
+    await expect(page.locator('#stores .store-card')).toHaveCount(Math.min(48, n));
+    expect(await page.locator('#more-title ~ *, .inds a').count()).toBeGreaterThan(5);
+
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      'href',
+      /\/stores\/category\/jewelry$/,
+    );
+    const ld = (await page.locator('script[type="application/ld+json"]').allTextContents()).join(
+      '',
+    );
+    expect(ld).toContain('"ItemList"');
+    expect(ld).toContain('"BreadcrumbList"');
+  });
+
+  test('later pages only hold stores and are not indexed', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/stores/category/apparel');
+    const href = await page.locator('a[data-grid-more]').getAttribute('href');
+    await expectHealthyPage(page, href!);
+    await expect(page.locator('h1')).toContainText('page 2');
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+    await expect(page.locator('#themes')).toHaveCount(0);
+    expect(await page.locator('.store-card').count()).toBeGreaterThan(0);
+  });
+
+  test('an unknown industry is a 404', async ({ page }) => {
+    await expectHealthyPage(page, '/stores/category/no-such-industry', { status: 404 });
   });
 });
 
 test.describe('store detail', () => {
-  test('healthy: curated store', async ({ page }) => {
-    await expectHealthyPage(page, '/stores/youngla.com');
-    await expect(page.locator('h1')).toHaveText('YoungLA');
-    await expect(page.locator('.sid')).toContainText('Curated');
-    await expect(page.locator('.sid')).toContainText('Prestige');
-    expect(await page.locator('main').textContent()).not.toContain('N°');
-  });
-
   for (const path of [
+    '/stores/youngla.com',
     '/stores/youngla.com?page=product&device=mobile',
     '/stores/thesill.com?page=collection',
     '/stores/eatfishwife.com?page=collection&device=mobile',
@@ -184,99 +301,166 @@ test.describe('store detail', () => {
     });
   }
 
-  test('header links: visit store (not affiliate) and removal request', async ({ page }) => {
+  test('the first screen answers which theme and apps it runs', async ({ page }) => {
     await prepare(page);
+    const { data } = await api<ApiStore>(page, '/stores/youngla.com');
+    const theme = data.store.theme.theme!;
     await page.goto('/stores/youngla.com');
+    await expect(page.locator('h1')).toHaveText('YoungLA');
+    const answer = page.locator('.sid__answer');
+    await expect(answer).toContainText(`runs the ${theme.name} theme`);
+    await expect(answer).toContainText(`${data.apps.total} apps`);
+    const tags = page.locator('.sid__tags a.stags__link');
+    await expect(tags.first()).toHaveAttribute('href', theme.href);
+    const known = data.apps.groups.flatMap((g) => g.apps.map((a) => a.href));
+    for (const tag of (await tags.all()).slice(1))
+      expect(known).toContain(await tag.getAttribute('href'));
+    // All of it, and the start of the store's own page, without scrolling.
+    const fold = page.viewportSize()!.height;
+    expect((await page.locator('.sid__tags').boundingBox())!.y).toBeLessThan(fold);
+    expect((await page.locator('.viewer .fp__view:visible').boundingBox())!.y).toBeLessThan(fold);
+
+    await expect(page).toHaveTitle(/What Shopify theme does YoungLA use\?/);
     const visit = page.locator('a.sid__visit');
     await expect(visit).toHaveAttribute('rel', 'noopener');
-    await expect(visit).toHaveAttribute('target', '_blank');
     await expect(visit).toHaveAttribute('href', /^https:\/\/(www\.)?youngla\.com/);
     await expect(page.locator('a[href="/opt-out?domain=youngla.com"]')).toBeVisible();
-    const ld = await page.locator('script[type="application/ld+json"]').allTextContents();
-    expect(ld.join('')).toContain('BreadcrumbList');
-    expect(ld.join('')).toContain('OnlineStore');
-  });
-
-  test('facts card lists the theme, apps and source', async ({ page }) => {
-    await prepare(page);
-    await page.goto('/stores/youngla.com');
-    const facts = page.locator('.store__aside .fcard');
-    await expect(facts).toContainText('Prestige 9.3.0');
-    const { apps } = await storeDetail(page, 'youngla.com');
-    await expect(facts).toContainText(`${apps.total} detected`);
-    await expect(facts).toContainText('Source:');
-    await expect(page.locator('.store__aside a[href="/teardowns/youngla"]')).toBeVisible();
-  });
-
-  test('page tabs and the device switch change the viewer', async ({ page }) => {
-    await prepare(page);
-    await page.goto('/stores/youngla.com');
-    const img = page.locator('.viewer .fp__canvas > img');
-    await expect(img).toHaveAttribute('alt', /home page on desktop/);
-    const home = await homeShot(page, 'youngla.com');
-    await expect(page.locator('.viewer__state')).toContainText(
-      home.is_placeholder ? 'Layout preview' : 'Captured',
+    const ld = (await page.locator('script[type="application/ld+json"]').allTextContents()).join(
+      '',
     );
+    expect(ld).toContain('BreadcrumbList');
+    expect(ld).toContain('OnlineStore');
+  });
+
+  test('questions, facts and the cost of the same setup', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/stores/youngla.com');
+    await expect(page.locator('#theme')).toContainText('What theme does YoungLA use?');
+    await expect(page.locator('#theme')).toContainText('$400 theme by Maestrooo');
+    await expect(page.locator('#apps')).toContainText('What apps does YoungLA use?');
+    const { data } = await api<ApiStore>(page, '/stores/youngla.com');
+    const listed = page.locator('#apps .stack__app');
+    await expect(listed).toHaveCount(data.apps.groups.flatMap((g) => g.apps).length);
+    const aside = page.locator('.store__aside');
+    await expect(aside).toContainText('$400 once');
+    await expect(aside).toContainText('this is not what YoungLA pays');
+    await expect(aside.locator('a[href="/stores/category/apparel"]')).toBeVisible();
+    await expect(aside.locator('a[href="/teardowns/youngla"]')).toBeVisible();
+  });
+
+  test('page tabs and the screen switch change the viewer', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/stores/youngla.com');
+    // Phones get the phone page, wider screens the desktop page.
+    const img = page.locator('.viewer .fp__canvas > img[alt]:not([alt=""]):visible');
+    await expect(img).toHaveCount(1);
+    await expect(img).toHaveAttribute('alt', isPhone(page) ? /home page on mobile/ : /on desktop/);
 
     await page.locator('.viewer__tabs a', { hasText: 'Product' }).click();
     await expect(page).toHaveURL(/[?&]page=product/);
-    await expect(img).toHaveAttribute('alt', /product page on desktop/);
+    await expect(img).toHaveAttribute('alt', /product page on/);
     await expect(page.locator('.viewer__tabs a[aria-current="page"]')).toContainText('Product');
-    await expect(page.locator('.viewer .window__url')).toContainText('youngla.com/products/');
 
-    await page.locator('.viewer__device a', { hasText: 'Mobile' }).click();
+    await page.locator('.viewer__device:visible a', { hasText: 'Phone' }).click();
     await expect(page).toHaveURL(/page=product&device=mobile/);
-    await expect(page.locator('.viewer .fp')).toHaveClass(/fp--mobile/);
     await expect(img).toHaveAttribute('alt', /product page on mobile/);
 
-    await page.locator('.viewer__device a', { hasText: 'Desktop' }).click();
-    await expect(page).toHaveURL(/page=product#plates$/);
+    await page.locator('.viewer__device:visible a', { hasText: 'Desktop' }).click();
+    await expect(page).toHaveURL(/page=product&device=desktop#plates$/);
     await expect(img).toHaveAttribute('alt', /product page on desktop/);
+    await expectNoHorizontalOverflow(page);
   });
 
-  test('rail items scroll the capture to their section and show its app', async ({ page }) => {
+  test('the section list opens the whole page, scrolls to the section and follows', async ({
+    page,
+  }) => {
     await prepare(page);
-    // The first page of the store with an app-attributed section (fixture or real capture).
-    const store = await storeDetail(page, 'youngla.com');
-    const hit = store.pages
-      .map((p) => ({ p, s: p.screenshots.desktop?.sections.find((x) => x.app) }))
-      .find((x) => x.s);
-    expect(hit, 'a section attributed to an app').toBeTruthy();
-    const { p: withApp, s: section } = hit!;
-    await page.goto(`/stores/youngla.com?page=${withApp.page_type.slug}`);
-    const item = page.locator(`.viewer .fp__item[data-target="${section!.id}"]`);
-    await expect(item).toContainText(section!.app!.short_name);
-    const id = await item.getAttribute('data-target');
-    await expect(page.locator(`#section-${id} .fp__tag`)).toContainText(section!.type.name);
-    await item.click();
+    await page.goto('/stores/youngla.com?device=desktop');
+    const items = page.locator('.viewer .fp__item');
+    const last = items.last();
+    const id = await last.getAttribute('data-target');
+    await expect(page.locator('[data-fp-unfold]')).toBeVisible();
+    await last.click();
+    await expect(page.locator('[data-fp-unfold]')).toBeHidden();
     await expect(page.locator(`#section-${id}`)).toBeInViewport();
     await expect(page).toHaveURL(new RegExp(`#section-${id}$`));
+    await expect(last).toHaveAttribute('aria-current', 'true');
+    // The page is part of the document: nothing in the viewer scrolls up and down by itself.
+    const traps = await page.evaluate(
+      () =>
+        [...document.querySelectorAll<HTMLElement>('.viewer .fp__stage, .viewer .fp__view')].filter(
+          (el) => /auto|scroll/.test(getComputedStyle(el).overflowY),
+        ).length,
+    );
+    expect(traps).toBe(0);
   });
 
-  test('app placements link to the section on the right page', async ({ page }) => {
+  test('a link to a section opens the page there', async ({ page }) => {
+    await prepare(page);
+    const { data } = await api<ApiStore>(page, '/stores/youngla.com');
+    const shot = data.pages.find((p) => p.page_type.slug === 'home')!.screenshots.desktop!;
+    const section = shot.sections.at(-1)!;
+    // Without a device, on any screen: the page that holds the section is the one shown.
+    await page.goto(`/stores/youngla.com#section-${section.id}`);
+    await expect(page.locator(`#section-${section.id}`)).toBeInViewport();
+    await expect(page.locator(`#section-${section.id} .fp__tag`)).toContainText(section.type.name);
+  });
+
+  test('full screen: zoom, step through sections, close with Escape', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/stores/youngla.com?device=desktop');
+    await page.locator('[data-fp-open]').click();
+    const dialog = page.locator('dialog.fp-lb');
+    await expect(dialog).toBeVisible();
+    const shot = page.locator('[data-fp-lb-shot]');
+    const fit = (await shot.boundingBox())!.width;
+    await page.locator('[data-fp-zoom-in]').click();
+    expect((await shot.boundingBox())!.width).toBeGreaterThan(fit * 1.3);
+    // Zoomed in, both edges can be reached by scrolling.
+    const reach = await page.locator('[data-fp-lb-stage]').evaluate((el) => {
+      const s = el.querySelector('[data-fp-lb-shot]')!;
+      el.scrollLeft = 0;
+      const left = s.getBoundingClientRect().left - el.getBoundingClientRect().left;
+      el.scrollLeft = 1e6;
+      return [left, el.getBoundingClientRect().right - s.getBoundingClientRect().right];
+    });
+    expect(reach[0]).toBeGreaterThanOrEqual(0);
+    expect(reach[1]).toBeGreaterThanOrEqual(0);
+    await page.keyboard.press('0');
+    expect((await shot.boundingBox())!.width).toBeCloseTo(fit, 0);
+
+    const name = page.locator('.fp-lb__which');
+    const before = await name.textContent();
+    await page.locator('[data-fp-next]').click();
+    await expect(name).not.toHaveText(before!);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('[data-fp-open]')).toBeFocused();
+  });
+
+  test('an app links to its section on the right page', async ({ page }) => {
     await prepare(page);
     await page.goto('/stores/youngla.com');
-    const jump = page.locator('.stack__jump', { hasText: 'Reviews on the product page' });
+    const jump = page.locator('.stack__jump').first();
     const href = await jump.getAttribute('href');
-    expect(href).toMatch(/^\/stores\/youngla\.com\?page=product#section-\d+$/);
+    expect(href).toMatch(/^\/stores\/youngla\.com\?(page=\w+&)?device=\w+#section-\d+$/);
     await jump.click();
-    await expect(page).toHaveURL(/page=product#section-\d+$/);
+    await expect(page).toHaveURL(/#section-\d+$/);
     await expect(page.locator(href!.slice(href!.indexOf('#')))).toBeInViewport();
   });
 
-  test('compare jumps to similar stores', async ({ page }) => {
+  test('similar stores say why they are similar', async ({ page }) => {
     await prepare(page);
     await page.goto('/stores/youngla.com');
-    await page.locator('.sid__actions a', { hasText: 'Compare' }).click();
-    await expect(page).toHaveURL(/#similar$/);
-    await expect(page.locator('#similar')).toBeInViewport();
-    await expect(page.locator('#similar .srow').first()).toBeVisible();
+    const metas = await page.locator('#similar .store-card__meta').allTextContents();
+    expect(metas.length).toBeGreaterThan(2);
+    for (const text of metas) expect(text).toMatch(/Same theme|in common|Also an? .+ store/);
   });
 
-  test('uncaptured store: honest state, still useful, not indexed', async ({ page }) => {
+  test('a store without photos: says so, still answers, not indexed', async ({ page }) => {
     await expectHealthyPage(page, '/stores/muji.ca');
-    await expect(page.locator('.nc')).toContainText('Not captured yet');
-    await expect(page.locator('.sid')).toContainText('Detected only');
+    await expect(page.locator('.nc')).toContainText('No photos of its pages yet');
+    await expect(page.locator('.sid__answer')).toContainText('apps we could detect');
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
     await expect(page.locator('.stack__app').first()).toBeVisible();
     await expect(page.locator('a[href="/opt-out?domain=muji.ca"]')).toBeVisible();

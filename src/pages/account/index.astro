@@ -6,9 +6,11 @@
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import Badge from '~/components/ui/Badge.astro';
 import Button from '~/components/ui/Button.astro';
-import Card from '~/components/ui/Card.astro';
+import Facts from '~/components/ui/Facts.astro';
+import Input from '~/components/ui/Input.astro';
 import AccountShell from '~/components/static/AccountShell.astro';
 import { MONTHLY_PRICE } from '~/components/static/content';
+import { PRO_ENABLED } from '~/config/flags';
 import { accountDb } from '~/server/account/env';
 import { listBoards } from '~/server/account/boards';
 import { isPaid, PLAN_LABEL } from '~/server/account/entitlements';
@@ -44,317 +46,187 @@ const renewLabel =
     ? `${membership.cancelAtPeriodEnd || membership.status === 'canceling' ? 'Access until' : 'Renews'} ${formatDate(membership.currentPeriodEnd)}`
     : null;
 const placeholderEmail = user.email.endsWith('@users.whop.invalid');
+const facts = [
+  { label: 'Name', value: user.name ?? 'Not given' },
+  { label: 'Email', value: placeholderEmail ? 'Not shared by Whop' : user.email },
+  ...(profile ? [{ label: 'Member since', value: formatDate(profile.created_at) }] : []),
+  { label: 'Seats', value: user.plan === 'team' ? '3' : '1' },
+];
 const error = Astro.url.searchParams.get('error');
 ---
 
 <BaseLayout title="Account" description="Your plan, boards and settings." noindex>
   <AccountShell current="overview">
-    <header class="ov__head">
-      <h1 class="h2">Account</h1>
-      <p class="ov__sub">Your plan, boards and settings.</p>
-    </header>
+    <h1 class="display-md ov__title">Your account</h1>
 
-    <div class="ov__grid">
-      <Card padding="md" class="ov__card">
-        <p class="ov__label">Plan</p>
-        <p class="ov__value" data-plan={user.plan}>
-          {PLAN_LABEL[user.plan] ?? 'Free'}{' '}
-          {statusLabel && (
-            <Badge tone={paid ? 'positive' : 'neutral'} size="sm">
-              {statusLabel}
-            </Badge>
+    <div class="ov">
+      <section aria-labelledby="plan-title">
+        <h2 class="h3" id="plan-title">
+          Plan
+        </h2>
+        <p class="ov__plan" data-plan={user.plan}>
+          {PLAN_LABEL[user.plan] ?? 'Free'}
+          {statusLabel && <Badge tone={paid ? 'positive' : 'neutral'}>{statusLabel}</Badge>}
+        </p>
+        <p class="ov__text">
+          {paid ? (
+            <>
+              Every page type, full-page and section captures, boards and exports.
+              {renewLabel && ` ${renewLabel}.`}
+            </>
+          ) : PRO_ENABLED ? (
+            <>
+              Home page captures and basic theme and app data. Pro adds every page type, full-page
+              and section captures, boards and exports, from ${MONTHLY_PRICE.pro} a month.
+            </>
+          ) : (
+            'Everything on the site is open to you at the moment.'
           )}
         </p>
-        {paid ? (
-          <p class="ov__note">
-            Every page type, full-page and section screenshots, boards and exports.
-            {renewLabel && <span class="ov__renew"> {renewLabel}.</span>}
-          </p>
-        ) : (
-          <p class="ov__note">
-            Home page screenshots and basic theme and app data. Pro adds every page type, full-page
-            and section screenshots, boards and exports, from ${MONTHLY_PRICE.pro} a month.
-          </p>
-        )}
         <div class="ov__actions">
           {membership?.manageUrl ? (
-            <Button href={membership.manageUrl} variant="secondary" size="sm" rel="noopener" arrow>
+            <Button href={membership.manageUrl} variant="secondary" rel="noopener">
               Manage on Whop
             </Button>
           ) : (
-            <Button href="/pro" variant="accent" size="sm" arrow>
-              {paid ? 'Compare plans' : 'Get Pro'}
-            </Button>
+            PRO_ENABLED && (
+              <Button href="/pro" variant={paid ? 'secondary' : 'primary'}>
+                {paid ? 'Compare plans' : 'Get Pro'}
+              </Button>
+            )
           )}
-        </div>
-      </Card>
-      <Card padding="md" class="ov__card">
-        <p class="ov__label">Boards</p>
-        <p class="ov__value num">{boards.length}</p>
-        <p class="ov__note">Save stores, pages and sections to compare them or share them.</p>
-        <div class="ov__actions">
-          <Button href="/account/boards" variant="secondary" size="sm" arrow>
-            Open boards
+          <Button href="/account/boards" variant="secondary">
+            {boards.length === 0 ? 'Boards' : `Open your boards (${boards.length})`}
           </Button>
         </div>
-      </Card>
-      <Card padding="md" class="ov__card">
-        <p class="ov__label">Profile</p>
-        <dl class="ov__facts">
-          <div>
-            <dt>Name</dt>
-            <dd class:list={[!user.name && 'ov__muted']}>{user.name ?? '—'}</dd>
-          </div>
-          <div>
-            <dt>Email</dt>
-            <dd class:list={['ov__email', placeholderEmail && 'ov__muted']}>
-              {placeholderEmail ? 'Not shared by Whop' : user.email}
-            </dd>
-          </div>
-          <div>
-            <dt>Member since</dt>
-            <dd>{profile ? formatDate(profile.created_at) : '—'}</dd>
-          </div>
-          <div>
-            <dt>Seats</dt>
-            <dd class="num">{user.plan === 'team' ? 3 : 1}</dd>
-          </div>
-        </dl>
-      </Card>
-    </div>
+      </section>
 
-    <section class="ov__settings" aria-labelledby="settings-title">
-      <div class="ov__settings-head">
-        <h2 class="h3" id="settings-title">
-          Settings
+      <section aria-labelledby="you-title">
+        <h2 class="h3" id="you-title">
+          You
         </h2>
-        <p class="ov__sub">Name and email come from your Whop account.</p>
-      </div>
-      <Card padding="none">
-        <ul class="ov__list">
-          <li class="ov__setting">
-            <div>
-              <h3 class="ov__setting-title">Billing</h3>
-              <p class="ov__setting-body">Plan, invoices and cancellation are managed on Whop.</p>
-            </div>
-            {membership?.manageUrl ? (
-              <Button href={membership.manageUrl} variant="secondary" size="sm" rel="noopener">
-                Open Whop
-              </Button>
-            ) : (
-              <Button href="/pro" variant="secondary" size="sm">
-                See plans
-              </Button>
-            )}
-          </li>
-          <li class="ov__setting">
-            <div>
-              <h3 class="ov__setting-title">Sign out</h3>
-              <p class="ov__setting-body">Ends this session on this device.</p>
-            </div>
-            <form method="post" action="/auth/sign-out">
-              <Button type="submit" variant="secondary" size="sm">
-                Sign out
-              </Button>
-            </form>
-          </li>
-          <li class="ov__setting ov__setting--danger">
-            <div>
-              <h3 class="ov__setting-title">Delete account</h3>
-              <p class="ov__setting-body">
-                Removes your account and every board. This can’t be undone. A paid plan keeps
-                running until you cancel it on Whop.
+        <Facts items={facts} class="ov__facts" />
+        <p class="ov__text">
+          Your name and email come from Whop. Plan, invoices and cancellation are handled there too.
+        </p>
+      </section>
+
+      <section aria-labelledby="leave-title">
+        <h2 class="h3" id="leave-title">
+          Sign out or leave
+        </h2>
+        <form method="post" action="/auth/sign-out" class="ov__actions">
+          <Button type="submit" variant="secondary">
+            Sign out on this device
+          </Button>
+        </form>
+        <details class="ov__delete" open={error === 'confirm' ? true : undefined}>
+          <summary>Delete my account…</summary>
+          <form method="post" action="/account/actions">
+            <p class="ov__text">
+              This removes your account and every board, and can’t be undone. A paid plan keeps
+              running until you cancel it on Whop.
+            </p>
+            {error === 'confirm' && (
+              <p class="ov__error" role="alert">
+                Type “delete” to confirm.
               </p>
-              {error === 'confirm' && (
-                <p class="ov__error" role="alert">
-                  Type “delete” to confirm.
-                </p>
-              )}
-            </div>
-            <details class="ov__confirm">
-              <summary class="ov__confirm-btn">Delete</summary>
-              <form method="post" action="/account/actions" class="ov__confirm-form">
-                <input type="hidden" name="intent" value="delete-account" />
-                <label for="confirm-delete">Type “delete” to confirm</label>
-                <input
-                  id="confirm-delete"
-                  name="confirm"
-                  autocomplete="off"
-                  required
-                  pattern="delete"
-                />
-                <Button type="submit" variant="primary" size="sm">
-                  Delete my account
-                </Button>
-              </form>
-            </details>
-          </li>
-        </ul>
-      </Card>
-    </section>
+            )}
+            <input type="hidden" name="intent" value="delete-account" />
+            <label for="confirm-delete">Type “delete” to confirm</label>
+            <Input
+              id="confirm-delete"
+              name="confirm"
+              autocomplete="off"
+              autocapitalize="none"
+              required
+              pattern="delete"
+            />
+            <Button type="submit" variant="primary">
+              Delete my account
+            </Button>
+          </form>
+        </details>
+      </section>
+    </div>
   </AccountShell>
 </BaseLayout>
 
 <style>
-  .ov__renew {
-    color: var(--ink);
+  .ov__title {
+    margin-block: var(--space-8) var(--space-6);
   }
-  .ov__email {
-    overflow-wrap: anywhere;
-  }
-  .ov__error {
-    margin-top: var(--space-2);
-    color: var(--critical);
-    font-size: var(--text-sm);
-  }
-  .ov__confirm {
-    position: relative;
-    flex: 0 1 auto;
-    min-width: 0;
-  }
-  .ov__confirm[open] {
-    flex-basis: 100%;
-  }
-  .ov__confirm-btn {
-    display: inline-flex;
-    align-items: center;
-    min-height: 36px;
-    padding: 0 var(--space-3);
-    border-radius: var(--radius-control, 10px);
-    box-shadow: inset 0 0 0 1px var(--line);
-    color: var(--critical);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium, 500);
-    cursor: pointer;
-    list-style: none;
-  }
-  .ov__confirm-btn::-webkit-details-marker {
-    display: none;
-  }
-  .ov__confirm-form {
-    display: grid;
-    gap: var(--space-2);
-    margin-top: var(--space-2);
-    font-size: var(--text-sm);
-  }
-  .ov__confirm-form input {
-    min-height: 36px;
-    padding: 0 var(--space-2);
-    border-radius: 8px;
-    border: 1px solid var(--line);
-    background: var(--surface);
-    color: var(--ink);
-    font: inherit;
-  }
-  .ov__setting--danger {
-    flex-wrap: wrap;
-    align-items: flex-start;
-  }
-  .ov__setting--danger > div {
-    flex: 1 1 240px;
-    min-width: 0;
-  }
-  .ov__confirm-form {
-    max-width: 320px;
-  }
-
-  .ov__head {
-    padding-block: var(--space-8) var(--space-6);
-  }
-  .ov__sub {
-    margin-top: var(--space-1);
-    color: var(--ink-3);
-    font-size: var(--text-ui);
-  }
-  .ov__grid {
+  .ov {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-3);
+    gap: var(--space-8) var(--space-10);
   }
-  .ov__label {
-    color: var(--ink-3);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
+  .ov > section {
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--ink);
   }
-  .ov__value {
+  .ov__plan {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--space-3);
     margin-top: var(--space-2);
-    color: var(--ink);
-    font-size: var(--text-h2);
-    font-weight: var(--weight-semibold);
-    letter-spacing: -0.025em;
-    line-height: 1.15;
+    font-size: var(--text-4xl);
+    font-weight: var(--weight-display);
+    font-stretch: var(--stretch-display);
+    line-height: 1.1;
   }
-  .ov__note {
+  .ov__plan :global(.badge) {
+    font-stretch: 100%;
+  }
+  .ov__text {
     margin-top: var(--space-2);
     color: var(--ink-2);
-    font-size: var(--text-sm);
-    line-height: 1.5;
+    font-size: var(--text-ui);
+    line-height: 1.55;
+  }
+  .ov :global(.ov__facts) {
+    margin-block: var(--space-3);
   }
   .ov__actions {
-    margin-top: auto;
-    padding-top: var(--space-4);
-  }
-  .ov__facts {
-    margin-top: var(--space-2);
-  }
-  .ov__facts > div {
     display: flex;
-    justify-content: space-between;
-    gap: var(--space-3);
-    padding: var(--space-2) 0;
-    border-bottom: 1px solid var(--line);
-    font-size: var(--text-sm);
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-4);
   }
-  .ov__facts > div:last-child {
-    border-bottom: 0;
+  .ov__delete {
+    margin-top: var(--space-4);
   }
-  .ov__facts dt {
-    color: var(--ink-3);
-  }
-  .ov__facts dd {
-    color: var(--ink);
-  }
-  .ov__facts dd.ov__muted {
-    color: var(--ink-3);
-  }
-
-  .ov__settings {
-    margin-top: var(--space-10);
-  }
-  .ov__settings-head {
-    margin-bottom: var(--space-4);
-  }
-  .ov__setting {
-    display: flex;
+  .ov__delete > summary {
+    display: inline-flex;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--space-6);
-    padding: var(--space-4) var(--space-5);
+    min-height: 44px;
+    color: var(--critical);
+    font-weight: var(--weight-strong);
+    cursor: pointer;
+    list-style: none;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
-  .ov__setting + .ov__setting {
-    border-top: 1px solid var(--line);
+  .ov__delete > summary::-webkit-details-marker {
+    display: none;
   }
-  .ov__setting-title {
-    color: var(--ink);
+  .ov__delete form {
+    display: grid;
+    gap: var(--space-3);
+    justify-items: start;
+    max-width: 360px;
+  }
+  .ov__delete label {
     font-size: var(--text-ui);
-    font-weight: var(--weight-semibold);
+    font-weight: var(--weight-strong);
   }
-  .ov__setting-body {
-    margin-top: 2px;
-    color: var(--ink-3);
-    font-size: var(--text-sm);
+  .ov__error {
+    color: var(--critical);
+    font-size: var(--text-ui);
   }
-
-  @media (min-width: 640px) {
-    .ov__grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-  @media (min-width: 1280px) {
-    .ov__grid {
+  @media (min-width: 1024px) {
+    .ov {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }

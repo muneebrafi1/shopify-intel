@@ -1,8 +1,7 @@
 ---
 /**
- * One search result row: a picture (page thumbnail, section crop, app icon, store mark or the
- * kind's glyph), the title with the matched word starts highlighted, the subtitle, the kind
- * (in mixed lists) and the action. The whole row is one link.
+ * One search result: a picture (the top of a page, a section crop, an app icon or a letter), the
+ * title with the matched word starts marked, and one line about it. The whole row is one link.
  */
 import AppIcon from '~/components/ui/AppIcon.astro';
 import Icon from '~/components/ui/Icon.astro';
@@ -15,28 +14,19 @@ import { KIND } from './kinds';
 interface Props {
   hit: SearchHit;
   words: string[];
-  /** Show the kind label (mixed lists). */
-  showKind?: boolean;
   eager?: boolean;
 }
-const { hit, words, showKind = false, eager = false } = Astro.props;
-const kind = KIND[hit.kind];
+const { hit, words, eager = false } = Astro.props;
 const parts = highlightParts(hit.title, words);
 const t = hit.thumbnail;
 const isCrop = hit.kind === 'section-type';
-const cropH = t ? (isCrop ? t.height : Math.min(t.height, Math.round(t.width * 0.62))) : 0;
-const thumb = t ? (isCrop ? t.src : thumbUrl(t.src, { cropHeight: cropH, width: 240 })) : null;
+const cropH = t ? (isCrop ? t.height : Math.min(t.height, Math.round(t.width * 0.65))) : 0;
+const thumb = t ? (isCrop ? t.src : thumbUrl(t.src, { cropHeight: cropH, width: 320 })) : null;
 ---
 
-<li class="hit">
+<li class:list={['hit', { 'hit--small': !thumb }]}>
   <a href={hit.href} class="hit__link">
-    <span
-      class:list={[
-        'hit__media',
-        { 'hit__media--shot': thumb && !isCrop, 'hit__media--crop': thumb && isCrop },
-      ]}
-      data-theme={thumb ? 'light' : undefined}
-    >
+    <span class:list={['hit__media', { 'hit__media--shot': thumb }]}>
       {thumb ? (
         <img
           src={thumb}
@@ -47,59 +37,56 @@ const thumb = t ? (isCrop ? t.src : thumbUrl(t.src, { cropHeight: cropH, width: 
           decoding="async"
         />
       ) : hit.kind === 'app' ? (
-        <AppIcon src={hit.icon_url} name={hit.title} size={32} />
+        <AppIcon src={hit.icon_url} name={hit.title} size={44} />
       ) : hit.kind === 'store' ? (
-        <StoreMark domain={hit.ref} name={hit.title} size={32} />
+        <StoreMark domain={hit.ref} name={hit.title} size={44} />
       ) : (
-        <span class="hit__glyph" aria-hidden="true">
-          <Icon name={kind.icon} size={16} />
-        </span>
+        <Icon name={KIND[hit.kind].icon} size={22} />
       )}
     </span>
     <span class="hit__text">
-      <span class="hit__title">
-        {parts.map((p) => (p.hit ? <mark class="hit__hl">{p.text}</mark> : p.text))}
-      </span>
+      <span class="hit__title">{parts.map((p) => (p.hit ? <mark>{p.text}</mark> : p.text))}</span>
       {hit.subtitle && <span class="hit__sub">{hit.subtitle}</span>}
-    </span>
-    {showKind && <span class="hit__kind">{kind.one}</span>}
-    <span class="hit__action">
-      <span class="hit__action-label">{kind.action}</span>
-      <Icon name="arrow-right" size={14} class="hit__arrow" />
     </span>
   </a>
 </li>
 
 <style>
   .hit__link {
-    position: relative;
     display: grid;
-    grid-template-columns: 56px minmax(0, 1fr) auto;
+    grid-template-columns: 96px minmax(0, 1fr);
     align-items: center;
-    gap: var(--space-3);
-    min-height: 60px;
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-control);
-    transition: background-color var(--dur-fast) var(--ease-out);
-  }
-  .hit__link:hover {
-    background: var(--surface-2);
-  }
-  .hit__link:focus-visible {
-    outline-offset: -2px;
+    gap: var(--space-4);
+    padding-block: var(--space-2);
   }
   .hit__media {
     display: grid;
     place-items: center;
-    width: 56px;
-    height: 36px;
+    width: 96px;
+    height: 62px;
+    color: var(--ink-3);
   }
-  .hit__media--shot,
-  .hit__media--crop {
+  .hit--small .hit__link {
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
+  .hit--small .hit__media {
+    width: 48px;
+    height: 52px;
+    justify-items: start;
+  }
+  .hit__media--shot {
+    position: relative;
+    display: block;
     overflow: hidden;
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     background: var(--capture-bg);
-    box-shadow: var(--shadow-shot);
+  }
+  .hit__media--shot::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--shot-ring);
   }
   .hit__media--shot img {
     width: 100%;
@@ -107,99 +94,39 @@ const thumb = t ? (isCrop ? t.src : thumbUrl(t.src, { cropHeight: cropH, width: 
     object-fit: cover;
     object-position: top;
   }
-  .hit__media--crop {
-    background: var(--surface-2);
-  }
-  .hit__media--crop img {
-    width: 100%;
-    height: 100%;
-    padding: 3px;
-    object-fit: contain;
-  }
-  .hit__glyph {
-    display: grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    border-radius: var(--radius-control);
-    background: var(--surface-2);
-    box-shadow: inset 0 0 0 1px var(--line);
-    color: var(--ink-2);
+  .hit__link:hover .hit__media--shot::after {
+    box-shadow: inset 0 0 0 2px var(--ink);
   }
   .hit__text {
     display: flex;
     flex-direction: column;
-    gap: 1px;
     min-width: 0;
   }
   .hit__title {
     overflow: hidden;
+    font-size: var(--text-body);
+    font-weight: var(--weight-semibold);
+    line-height: 1.35;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--ink);
-    font-size: var(--text-ui);
-    font-weight: var(--weight-medium);
-    line-height: 1.4;
   }
-  .hit__hl {
-    padding: 0 1px;
-    border-radius: 3px;
-    background: var(--accent-soft);
-    color: var(--ink);
-    font-weight: var(--weight-semibold);
+  .hit__link:hover .hit__title {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .hit__title mark {
+    background: none;
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.18em;
   }
   .hit__sub {
     overflow: hidden;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.4;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--ink-3);
-    font-size: var(--text-sm);
-  }
-  .hit__kind {
-    display: none;
-  }
-  .hit__action {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--ink-3);
-    font-size: var(--text-sm);
-    white-space: nowrap;
-    transition: color var(--dur-fast) var(--ease-out);
-  }
-  .hit__action-label {
-    display: none;
-  }
-  .hit__link :global(.hit__arrow) {
-    transition: transform var(--dur-base) var(--ease-out);
-  }
-  .hit__link:hover .hit__action {
-    color: var(--ink);
-  }
-  .hit__link:hover :global(.hit__arrow) {
-    transform: translateX(2px);
-  }
-  @media (min-width: 768px) {
-    .hit__link {
-      grid-template-columns: 64px minmax(0, 1fr) auto auto;
-      gap: var(--space-4);
-    }
-    .hit__media {
-      width: 64px;
-      height: 40px;
-    }
-    .hit__kind {
-      display: inline-flex;
-      align-items: center;
-      height: 20px;
-      padding: 0 8px;
-      border-radius: var(--radius-pill);
-      box-shadow: inset 0 0 0 1px var(--line-strong);
-      color: var(--ink-3);
-      font-size: var(--text-xs);
-    }
-    .hit__action-label {
-      display: inline;
-    }
   }
 </style>

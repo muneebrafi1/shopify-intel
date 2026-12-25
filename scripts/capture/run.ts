@@ -199,9 +199,9 @@ try {
               e.capture.device === device,
           );
           const c0 = entry.capture;
-          const stub = isStubShot(c0.bytes, c0.height, device);
+          const stub = isStubShot(c0.bytes ?? undefined, c0.height, device);
           const prevGood =
-            prev && !isStubShot(prev.capture.bytes, prev.capture.height, device);
+            prev && !isStubShot(prev.capture.bytes ?? undefined, prev.capture.height, device);
           if (stub && prevGood) {
             console.log(
               `  keep ${t.domain} ${pageType} ${device}: new capture is a stub (${c0.bytes} B, h=${c0.height}); left previous (${prev.capture.bytes} B, h=${prev.capture.height})`,

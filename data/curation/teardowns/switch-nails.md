@@ -1,8 +1,8 @@
 ---
 slug: switch-nails
 store: switch-nails.com
-title: 'Switch Nails: five product rows on the home page'
-dek: 'What our 26 Nov 2026 crawl and captures show on switch-nails.com, a press-on nail brand whose home page is mostly product rows, with trust badges and Judge.me reviews on the product page.'
+title: 'Switch Nails stacks five rows of products on its home page'
+dek: 'Press-on nails are bought with the eyes. The home page is mostly product rows, and the product page keeps offering more.'
 published_at: '2026-11-26'
 is_sample: false
 notes:
@@ -10,59 +10,47 @@ notes:
     page_type: home
     device: desktop
     section_type: featured-collection
-    title: 'Five featured-collection rows in a row'
-    body: 'After a hero, an image-with-text block and a second hero, the home page stacks five featured-collection rows back to back. Shoppers see products long before any brand story.'
+    title: 'Five product rows, one after another'
+    body: 'After a banner, an image with text and a second banner, the rows start and do not stop. The brand story waits until you have seen the range.'
   - n: 2
     page_type: home
     device: mobile
     section_type: trust-badges
-    title: 'Trust badges near the end of the page'
-    body: 'A trust-badges band sits between two image-with-text blocks just above the footer, on mobile as on desktop.'
+    title: 'Reassurance at the bottom'
+    body: 'A strip of trust badges sits between two blocks of image and text, just above the footer. Same place on a phone and on a computer.'
   - n: 3
     page_type: product
     device: desktop
     section_type: reviews
-    title: 'Upsells on both sides of the trust band'
-    body: 'Under the buy box come two upsell rows, trust badges, a rich-text block and a third upsell row, then Judge.me reviews just above the footer.'
+    title: 'Three offers before the first review'
+    body: 'Two rows of related products, the badges, a text block, another row, and then the [Judge.me](/apps/judgeme) reviews above the footer.'
   - n: 4
     page_type: collection
     device: desktop
     section_type: product-grid
-    title: 'Collections are just the grid'
-    body: 'The collection page has no banner or intro: header, product grid, footer.'
+    title: 'Collections without a preamble'
+    body: 'Header, products, footer. No banner and no text to scroll past.'
 ---
 
-> **How this was written.** From our 26 November 2026 crawl and captures (home, collection and
-> product pages, desktop and mobile) of switch-nails.com. Apps are matched to sections from the
-> page code; where an app could render in more than one place, we say so. No revenue or traffic
-> estimates are used. Store counts are out of the 993 Shopify stores in our data.
+## What you can take from it
 
-## Theme
+1. **Show a lot when looks decide.** Nobody searches for a nail design by name. More rows mean more chances that one catches.
+2. **Give every row a reason.** Five rows only work if each has its own idea, such as a shape, a colour or what is new.
+3. **Move your reviews up.** This is the one thing we would change. On the captured product page you pass three rows of other products before anyone tells you the first one is good.
 
-switch-nails.com reports its theme as "Revolution", which is not a Shopify Theme Store theme in
-our data, so we treat it as custom.
+## The theme
 
-## Apps
+The theme is called "Revolution". It is not one we recognise from the Theme Store, so we count it as custom.
 
-Our crawl identified seven apps on `switch-nails.com`:
+## What stands out in the apps
 
-- **Email & SMS:** [Klaviyo](/apps/klaviyo)
-- **Reviews:** [Judge.me](/apps/judgeme)
-- **Bundles and gifts:** [BOGOS](/apps/freegifts)
-- **Social proof:** [Instafeed](/apps/instafeed)
-- **Translation and currency:** [T Lab](/apps/content-translation) and
-  [Hextom AI Translate & Currency](/apps/translate-my-store)
-- **Cookie consent:** [Pandectes GDPR Compliance](/apps/gdpr-cookie-consent)
+Seven apps.
 
-## What stands out
+- **Two that translate:** [T Lab](/apps/content-translation) and [Hextom](/apps/translate-my-store). One may be left over from a switch.
+- **Bundles and gifts by [BOGOS](/apps/freegifts).**
+- **The usual base:** [Klaviyo](/apps/klaviyo), [Judge.me](/apps/judgeme) and [Instafeed](/apps/instafeed), with cookie consent by [Pandectes](/apps/gdpr-cookie-consent).
 
-1. **Products first.** Five featured-collection rows make up most of the home page.
-2. **Two translation apps.** T Lab and Hextom AI Translate & Currency are each detected on 10 of
-   the 993 stores, and both run here.
-3. **Upsell rows around trust badges.** The product page puts three upsell rows around the trust
-   band before reviews appear.
+## What we could not see
 
-## Open questions
-
-1. Whether both translation apps are active, or one is left over from a switch.
-2. Whether BOGOS fills any of the product-page upsell rows.
+- Whether both translation apps are active.
+- Whether BOGOS fills any of the product rows on the product page.

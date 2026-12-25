@@ -1,183 +1,254 @@
 ---
 /**
- * The store page centrepiece: page-type tabs and a Desktop/Mobile switch
- * over a product window holding the full-page capture. Every section carries a pinned tag
- * ("02 Reviews · Loox"); the sections rail beside it (a chip row below 1024) outlines a
- * section on hover and scrolls to it on click. State is the URL (?page=&device=), so every
- * page has a shareable link and works without JS.
+ * The store's own pages: tabs for home, collection and product, a desktop or phone switch, and
+ * the page with its sections and apps tagged (see media/FullPage). State is the URL
+ * (?page=&device=), so every page has a shareable link and works without JS.
+ *
+ * Without ?device= each screen gets the page made for it: phones see the store's phone page,
+ * everything wider the desktop one. Both are in the HTML; only the one on show loads its image
+ * (lazy images plus a preload with a media query, so the first paint does not wait).
  */
 import Tabs from '~/components/ui/Tabs.astro';
 import Segmented from '~/components/ui/Segmented.astro';
 import Badge from '~/components/ui/Badge.astro';
-import Window from '~/components/ui/Window.astro';
 import FullPage, { type FullPageSection } from '~/components/media/FullPage.astro';
 import type { ScreenshotDetail, StorePage } from '~/server/api/v1/types';
 import { PAGE_TYPES, type Device } from '~/lib/taxonomy';
 import { formatDate } from '~/lib/format';
+import { captureDevice, isPlaceholderSrc, topThumbKey } from '~/lib/media';
 import { plateHref } from './plates';
 
 interface Props {
   basePath: string;
-  domain: string;
   storeLabel: string;
   pages: StorePage[];
   page: string;
-  device: Device;
+  /** Null: whichever suits the screen. */
+  device: Device | null;
 }
-const { basePath, domain, storeLabel, pages, page, device } = Astro.props;
+const { basePath, storeLabel, pages, page, device } = Astro.props;
 const pageOrder = PAGE_TYPES.map((p) => p.slug);
 const ordered = [...pages].sort(
   (a, b) => pageOrder.indexOf(a.page_type.slug) - pageOrder.indexOf(b.page_type.slug),
 );
 
 const current = ordered.find((p) => p.page_type.slug === page) ?? ordered[0]!;
-const shot: ScreenshotDetail | null = current.screenshots[device];
+const pageName = current.page_type.name.toLowerCase();
+const { desktop, mobile } = current.screenshots;
+
+/** What to draw, and on which screens. A drawn layout never replaces a photo of the other one. */
+interface View {
+  device: Device;
+  shot: ScreenshotDetail | null;
+  on: 'all' | 'wide' | 'phone';
+}
+const views: View[] =
+  device !== null
+    ? [{ device, shot: current.screenshots[device], on: 'all' }]
+    : desktop && mobile && desktop.is_placeholder === mobile.is_placeholder
+      ? [
+          { device: 'desktop', shot: desktop, on: 'wide' },
+          { device: 'mobile', shot: mobile, on: 'phone' },
+        ]
+      : desktop || !mobile
+        ? [{ device: 'desktop', shot: desktop, on: 'all' }]
+        : [{ device: 'mobile', shot: mobile, on: 'all' }];
 
 const tabs = ordered.map((p) => ({
   label: p.page_type.name,
   href: plateHref(basePath, p.page_type.slug, device, '#plates'),
   selected: p.page_type.slug === current.page_type.slug,
 }));
-const hasMobile = pages.some((p) => p.screenshots.mobile);
-const hasDesktop = pages.some((p) => p.screenshots.desktop);
+const hasBoth = pages.some((p) => p.screenshots.mobile) && pages.some((p) => p.screenshots.desktop);
 
-const sections: FullPageSection[] = shot
-  ? [...shot.sections]
-      .sort((a, b) => a.order_index - b.order_index)
-      .map((s) => ({
-        id: s.id,
-        type: s.type.slug,
-        name: s.type.name,
-        y: s.rect.y,
-        height: s.rect.h,
-        x: s.rect.x,
-        w: s.rect.w,
-        app: s.app ? { name: s.app.short_name, slug: s.app.slug, iconUrl: s.app.icon_url } : null,
-        href: s.href,
-      }))
-  : [];
-const deviceName = device === 'desktop' ? 'desktop' : 'mobile';
-// The window's address pill: the page's URL without the protocol, or the domain with the
-// standard Shopify path for the page type.
-const PATHS: Record<string, string> = {
-  collection: '/collections/…',
-  product: '/products/…',
-  cart: '/cart',
-};
-const address = current.url
-  ? current.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')
-  : `${domain}${PATHS[current.page_type.slug] ?? ''}`;
+const sectionsOf = (shot: ScreenshotDetail): FullPageSection[] =>
+  [...shot.sections]
+    .sort((a, b) => a.order_index - b.order_index)
+    .map((s) => ({
+      id: s.id,
+      type: s.type.slug,
+      name: s.type.name,
+      y: s.rect.y,
+      height: s.rect.h,
+      x: s.rect.x,
+      w: s.rect.w,
+      app: s.app ? { name: s.app.short_name, slug: s.app.slug, iconUrl: s.app.icon_url } : null,
+      href: s.href,
+    }));
+const topOf = (shot: ScreenshotDetail | null) =>
+  shot && captureDevice(shot.image.src) && !isPlaceholderSrc(shot.image.src)
+    ? topThumbKey(shot.image.src)
+    : null;
+const MEDIA = { wide: '(min-width: 640px)', phone: '(max-width: 639px)' };
 ---
 
-<section id="plates" class="viewer" aria-label="Pages">
+{views.map((v) => {
+  const top = v.on !== 'all' && topOf(v.shot);
+  return (
+    top && <link rel="preload" as="image" href={top} media={MEDIA[v.on as 'wide' | 'phone']} />
+  );
+})}
+<section id="plates" class="viewer" aria-labelledby="plates-title">
+  <h2 id="plates-title" class="visually-hidden">
+    The pages of {storeLabel}
+  </h2>
   <div class="viewer__bar">
-    <Tabs items={tabs} label="Page type" class="viewer__tabs" />
-    {hasDesktop && hasMobile && (
-      <Segmented
-        label="Device"
-        size="sm"
-        class="viewer__device"
-        items={[
-          {
-            label: 'Desktop',
-            value: 'desktop',
-            icon: 'desktop',
-            href: plateHref(basePath, current.page_type.slug, 'desktop', '#plates'),
-            selected: device === 'desktop',
-          },
-          {
-            label: 'Mobile',
-            value: 'mobile',
-            icon: 'device-mobile',
-            href: plateHref(basePath, current.page_type.slug, 'mobile', '#plates'),
-            selected: device === 'mobile',
-          },
-        ]}
-      />
-    )}
-  </div>
-
-  <div class="viewer__status">
-    <p class="viewer__what">
-      <span class="viewer__page">{current.page_type.name} page</span>
-    </p>
-    {shot?.is_placeholder ? (
-      <p class="viewer__state">
-        <Badge tone="caution" size="sm">
-          Layout preview
-        </Badge>
-        <span>
-          Drawn from the sections we expect on this page, with apps where their category usually
-          renders. Not a screenshot.
-        </span>
-      </p>
-    ) : (
-      shot?.captured_at && (
-        <p class="viewer__state">
-          <Badge tone="positive" size="sm" dot>
-            Captured
+    <Tabs items={tabs} label="Page" class="viewer__tabs" />
+    {views.map((v) => (
+      <p class:list={['viewer__state', `on-${v.on}`]}>
+        {v.shot?.is_placeholder ? (
+          <Badge tone="caution" size="sm">
+            Drawn layout, no photo yet
           </Badge>
-          <span class="mono num">{formatDate(shot.captured_at)}</span>
-        </p>
-      )
-    )}
+        ) : (
+          v.shot?.captured_at && <span>Photographed {formatDate(v.shot.captured_at)}</span>
+        )}
+        {current.url && (
+          <a class="viewer__live" href={current.url} target="_blank" rel="noopener">
+            Open the live page
+          </a>
+        )}
+      </p>
+    ))}
+    {hasBoth &&
+      views.map((v) => (
+        <Segmented
+          label="Screen size"
+          class={`viewer__device on-${v.on}`}
+          items={[
+            {
+              label: 'Desktop',
+              value: 'desktop',
+              icon: 'desktop',
+              href: plateHref(basePath, current.page_type.slug, 'desktop', '#plates'),
+              selected: v.device === 'desktop',
+            },
+            {
+              label: 'Phone',
+              value: 'mobile',
+              icon: 'device-mobile',
+              href: plateHref(basePath, current.page_type.slug, 'mobile', '#plates'),
+              selected: v.device === 'mobile',
+            },
+          ]}
+        />
+      ))}
   </div>
 
-  <Window url={address} class:list={['viewer__window', `viewer__window--${device}`]}>
-    {shot ? (
-      <FullPage
-        src={shot.image.src}
-        width={shot.width}
-        height={shot.height}
-        device={device}
-        alt={`${storeLabel}, ${current.page_type.name.toLowerCase()} page on ${deviceName}${shot.is_placeholder ? ' (layout preview, not a screenshot)' : ''}`}
-        sections={sections}
-        eager
-        bare
-        class="viewer__fp"
-      />
-    ) : (
-      <p class="viewer__missing">
-        No {deviceName} capture planned for the {current.page_type.name.toLowerCase()} page.
-      </p>
-    )}
-  </Window>
+  {views.map((v) => (
+    <div class:list={['viewer__view', `on-${v.on}`]}>
+      {v.shot ? (
+        <FullPage
+          src={v.shot.image.src}
+          width={v.shot.width}
+          height={v.shot.height}
+          device={v.device}
+          alt={`${storeLabel}, ${pageName} page on ${v.device}${v.shot.is_placeholder ? ' (layout preview, not a screenshot)' : ''}`}
+          sections={sectionsOf(v.shot)}
+          eager={v.on === 'all'}
+          poster
+          fold
+          class="viewer__fp"
+        />
+      ) : (
+        <p class="viewer__missing">
+          We do not have the {pageName} page on {v.device === 'desktop' ? 'a desktop' : 'a phone'}{' '}
+          yet.
+        </p>
+      )}
+    </div>
+  ))}
 </section>
 
 <style>
   .viewer {
+    --bar-h: 64px;
     min-width: 0;
-    scroll-margin-top: var(--header-h);
+    scroll-margin-top: 0;
+  }
+  /* The view made for this screen; a link to a section of the other one brings that one up. */
+  @media (max-width: 639px) {
+    .viewer:not(:has(.on-wide :target)) :global(.on-wide),
+    .viewer:has(.on-wide :target) :global(.on-phone) {
+      display: none;
+    }
+  }
+  @media (min-width: 640px) {
+    .viewer:not(:has(.on-phone :target)) :global(.on-phone),
+    .viewer:has(.on-phone :target) :global(.on-wide) {
+      display: none;
+    }
   }
   .viewer__bar {
-    position: sticky;
-    top: var(--header-h);
-    z-index: var(--z-sticky);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2) var(--space-4);
+    gap: 0 var(--space-6);
+    min-height: var(--bar-h);
     background: var(--bg);
-    box-shadow: inset 0 -1px 0 var(--line);
   }
   .viewer :global(.viewer__tabs) {
-    flex: 1 1 auto;
-    min-width: 0;
+    flex: none;
+    max-width: 100%;
     box-shadow: none;
+    mask-image: none;
   }
-  /* Small screens: tabs get the full row (they scroll sideways); the device switch sits with
-     the page meta under them. */
-  @media (max-width: 639px) {
+  .viewer :global(.viewer__tabs .tabs__item) {
+    height: var(--bar-h);
+    font-size: var(--text-body);
+  }
+  .viewer__state {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-4);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .viewer__live {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .viewer__live:hover {
+    color: var(--ink);
+    text-decoration-color: currentColor;
+  }
+  .viewer__missing {
+    padding-block: var(--space-10);
+    border-top: 1px solid var(--line);
+    color: var(--ink-3);
+  }
+
+  /* Phones: tabs and the screen switch share the first row, the date goes under them. The bar
+     scrolls away; the section row of the viewer takes its place under the header. */
+  @media (max-width: 1023px) {
+    .viewer {
+      --bar-h: 56px;
+    }
     .viewer__bar {
-      flex-wrap: nowrap;
-      margin-inline: calc(var(--page-gutter) * -1);
-      padding-inline: var(--page-gutter);
+      justify-content: space-between;
+      gap: 0 var(--space-3);
+      border-top: 1px solid var(--line);
+    }
+    .viewer__state {
+      order: 3;
+      flex: 1 0 100%;
+      justify-content: space-between;
     }
     .viewer :global(.viewer__tabs) {
       gap: var(--space-5);
     }
-    .viewer :global(.viewer__device .seg__item > span:not(.icon, .seg__count)) {
+    .viewer :global(.viewer__device) {
+      --seg-h: 46px;
+    }
+  }
+  @media (max-width: 479px) {
+    .viewer :global(.viewer__device .seg__item > span:not(.icon)) {
       position: absolute;
       width: 1px;
       height: 1px;
@@ -185,106 +256,41 @@ const address = current.url
       clip-path: inset(50%);
       white-space: nowrap;
     }
-  }
-
-  .viewer__status {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--space-2) var(--space-6);
-    padding-block: var(--space-4);
-  }
-  .viewer__what {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--space-1) var(--space-3);
-  }
-  .viewer__page {
-    color: var(--ink);
-    font-size: var(--text-h4);
-    font-weight: var(--weight-semibold);
-    letter-spacing: -0.01em;
-  }
-  .viewer__dims {
-    color: var(--ink-3);
-    font-size: var(--text-xs);
-  }
-  .viewer__state {
-    display: flex;
-    align-items: baseline;
-    gap: var(--space-2);
-    max-width: 560px;
-    color: var(--ink-3);
-    font-size: var(--text-sm);
-    line-height: 1.45;
-  }
-  .viewer__state :global(.badge) {
-    transform: translateY(-1px);
-  }
-
-  /* The capture inside the product window: rail on --surface, capture on --surface-2. */
-  .viewer :global(.viewer__fp .fp__stage) {
-    padding: var(--space-3);
-  }
-  .viewer :global(.viewer__fp .fp__rail) {
-    margin-inline: 0;
-    padding: var(--space-2);
-    background: var(--surface);
-    box-shadow: 0 1px 0 var(--line);
-  }
-  .viewer :global(.viewer__fp) {
-    gap: 0;
-  }
-  .viewer :global(.viewer__window--mobile .fp__stage) {
-    padding: var(--space-5) var(--space-4);
-  }
-  @media (min-width: 640px) {
-    .viewer :global(.viewer__fp .fp__stage) {
-      padding: var(--space-6);
+    .viewer :global(.viewer__device .seg__item) {
+      min-width: 44px;
     }
   }
   @media (min-width: 1024px) {
-    .viewer {
-      --rail-w: 204px;
+    .viewer__bar {
+      position: sticky;
+      top: var(--header-h);
+      z-index: var(--z-sticky);
+      margin-bottom: var(--space-4);
+      border-block: 1px solid var(--line);
+    }
+    .viewer__state {
+      flex: 1;
+      justify-content: flex-end;
     }
     .viewer :global(.viewer__fp) {
-      grid-template-columns: var(--rail-w) minmax(0, 1fr);
-      gap: 0;
-      background: linear-gradient(
-        to right,
-        var(--surface) var(--rail-w),
-        var(--line) var(--rail-w) calc(var(--rail-w) + 1px),
-        transparent calc(var(--rail-w) + 1px)
-      );
-    }
-    .viewer :global(.viewer__fp .fp__rail) {
-      top: calc(var(--header-h) + var(--space-4));
-      max-height: calc(100dvh - var(--header-h) - var(--space-8));
-      padding: var(--space-4) var(--space-2);
-      background: none;
-      box-shadow: none;
-    }
-    .viewer :global(.viewer__fp .fp__item[aria-current]) {
-      background: var(--surface-2);
-    }
-    .viewer :global(.viewer__fp .fp__stage) {
-      padding: var(--space-8);
-    }
-    .viewer :global(.viewer__window--mobile .fp__stage) {
-      padding: var(--space-10) var(--space-8);
+      --fp-offset: var(--bar-h);
     }
   }
-  @media (min-width: 1280px) {
-    .viewer {
-      --rail-w: 232px;
+  .viewer :global(.viewer__fp.fp--desktop) {
+    --fp-fold: 720px;
+  }
+  @media (min-width: 640px) {
+    .viewer :global(.viewer__fp.fp--desktop) {
+      --fp-fold: 1300px;
     }
   }
-
-  .viewer__missing {
-    padding: var(--space-16) var(--space-6);
-    color: var(--ink-3);
-    text-align: center;
+  /* A phone page keeps to the left, next to the section list it belongs to. */
+  @media (min-width: 1024px) {
+    .viewer :global(.viewer__fp.fp--mobile .fp__canvas) {
+      margin-inline: 0;
+    }
+    .viewer :global(.viewer__fp.fp--mobile .fp__stage) {
+      max-width: 430px;
+    }
   }
 </style>

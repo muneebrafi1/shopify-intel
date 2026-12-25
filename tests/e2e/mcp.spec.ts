@@ -90,8 +90,14 @@ test.describe('MCP server (/mcp)', () => {
     await prepare(page);
     await expectHealthyPage(page, '/developers');
     const mcp = page.locator('#mcp').locator('..');
-    await expect(mcp).toContainText('Read-only');
+    await expect(mcp).toContainText('read-only');
     await expect(mcp).toContainText('/mcp');
-    await expect(mcp.locator('.tools__row')).toHaveCount(23);
+    // The page lists exactly the tools the server offers.
+    const list = await page.request.post('/mcp', {
+      headers: { 'content-type': 'application/json', 'x-real-ip': '198.51.100.43' },
+      data: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+    });
+    const { result } = (await list.json()) as { result: { tools: { name: string }[] } };
+    await expect(mcp.locator('.tools__name')).toHaveText(result.tools.map((t) => t.name));
   });
 });

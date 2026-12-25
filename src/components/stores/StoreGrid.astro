@@ -1,0 +1,164 @@
+---
+/**
+ * Stores as a wall of their home pages, each with its theme as a swing tag, and paging. Paging is
+ * a cursor link that works without JS; with JS the next stores are added under these ones.
+ */
+import Button from '~/components/ui/Button.astro';
+import StoreCard from '~/components/domain/StoreCard.astro';
+import type { StoreListItem } from '~/server/api/v1/types';
+import { formatCount, pluralize } from '~/lib/format';
+import { storeThemeTag } from './query';
+
+interface Props {
+  items: StoreListItem[];
+  /** Stores before this page. */
+  offset?: number;
+  total: number;
+  nextHref?: string | null;
+  firstHref?: string | null;
+  /** Say what each store sells (leave out inside one industry). */
+  showCategory?: boolean;
+  /** Tag each store with its theme (leave out on a page about one theme). */
+  showTheme?: boolean;
+  /** Tiles to load right away; the first is the LCP image. */
+  eager?: number;
+  class?: string;
+}
+const {
+  items,
+  offset = 0,
+  total,
+  nextHref,
+  firstHref,
+  showCategory = false,
+  showTheme = true,
+  eager = 4,
+  class: className,
+} = Astro.props;
+const left = Math.max(0, total - offset - items.length);
+const step = Math.min(items.length, left);
+const meta = (s: StoreListItem) => {
+  const apps = s.app_count > 0 ? pluralize(s.app_count, 'app') : 'no apps detected';
+  return showCategory && s.category
+    ? `${s.category.name}, ${apps}`
+    : apps.charAt(0).toUpperCase() + apps.slice(1);
+};
+---
+
+<div class:list={['sgrid', className]} data-store-grid>
+  <div class="sgrid__list" data-store-grid-list>
+    {items.map((s, i) => (
+      <StoreCard
+        domain={s.domain}
+        name={s.display_name}
+        href={s.href}
+        shot={s.preview ? { ...s.preview.image, device: s.preview.device } : null}
+        theme={showTheme ? storeThemeTag(s) : null}
+        meta={meta(s)}
+        eager={i < eager}
+        priority={i === 0 && eager > 0}
+      />
+    ))}
+  </div>
+  {(nextHref || firstHref) && (
+    <div class="sgrid__foot" data-store-grid-foot>
+      {nextHref && step > 0 && (
+        <Button href={nextHref} variant="secondary" size="lg" rel="nofollow" data-grid-more>
+          Show {step} more
+        </Button>
+      )}
+      <p class="sgrid__range">
+        {firstHref ? (
+          <>
+            Stores {formatCount(offset + 1)} to {formatCount(offset + items.length)} of{' '}
+            {formatCount(total)}.{' '}
+            <a class="link" href={firstHref} rel="nofollow">
+              Back to the first page
+            </a>
+          </>
+        ) : (
+          <>
+            <span data-grid-shown>{formatCount(offset + items.length)}</span> of{' '}
+            {formatCount(total)} stores shown
+          </>
+        )}
+      </p>
+    </div>
+  )}
+</div>
+
+<script>
+  // Add the next stores under these ones; the link still works on its own.
+  document.querySelectorAll<HTMLElement>('[data-store-grid]').forEach((root) => {
+    root.addEventListener('click', async (event) => {
+      const link = (event.target as HTMLElement).closest<HTMLAnchorElement>('a[data-grid-more]');
+      if (!link || event.metaKey || event.ctrlKey || event.shiftKey) return;
+      event.preventDefault();
+      link.setAttribute('aria-busy', 'true');
+      try {
+        const res = await fetch(link.href, { headers: { Accept: 'text/html' } });
+        if (!res.ok) throw new Error(String(res.status));
+        const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+        const list = root.querySelector('[data-store-grid-list]');
+        const cards = doc.querySelectorAll('[data-store-grid] [data-store-grid-list] > *');
+        if (!list || cards.length === 0) throw new Error('no stores');
+        const added = [...cards].map((card) => document.importNode(card, true) as HTMLElement);
+        list.append(...added);
+        const shown = root.querySelector('[data-grid-shown]');
+        if (shown) shown.textContent = list.children.length.toLocaleString('en-US');
+        const next = doc.querySelector('[data-store-grid] a[data-grid-more]');
+        if (next) link.replaceWith(document.importNode(next, true));
+        else link.remove();
+        // Keyboard and screen reader users continue at the first new store.
+        added[0]?.querySelector<HTMLElement>('a')?.focus({ preventScroll: true });
+      } catch {
+        window.location.href = link.href;
+      }
+    });
+  });
+</script>
+
+<style>
+  .sgrid__list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8) var(--space-6);
+  }
+  @media (min-width: 560px) {
+    .sgrid__list {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-8) var(--space-5);
+    }
+  }
+  @media (min-width: 900px) {
+    .sgrid__list {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--space-10) var(--space-6);
+    }
+  }
+  @media (min-width: 1800px) {
+    .sgrid__list {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+  .sgrid__foot {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-3);
+    margin-top: var(--space-12);
+  }
+  .sgrid__range {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .sgrid__foot :global([aria-busy='true']) {
+    opacity: 0.6;
+    pointer-events: none;
+  }
+  @media (max-width: 559px) {
+    .sgrid__foot :global([data-grid-more]) {
+      width: 100%;
+    }
+  }
+</style>

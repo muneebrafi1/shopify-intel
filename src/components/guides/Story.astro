@@ -1,0 +1,103 @@
+---
+/**
+ * A guide on the front page: what it found as the headline, one line on what the guide covers,
+ * and a visual (slot) made from its own data. The whole block is one link.
+ */
+import { guideBySlug, guideHref } from './registry';
+
+interface Props {
+  slug: string;
+  /** The finding, as a sentence. */
+  finding: string;
+  size?: 'lg' | 'md';
+  /** Put the visual beside the text on wide screens. */
+  side?: boolean;
+  class?: string;
+}
+const { slug, finding, size = 'md', side = false, class: className } = Astro.props;
+const guide = guideBySlug(slug);
+---
+
+<article class:list={['story', `story--${size}`, { 'story--side': side }, className]}>
+  <div class="story__visual">
+    <slot />
+  </div>
+  <div class="story__text">
+    <h3>
+      <a href={guideHref(slug)} class="stretched-link">
+        {finding}
+      </a>
+    </h3>
+    <p>
+      <strong>{guide.title}.</strong> {guide.summary}
+    </p>
+  </div>
+</article>
+
+<style>
+  .story {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    min-width: 0;
+  }
+  /* The visual may hold links of its own (theme names); they stay under the block's link. */
+  .story__visual {
+    min-width: 0;
+  }
+  h3 {
+    font-size: var(--text-2xl);
+    font-stretch: var(--stretch-display);
+    font-weight: var(--weight-display);
+    letter-spacing: var(--tracking-display);
+    line-height: 1.08;
+  }
+  .story--lg h3 {
+    font-size: var(--text-display-md);
+    line-height: 1.02;
+  }
+  .story:hover h3 {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.12em;
+  }
+  .story:has(.stretched-link:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 6px;
+    border-radius: var(--radius-well);
+  }
+  .stretched-link:focus-visible {
+    outline: none;
+  }
+  p {
+    margin-top: var(--space-2);
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    line-height: 1.5;
+  }
+  p strong {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+  }
+  .story--lg p {
+    margin-top: var(--space-4);
+    font-size: var(--text-lead);
+  }
+  @media (max-width: 1023px) {
+    .story--side {
+      flex-direction: column-reverse;
+    }
+  }
+  @media (min-width: 1024px) {
+    .story--side {
+      display: grid;
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      gap: var(--space-16);
+      align-items: center;
+    }
+    .story--side .story__visual {
+      order: 2;
+    }
+  }
+</style>

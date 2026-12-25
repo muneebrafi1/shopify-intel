@@ -1,0 +1,132 @@
+---
+/**
+ * Real pieces of real pages, cut out at their own shape: a tall buy box, a wide header, a row of
+ * collections, a band of reviews. Each leads to every example of that section type.
+ */
+import SectionCut, { type SectionExample } from './SectionCut.astro';
+
+interface Props {
+  items: SectionExample[];
+  more: { name: string; href: string; count: string }[];
+}
+const { items, more } = Astro.props;
+---
+
+<section class="sec" aria-labelledby="sec-title">
+  <div class="sec__head">
+    <h2 class="display-md" id="sec-title">
+      Building one section? See how others did it
+    </h2>
+    <p class="sec__lead">
+      Every page we capture is cut into its sections, so you can compare just the part you are
+      working on.
+    </p>
+  </div>
+  <div class="sec__grid">
+    <div class="sec__side">
+      {items.slice(0, 1).map((s) => (
+        <SectionCut {...s} tall />
+      ))}
+      {more.length > 0 && (
+        <div class="sec__more">
+          <h3 class="h4">More sections</h3>
+          <ul>
+            {more.map((m) => (
+              <li>
+                <a href={m.href}>{m.name}</a>
+                <span>{m.count}</span>
+              </li>
+            ))}
+          </ul>
+          <a class="link sec__all" href="/sections">
+            All section types
+          </a>
+        </div>
+      )}
+    </div>
+    <div class="sec__main">
+      {items.slice(1).map((s) => (
+        <SectionCut {...s} />
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .sec__lead {
+    max-width: 44em;
+    margin-top: var(--space-3);
+    color: var(--ink-2);
+    font-size: var(--text-lead);
+    line-height: 1.55;
+  }
+  .sec__grid,
+  .sec__side,
+  .sec__main {
+    display: grid;
+    gap: var(--space-10);
+    align-content: start;
+  }
+  .sec__grid {
+    margin-top: var(--space-8);
+  }
+  .sec__more ul {
+    margin-top: var(--space-2);
+  }
+  .sec__more li {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    min-height: 44px;
+    border-top: 1px solid var(--line);
+  }
+  .sec__more li a {
+    font-weight: var(--weight-strong);
+  }
+  .sec__more li a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+  .sec__more li:hover a {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .sec__more li span {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .sec__all {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-top: var(--space-1);
+    font-weight: var(--weight-strong);
+  }
+  /* On phones the short list closes the block instead of splitting it. */
+  @media (max-width: 767px) {
+    .sec__side {
+      display: contents;
+    }
+    .sec__more {
+      order: 3;
+    }
+    .sec__main {
+      order: 2;
+    }
+  }
+  @media (min-width: 768px) {
+    .sec__grid {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      gap: var(--space-8);
+      margin-top: var(--space-10);
+    }
+  }
+  @media (min-width: 1180px) {
+    .sec__grid {
+      grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+    }
+  }
+</style>

@@ -6,6 +6,7 @@ import { getAlternatives, getComparison, listAlternatives } from '../../../repo/
 import {
   getScreenshot,
   getSectionDetail,
+  getSectionTypeDetail,
   listSectionTypes,
   listSections,
   listSectionsByApps,
@@ -29,12 +30,15 @@ import { GetTeardownInput, ListTeardownsOutput, TeardownDetailSchema } from '../
 import {
   GetScreenshotInput,
   GetSectionInput,
+  GetSectionTypeInput,
+  ListSectionTypesInput,
   ListSectionTypesOutput,
   ListSectionsByAppsInput,
   ListSectionsByAppsOutput,
   ListSectionsInput,
   ListSectionsOutput,
   SectionDetailSchema,
+  SectionTypeDetailSchema,
 } from '../schemas/sections.ts';
 
 export const listSectionsEndpoint = defineEndpoint({
@@ -78,9 +82,26 @@ export const listSectionTypesEndpoint = defineEndpoint({
   summary: 'Section types with counts',
   tags: ['Sections'],
   cache: 'public',
-  input: z.object({}),
+  input: ListSectionTypesInput,
   output: ListSectionTypesOutput,
-  handler: async (_input, ctx) => ({ data: await listSectionTypes(ctx) }),
+  handler: async (input, ctx) => ({ data: await listSectionTypes(ctx, input.examples) }),
+});
+
+export const getSectionTypeEndpoint = defineEndpoint({
+  id: 'getSectionType',
+  method: 'GET',
+  path: '/section-types/{type}',
+  summary: 'What our captures show about a section type',
+  description:
+    'Heights per device, how many captured pages have it, its usual place on the page and the sections around it. 404 for a type we have not captured.',
+  tags: ['Sections'],
+  cache: 'public',
+  input: GetSectionTypeInput,
+  output: SectionTypeDetailSchema,
+  handler: async (input, ctx) => {
+    const data = await getSectionTypeDetail(ctx, input.type);
+    return { data, canonical: data.section_type.href };
+  },
 });
 
 export const getSectionEndpoint = defineEndpoint({

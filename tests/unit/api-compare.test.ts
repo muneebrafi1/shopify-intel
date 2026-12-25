@@ -154,3 +154,67 @@ describe('alternatives', () => {
     expect(data.themes.find((t) => t.theme.slug === 'dawn')).toBeDefined();
   });
 });
+
+describe('facts a comparison is decided on', () => {
+  it('says what kind of price each listing shows', async () => {
+    const { data } = await api.getComparison({ pair: 'judgeme-vs-yotpo' });
+    expect(data.price_models).toEqual({ a: 'freemium', b: 'freemium' });
+    const attentive = await api.getComparison({ pair: 'attentive-vs-klaviyo' });
+    expect(attentive.data.price_models).toEqual({ a: 'install', b: 'freemium' });
+    const themes = await api.getComparison({ pair: 'dawn-vs-horizon' });
+    expect(themes.data.price_models).toBeNull();
+    expect(themes.data.topics).toBeNull();
+  });
+
+  it('names topics only one listing uses, and stays silent without a feature list', async () => {
+    const { data } = await api.getComparison({ pair: 'judgeme-vs-yotpo' });
+    expect(data.topics?.a).toContain('referrals');
+    expect(data.topics?.b).toContain('Google Seller Ratings');
+    expect(data.topics?.a.some((t) => data.topics?.b.includes(t))).toBe(false);
+    // Zendesk's listing has no feature list in our data.
+    const zendesk = await api.getComparison({ pair: 'helpdesk-vs-zendesk' });
+    expect(zendesk.data.topics).toBeNull();
+  });
+
+  it('splits hand-picked stores by industry for apps and themes', async () => {
+    for (const pair of ['judgeme-vs-yotpo', 'dawn-vs-prestige']) {
+      const { data } = await api.getComparison({ pair });
+      const items = data.apps ? [data.apps.a.app, data.apps.b.app] : [];
+      expect(data.industries.length).toBeGreaterThan(5);
+      expect(data.curated.a).toBeGreaterThan(0);
+      if (items[0]) expect(data.curated.a).toBeLessThanOrEqual(items[0].usage.stores);
+      for (const row of data.industries) {
+        expect(row.a).toBeLessThanOrEqual(row.stores);
+        expect(row.b).toBeLessThanOrEqual(row.stores);
+        expect(row.industry.href).toBe(`/stores/category/${row.industry.slug}`);
+      }
+      const sum = data.industries.reduce((n, r) => n + r.a, 0);
+      expect(sum).toBeLessThanOrEqual(data.curated.a);
+    }
+  });
+
+  it('lists what else each side’s stores run, without the pair itself', async () => {
+    const { data } = await api.getComparison({ pair: 'judgeme-vs-yotpo' });
+    const slugs = data.stack.map((s) => s.app.slug);
+    expect(slugs).toContain('klaviyo');
+    expect(slugs).not.toContain('judgeme');
+    expect(slugs).not.toContain('yotpo');
+    const klaviyo = data.stack.find((s) => s.app.slug === 'klaviyo');
+    const listed = data.apps?.a.co_installed.find((c) => c.app.slug === 'klaviyo');
+    expect(klaviyo?.a_stores).toBe(listed?.stores);
+  });
+
+  it('gives each alternative its price model, App Store category and own topics', async () => {
+    const { data } = await api.getAlternatives({ slug: 'klaviyo' });
+    expect(data.original).toMatchObject({
+      price_model: 'freemium',
+      listed_under: 'Email marketing',
+    });
+    const forms = data.items.find((i) => i.app?.slug === 'shopify-forms');
+    expect(forms).toMatchObject({ price_model: 'free', listed_under: 'Email marketing' });
+    const themes = await api.getAlternatives({ slug: 'dawn' });
+    const horizon = themes.data.items.find((i) => i.theme?.slug === 'horizon');
+    expect(horizon?.only_here).toContain('Slide-out cart');
+    expect(horizon?.price_model).toBeNull();
+  });
+});

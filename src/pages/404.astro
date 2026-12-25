@@ -1,223 +1,32 @@
 ---
-/** Not found: what happened, a search box and the main ways back in. No data calls. */
+/** Not found. When the address contains a store's domain, offers to check that store. */
 import BaseLayout from '~/layouts/BaseLayout.astro';
-import Button from '~/components/ui/Button.astro';
-import Icon from '~/components/ui/Icon.astro';
-import type { IconName } from '~/components/ui/icons';
+import DeadEnd from '~/components/static/DeadEnd.astro';
+import { normalizeDomain } from '~/server/lib/slug';
 
 Astro.response.status = 404;
 Astro.response.headers.set('Cache-Control', 'no-store');
 
-const WAYS: { href: string; label: string; icon: IconName }[] = [
-  { href: '/stores', label: 'Stores', icon: 'storefront' },
-  {
-    href: '/themes',
-    label: 'Themes',
-    icon: 'paint-brush',
-  },
-  { href: '/apps', label: 'Apps', icon: 'puzzle-piece' },
-  {
-    href: '/sections',
-    label: 'Sections',
-    icon: 'stack',
-  },
-  { href: '/teardowns', label: 'Teardowns', icon: 'article' },
-  { href: '/compare', label: 'Compare', icon: 'scales' },
-];
+// Pages that find nothing rewrite to this one; originPathname is what the visitor opened.
+let last = '';
+try {
+  last = decodeURIComponent((Astro.originPathname ?? Astro.url.pathname).split('/').pop() ?? '');
+} catch {
+  /* A malformed escape: no store address in it. */
+}
+const looksLikeStore = /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,24}$/i.test(last);
+const isFile = /\.(html?|php|aspx?|jsp|css|js|json|xml|txt|png|jpe?g|webp|svg|ico|pdf|zip)$/i;
+const store = looksLikeStore && !isFile.test(last) ? normalizeDomain(last) : null;
 ---
 
-<BaseLayout title="Page not found" description="This page isn’t here." noindex>
-  <div class="nf container">
-    <div class="nf__intro">
-      <h1 class="display-md nf__title">This page isn’t here.</h1>
-
-      <form class="nf__search" action="/search" method="get" role="search" data-nf-search>
-        <label class="visually-hidden" for="nf-q">
-          Search stores, themes, apps and sections
-        </label>
-        <span class="nf__field">
-          <Icon name="magnifying-glass" size={18} />
-          <input
-            id="nf-q"
-            name="q"
-            type="search"
-            placeholder="Search stores, themes, apps"
-            autocomplete="off"
-          />
-        </span>
-        <Button type="submit" variant="primary" size="lg">
-          Search
-        </Button>
-      </form>
-    </div>
-
-    <nav class="nf__ways" aria-label="Start from">
-      <ul>
-        {WAYS.map((w) => (
-          <li>
-            <a href={w.href} class="nf__way">
-              <Icon name={w.icon} size={20} class="nf__icon" />
-              <span class="nf__label">{w.label}</span>
-              <Icon name="arrow-right" size={16} class="nf__arrow" />
-            </a>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  </div>
+<BaseLayout title="Page not found" description="We can’t find that page." noindex>
+  <DeadEnd
+    title={store ? 'We don’t list that store' : 'We can’t find that page'}
+    text={
+      store
+        ? 'But we can still check it for you, right now.'
+        : 'The address may be old or mistyped. Search for what you wanted, or start from one of the pages below.'
+    }
+    store={store}
+  />
 </BaseLayout>
-
-<script>
-  // On desktop, the field opens the command palette (same as the header and home search).
-  const form = document.querySelector<HTMLFormElement>('[data-nf-search]');
-  const input = form?.querySelector<HTMLInputElement>('input');
-  const open = (q: string) =>
-    !document.dispatchEvent(new CustomEvent('palette:open', { cancelable: true, detail: { q } }));
-  input?.addEventListener('pointerdown', (e) => {
-    if (window.matchMedia('(min-width: 640px)').matches && open(input.value)) e.preventDefault();
-  });
-  input?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === 'Escape') return;
-    if (window.matchMedia('(min-width: 640px)').matches && open(input.value)) e.preventDefault();
-  });
-</script>
-
-<style>
-  .nf {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-10);
-    min-height: calc(100dvh - var(--header-h) - 14rem);
-    align-content: center;
-    padding-block: var(--space-12) var(--section-y);
-  }
-  .nf__intro {
-    min-width: 0;
-    max-width: 560px;
-  }
-  .nf__title {
-    margin-top: 0;
-  }
-
-  .nf__search {
-    display: flex;
-    gap: var(--space-2);
-    margin-top: var(--space-8);
-  }
-  .nf__field {
-    display: flex;
-    flex: 1;
-    align-items: center;
-    gap: var(--space-2);
-    min-width: 0;
-    height: 44px;
-    padding: 0 var(--space-3);
-    border-radius: var(--radius-control);
-    background: var(--surface);
-    box-shadow:
-      inset 0 0 0 1px var(--line-strong),
-      var(--shadow-xs);
-    color: var(--ink-3);
-    transition: box-shadow var(--dur-fast) var(--ease-out);
-  }
-  .nf__field:focus-within {
-    box-shadow:
-      inset 0 0 0 1px var(--ink),
-      0 0 0 3px var(--accent-wash);
-  }
-  .nf__search input {
-    flex: 1;
-    min-width: 0;
-    height: 100%;
-    border: 0;
-    background: none;
-    color: var(--ink);
-    font-size: var(--text-body);
-  }
-  .nf__search input:focus-visible {
-    outline: none;
-    box-shadow: none;
-  }
-  .nf__search input::placeholder {
-    color: var(--ink-3);
-  }
-  .nf__ways ul {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-3);
-  }
-  .nf__way {
-    position: relative;
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
-    gap: var(--space-3);
-    min-height: 56px;
-    padding: var(--space-3) var(--space-4);
-    border-radius: var(--radius-card);
-    background: var(--surface);
-    box-shadow:
-      inset 0 0 0 1px var(--line),
-      var(--shadow-xs),
-      var(--highlight);
-    transition:
-      box-shadow var(--dur-base) var(--ease-out),
-      transform var(--dur-base) var(--ease-out);
-  }
-  .nf__way:hover {
-    box-shadow:
-      inset 0 0 0 1px var(--line-strong),
-      var(--shadow-md),
-      var(--highlight);
-    transform: translateY(-2px);
-  }
-  .nf__way:active {
-    transform: translateY(0) scale(0.99);
-  }
-  .nf__way:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
-  }
-  .nf__way :global(.nf__icon) {
-    color: var(--ink-2);
-  }
-  .nf__label {
-    color: var(--ink);
-    font-size: var(--text-ui);
-    font-weight: var(--weight-semibold);
-  }
-  .nf__way :global(.nf__arrow) {
-    color: var(--ink-3);
-    transition: transform var(--dur-base) var(--ease-out);
-  }
-  .nf__way:hover :global(.nf__arrow) {
-    color: var(--ink);
-    transform: translateX(2px);
-  }
-
-  @media (min-width: 640px) {
-    .nf__ways ul {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-  @media (min-width: 1024px) {
-    .nf {
-      grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-      gap: var(--space-16);
-      align-items: center;
-    }
-    .nf__ways ul {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .nf__way,
-    .nf__way :global(.nf__arrow) {
-      transition: none;
-    }
-    .nf__way:hover,
-    .nf__way:active {
-      transform: none;
-    }
-  }
-</style>

@@ -1,0 +1,122 @@
+---
+/**
+ * A wall of section crops in justified rows (see wall.ts): every crop keeps its own shape, a row
+ * shares one height and fills the width. Below 640px desktop crops take the full width and phone
+ * crops sit two by two.
+ *
+ *   <SectionWall sections={items} label="page" eager={4} />
+ */
+import CropCard from './CropCard.astro';
+import { isStrip, packRows, shownRatio } from './wall';
+import type { SectionCard } from '~/server/api/v1/types';
+
+interface Props {
+  sections: readonly SectionCard[];
+  /** What a card says about its section: its type (mixed walls) or its page (one type). */
+  label?: 'type' | 'page';
+  /** Say which device a crop is from (off when they are all from one). */
+  sayDevice?: boolean;
+  /** Load the first n crops at once. */
+  eager?: number;
+  /** Heading level of the store names. */
+  level?: 2 | 3 | 4;
+  class?: string;
+  [key: `data-${string}`]: string | boolean | undefined;
+}
+const {
+  sections,
+  label = 'type',
+  sayDevice = true,
+  eager = 0,
+  level = 3,
+  class: className,
+  ...rest
+} = Astro.props;
+const rows = packRows(sections);
+let n = 0;
+const placed = rows.map((row) => ({
+  ...row,
+  items: row.items.map((section) => ({ section, i: n++ })),
+}));
+---
+
+<div class:list={['wall', className]} {...rest}>
+  {placed.map((row) => (
+    <div class="wall__row">
+      {row.items.map(({ section, i }) => (
+        <div
+          class:list={[
+            'wall__item',
+            `wall__item--${section.device}`,
+            { 'wall__item--strip': isStrip(section) },
+          ]}
+          style={`--ar:${shownRatio(section).toFixed(4)}`}
+        >
+          <CropCard
+            section={section}
+            label={label}
+            sayDevice={sayDevice}
+            level={level}
+            eager={i < eager}
+            priority={i === 0 && eager > 0}
+          />
+        </div>
+      ))}
+      {row.rest > 0 && (
+        <span class="wall__rest" aria-hidden="true" style={`--ar:${row.rest.toFixed(4)}`} />
+      )}
+    </div>
+  ))}
+</div>
+
+<style>
+  .wall {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-6) var(--space-3);
+  }
+  /* Phones: rows dissolve. Desktop crops span the screen, phone crops pair up. */
+  .wall__row {
+    display: contents;
+  }
+  .wall__item {
+    flex: 0 0 100%;
+    min-width: 0;
+  }
+  .wall__item--mobile {
+    flex-basis: calc(50% - var(--space-3) / 2);
+  }
+  .wall__item--mobile.wall__item--strip {
+    flex-basis: 100%;
+  }
+  .wall__rest {
+    display: none;
+  }
+  @media (min-width: 640px) {
+    .wall {
+      flex-direction: column;
+      flex-wrap: nowrap;
+      gap: var(--space-8);
+    }
+    .wall__row {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--space-4);
+    }
+    .wall__item,
+    .wall__item--mobile,
+    .wall__item--mobile.wall__item--strip,
+    .wall__rest {
+      display: block;
+      flex: var(--ar) 1 0;
+    }
+  }
+  @media (min-width: 1024px) {
+    .wall {
+      gap: var(--space-10);
+    }
+    .wall__row {
+      gap: var(--space-6);
+    }
+  }
+</style>

@@ -1,47 +1,38 @@
 ---
 /**
- * "Find a comparison": one product control with two fields and a Compare button. It GETs
- * /compare?a=&b=; the index page redirects curated pairs to /compare/<a>-vs-<b> and explains
- * plainly when a pair has no comparison page.
+ * "Compare [this] with [that]": two text fields and a button. It GETs /compare?a=&b=; the index
+ * page turns names or slugs into a pair and redirects, or says kindly that there is no page.
  *
- * Without JS each field is a native <select> (works everywhere). With JS each select is
- * replaced by a searchable combobox (ARIA 1.2 pattern) that stays in sync with it: type to
- * filter, arrows + Enter to pick. Once one side is chosen, the other lists the curated
- * partners first ("Compared with Klaviyo") and only offers the same kind (apps or themes).
+ * Without JS the fields share one <datalist>, so the browser suggests names. With JS they become
+ * comboboxes (ARIA 1.2) reading that same list: the second field starts with the ones we have
+ * compared with the first, and the line under the form links straight to those comparisons.
  */
 import Button from '~/components/ui/Button.astro';
 import Icon from '~/components/ui/Icon.astro';
-import AppIcon from '~/components/ui/AppIcon.astro';
 
 export interface PickerOption {
-  value: string;
-  label: string;
+  slug: string;
+  name: string;
   kind: 'app' | 'theme';
   icon?: string | null;
-  /** Category (apps) or vendor (themes). */
-  meta?: string | null;
+  /** "Reviews", or "Theme by Maestrooo". */
+  meta: string;
 }
-export interface PickerGroup {
-  label: string;
-  options: PickerOption[];
-}
-
 interface Props {
-  groups: PickerGroup[];
+  /** Most used first: that is the order of the suggestions. */
+  options: PickerOption[];
   /** Curated pairs: slug → slugs it has a comparison page with. */
   pairs: Record<string, string[]>;
-  a?: string | null;
-  b?: string | null;
+  a?: string;
+  b?: string;
   error?: string | null;
   class?: string;
 }
-const { groups, pairs, a, b, error, class: className } = Astro.props;
-const all = groups.flatMap((g) => g.options);
-const find = (v?: string | null) => (v ? (all.find((o) => o.value === v) ?? null) : null);
-const sides = [
-  { name: 'a', label: 'Compare', placeholder: 'Search apps and themes', value: find(a) },
-  { name: 'b', label: 'With', placeholder: 'Pick the other one', value: find(b) },
-] as const;
+const { options, pairs, a = '', b = '', error, class: className } = Astro.props;
+const fields = [
+  { name: 'a', label: 'Compare', placeholder: 'Judge.me', value: a },
+  { name: 'b', label: 'With', placeholder: 'Yotpo Reviews', value: b },
+];
 ---
 
 <form
@@ -54,103 +45,76 @@ const sides = [
   data-pairs={JSON.stringify(pairs)}
 >
   <div class="picker__bar">
-    {sides.map((s, i) => (
-      <>
-        {i === 1 && (
-          <span class="picker__vs" aria-hidden="true">
-            vs
-          </span>
-        )}
-        <div class:list={['picker__field', `picker__field--${s.name}`]} data-picker-field>
-          <label class="picker__label" for={`picker-${s.name}`}>
-            {s.label}
-          </label>
-          <div class="picker__control">
-            <span class:list={['picker__lead', { 'has-mark': !!s.value }]} data-picker-lead>
-              <span class="picker__lead-search">
-                <Icon name="magnifying-glass" size={16} />
-              </span>
-              {s.value && (
-                <AppIcon
-                  src={s.value.icon ?? null}
-                  name={s.value.label}
-                  size={22}
-                  class="picker__lead-mark"
-                />
-              )}
-            </span>
-            <select
-              id={`picker-${s.name}`}
-              name={s.name}
-              class="picker__select"
-              required
-              data-placeholder={s.placeholder}
-            >
-              <option value="" selected={!s.value}>
-                {i === 0 ? 'Choose an app or theme' : 'Compare with…'}
-              </option>
-              {groups.map((g) => (
-                <optgroup label={g.label}>
-                  {g.options.map((o) => (
-                    <option
-                      value={o.value}
-                      data-kind={o.kind}
-                      data-icon={o.icon ?? undefined}
-                      data-meta={o.meta ?? undefined}
-                      selected={o.value === s.value?.value}
-                    >
-                      {o.label}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-            <span class="picker__caret" aria-hidden="true">
-              <Icon name="caret-up-down" size={14} />
-            </span>
-          </div>
-        </div>
-      </>
+    {fields.map((f) => (
+      <div class="picker__field" data-picker-field>
+        <label for={`picker-${f.name}`}>{f.label}</label>
+        <input
+          id={`picker-${f.name}`}
+          name={f.name}
+          type="text"
+          list="picker-options"
+          value={f.value}
+          placeholder={f.placeholder}
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          required
+          maxlength="100"
+          aria-describedby={error ? 'picker-error' : undefined}
+        />
+      </div>
     ))}
-    <div class="picker__go">
-      <Button type="submit" variant="primary" size="lg" arrow class="picker__submit">
-        Compare
-      </Button>
-    </div>
+    <Button type="submit" variant="accent" size="lg" class="picker__submit">
+      Compare
+    </Button>
   </div>
-  {error ? (
-    <p class="picker__msg picker__msg--error" id="picker-error" role="alert">
+  {error && (
+    <p class="picker__error" id="picker-error" role="alert">
       <Icon name="warning" size={16} />
-      <span>{error}</span>
+      {error}
     </p>
-  ) : null}
+  )}
+  <p class="picker__next" data-picker-next aria-live="polite" hidden></p>
+  <datalist id="picker-options">
+    {options.map((o) => (
+      <option
+        value={o.name}
+        label={o.meta}
+        data-slug={o.slug}
+        data-kind={o.kind}
+        data-icon={o.icon ?? undefined}
+      />
+    ))}
+  </datalist>
 </form>
 
 <script>
   interface Opt {
-    value: string;
-    label: string;
+    slug: string;
+    name: string;
     kind: string;
     icon: string;
     meta: string;
-    group: string;
-    el: HTMLOptionElement;
   }
-  const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const norm = (s: string) =>
+    s
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+  const LIMIT = 40;
 
-  function mark(o: Pick<Opt, 'label' | 'icon'>, size = 22) {
+  function mark(o: Opt) {
     const box = document.createElement('span');
     box.className = 'picker__mark';
-    box.style.setProperty('--s', `${size}px`);
-    const initial = document.createElement('span');
-    initial.textContent = o.label.trim().charAt(0).toUpperCase();
-    box.appendChild(initial);
+    box.setAttribute('aria-hidden', 'true');
+    box.textContent = o.name.charAt(0).toUpperCase();
     if (o.icon) {
       const img = document.createElement('img');
       img.src = o.icon;
       img.alt = '';
-      img.width = size;
-      img.height = size;
+      img.width = 24;
+      img.height = 24;
       img.loading = 'lazy';
       img.referrerPolicy = 'no-referrer';
       img.addEventListener('error', () => img.remove());
@@ -159,95 +123,77 @@ const sides = [
     return box;
   }
 
-  document.querySelectorAll<HTMLFormElement>('form[data-picker]').forEach((form, formIndex) => {
-    let pairs: Record<string, string[]> = {};
-    try {
-      pairs = JSON.parse(form.dataset.pairs ?? '{}');
-    } catch {
-      /* no partner hints */
-    }
+  document.querySelectorAll<HTMLFormElement>('form[data-picker]').forEach((form) => {
+    const source = form.querySelector('datalist');
+    const next = form.querySelector<HTMLElement>('[data-picker-next]');
     const fields = Array.from(form.querySelectorAll<HTMLElement>('[data-picker-field]'));
-    const selects = fields.map((f) => f.querySelector('select')!);
-    if (selects.length !== 2) return;
+    if (!source || !next || fields.length !== 2) return;
+    const pairs: Record<string, string[]> = JSON.parse(form.dataset.pairs ?? '{}');
+    const opts: Opt[] = Array.from(source.options).map((o) => ({
+      slug: o.dataset.slug ?? '',
+      name: o.value,
+      kind: o.dataset.kind ?? '',
+      icon: o.dataset.icon ?? '',
+      meta: o.label,
+    }));
+    const bySlug = new Map(opts.map((o) => [o.slug, o]));
+    const find = (text: string) => {
+      const q = norm(text);
+      return q ? (opts.find((o) => norm(o.name) === q || o.slug === q) ?? null) : null;
+    };
+    const inputs = fields.map((f) => f.querySelector('input')!);
+    const chosen: Array<Opt | null> = inputs.map((i) => find(i.value));
 
-    const kindOf = (sel: HTMLSelectElement) => sel.selectedOptions[0]?.dataset.kind ?? '';
-    const limit = (from: HTMLSelectElement, to: HTMLSelectElement) => {
-      const kind = kindOf(from);
-      to.querySelectorAll<HTMLOptionElement>('option[data-kind]').forEach((o) => {
-        o.disabled =
-          (!!kind && o.dataset.kind !== kind) || (o.value === from.value && !!from.value);
+    /** Direct links to the comparisons that exist for whatever is picked. */
+    const suggest = () => {
+      const one = chosen[0] ?? chosen[1];
+      next.replaceChildren();
+      next.hidden = !one || (!!chosen[0] && !!chosen[1]);
+      if (!one || next.hidden) return;
+      const partners = (pairs[one.slug] ?? []).flatMap((s) => bySlug.get(s) ?? []);
+      const link = (href: string, text: string) => {
+        const a = document.createElement('a');
+        a.href = href;
+        a.textContent = text;
+        return a;
+      };
+      if (partners.length === 0) {
+        next.append(
+          `We have no comparison with ${one.name} yet. `,
+          link(`/alternatives/${one.slug}`, `See alternatives to ${one.name}`),
+        );
+        return;
+      }
+      next.append(`Compare ${one.name} with `);
+      partners.forEach((p, i) => {
+        const [x, y] = [one.slug, p.slug].sort() as [string, string];
+        next.append(link(`/compare/${x}-vs-${y}`, p.name), i < partners.length - 1 ? ', ' : '');
       });
     };
-    const sync = () => {
-      limit(selects[0]!, selects[1]!);
-      limit(selects[1]!, selects[0]!);
-    };
-    selects.forEach((s) => s.addEventListener('change', sync));
-    sync();
 
-    const inputs: HTMLInputElement[] = [];
     fields.forEach((field, i) => {
-      const select = selects[i]!;
-      const other = selects[1 - i]!;
-      const lead = field.querySelector<HTMLElement>('[data-picker-lead]')!;
-      const label = field.querySelector<HTMLLabelElement>('label')!;
-      const opts: Opt[] = Array.from(select.options)
-        .filter((o) => o.value)
-        .map((o) => ({
-          value: o.value,
-          label: o.textContent?.trim() ?? o.value,
-          kind: o.dataset.kind ?? '',
-          icon: o.dataset.icon ?? '',
-          meta: o.dataset.meta ?? '',
-          group: (o.parentElement as HTMLOptGroupElement | null)?.label ?? '',
-          el: o,
-        }));
-      const byValue = new Map(opts.map((o) => [o.value, o]));
-      const id = `picker-${formIndex}-${i}`;
-
-      const input = document.createElement('input');
-      input.type = 'text';
-      input.id = `${select.id}-search`;
-      input.className = 'picker__input';
+      const input = inputs[i]!;
+      const list = document.createElement('ul');
+      list.id = `${input.id}-list`;
+      list.className = 'picker__list';
+      list.setAttribute('role', 'listbox');
+      list.setAttribute('aria-label', field.querySelector('label')?.textContent ?? '');
+      list.hidden = true;
+      field.appendChild(list);
+      input.removeAttribute('list');
       input.setAttribute('role', 'combobox');
       input.setAttribute('aria-autocomplete', 'list');
       input.setAttribute('aria-expanded', 'false');
-      input.setAttribute('aria-controls', `${id}-list`);
-      input.autocomplete = 'off';
-      input.spellcheck = false;
-      input.placeholder = select.dataset.placeholder ?? '';
-      const list = document.createElement('ul');
-      list.id = `${id}-list`;
-      list.className = 'picker__list';
-      list.setAttribute('role', 'listbox');
-      list.setAttribute('aria-label', label.textContent?.trim() ?? 'Options');
-      list.hidden = true;
-
-      select.parentNode!.insertBefore(input, select.nextSibling);
-      field.appendChild(list);
-      select.tabIndex = -1;
-      select.setAttribute('aria-hidden', 'true');
-      select.classList.add('is-replaced');
-      label.htmlFor = input.id;
-      inputs.push(input);
+      input.setAttribute('aria-controls', list.id);
 
       let shown: Opt[] = [];
       let active = -1;
-      const current = () => byValue.get(select.value) ?? null;
-      const paintLead = () => {
-        const c = current();
-        lead.querySelectorAll(':scope > :not(.picker__lead-search)').forEach((n) => n.remove());
-        if (c) lead.appendChild(mark(c));
-        lead.classList.toggle('has-mark', !!c);
-      };
-      const reset = () => {
-        input.value = current()?.label ?? '';
-        paintLead();
-      };
-
       const setActive = (n: number) => {
         const items = list.querySelectorAll<HTMLElement>('[role="option"]');
-        items.forEach((el, k) => el.classList.toggle('is-active', k === n));
+        items.forEach((el, k) => {
+          el.classList.toggle('is-active', k === n);
+          el.setAttribute('aria-selected', String(k === n));
+        });
         active = n;
         const el = items[n];
         if (el) {
@@ -255,101 +201,70 @@ const sides = [
           el.scrollIntoView({ block: 'nearest' });
         } else input.removeAttribute('aria-activedescendant');
       };
-
-      const render = (query: string) => {
-        const q = norm(query.trim());
-        const otherOpt = other.value ? other.selectedOptions[0] : null;
-        const partners = new Set(otherOpt ? (pairs[otherOpt.value] ?? []) : []);
-        const match = (o: Opt) =>
-          !o.el.disabled && (!q || norm(o.label).includes(q) || norm(o.meta).includes(q));
-        const groups: Array<{ label: string; items: Opt[] }> = [];
-        if (otherOpt) {
-          const name = otherOpt.textContent?.trim() ?? '';
-          const ok = opts.filter(match);
-          const with_ = ok.filter((o) => partners.has(o.value));
-          const rest = ok.filter((o) => !partners.has(o.value));
-          if (with_.length) groups.push({ label: `Compared with ${name}`, items: with_ });
-          if (rest.length)
-            groups.push({
-              label: with_.length
-                ? 'No comparison page with it'
-                : `No comparison page with ${name}`,
-              items: rest,
-            });
-        } else {
-          for (const o of opts.filter(match)) {
-            const g = groups.at(-1);
-            if (g && g.label === o.group) g.items.push(o);
-            else groups.push({ label: o.group, items: [o] });
-          }
-        }
-        list.replaceChildren();
-        shown = [];
-        let n = 0;
-        for (const g of groups) {
-          const head = document.createElement('li');
-          head.className = 'picker__group';
-          head.setAttribute('role', 'presentation');
-          head.textContent = g.label;
-          list.appendChild(head);
-          for (const o of g.items) {
-            const li = document.createElement('li');
-            li.id = `${id}-o${n++}`;
-            li.className = 'picker__opt';
-            li.setAttribute('role', 'option');
-            li.setAttribute('aria-selected', String(o.value === select.value));
-            li.dataset.value = o.value;
-            li.appendChild(mark(o, 24));
-            const text = document.createElement('span');
-            text.className = 'picker__opt-text';
-            const name = document.createElement('span');
-            name.className = 'picker__opt-name';
-            name.textContent = o.label;
-            text.appendChild(name);
-            if (o.meta) {
-              const meta = document.createElement('span');
-              meta.className = 'picker__opt-meta';
-              meta.textContent = o.meta;
-              text.appendChild(meta);
-            }
-            li.appendChild(text);
-            list.appendChild(li);
-            shown.push(o);
-          }
-        }
-        if (!shown.length) {
-          const empty = document.createElement('li');
-          empty.className = 'picker__empty';
-          empty.setAttribute('role', 'presentation');
-          empty.textContent = `Nothing matches “${query.trim()}”.`;
-          list.appendChild(empty);
-        }
-        const sel = shown.findIndex((o) => o.value === select.value);
-        setActive(q ? 0 : sel);
+      const heading = (text: string) => {
+        const li = document.createElement('li');
+        li.className = 'picker__group';
+        li.setAttribute('role', 'presentation');
+        li.textContent = text;
+        list.appendChild(li);
       };
-
-      const open = (query = '') => {
-        render(query);
+      const render = (text: string) => {
+        const q = norm(text);
+        const other = chosen[1 - i] ?? null;
+        const partners = new Set(other ? (pairs[other.slug] ?? []) : []);
+        const hits = opts.filter(
+          (o) =>
+            o.slug !== other?.slug &&
+            (!other || o.kind === other.kind) &&
+            (!q || norm(o.name).includes(q) || norm(o.meta).includes(q)),
+        );
+        // Names that start with the text come before names and jobs that only contain it.
+        if (q)
+          hits.sort(
+            (x, y) => Number(norm(y.name).startsWith(q)) - Number(norm(x.name).startsWith(q)),
+          );
+        const good = hits.filter((o) => (other ? partners.has(o.slug) : !!pairs[o.slug]));
+        const rest = hits.filter((o) => !good.includes(o));
+        shown = [...good, ...(good.length === 0 || q ? rest : [])].slice(0, LIMIT);
+        list.replaceChildren();
+        shown.forEach((o, n) => {
+          if (n === 0 && good.length)
+            heading(other ? `Compared with ${other.name}` : 'Compared most');
+          if (o === rest[0])
+            heading(other ? `No comparison with ${other.name} yet` : 'Not compared yet');
+          const li = document.createElement('li');
+          li.id = `${list.id}-${n}`;
+          li.className = 'picker__opt';
+          li.setAttribute('role', 'option');
+          li.dataset.slug = o.slug;
+          const text = document.createElement('span');
+          const name = document.createElement('strong');
+          name.textContent = o.name;
+          const meta = document.createElement('small');
+          meta.textContent = o.meta;
+          text.append(name, meta);
+          li.append(mark(o), text);
+          list.appendChild(li);
+        });
+        if (shown.length === 0) heading(`Nothing here is called “${text.trim()}”`);
+        setActive(q && shown.length ? 0 : -1);
+      };
+      const open = (text: string) => {
+        render(text);
         list.hidden = false;
         input.setAttribute('aria-expanded', 'true');
-        field.classList.add('is-open');
       };
       const close = () => {
         list.hidden = true;
         input.setAttribute('aria-expanded', 'false');
         input.removeAttribute('aria-activedescendant');
-        field.classList.remove('is-open');
       };
       const choose = (o: Opt) => {
-        select.value = o.value;
-        select.dispatchEvent(new Event('change', { bubbles: true }));
-        reset();
+        input.value = o.name;
+        chosen[i] = o;
         close();
-        // Natural next step: pick the other side.
-        const next = inputs[1 - i];
-        if (next && !other.value) {
-          next.focus();
-        }
+        suggest();
+        if (!chosen[1 - i]) inputs[1 - i]!.focus();
       };
 
       input.addEventListener('focus', () => {
@@ -359,286 +274,175 @@ const sides = [
       input.addEventListener('click', () => {
         if (list.hidden) open('');
       });
-      input.addEventListener('input', () => open(input.value));
+      input.addEventListener('input', () => {
+        chosen[i] = find(input.value);
+        suggest();
+        open(input.value);
+      });
       input.addEventListener('keydown', (e) => {
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
           e.preventDefault();
           if (list.hidden) open('');
-          const max = shown.length - 1;
-          if (max < 0) return;
-          const next =
-            e.key === 'ArrowDown'
-              ? active >= max
-                ? 0
-                : active + 1
-              : active <= 0
-                ? max
-                : active - 1;
-          setActive(next);
-        } else if (e.key === 'Enter') {
-          if (!list.hidden && shown[active]) {
-            e.preventDefault();
-            choose(shown[active]!);
-          }
-        } else if (e.key === 'Escape') {
-          if (!list.hidden) {
-            e.preventDefault();
-            close();
-            reset();
-          }
-        } else if (e.key === 'Tab') {
+          const n = shown.length;
+          if (n) setActive(e.key === 'ArrowDown' ? (active + 1) % n : (active - 1 + n) % n);
+        } else if (e.key === 'Enter' && !list.hidden && shown[active]) {
+          e.preventDefault();
+          choose(shown[active]!);
+        } else if (e.key === 'Escape' && !list.hidden) {
+          e.preventDefault();
           close();
-          reset();
-        }
+        } else if (e.key === 'Tab') close();
       });
       list.addEventListener('mousedown', (e) => e.preventDefault());
       list.addEventListener('click', (e) => {
         const li = (e.target as HTMLElement).closest<HTMLElement>('[role="option"]');
-        const o = li ? byValue.get(li.dataset.value ?? '') : null;
+        const o = li && bySlug.get(li.dataset.slug ?? '');
         if (o) choose(o);
       });
-      input.addEventListener('blur', () => {
-        close();
-        if (!input.value.trim() && select.value) {
-          select.value = '';
-          select.dispatchEvent(new Event('change', { bubbles: true }));
-        }
-        reset();
-      });
-      select.addEventListener('change', reset);
-      reset();
+      input.addEventListener('blur', close);
     });
-    form.classList.add('is-enhanced');
+
+    // Two items can share a name: send the slug of the one that was picked.
+    form.addEventListener('submit', () => {
+      inputs.forEach((input, i) => {
+        const o = chosen[i];
+        if (o) input.value = o.slug;
+      });
+    });
+    // Coming back with the browser's back button restores the slugs: show names again.
+    window.addEventListener('pageshow', () => {
+      inputs.forEach((input, i) => {
+        chosen[i] = find(input.value);
+        if (chosen[i]) input.value = chosen[i]!.name;
+      });
+      suggest();
+    });
     form.dataset.ready = '';
   });
 </script>
 
 <style>
   .picker {
-    position: relative;
-    z-index: 5;
-  }
-  /* While a list is open it must sit above the sticky browse bar (but under the header). */
-  .picker:focus-within {
-    z-index: calc(var(--z-sticky) + 1);
+    max-width: 920px;
   }
   .picker__bar {
-    position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    border-radius: var(--radius-card);
-    background: var(--surface);
-    box-shadow:
-      0 0 0 1px var(--line-strong),
-      var(--shadow-sm),
-      var(--highlight);
+    gap: var(--space-3);
   }
   .picker__field {
     position: relative;
     min-width: 0;
-    padding: var(--space-3) var(--space-4) var(--space-2);
-    border-radius: var(--radius-card);
-    transition: background-color var(--dur-fast) var(--ease-out);
   }
-  .picker__field:hover {
-    background: var(--surface-2);
-  }
-  .picker__field:focus-within,
-  .picker__field.is-open {
-    background: var(--surface-2);
-  }
-  .picker__field--b {
-    border-top: 1px solid var(--line);
-    border-radius: 0;
-  }
-  .picker__label {
+  .picker label {
     display: block;
-    color: var(--ink-3);
-    font-family: var(--font-mono);
-    font-size: var(--text-2xs);
-    letter-spacing: var(--tracking-eyebrow);
-    cursor: pointer;
+    margin-bottom: 6px;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
   }
-  .picker__control {
-    position: relative;
+  .picker input {
+    width: 100%;
+    height: 52px;
+    padding-inline: var(--space-4);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-control);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 1.0625rem;
+  }
+  .picker input::placeholder {
+    color: var(--ink-3);
+    opacity: 1;
+  }
+  .picker input:hover {
+    border-color: var(--ink-3);
+  }
+  .picker input:focus-visible {
+    border-color: var(--ink);
+    outline-offset: 0;
+  }
+  .picker :global(.picker__submit) {
+    height: 52px;
+  }
+  .picker__error {
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    height: 40px;
+    margin-top: var(--space-3);
+    color: var(--critical);
+    font-weight: var(--weight-strong);
   }
-  .picker__lead {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    color: var(--ink-3);
+  .picker__next {
+    margin-top: var(--space-3);
+    color: var(--ink-2);
+    line-height: 1.7;
   }
-  .picker__lead-search {
-    display: inline-flex;
-  }
-  .picker__lead.has-mark .picker__lead-search {
-    display: none;
-  }
-  .picker__select,
-  .picker :global(.picker__input) {
-    flex: 1;
-    width: 100%;
-    min-width: 0;
-    height: 40px;
-    padding: 0 28px 0 0;
-    border: 0;
-    background: transparent;
+  .picker__next :global(a) {
     color: var(--ink);
-    font: inherit;
-    font-size: var(--text-lead);
-    font-weight: var(--weight-medium);
-    letter-spacing: -0.01em;
-    box-shadow: none;
-    appearance: none;
-    cursor: pointer;
+    font-weight: var(--weight-strong);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.25em;
   }
-  .picker :global(.picker__input::placeholder) {
-    color: var(--ink-3);
-    font-weight: var(--weight-regular);
-  }
-  .picker__select:focus-visible,
-  .picker :global(.picker__input:focus-visible) {
-    outline: none;
-    box-shadow: none;
-  }
-  .picker__field:has(:focus-visible) {
-    box-shadow: inset 0 0 0 1.5px var(--ink);
-  }
-  .picker__select.is-replaced {
-    position: absolute !important;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-  }
-  .picker__caret {
-    position: absolute;
-    right: 0;
-    top: 50%;
-    display: inline-flex;
-    color: var(--ink-3);
-    transform: translateY(-50%);
-    pointer-events: none;
-  }
-  /* On the seam between the two fields: a zero-height grid row on mobile, absolutely placed
-     between the two equal columns at ≥768. */
-  .picker__vs {
-    position: relative;
-    z-index: 2;
-    justify-self: end;
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    margin: -13px var(--space-4) -13px 0;
-    border-radius: 50%;
-    background: var(--surface);
-    box-shadow: 0 0 0 1px var(--line-strong);
-    color: var(--ink-3);
-    font-family: var(--font-mono);
-    font-size: var(--text-2xs);
-    line-height: 1;
-    pointer-events: none;
-  }
-  .picker__go {
-    padding: var(--space-2) var(--space-3) var(--space-3);
-  }
-  .picker :global(.picker__submit) {
-    width: 100%;
-  }
-
-  /* Listbox popover (JS only) */
+  /* The list is drawn by the script, so its styles cannot be scoped. */
   .picker :global(.picker__list) {
     position: absolute;
-    z-index: 40;
-    top: calc(100% + 8px);
+    z-index: var(--z-overlay);
+    top: calc(100% + 6px);
     left: 0;
-    width: min(400px, calc(100vw - 2 * var(--page-gutter)));
-    max-height: min(380px, 60vh);
-    padding: 6px;
+    right: 0;
+    max-height: min(380px, 52vh);
     overflow-y: auto;
     overscroll-behavior: contain;
+    padding: var(--space-2);
     border-radius: var(--radius-card);
     background: var(--surface);
     box-shadow:
-      0 0 0 1px var(--line-strong),
-      var(--shadow-lg),
-      var(--highlight);
+      inset 0 0 0 1px var(--line),
+      var(--shadow-md);
   }
-  .picker :global(.picker__list[hidden]) {
-    display: none;
-  }
-  .picker :global(.picker__list .picker__group) {
-    padding: 10px 10px 4px;
-    color: var(--ink-3);
-    font-family: var(--font-mono);
-    font-size: var(--text-2xs);
-    letter-spacing: var(--tracking-eyebrow);
-  }
-  .picker :global(.picker__list .picker__opt) {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 44px;
-    padding: 6px 10px;
-    border-radius: var(--radius-control);
-    color: var(--ink);
-    cursor: pointer;
-  }
-  .picker :global(.picker__list .picker__opt.is-active) {
-    background: var(--surface-2);
-  }
-  .picker :global(.picker__list .picker__opt[aria-selected='true']) {
-    box-shadow: inset 2px 0 0 var(--ink);
-  }
-  .picker :global(.picker__list .picker__opt-text) {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-width: 0;
-  }
-  .picker :global(.picker__list .picker__opt-name) {
-    overflow: hidden;
-    font-size: var(--text-ui);
-    font-weight: var(--weight-medium);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .picker :global(.picker__list .picker__opt-meta) {
-    overflow: hidden;
-    color: var(--ink-3);
-    font-size: var(--text-xs);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .picker :global(.picker__list .picker__empty) {
-    padding: var(--space-4) 10px;
+  .picker :global(.picker__group) {
+    padding: var(--space-2) var(--space-2) 4px;
     color: var(--ink-3);
     font-size: var(--text-sm);
   }
+  .picker :global(.picker__opt) {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 48px;
+    padding: 6px var(--space-2);
+    border-radius: var(--radius-control);
+    cursor: pointer;
+  }
+  .picker :global(.picker__opt:hover),
+  .picker :global(.picker__opt.is-active) {
+    background: var(--surface-2);
+  }
+  .picker :global(.picker__opt > span:last-child) {
+    display: grid;
+    min-width: 0;
+    line-height: 1.3;
+  }
+  .picker :global(.picker__opt strong) {
+    font-weight: var(--weight-strong);
+  }
+  .picker :global(.picker__opt small) {
+    color: var(--ink-3);
+    font-size: var(--text-xs);
+  }
   .picker :global(.picker__mark) {
     position: relative;
-    display: inline-grid;
+    display: grid;
     flex: none;
+    width: 28px;
+    height: 28px;
     place-items: center;
-    width: var(--s);
-    height: var(--s);
     overflow: hidden;
-    border-radius: calc(var(--s) * 0.24);
-    background: var(--surface-2);
-    box-shadow: inset 0 0 0 1px var(--line);
-    color: var(--ink-3);
-    font-size: calc(var(--s) * 0.42);
+    border-radius: 7px;
+    background: var(--surface-3);
+    color: var(--ink-2);
+    font-size: var(--text-xs);
     font-weight: var(--weight-semibold);
   }
   .picker :global(.picker__mark img) {
@@ -648,64 +452,10 @@ const sides = [
     height: 100%;
     object-fit: cover;
   }
-
-  .picker__msg {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--space-2);
-    margin-top: var(--space-3);
-    color: var(--ink-3);
-    font-size: var(--text-sm);
-    line-height: 1.45;
-  }
-  .picker__msg--error {
-    color: var(--critical);
-  }
-  .picker__msg :global(.icon) {
-    flex: none;
-    margin-top: 1px;
-  }
-
   @media (min-width: 768px) {
     .picker__bar {
-      align-items: stretch;
-      padding: 6px;
-    }
-    .picker__field {
-      padding: 8px var(--space-5) 6px;
-    }
-    .picker__field--b {
-      border-top: 0;
-      border-radius: var(--radius-card);
-    }
-    .picker__field--b::before {
-      content: '';
-      position: absolute;
-      left: 0;
-      top: 12px;
-      bottom: 12px;
-      width: 1px;
-      background: var(--line);
-    }
-    .picker__bar {
-      --go: 148px;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--go);
-    }
-    .picker__vs {
-      position: absolute;
-      left: calc((100% - var(--go)) / 2);
-      top: 50%;
-      margin: 0;
-      transform: translate(-50%, -50%);
-    }
-    .picker__go {
-      display: flex;
-      align-items: center;
-      padding: 0 0 0 6px;
-    }
-    .picker :global(.picker__submit) {
-      height: 100%;
-      min-height: 52px;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+      align-items: end;
     }
   }
 </style>

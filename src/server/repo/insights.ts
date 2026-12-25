@@ -52,7 +52,7 @@ interface JobRow {
   overall: number;
 }
 
-const median = (values: number[]): number => {
+export const median = (values: number[]): number => {
   if (values.length === 0) return 0;
   const v = [...values].sort((a, b) => a - b);
   const mid = Math.floor(v.length / 2);

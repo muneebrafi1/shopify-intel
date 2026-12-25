@@ -1,28 +1,21 @@
 ---
-/**
- * Theme vendors as a hairline-cell grid (the Stripe logo-strip pattern): each cell is a link to
- * the vendor filter with its theme count. The current vendor's cell is marked.
- */
+/** Theme makers as a plain list of links to their themes, in columns. */
 interface Props {
   vendors: { label: string; href: string; count: number; selected?: boolean }[];
   label?: string;
   class?: string;
 }
-const { vendors, label = 'Theme vendors', class: className } = Astro.props;
+const { vendors, label = 'Theme makers', class: className } = Astro.props;
 ---
 
 <nav class:list={['vstrip', className]} aria-label={label}>
   <ul class="vstrip__list">
     {vendors.map((v) => (
-      <li class="vstrip__cell">
-        <a
-          href={v.href}
-          class:list={['vstrip__item', { 'is-on': v.selected }]}
-          aria-current={v.selected ? 'true' : undefined}
-        >
+      <li>
+        <a href={v.href} class="vstrip__item" aria-current={v.selected ? 'true' : undefined}>
           <span class="vstrip__name">{v.label}</span>
           <span class="vstrip__count">
-            <span class="num">{v.count}</span> {v.count === 1 ? 'theme' : 'themes'}
+            {v.count} {v.count === 1 ? 'theme' : 'themes'}
           </span>
         </a>
       </li>
@@ -33,71 +26,32 @@ const { vendors, label = 'Theme vendors', class: className } = Astro.props;
 <style>
   .vstrip__list {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1px;
-    overflow: hidden;
-    border-radius: var(--radius-card);
-    background: var(--line);
-    box-shadow: 0 0 0 1px var(--line);
-  }
-  @media (min-width: 640px) {
-    .vstrip__list {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-  }
-  @media (min-width: 1024px) {
-    .vstrip__list {
-      grid-template-columns: repeat(5, minmax(0, 1fr));
-    }
-  }
-  @media (min-width: 1280px) {
-    .vstrip__list {
-      grid-template-columns: repeat(7, minmax(0, 1fr));
-    }
-  }
-  .vstrip__cell {
-    display: flex;
-    background: var(--bg);
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+    column-gap: var(--space-8);
   }
   .vstrip__item {
-    position: relative;
     display: flex;
-    flex: 1;
-    flex-direction: column;
-    justify-content: center;
-    gap: 2px;
-    min-width: 0;
-    min-height: 72px;
-    padding: var(--space-3) var(--space-4);
-    transition: background-color var(--dur-fast) var(--ease-out);
-  }
-  .vstrip__item:hover {
-    background: var(--surface-2);
-  }
-  .vstrip__item.is-on {
-    background: var(--accent-soft);
-  }
-  .vstrip__item.is-on::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: var(--space-3);
-    bottom: var(--space-3);
-    width: 2px;
-    border-radius: 2px;
-    background: var(--accent);
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-height: 44px;
+    border-top: 1px solid var(--line);
   }
   .vstrip__name {
     color: var(--ink);
-    font-size: var(--text-ui);
     font-weight: var(--weight-medium);
-    letter-spacing: -0.005em;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  }
+  .vstrip__item:hover .vstrip__name,
+  .vstrip__item[aria-current] .vstrip__name {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .vstrip__item[aria-current] .vstrip__name {
+    font-weight: var(--weight-semibold);
   }
   .vstrip__count {
+    flex: none;
     color: var(--ink-3);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
   }
 </style>

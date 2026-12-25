@@ -6,19 +6,20 @@
  * `?domain=` pre-fills the store (store pages link here). New requests email the admin (API side).
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
-import Card from '~/components/ui/Card.astro';
-import FactsCard from '~/components/ui/FactsCard.astro';
+import CodeBlock from '~/components/static/CodeBlock.astro';
 import RemovalForm from '~/components/static/RemovalForm.astro';
 import RemovalReceipt from '~/components/static/RemovalReceipt.astro';
 import RemovalSteps from '~/components/static/RemovalSteps.astro';
 import { api, isApiError } from '~/server/api';
 import { CONTACT, SITE_NAME } from '~/config/site';
-import { REMOVAL_RETENTION, REMOVAL_SLA } from '~/components/static/content';
+import { REMOVAL_SLA } from '~/components/static/content';
+import { ROBOTS_TOKEN } from '~/lib/robots';
 import {
   FIELD_ORDER,
   isReference,
   isScope,
   normalizeDomain,
+  reasonForApi,
   sentPath,
   validateRemoval,
   valuesFromForm,
@@ -69,7 +70,7 @@ if (Astro.request.method === 'POST') {
           domain: values.domain.trim(),
           email: values.email.trim(),
           name: values.name.trim() || undefined,
-          reason: values.reason.trim(),
+          reason: reasonForApi(values),
           scope: values.scope,
           website: values.website,
         },
@@ -97,8 +98,9 @@ if (Astro.request.method === 'POST') {
 }
 Astro.response.headers.set('Cache-Control', 'no-store');
 
-/** 'within 3 business days' → 'Within 3 business days' for the facts card. */
-const SLA_SHORT = REMOVAL_SLA.charAt(0).toUpperCase() + REMOVAL_SLA.slice(1);
+const DESCRIPTION = `Own a Shopify store listed on ${SITE_NAME}? Ask us to take it down, delete its screenshots or correct a detail. It takes a minute and no account.`;
+/** Links that say "correct a detail" land here with that option chosen; the title follows. */
+const correcting = values.scope === 'details';
 const site = Astro.site ?? Astro.url;
 const jsonLd = [
   {
@@ -108,161 +110,140 @@ const jsonLd = [
       {
         '@type': 'ListItem',
         position: 2,
-        name: `Remove your store · ${SITE_NAME}`,
+        name: 'Remove your store',
         item: new URL('/opt-out', site).href,
       },
     ],
   },
   {
     '@type': 'WebPage',
-    name: `Remove your store · ${SITE_NAME}`,
+    name: 'Remove your store',
     url: new URL('/opt-out', site).href,
-    description: `Own a Shopify store listed on ${SITE_NAME}? Ask us to hide it everywhere and delete its screenshots, or correct a detail.`,
+    description: DESCRIPTION,
   },
 ];
 ---
 
 <BaseLayout
-  title={sent ? 'Removal request received' : 'Remove your store'}
-  description={`Own a Shopify store listed on ${SITE_NAME}? Ask us to hide it everywhere and delete its screenshots, or correct a detail. No account needed.`}
+  title={sent ? 'We have your request' : 'Remove or correct your store'}
+  description={DESCRIPTION}
   canonical="/opt-out"
   noindex={!!sent || Astro.request.method === 'POST'}
   jsonLd={jsonLd}
 >
-  <div class="optout">
-    <div class="container">
-      {sent ? (
-        <div class="optout__grid optout__grid--sent">
-          <div class="optout__main">
-            <RemovalReceipt reference={sent} domain={sentDomain} scope={sentScope} />
-          </div>
-          <aside class="optout__side" aria-label="Next steps">
-            <div class="optout__panel">
-              <RemovalSteps done={1} />
-            </div>
-          </aside>
-        </div>
-      ) : (
-        <>
-          <header class="optout__head">
-            <p class="eyebrow">Store owners · No account needed</p>
-            <h1 class="display-md optout__title">Remove your store</h1>
-            <p class="lead optout__lede">
-              If you run a store we list, you can have it taken down or corrected. We aim to handle
-              requests {REMOVAL_SLA}.
-            </p>
-          </header>
-          <div class="optout__grid">
-            <div class="optout__main">
-              <Card padding="lg" class="optout__form">
-                <RemovalForm values={values} errors={errors} formError={formError} />
-              </Card>
-            </div>
-            <aside class="optout__side" aria-label="How removal works">
-              <FactsCard
-                title="How removal works"
-                items={[
-                  { label: 'Handling time', value: SLA_SHORT },
-                  { label: 'Account needed', value: 'No' },
-                  { label: 'New requests', value: 'Emailed to our admin' },
-                  { label: 'Requests kept', value: REMOVAL_RETENTION },
-                ]}
-                sourceHref=""
-              >
-                <p slot="footer" class="optout__facts-note">
-                  A removed store’s domain stays on a block list, so our crawler never adds it back.
-                </p>
-              </FactsCard>
-              <div class="optout__panel">
-                <RemovalSteps />
-              </div>
-              <p class="optout__note">
-                How we collect data: <a href="/methodology">methodology</a>. What we keep about you:{' '}
-                <a href="/privacy#retention">privacy</a>.
+  <div class="optout container">
+    {sent ? (
+      <div class="optout__grid">
+        <RemovalReceipt reference={sent} domain={sentDomain} scope={sentScope} />
+        <aside aria-label="Next steps">
+          <RemovalSteps done={1} />
+        </aside>
+      </div>
+    ) : (
+      <>
+        <header class="optout__head">
+          <h1 class="display-md">{correcting ? 'Tell us what is wrong' : 'Remove your store'}</h1>
+          <p class="lead">
+            {correcting
+              ? 'A wrong theme, a missing app, a store in the wrong industry: tell us and we will check it.'
+              : 'Is your store on this site and you don’t want it here, or is something about it wrong? Tell us and we will sort it out.'}{' '}
+            We aim to be done {REMOVAL_SLA}, and you don’t need an account.
+          </p>
+        </header>
+        <div class="optout__grid">
+          <RemovalForm values={values} errors={errors} formError={formError} />
+          <div class="optout__side">
+            <RemovalSteps />
+            <section aria-labelledby="gone">
+              <h2 class="h2" id="gone">
+                What “gone” means
+              </h2>
+              <p>
+                Its page, its captures and its place in our lists and counts disappear. Only the
+                domain stays, on a list of stores we must never add again. Search engines can take a
+                while longer to forget the old page.
               </p>
-            </aside>
+            </section>
+            <section aria-labelledby="visits">
+              <h2 class="h2" id="visits">
+                Just want us to stop visiting?
+              </h2>
+              <p>
+                Add two lines to your store’s <code>robots.txt</code>. Our crawler reads that file
+                first and stays out. What we already show stays until you send the form.
+              </p>
+              <CodeBlock label="robots.txt" code={`User-agent: ${ROBOTS_TOKEN}\nDisallow: /`} />
+            </section>
+            <p class="optout__more">
+              More: <a href="/methodology">how we check stores</a> and{' '}
+              <a href="/privacy#retention">how long we keep your request</a>.
+            </p>
           </div>
-        </>
-      )}
-    </div>
+        </div>
+      </>
+    )}
   </div>
 </BaseLayout>
 
 <style>
   .optout {
-    padding-block: var(--space-10) var(--section-y);
+    padding-top: var(--space-8);
   }
   .optout__head {
-    max-width: 640px;
-    padding-bottom: var(--space-8);
+    max-width: 700px;
   }
-  .optout__title {
-    margin-top: var(--space-3);
-  }
-  .optout__lede {
+  .optout__head .lead {
     margin-top: var(--space-3);
   }
   .optout__grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-8);
+    gap: var(--space-14);
   }
-  .optout__main {
-    min-width: 0;
+  .optout__head + .optout__grid {
+    margin-top: var(--space-8);
   }
   .optout__side {
     display: grid;
-    gap: var(--space-4);
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-10);
     align-content: start;
-    min-width: 0;
   }
-  .optout__panel {
-    padding: var(--space-5);
-    border-radius: var(--radius-card);
-    background: var(--surface-2);
-    box-shadow: inset 0 0 0 1px var(--line);
-  }
-  .optout__facts-note {
-    color: var(--ink-3);
-    font-size: var(--text-sm);
-    line-height: 1.45;
-  }
-  .optout__note {
-    color: var(--ink-3);
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
-  }
-  .optout__note a {
+  .optout__side section > p,
+  .optout__more {
+    margin-block: var(--space-2) var(--space-4);
     color: var(--ink-2);
+    font-size: var(--text-ui);
+    line-height: 1.55;
+  }
+  .optout__side code {
+    font-family: var(--font-code);
+    font-size: 0.92em;
+  }
+  .optout__more {
+    margin: 0;
+  }
+  .optout__more a {
+    color: var(--ink);
     text-decoration: underline;
     text-decoration-color: var(--line-strong);
     text-underline-offset: 0.2em;
   }
-  .optout__note a:hover {
-    color: var(--ink);
+  .optout__more a:hover {
+    text-decoration-color: currentColor;
   }
 
-  @media (max-width: 639px) {
-    /* The form card goes edge to edge-ish at 390 so fields keep their width. */
-    .optout :global(.optout__form) {
-      --card-pad: var(--space-4);
-    }
-  }
   @media (min-width: 1024px) {
     .optout {
-      padding-top: var(--space-16);
+      padding-top: var(--space-14);
     }
     .optout__grid {
-      grid-template-columns: minmax(0, 1fr) 340px;
-      gap: var(--space-10);
-      align-items: start;
+      grid-template-columns: minmax(0, 620px) minmax(0, 420px);
+      justify-content: space-between;
+      gap: var(--space-14);
     }
-    .optout__grid--sent {
-      grid-template-columns: minmax(0, 1fr) 380px;
-    }
-    .optout__side {
-      position: sticky;
-      top: calc(var(--header-h) + var(--space-6));
+    .optout__head + .optout__grid {
+      margin-top: var(--space-10);
     }
   }
 </style>

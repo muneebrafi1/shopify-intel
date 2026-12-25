@@ -12,21 +12,21 @@ import { normalizeDomain } from '~/server/lib/slug';
 export const SCOPES = [
   {
     value: 'store',
-    label: 'Everything',
-    hint: 'Hide the store everywhere, delete its screenshots and never scan it again.',
-    short: 'Everything',
+    label: 'Remove everything',
+    hint: 'The store disappears from the site and the API, its captures are deleted and we never visit it again.',
+    short: 'Remove everything',
   },
   {
     value: 'screenshots',
     label: 'Screenshots only',
-    hint: 'Delete its screenshots and stop all future captures. The theme and apps we detected stay listed.',
+    hint: 'Its captures are deleted and we stop taking new ones. The theme and apps we saw stay listed.',
     short: 'Screenshots only',
   },
   {
     value: 'details',
     label: 'Correct a detail',
-    hint: 'Something we show is wrong, such as the theme, an app or the store name. Nothing is removed.',
-    short: 'Correction',
+    hint: 'A wrong theme, app, name or industry. Nothing is removed. Anyone can report one.',
+    short: 'Correct a detail',
   },
 ] as const;
 export type Scope = (typeof SCOPES)[number]['value'];
@@ -54,7 +54,7 @@ export function isScope(value: unknown): value is Scope {
 }
 
 export function scopeLabel(value: string): string {
-  return SCOPES.find((s) => s.value === value)?.short ?? 'Everything';
+  return SCOPES.find((s) => s.value === value)?.short ?? 'Remove everything';
 }
 
 export { normalizeDomain };
@@ -77,17 +77,28 @@ export function validateField(field: RemovalField, v: RemovalValues): string | n
       return isScope(v.scope) ? null : 'Choose what to remove.';
     case 'reason': {
       const n = v.reason.trim().length;
-      if (n === 0) return 'Tell us briefly why. A sentence is enough.';
-      if (n < REASON_MIN) return `A little more, please: at least ${REASON_MIN} characters.`;
+      // A removal needs no explanation. A correction has to say what is wrong.
+      if (v.scope === 'details') {
+        if (n === 0) return 'Tell us what is wrong. A sentence is enough.';
+        if (n < REASON_MIN) return `A little more, please: at least ${REASON_MIN} characters.`;
+      }
       if (n > REASON_MAX) return `Keep it under ${REASON_MAX.toLocaleString('en-US')} characters.`;
       return null;
     }
     case 'owner':
-      return v.owner ? null : 'Confirm that you own or manage this store.';
+      return v.owner || v.scope === 'details' ? null : 'Confirm that you own or manage this store.';
   }
 }
 
-export const FIELD_ORDER: RemovalField[] = ['domain', 'email', 'name', 'scope', 'reason', 'owner'];
+/** The order on the page: the first problem is the one that gets the focus. */
+export const FIELD_ORDER: RemovalField[] = ['domain', 'scope', 'reason', 'email', 'name', 'owner'];
+
+/** The API needs a reason of REASON_MIN characters; ours is optional for a removal. */
+export function reasonForApi(v: RemovalValues): string {
+  const text = v.reason.trim();
+  if (text.length >= REASON_MIN) return text;
+  return text ? `${text} (no more given on the form)` : 'No reason given on the form.';
+}
 
 export function validateRemoval(v: RemovalValues): RemovalErrors {
   const errors: RemovalErrors = {};

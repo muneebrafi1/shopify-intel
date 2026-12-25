@@ -4,6 +4,8 @@ import {
   getAppDetail,
   appStores,
   findApp,
+  getAppCategory,
+  getAppUsage,
   listAppCategories,
   listApps,
 } from '../../../repo/apps.ts';
@@ -15,9 +17,13 @@ import { defineEndpoint } from '../define.ts';
 import { notFound } from '../errors.ts';
 import { hrefs } from '../hrefs.ts';
 import {
+  AppCategoryDetailSchema,
   AppDetailSchema,
   AppStoreRowSchema,
+  AppUsageSchema,
+  GetAppCategoryInput,
   GetAppInput,
+  GetAppUsageInput,
   ListAppCategoriesOutput,
   ListAppStoresInput,
   ListAppsInput,
@@ -153,6 +159,20 @@ export const listAppCategoriesEndpoint = defineEndpoint({
   handler: async (_input, ctx) => ({ data: { items: await listAppCategories(ctx) } }),
 });
 
+export const getAppCategoryEndpoint = defineEndpoint({
+  id: 'getAppCategory',
+  method: 'GET',
+  path: '/app-categories/{slug}',
+  summary: 'What stores chose for one job',
+  description:
+    'One app category: how many scanned stores run an app for the job and how many run several, the choice per store industry (hand-picked stores), and what the listed free plans include. The ranked apps come from listApps?category=.',
+  tags: ['Apps'],
+  cache: 'public',
+  input: GetAppCategoryInput,
+  output: AppCategoryDetailSchema,
+  handler: async (input, ctx) => ({ data: await getAppCategory(ctx, input.slug) }),
+});
+
 export const getAppEndpoint = defineEndpoint({
   id: 'getApp',
   method: 'GET',
@@ -167,6 +187,23 @@ export const getAppEndpoint = defineEndpoint({
   handler: async (input, ctx) => {
     const data = await getAppDetail(ctx, input.slug, { storesLimit: input.stores_limit });
     return { data, canonical: hrefs.app(data.app.slug) };
+  },
+});
+
+export const getAppUsageEndpoint = defineEndpoint({
+  id: 'getAppUsage',
+  method: 'GET',
+  path: '/apps/{slug}/usage',
+  summary: 'Who runs an app and where it shows',
+  description:
+    'Share of the hand-picked stores running the app per industry, and the page types its sections were captured on.',
+  tags: ['Apps'],
+  cache: 'public',
+  input: GetAppUsageInput,
+  output: AppUsageSchema,
+  handler: async (input, ctx) => {
+    const data = await getAppUsage(ctx, input.slug);
+    return { data, canonical: hrefs.app(data.app_slug) };
   },
 });
 

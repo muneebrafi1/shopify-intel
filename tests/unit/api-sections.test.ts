@@ -118,19 +118,15 @@ describe('teardowns', () => {
       .sort();
     expect(list.data.items.map((t) => t.slug).sort()).toEqual(files);
     expect(files).toContain('fishwife');
-    expect(
-      list.data.items
-        .filter((t) => t.is_sample)
-        .map((t) => t.slug)
-        .sort(),
-    ).toEqual(['fishwife', 'thesill', 'youngla']);
+    // All of them are written from real scans and captures; none is a format demo any more.
+    expect(list.data.items.filter((t) => t.is_sample)).toEqual([]);
     expect(list.data.items.find((t) => t.slug === 'youngla')).toMatchObject({
-      is_sample: true,
-      note_count: 4,
+      is_sample: false,
+      note_count: 5,
     });
     const { data } = await api.getTeardown({ slug: 'youngla' });
     expect(data.store.store.domain).toBe('youngla.com');
-    expect(data.notes.map((n) => n.n)).toEqual([1, 2, 3, 4]);
+    expect(data.notes.map((n) => n.n)).toEqual([1, 2, 3, 4, 5]);
     // Placeholder plans only guess sections; a resolved note always matches its type.
     for (const note of data.notes) {
       if (note.section) expect(note.section.type.slug).toBe(note.section_type.slug);

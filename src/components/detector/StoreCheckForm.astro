@@ -1,0 +1,284 @@
+---
+/**
+ * The box that checks a store: an address in, /theme-detector?url=… out. A plain GET form, so it
+ * works without JavaScript; with it, a line says what is happening while the store is opened.
+ * Drop it on any page:
+ *
+ *   <StoreCheckForm size="lg" examples={[{ domain: 'patou.com', name: 'Patou' }]} />
+ *
+ * size: md (48px) or lg (60px, for the top of a page). accent: yellow button; at most one yellow
+ * button per page. label: read by screen readers, or shown above the box with `showLabel`.
+ */
+import Button from '~/components/ui/Button.astro';
+import Icon from '~/components/ui/Icon.astro';
+
+interface Props {
+  size?: 'md' | 'lg';
+  placeholder?: string;
+  autofocus?: boolean;
+  /** Stores to try, shown as links under the box. They open an answer we already have. */
+  examples?: { domain: string; name?: string | null }[];
+  /** Pre-filled address. */
+  value?: string;
+  label?: string;
+  showLabel?: boolean;
+  buttonLabel?: string;
+  /** Keep the button inside the box on phones too. Give it a short label, such as "Check". */
+  inline?: boolean;
+  accent?: boolean;
+  /** Marks the box as wrong and points at the message with this id. */
+  errorId?: string;
+  class?: string;
+}
+const {
+  size = 'md',
+  placeholder = 'Store address, like allbirds.com',
+  autofocus = false,
+  examples = [],
+  value,
+  label = 'Store address',
+  showLabel = false,
+  buttonLabel = 'Check this store',
+  inline = false,
+  accent = false,
+  errorId,
+  class: className,
+} = Astro.props;
+const id = `check-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<form
+  class:list={['check', `check--${size}`, { 'check--inline': inline }, className]}
+  action="/theme-detector"
+  method="get"
+  data-store-check
+>
+  <label for={id} class:list={['check__label', { 'visually-hidden': !showLabel }]}>
+    {label}
+  </label>
+  <div class="check__row">
+    <span class="check__box">
+      <Icon name="storefront" size={size === 'lg' ? 22 : 18} class="check__icon" />
+      <input
+        id={id}
+        class="check__input"
+        type="text"
+        name="url"
+        value={value}
+        placeholder={placeholder}
+        required
+        maxlength="2048"
+        inputmode="url"
+        autocapitalize="none"
+        autocomplete="off"
+        autocorrect="off"
+        spellcheck="false"
+        enterkeyhint="go"
+        autofocus={autofocus}
+        aria-invalid={errorId ? 'true' : undefined}
+        aria-describedby={errorId}
+      />
+    </span>
+    <Button
+      type="submit"
+      variant={accent ? 'accent' : 'primary'}
+      size={size === 'lg' ? 'lg' : 'md'}
+      class="check__button"
+    >
+      {buttonLabel}
+    </Button>
+    <span class="check__bar" aria-hidden="true"></span>
+  </div>
+  <p class="check__status" role="status" data-check-status></p>
+  {examples.length > 0 && (
+    <p class="check__examples">
+      <span>Try</span>
+      {examples.map((e) => (
+        <a href={`/theme-detector?url=${encodeURIComponent(e.domain)}`}>{e.name || e.domain}</a>
+      ))}
+    </p>
+  )}
+</form>
+
+<script>
+  import './client/check';
+</script>
+
+<style>
+  .check {
+    --check-h: 48px;
+    width: 100%;
+    max-width: 640px;
+  }
+  .check--lg {
+    --check-h: 60px;
+    max-width: 780px;
+  }
+  .check__label {
+    display: block;
+    margin-bottom: var(--space-2);
+    color: var(--ink);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+  }
+  /* On phones the box and the button are two full-width controls; from 480px, one. */
+  .check__row {
+    position: relative;
+    display: grid;
+    gap: var(--space-2);
+  }
+  .check__box {
+    position: relative;
+    display: block;
+    min-width: 0;
+  }
+  .check__box :global(.check__icon) {
+    position: absolute;
+    top: 50%;
+    left: var(--space-4);
+    color: var(--ink-3);
+    transform: translateY(-50%);
+    pointer-events: none;
+  }
+  .check__input {
+    width: 100%;
+    height: var(--check-h);
+    padding: 0 var(--space-4) 0 calc(var(--space-4) + 28px);
+    border: 0;
+    border-radius: var(--radius-control);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1.5px var(--ink);
+    color: var(--ink);
+    font-size: var(--text-body);
+    text-overflow: ellipsis;
+  }
+  .check--lg .check__input {
+    padding-left: calc(var(--space-4) + 34px);
+    font-size: 1.125rem;
+  }
+  .check__input::placeholder {
+    color: var(--ink-3);
+    opacity: 1;
+  }
+  .check__input:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .check__input[aria-invalid='true'] {
+    box-shadow: inset 0 0 0 2px var(--critical);
+  }
+  .check :global(.check__button) {
+    width: 100%;
+    height: var(--check-h);
+  }
+  .check--inline {
+    .check__row {
+      display: block;
+    }
+    .check__input {
+      padding-right: 100px;
+    }
+    :global(.check__button) {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: auto;
+      height: calc(var(--check-h) - 12px);
+      border-radius: calc(var(--radius-control) - 3px);
+    }
+  }
+  @media (min-width: 480px) {
+    .check__row {
+      display: block;
+    }
+    .check__input {
+      padding-right: 180px;
+    }
+    .check--lg .check__input {
+      padding-right: 200px;
+    }
+    .check :global(.check__button) {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: auto;
+      height: calc(var(--check-h) - 12px);
+      border-radius: calc(var(--radius-control) - 3px);
+    }
+  }
+
+  .check__bar {
+    display: none;
+    position: absolute;
+    right: 1.5px;
+    bottom: 1.5px;
+    left: 1.5px;
+    height: 3px;
+    overflow: hidden;
+    border-radius: 0 0 var(--radius-control) var(--radius-control);
+  }
+  .check[data-busy] .check__bar {
+    display: block;
+  }
+  @media (max-width: 479px) {
+    .check:not(.check--inline) .check__bar {
+      bottom: calc(var(--check-h) + var(--space-2) + 1.5px);
+    }
+  }
+  .check__bar::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    width: 40%;
+    background: var(--ink);
+    animation: check-run 1.4s var(--ease-in-out) infinite;
+  }
+  @keyframes check-run {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(250%);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .check__bar::after {
+      width: 100%;
+      animation: none;
+    }
+  }
+
+  .check__status {
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+  }
+  .check__status:not(:empty) {
+    margin-top: var(--space-3);
+  }
+  .check__examples {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--space-4);
+    margin-top: var(--space-2);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .check__examples a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.25em;
+  }
+  .check__examples a:hover {
+    text-decoration-color: currentColor;
+  }
+  @media (pointer: fine) {
+    .check__examples a {
+      min-height: 32px;
+    }
+  }
+</style>

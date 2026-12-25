@@ -198,7 +198,7 @@ describe('facets: false', () => {
     const [themes, themesN] = await queries(() => api.listThemes({ limit: 10, facets: false }));
     expect(themes.data.items).toEqual((await api.listThemes({ limit: 10 })).data.items);
     expect(themes.data.facets).toEqual({ vendors: [], price_bands: [] });
-    expect(themesN).toBe(4);
+    expect(themesN).toBe(5); // rows, total, previews, links, industries
   });
 });
 
@@ -280,9 +280,9 @@ describe('batched details', () => {
   it('keeps details and comparisons within the per-request query budget', async () => {
     const budget: Array<[string, () => Promise<unknown>, number]> = [
       ['getApp', () => api.getApp({ slug: 'judgeme' }), 11],
-      ['getTheme', () => api.getTheme({ slug: 'dawn' }), 14],
+      ['getTheme', () => api.getTheme({ slug: 'dawn' }), 17],
       ['getComparison (apps)', () => api.getComparison({ pair: 'judgeme-vs-yotpo' }), 16],
-      ['getComparison (themes)', () => api.getComparison({ pair: 'dawn-vs-horizon' }), 19],
+      ['getComparison (themes)', () => api.getComparison({ pair: 'dawn-vs-horizon' }), 22],
     ];
     for (const [label, call, max] of budget) {
       const [, n] = await queries(call);

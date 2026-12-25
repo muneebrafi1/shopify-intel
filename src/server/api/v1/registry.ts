@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { SITE_NAME } from '../../../config/site.ts';
 import { defineEndpoint, type EndpointDef } from './define.ts';
 import * as catalog from './endpoints/catalog.ts';
+import * as evidence from './endpoints/evidence.ts';
 import * as library from './endpoints/library.ts';
 import * as site from './endpoints/site.ts';
 import { IndexOutput } from './schemas/misc.ts';
@@ -16,16 +17,21 @@ const rest = {
   listStores: catalog.listStoresEndpoint,
   getStore: catalog.getStoreEndpoint,
   getInsights: catalog.getInsightsEndpoint,
+  listIndustryStacks: evidence.listIndustryStacksEndpoint,
+  getPageAnatomy: evidence.getPageAnatomyEndpoint,
   listThemes: catalog.listThemesEndpoint,
   getTheme: catalog.getThemeEndpoint,
   listThemeStores: catalog.listThemeStoresEndpoint,
   listApps: catalog.listAppsEndpoint,
   listAppCategories: catalog.listAppCategoriesEndpoint,
+  getAppCategory: catalog.getAppCategoryEndpoint,
   getApp: catalog.getAppEndpoint,
+  getAppUsage: catalog.getAppUsageEndpoint,
   listAppStores: catalog.listAppStoresEndpoint,
   listSections: library.listSectionsEndpoint,
   listSectionsByApps: library.listSectionsByAppsEndpoint,
   listSectionTypes: library.listSectionTypesEndpoint,
+  getSectionType: library.getSectionTypeEndpoint,
   getSection: library.getSectionEndpoint,
   getScreenshot: library.getScreenshotEndpoint,
   listTeardowns: library.listTeardownsEndpoint,

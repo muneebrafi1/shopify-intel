@@ -1,8 +1,8 @@
 ---
 slug: saltandstone
 store: saltandstone.com
-title: 'Salt & Stone: fourteen apps on free Dawn'
-dek: 'What our scan and 25 Nov 2026 captures show on saltandstone.com, a body-care brand that runs the free Dawn theme with one of the larger app stacks in our sample.'
+title: 'What Salt & Stone added to a free theme'
+dek: 'The layout is stock. Fourteen apps handle the reviews, the offers, the tests and the returns.'
 published_at: '2026-11-26'
 is_sample: false
 notes:
@@ -10,67 +10,49 @@ notes:
     page_type: home
     device: desktop
     section_type: hero
-    title: 'A full-width hero straight under the header'
-    body: "The home page opens with an announcement bar, the header and a full-width hero. Dawn's stock sections carry the whole page; the only motion is one video band further down."
+    title: 'A full-width banner, nothing before it'
+    body: 'Announcement bar, header, banner. Everything on this page is a standard section of the free theme.'
   - n: 2
     page_type: home
     device: desktop
     section_type: video
-    title: 'Video between two product rows'
-    body: 'A video band sits between two featured-collection rows, followed by a rich-text block and a collection list before the footer. Nine sections in total on desktop, the same nine on mobile.'
+    title: 'Video between two rows of products'
+    body: 'The only movement on the page. It separates two product rows that would otherwise run together, then a text block and category tiles lead to the footer.'
   - n: 3
     page_type: product
     device: desktop
     section_type: reviews
-    title: 'Reviews below the story, upsells below the reviews'
-    body: 'On the product page the buy box shares the first row with the gallery, then come a video, a rich-text block, reviews and an upsell row. Okendo (48 of 930 scanned stores) is the reviews platform detected here, and Rebuy (47 of 930) the upsell app.'
+    title: 'Story, reviews, then offers'
+    body: 'Under the buy box come a video and a text block, then reviews, then related products. [Okendo](/apps/okendo-reviews) and [Rebuy](/apps/rebuy) are the apps for the last two.'
   - n: 4
     page_type: product
     device: mobile
     section_type: buy-box
-    title: 'Mobile drops the gallery section'
-    body: 'On a phone the gallery and buy box merge into one block at the top, so the page goes straight from the header to price and add to cart.'
+    title: 'One block on a phone'
+    body: 'Photos and buying options merge into a single block at the top, so you go from the header to the price and the button without a break.'
 ---
 
-> **How this was written.** From our 17 Nov 2026 scan of 930 Shopify stores and our captures of
-> 25 November 2026 (home, collection and product pages, desktop and mobile) of saltandstone.com.
-> Apps are matched to sections from the page code; where an app could render in more than one
-> place, we say so. No revenue or traffic estimates are used.
+## What you can take from it
 
-## Theme
+1. **Use the sections you already have.** Nine sections, all from the free theme, carry this home page. The brand comes from the photos and the product.
+2. **Put offers after the reviews.** By then a shopper has decided about this product and is open to another.
+3. **Keep collection pages bare.** Header, products, footer. No banner to scroll past.
 
-saltandstone.com runs [Dawn](/themes/dawn), Shopify's free reference theme. Dawn was detected on 20
-of the 930 stores in the scan. The captured pages use Dawn's stock sections: announcement bar,
-header, hero, featured collections, video, rich text, collection list and footer.
+## The theme
 
-## Apps
+Salt & Stone runs [Dawn](/themes/dawn), which is free.
 
-The scan identified fourteen apps on `saltandstone.com`, more than three times the average of
-about four per scanned store:
+## What stands out in the apps
 
-- **Email & SMS:** [Klaviyo](/apps/klaviyo), [Alia](/apps/alia) and
-  [Powerful Contact Form Builder](/apps/form-builder-contact-form)
-- **Reviews and loyalty:** [Okendo](/apps/okendo-reviews) and [Rivo](/apps/rivo-loyalty)
-- **Upsell & Bundles:** [Rebuy](/apps/rebuy)
-- **Shipping & Returns:** [Redo](/apps/redo)
-- **Wishlist & Back in Stock:** [AMP Back in Stock](/apps/amp-back-in-stock)
-- **Affiliate & Referral:** [ShopMy Creator Affiliates](/apps/shopmy)
-- **Ads & Channels:** [AppLovin](/apps/applovin)
-- **Testing & Personalization:** [Visually](/apps/visually-io) and [Black Crow AI](/apps/black-crow-ai)
-- **Chat & Support:** [Richpanel](/apps/customer-support)
-- **Privacy & Security:** [Osano Cookie Consent](/apps/osano-cmp)
+Fourteen apps, more than three times the average store in our 17 November scan.
 
-## What stands out
+- **Two testing tools.** [Visually](/apps/visually-io) and [Black Crow AI](/apps/black-crow-ai) are both rare, and it is rarer to find them together.
+- **Reviews and loyalty apart.** [Okendo](/apps/okendo-reviews) does the reviews, [Rivo](/apps/rivo-loyalty) the points.
+- **Support by [Richpanel](/apps/customer-support)** and **returns by [Redo](/apps/redo)**, where most stores we check choose Gorgias for the first.
 
-1. **A free theme with a heavy stack.** Most of the work happens in apps, not in theme code: the
-   page layout is stock Dawn, while testing, upsells, reviews and returns all come from apps.
-2. **Two testing tools.** Visually (12 of 930 stores) and Black Crow AI (9 of 930) are both
-   detected, which is rare in the scan.
-3. **Short collection pages.** The collection page is just header, product grid and footer on
-   both devices: no banner, no filters band above the grid.
+[Fly By Jing](/teardowns/flybyjing) shares five of these apps and builds a completely different page.
 
-## Open questions
+## What we could not see
 
-1. Whether Visually and Black Crow AI run on the same pages or split the funnel.
-2. Where Redo's returns coverage is offered: in the cart (which we do not capture) or after
-   checkout.
+- Whether the two testing tools run on the same pages.
+- Where Redo offers return cover: in the cart, or after checkout.

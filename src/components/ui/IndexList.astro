@@ -1,11 +1,11 @@
 ---
 /**
- * Dense list view of a collection (rows with a rank, title and cells), offered next to the card
- * grid on index pages. On devices with a pointer, hovering a row with a `preview` floats that
- * capture next to the cursor. For tabular data with sortable columns prefer `table.table`.
+ * Dense list of a collection (rank, title, cells). On devices with a pointer, a row with a
+ * `preview` shows that capture next to the cursor. For numbers people compare, use `table.table`.
+ * Not used on any page at the moment.
  *
  * `columns` is a CSS grid-template for desktop, e.g. "56px minmax(0,2fr) minmax(0,1fr) 96px".
- * The first column is the N° number, the second the title; the rest are <IndexRow> cells.
+ * The first column is the rank, the second the title; the rest are <IndexRow> cells.
  */
 interface Props {
   columns: string;
@@ -21,9 +21,7 @@ const { columns, head, label, class: className } = Astro.props;
   {head && (
     <div class="index__head" aria-hidden="true">
       {head.map((h, i) => (
-        <span class:list={['mlabel', { 'index__head--end': i === head.length - 1 && i > 1 }]}>
-          {h}
-        </span>
+        <span class:list={[{ 'index__head--end': i === head.length - 1 && i > 1 }]}>{h}</span>
       ))}
     </div>
   )}
@@ -87,7 +85,8 @@ const { columns, head, label, class: className } = Astro.props;
       padding-bottom: var(--space-2);
     }
     .index__head > :global(*) {
-      font-size: var(--text-2xs);
+      color: var(--ink-3);
+      font-size: var(--text-sm);
     }
     .index__head--end {
       justify-content: flex-end;
@@ -99,12 +98,12 @@ const { columns, head, label, class: className } = Astro.props;
     top: 0;
     z-index: var(--z-overlay);
     width: 300px;
-    padding: 6px;
-    border-radius: var(--radius-card);
+    overflow: hidden;
+    border-radius: var(--radius-well);
     background: var(--surface);
     box-shadow:
       0 0 0 1px var(--line-strong),
-      var(--shadow-lg);
+      var(--shadow-md);
     pointer-events: none;
     opacity: 0;
     transition: opacity var(--dur-fast) var(--ease-out);
@@ -118,7 +117,6 @@ const { columns, head, label, class: className } = Astro.props;
   .index__preview img {
     width: 100%;
     height: auto;
-    border-radius: var(--radius-sm);
     aspect-ratio: 1440 / 1000;
     object-fit: cover;
     object-position: top;

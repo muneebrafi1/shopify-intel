@@ -1,53 +1,52 @@
 ---
 /**
- * /apps/categories — the app categories as cards, ordered by reach (share of scanned stores
- * running at least one app in the category). Split by where they live: categories whose apps
- * render a section on the storefront, and those that work behind the scenes. Each card shows
- * its reach and its most used apps (real icons, store counts).
+ * /apps/categories: every job an app can do for a store, grouped by what the owner wants to
+ * happen (./jobs GOALS). Each job: what it means in one sentence, how many stores run an app for
+ * it, and the three most used apps with their starting price. Jobs with only a few apps follow as
+ * plain links.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import PageHeader from '~/components/ui/PageHeader.astro';
 import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
-import Button from '~/components/ui/Button.astro';
 import SectionHeader from '~/components/ui/SectionHeader.astro';
-import CategoryCard from '~/components/apps/CategoryCard.astro';
+import JobBoard from '~/components/apps/JobBoard.astro';
 import { api } from '~/server/api';
+import { formatDate, pluralize } from '~/lib/format';
+import { boardApps } from '~/components/apps/data';
+import { GOALS } from '~/components/apps/jobs';
 import { breadcrumbLd } from '~/components/apps/helpers';
-import { allApps } from '~/components/apps/data';
 
-const [{ data }, { data: siteMeta }, usage] = await Promise.all([
+const [{ data: cats }, { data: siteMeta }] = await Promise.all([
   api.listAppCategories({}),
   api.getMeta({}),
-  allApps(),
 ]);
-const categories = [...data.items].sort(
-  (a, b) => b.store_count - a.store_count || a.name.localeCompare(b.name),
-);
-const denominator = siteMeta.counts.stores_scanned;
-const onPage = categories.filter((c) => c.surfaces.length > 0);
-const behind = categories.filter((c) => c.surfaces.length === 0);
-const maxShare = Math.max(...categories.map((c) => c.share), 0);
+const apps = await boardApps(cats.items);
+const scanned = siteMeta.counts.stores_scanned.toLocaleString('en-US');
 
-// Most used apps per category, with store counts (top_apps are already ordered by use).
-const topApps = (c: (typeof categories)[number]) =>
-  c.top_apps.slice(0, 3).map((a) => ({
-    name: a.short_name,
-    href: a.href,
-    iconUrl: a.icon_url,
-    stores: usage.get(a.slug)?.usage.stores ?? null,
-  }));
+const bySlug = new Map(cats.items.map((c) => [c.slug, c]));
+const enough = (c: (typeof cats.items)[number]) => c.app_count >= 3 && c.store_count >= 5;
+const goals = GOALS.map((g) => ({
+  ...g,
+  cats: g.jobs
+    .flatMap((s) => bySlug.get(s) ?? [])
+    .filter(enough)
+    .sort((a, b) => b.store_count - a.store_count),
+})).filter((g) => g.cats.length > 0);
+const shown = new Set(goals.flatMap((g) => g.cats.map((c) => c.slug)));
+const small = cats.items.filter((c) => !shown.has(c.slug));
 
 const crumbs = [
   { label: 'Apps', href: '/apps' },
-  { label: 'Categories', href: '/apps/categories' },
+  { label: 'All jobs', href: '/apps/categories' },
 ];
 const base = Astro.site ?? Astro.url;
+const ordered = goals.flatMap((g) => g.cats);
 const jsonLd = [
   {
     '@type': 'ItemList',
-    name: 'Shopify app categories by reach',
-    numberOfItems: categories.length,
-    itemListElement: categories.map((c, i) => ({
+    name: 'Shopify app categories',
+    numberOfItems: ordered.length,
+    itemListElement: ordered.map((c, i) => ({
       '@type': 'ListItem',
       position: i + 1,
       url: new URL(c.href, base).href,
@@ -56,59 +55,65 @@ const jsonLd = [
   },
   breadcrumbLd(base, crumbs),
 ];
-
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 ---
 
 <BaseLayout
-  title="Shopify app categories"
-  description="Kinds of Shopify app, with where each kind shows up on the page and the most used apps."
-  jsonLd={jsonLd}
+  title="Shopify app categories: what stores run for each job"
+  description={`Email, reviews, upsells, returns and ${ordered.length - 4} more jobs: what each kind of Shopify app does, how many of ${scanned} stores run one, and the three most used.`}
   canonical="/apps/categories"
+  noindex={[...Astro.url.searchParams.keys()].length > 0}
+  jsonLd={jsonLd}
 >
   <div class="container cats">
     <PageHeader
-      title="App categories"
+      title="What do you need an app for?"
+      description={`Pick a goal. For each job you see what those apps do, how many of the ${scanned} stores we scanned run one, and the three they choose most.`}
     >
       <Breadcrumbs slot="top" items={crumbs} />
-      <Fragment slot="actions">
-        <Button href="/apps" iconRight="arrow-right">
-          All apps
-        </Button>
-        <Button href="/sections" variant="ghost" icon="stack">
-          Sections library
-        </Button>
-      </Fragment>
+      <nav class="jump" aria-label="Goals on this page">
+        {goals.map((g) => (
+          <a href={`#${g.id}`} class="link">
+            {g.title}
+          </a>
+        ))}
+      </nav>
     </PageHeader>
 
-    <section class="cats__group" aria-labelledby="on-page-title">
-      <SectionHeader title="On the storefront" id="on-page-title" />
-      <ul class="cats__grid">
-        {onPage.map((c) => (
-          <li>
-            <CategoryCard
-              category={c}
-              denominator={denominator}
-              maxShare={maxShare}
-              apps={topApps(c)}
-            />
-          </li>
-        ))}
-      </ul>
-    </section>
+    {goals.map((g, i) => (
+      <section
+        class:list={['goal', { 'goal--first': i === 0 }]}
+        id={g.id}
+        aria-labelledby={`${g.id}-title`}
+      >
+        <SectionHeader title={g.title} id={`${g.id}-title`} description={g.text} />
+        <JobBoard categories={g.cats} apps={apps} about label={g.title} />
+      </section>
+    ))}
 
-    {behind.length > 0 && (
-      <section class="cats__group" aria-labelledby="behind-title">
-        <SectionHeader title="Behind the scenes" id="behind-title" />
-        <ul class="cats__grid">
-          {behind.map((c) => (
+    <p class="note">
+      Percentages are the share of all stores we scanned that run the app, counted on{' '}
+      {formatDate(cats.items[0]?.as_of)}. We can only count apps that leave a trace on public pages,
+      and our list leans towards well-known brands.{' '}
+      <a href="/methodology" class="link">
+        How we check stores
+      </a>
+    </p>
+
+    {small.length > 0 && (
+      <section class="goal" id="small" aria-labelledby="small-title">
+        <SectionHeader
+          title="Jobs with only a few apps"
+          id="small-title"
+          description="Too little to rank, but the apps are listed."
+        />
+        <ul class="small">
+          {small.map((c) => (
             <li>
-              <CategoryCard
-                category={c}
-                denominator={denominator}
-                maxShare={maxShare}
-                apps={topApps(c)}
-              />
+              <a href={c.href} class="small__link">
+                <span class="small__name">{c.name}</span>
+                <span class="small__n">{pluralize(c.app_count, 'app')}</span>
+              </a>
             </li>
           ))}
         </ul>
@@ -119,37 +124,73 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 
 <style>
   .cats {
-    padding-bottom: var(--space-16);
+    padding-bottom: var(--space-20);
   }
-  .cats__group {
-    margin-top: var(--section-y-app);
-  }
-  .cats__group + .cats__group {
-    padding-top: var(--section-y-app);
-    border-top: 1px solid var(--line);
-  }
-  .cats__grid {
+  .jump {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-3);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 var(--space-5);
+    margin-top: var(--space-4);
+    line-height: 1.3;
   }
   @media (min-width: 640px) {
-    .cats__grid {
+    .jump {
+      display: flex;
+      flex-wrap: wrap;
+    }
+  }
+  .jump a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .goal {
+    margin-top: var(--section-y);
+    scroll-margin-top: var(--space-4);
+  }
+  .goal--first {
+    margin-top: var(--space-4);
+  }
+  .note {
+    margin-top: var(--space-8);
+    max-width: 72ch;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .small {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: var(--space-8);
+  }
+  @media (min-width: 640px) {
+    .small {
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: var(--space-4);
     }
   }
   @media (min-width: 1024px) {
-    .cats__grid {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: var(--space-5);
+    .small {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
     }
   }
-  .cats__grid > li {
-    display: flex;
-    min-width: 0;
+  .small li {
+    border-top: 1px solid var(--line);
   }
-  .cats__grid > li > :global(.ccard) {
-    flex: 1;
+  .small__link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-height: 52px;
+  }
+  .small__link:hover .small__name {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .small__name {
+    font-weight: var(--weight-medium);
+  }
+  .small__n {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
   }
 </style>

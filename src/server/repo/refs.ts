@@ -189,6 +189,7 @@ export function appPricing(r: {
   free_plan: number | null;
   from_price_cents: number | null;
   trial_days: number | null;
+  free_to_install?: number | null;
 }): AppPricing {
   const parts: string[] = [];
   if (r.free_plan === 1) parts.push('Free plan');
@@ -201,6 +202,7 @@ export function appPricing(r: {
     from_cents: r.from_price_cents,
     label,
     trial_days: r.trial_days,
+    free_to_install: r.free_to_install === 1,
   };
 }
 

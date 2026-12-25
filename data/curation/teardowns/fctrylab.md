@@ -1,8 +1,8 @@
 ---
 slug: fctrylab
 store: fctrylab.com
-title: 'FCTRY LAb: a custom theme with nine apps doing the selling'
-dek: 'What our 26 Nov 2026 crawl and captures show on fctrylab.com, a footwear brand on a custom theme where reviews, upsells and an Instagram feed each get their own band.'
+title: 'FCTRY LAb keeps selling long after the add to cart button'
+dek: 'Three rows of related products, a video, reviews and an FAQ under one shoe. The product page is more than fifteen screens long.'
 published_at: '2026-11-26'
 is_sample: false
 notes:
@@ -10,63 +10,47 @@ notes:
     page_type: home
     device: desktop
     section_type: slideshow
-    title: 'A slideshow, then promo bars between the bands'
-    body: 'The home page opens with an announcement bar, the header and a slideshow. Two more announcement-style strips split the page further down, between the featured collection and the rich-text blocks.'
+    title: 'Slideshow on top, offers in between'
+    body: 'The page opens with a slideshow. Further down, two thin promo strips sit between the product row and the text blocks.'
   - n: 2
     page_type: home
     device: desktop
     section_type: ugc-gallery
-    title: 'An Instagram feed above the footer'
-    body: 'Instafeed renders the gallery just before the footer, after a blog row and a newsletter sign-up. It is the same closing sequence on the collection page.'
+    title: 'Instagram above the footer'
+    body: 'A row of blog posts, an email sign-up and then the photo feed, drawn by [Instafeed](/apps/instafeed). The collection page ends the same way.'
   - n: 3
     page_type: product
     device: desktop
     section_type: reviews
-    title: 'Three upsell rows before the reviews'
-    body: 'Under the buy box come a promo strip, an upsell row, a video and two more upsell rows; Loox reviews follow, then an FAQ. Loox also shows its star rating inside the buy box.'
+    title: 'Three rows of offers, then the reviews'
+    body: 'Under the buy box come a promo strip, a row of products, a video and two more rows. [Loox](/apps/loox) reviews and an FAQ follow. The stars also show up by the price.'
   - n: 4
     page_type: collection
     device: mobile
     section_type: hero
-    title: 'A banner above the grid on collections'
-    body: 'Collection pages put a hero banner above the product grid on both devices, then a newsletter, a rich-text block and the Instagram feed.'
+    title: 'A banner on every collection'
+    body: 'Collection pages open with a picture above the products, on a phone too. The first price comes after it.'
 ---
 
-> **How this was written.** From our 26 November 2026 crawl and captures (home, collection and
-> product pages, desktop and mobile) of fctrylab.com. Apps are matched to sections from the page
-> code; where an app could render in more than one place, we say so. No revenue or traffic
-> estimates are used. Store counts are out of the 993 Shopify stores in our data.
+## What you can take from it
 
-## Theme
+1. **Put the stars by the price if your reviews sit far down.** Here they are in both places, which is what makes such a long page work.
+2. **Put a video between rows of products.** It gives people something to look at before the next offer.
+3. **Check the length on a phone.** Our capture of this page hit its limit of 14,000 pixels on a computer. If you go this long, keep a button in reach.
 
-fctrylab.com reports its theme as "SimplSo" (version 1.0.1), which is not a theme from the
-Shopify Theme Store, so we treat it as custom. The page structure still follows the familiar
-Online Store 2.0 pattern: announcement bar, header, stacked sections, footer.
+## The theme
 
-## Apps
+The theme is called "SimplSo" 1.0.1. It is not from the Theme Store, so we count it as custom. [PageFly](/apps/pagefly), a page builder, is installed as well, so some sections may be built there and not in the theme.
 
-Our crawl identified nine apps on `fctrylab.com`:
+## What stands out in the apps
 
-- **Email, SMS and push:** [Klaviyo](/apps/klaviyo) and [Brevo PushOwl](/apps/pushowl)
-- **Reviews:** [Loox](/apps/loox)
-- **Upsell and promotions:** [Hextom](/apps/free-shipping-bar)
-- **Page building:** [PageFly](/apps/pagefly)
-- **Social proof:** [Instafeed](/apps/instafeed)
-- **Wishlist:** [Swish](/apps/wishlist-king)
-- **Returns:** [Redo](/apps/redo)
-- **Testing and personalisation:** [Black Crow AI](/apps/black-crow-ai)
+Nine apps, each with a clear job.
 
-## What stands out
+- **Reviews by [Loox](/apps/loox), returns by [Redo](/apps/redo), wishlist by [Swish](/apps/wishlist-king).**
+- **Email and push:** [Klaviyo](/apps/klaviyo) and [Brevo PushOwl](/apps/pushowl).
+- **The rare one** is [Black Crow AI](/apps/black-crow-ai), which guesses who is likely to buy. We found it on 10 of 993 stores in November.
 
-1. **The product page is long.** The desktop product capture runs to our 14,000 px limit:
-   three upsell rows, a video, reviews, an FAQ, a newsletter and the Instagram feed all sit
-   below the buy box.
-2. **Black Crow AI is rare.** It was detected on 10 of the 993 stores, against Klaviyo's 422.
-3. **One page builder, one custom theme.** PageFly is detected alongside the custom theme, so
-   some of these sections may be built in PageFly rather than in theme code. We can't tell
-   which ones from the outside.
+## What we could not see
 
-## Open questions
-
-1. Which sections PageFly builds and which come from the theme.
-2. Whether the three upsell rows are filled by Hextom or by the theme's own recommendations.
+- Which sections PageFly builds.
+- Whether the product rows come from [Hextom](/apps/free-shipping-bar) or from the theme.

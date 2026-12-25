@@ -1,10 +1,10 @@
 ---
 /**
- * Stores as a data table: store (mark, name, domain) · theme + version · apps (top icons +
- * count) · market · capture state, plus an optional note column ("Why similar"). One link per
- * row (the store name is a stretched link). Rows with a capture float it next to the cursor on
- * pointer devices. Below 768px only the store (with theme and market under it) and the app
- * count remain.
+ * Stores as a table: store (mark, name, address), theme and version, apps (top icons and count),
+ * country and currency, and whether we have photos of its pages, plus an optional note column. One
+ * link per row (the store name is a stretched link). Rows with a photo float it next to the cursor
+ * on pointer devices. Below 768px only the store (with its theme under it) and the app count
+ * remain.
  */
 import StoreMark from '~/components/ui/StoreMark.astro';
 import AppIcon from '~/components/ui/AppIcon.astro';
@@ -15,7 +15,7 @@ import { themeName } from './query';
 
 export interface StoreTableRow {
   store: StoreListItem;
-  /** Extra column value, e.g. "Same theme · 4 shared apps". */
+  /** Extra column value, e.g. "Same theme, 4 apps in common". */
   note?: string;
 }
 interface Props {
@@ -27,7 +27,7 @@ interface Props {
   numbered?: boolean;
   /** Header of the note column; omit to hide it. */
   noteLabel?: string;
-  /** Status reads "Curated" (the list mixes curated and detected stores) instead of the capture state. */
+  /** The list mixes hand-picked and other stores: say which ones we picked. */
   markCurated?: boolean;
   class?: string;
 }
@@ -52,7 +52,8 @@ const previewFor = (s: StoreListItem) =>
         width: 600,
       })
     : undefined;
-const market = (s: StoreListItem) => [s.currency, s.country].filter(Boolean).join(' · ') || '—';
+const market = (s: StoreListItem) =>
+  [s.country, s.currency].filter(Boolean).join(', ') || 'Not known';
 ---
 
 <div class:list={['stable', className]} data-store-table>
@@ -62,7 +63,7 @@ const market = (s: StoreListItem) => [s.currency, s.country].filter(Boolean).joi
         <tr>
           {numbered && (
             <th scope="col" class="stable__n is-num">
-              #
+              <span class="visually-hidden">Number</span>
             </th>
           )}
           <th scope="col" class="stable__store">
@@ -81,12 +82,12 @@ const market = (s: StoreListItem) => [s.currency, s.country].filter(Boolean).joi
           </th>
           {!noteLabel && (
             <th scope="col" class="stable__market stable__wide">
-              Market
+              Sells in
             </th>
           )}
           {!noteLabel && (
             <th scope="col" class="stable__capture stable__wide">
-              Status
+              Pages
             </th>
           )}
         </tr>
@@ -105,24 +106,24 @@ const market = (s: StoreListItem) => [s.currency, s.country].filter(Boolean).joi
               {numbered && <td class="srow__n is-num num">{offset + i + 1}</td>}
               <td class="srow__store">
                 <span class="srow__id">
-                  <StoreMark domain={s.domain} name={s.name} size={28} />
+                  <StoreMark domain={s.domain} name={s.display_name} size={28} />
                   <span class="srow__text">
                     <span class="srow__line">
                       <a href={s.href} class="srow__name stretched-link">
-                        {s.name ?? s.domain}
+                        {s.display_name}
                       </a>
                     </span>
-                    {s.name && <span class="srow__domain mono">{s.domain}</span>}
+                    <span class="srow__domain">{s.domain}</span>
                     <span class="srow__sub">
                       {theme}
-                      {note ? ` · ${note}` : s.currency ? ` · ${market(s)}` : ''}
+                      {note ? `, ${note.charAt(0).toLowerCase()}${note.slice(1)}` : ''}
                     </span>
                   </span>
                 </span>
               </td>
               <td class="srow__theme stable__wide">
                 <span class:list={{ srow__muted: !s.theme.name }}>{theme}</span>
-                {version && <span class="srow__version mono">{version}</span>}
+                {version && <span class="srow__version num">{version}</span>}
               </td>
               {noteLabel && <td class="srow__note stable__wide">{note ?? ''}</td>}
               <td class="srow__apps is-num">
@@ -138,26 +139,25 @@ const market = (s: StoreListItem) => [s.currency, s.country].filter(Boolean).joi
                 </span>
               </td>
               {!noteLabel && (
-                <td class="srow__market stable__wide mono">
+                <td class="srow__market stable__wide">
                   <span class:list={{ srow__muted: !s.currency }}>{market(s)}</span>
                 </td>
               )}
               {!noteLabel && (
                 <td class="srow__capture stable__wide">
-                  {s.is_captured ? (
-                    <Badge tone="positive" size="sm" dot>
-                      Captured
+                  {markCurated && s.is_curated && (
+                    <Badge tone="outline" size="sm">
+                      Hand-picked
                     </Badge>
-                  ) : s.is_curated ? (
-                    <Badge
-                      tone={markCurated ? 'accent' : 'neutral'}
-                      size="sm"
-                      title="Mapped page by page; layout previews until captured"
-                    >
-                      {markCurated ? 'Curated' : 'Layout preview'}
-                    </Badge>
-                  ) : (
-                    <span class="srow__muted">Detected</span>
+                  )}
+                  {!markCurated &&
+                    (s.is_captured ? (
+                      'With photos'
+                    ) : (
+                      <span class="srow__muted">No photos yet</span>
+                    ))}
+                  {markCurated && !s.is_curated && (
+                    <span class="srow__muted">Theme and apps only</span>
                   )}
                 </td>
               )}
@@ -244,10 +244,10 @@ const market = (s: StoreListItem) => [s.currency, s.country].filter(Boolean).joi
     }
   }
   .stable__market {
-    width: 112px;
+    width: 128px;
   }
   .stable__capture {
-    width: 136px;
+    width: 168px;
   }
   .srow {
     position: relative;
@@ -261,8 +261,7 @@ const market = (s: StoreListItem) => [s.currency, s.country].filter(Boolean).joi
   }
   .srow__n {
     color: var(--ink-3);
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
   }
   .srow__id {
     display: flex;
@@ -342,12 +341,14 @@ const market = (s: StoreListItem) => [s.currency, s.country].filter(Boolean).joi
   .srow__count {
     min-width: 2ch;
     color: var(--ink);
-    font-family: var(--font-mono);
-    font-size: var(--text-sm);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-strong);
   }
-  .srow__market {
+  .srow__market,
+  .srow__capture {
     color: var(--ink-2);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
+    white-space: nowrap;
   }
 
   /* Small screens: store + app count; theme and market move under the store. */

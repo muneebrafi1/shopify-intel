@@ -1,7 +1,7 @@
 ---
 /**
- * Share this page: the platform share sheet when it's available, otherwise copy the URL.
- * Sound-free; the label briefly reads “Copied” after a successful copy.
+ * Share this page: the share sheet on phones, the link on the clipboard everywhere else. The
+ * label says so for a moment after a copy.
  */
 import Icon from '~/components/ui/Icon.astro';
 
@@ -42,98 +42,83 @@ const shareUrl = (() => {
 </button>
 
 <script>
-  const bind = (btn: HTMLButtonElement) => {
-    if (btn.dataset.bound) return;
-    btn.dataset.bound = '1';
-    const label = btn.querySelector<HTMLElement>('[data-share-label]');
+  // One listener for the page, so buttons added later (the lightbox) work too.
+  const copy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      /* Permissions Policy or insecure context: fall through. */
+    }
+    const el = document.createElement('textarea');
+    el.value = text;
+    el.setAttribute('readonly', '');
+    el.style.cssText = 'position:fixed;left:-9999px;top:0';
+    document.body.appendChild(el);
+    el.select();
+    const ok = document.execCommand('copy');
+    el.remove();
+    return ok;
+  };
+  document.addEventListener('click', async (event) => {
+    const btn = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-share]');
+    if (!btn) return;
     const url = btn.dataset.shareUrl || location.href;
-    const title = btn.dataset.shareTitle || document.title;
-    const copied = (ok: boolean) => {
-      if (!label) return;
-      const prev = label.textContent;
-      label.textContent = ok ? 'Copied' : 'Copy failed';
-      btn.classList.toggle('is-copied', ok);
-      window.setTimeout(() => {
-        label.textContent = prev;
-        btn.classList.remove('is-copied');
-      }, 1600);
-    };
-    const write = async () => {
+    // The share sheet is for phones; on a computer people want the link.
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) {
       try {
-        await navigator.clipboard.writeText(url);
-        return true;
-      } catch {
-        /* Permissions Policy or insecure context — fall through. */
-      }
-      try {
-        const el = document.createElement('textarea');
-        el.value = url;
-        el.setAttribute('readonly', '');
-        el.style.cssText = 'position:fixed;left:-9999px;top:0';
-        document.body.appendChild(el);
-        el.select();
-        const ok = document.execCommand('copy');
-        el.remove();
-        return ok;
-      } catch {
-        return false;
-      }
-    };
-    btn.addEventListener('click', async () => {
-      try {
-        if (navigator.share) {
-          await navigator.share({ title, url });
-          return;
-        }
+        await navigator.share({ title: btn.dataset.shareTitle || document.title, url });
+        return;
       } catch (err) {
         if ((err as DOMException).name === 'AbortError') return;
       }
-      copied(await write());
-    });
-  };
-  document.querySelectorAll<HTMLButtonElement>('[data-share]').forEach(bind);
-  document.addEventListener('astro:page-load', () => {
-    document.querySelectorAll<HTMLButtonElement>('[data-share]').forEach(bind);
+    }
+    const ok = await copy(url);
+    const label = btn.querySelector<HTMLElement>('[data-share-label]');
+    if (!label || btn.classList.contains('is-copied')) return;
+    const before = label.textContent;
+    label.textContent = ok ? 'Link copied' : 'Copy failed';
+    btn.classList.add('is-copied');
+    window.setTimeout(() => {
+      label.textContent = before;
+      btn.classList.remove('is-copied');
+    }, 1800);
   });
 </script>
 
 <style>
   .share {
+    position: relative;
     display: inline-flex;
+    flex: none;
     align-items: center;
     justify-content: center;
     gap: 6px;
-    height: 36px;
-    padding: 0 12px;
-    border: 1px solid var(--line);
+    height: 40px;
+    padding: 0 14px 0 10px;
     border-radius: var(--radius-control);
     background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
     color: var(--ink);
-    font-size: var(--text-sm);
+    font-size: var(--text-ui);
     font-weight: var(--weight-medium);
-    cursor: pointer;
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      border-color var(--dur-fast) var(--ease-out),
-      transform var(--dur-fast) var(--ease-out);
+    white-space: nowrap;
+    transition: background-color var(--dur-fast) var(--ease-out);
   }
   .share--sm {
-    height: 30px;
-    padding: 0 10px;
+    height: 32px;
+    padding: 0 10px 0 8px;
+    font-size: var(--text-sm);
+  }
+  @media (pointer: coarse) {
+    .share {
+      min-height: 44px;
+    }
   }
   .share:hover {
-    border-color: var(--line-strong);
     background: var(--surface-2);
   }
-  .share:active {
-    transform: scale(0.98);
-  }
-  .share:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
-  }
   .share.is-copied {
-    border-color: var(--accent-soft);
-    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px var(--ink);
   }
 </style>

@@ -1,266 +1,227 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectHealthyPage, prepare } from './helpers';
+import { expectHealthyPage, expectNoHorizontalOverflow, prepare } from './helpers';
 
 /**
- * Home page (hero, product window, store strip, how it works, feature bento, latest captures,
- * Pro band) and the global command palette. Runs at 390px and 1440px (playwright.config.ts).
+ * Home page (store window with tags, industry picker, gallery, sections, pairs, reading, source)
+ * and the global command palette. Runs at 390px and 1440px (playwright.config.ts).
  */
 
 const isWide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1024;
-
-/** CSS animations currently running inside an element (hover transitions excluded). */
-const runningAnimations = (page: Page, selector: string) =>
-  page.evaluate(
-    (sel) =>
-      document.getAnimations().filter((a) => {
-        const target = (a.effect as KeyframeEffect | null)?.target;
-        return (
-          a instanceof CSSAnimation &&
-          target instanceof Element &&
-          !!target.closest(sel) &&
-          a.playState === 'running'
-        );
-      }).length,
-    selector,
-  );
+const loaded = (img: Element) => (img as HTMLImageElement).naturalWidth;
 
 test.describe('home', () => {
-  test('is healthy', async ({ page }) => {
+  test('is healthy and says what it is, block by block', async ({ page }) => {
     await expectHealthyPage(page, '/');
     const h1 = page.locator('h1');
-    await expect(h1).toContainText('Shopify themes and apps');
-    await expect(h1).toContainText('on the stores that run them.');
-    // The live, dated counter under the hero.
-    const counter = page.locator('.hero .counter');
-    await expect(counter).toContainText(/[\d,]+ stores scanned/);
-    await expect(counter).toContainText(/[\d,]+ sections tagged/);
-    await expect(counter).toContainText(/scanned \d{1,2} [A-Za-z]{3} \d{4}/);
-    // Blocks, in order.
-    const ids = ['strip-title', 'how-title', 'home-features', 'home-captures', 'pro-title'];
+    await expect(h1).toHaveText('See what the best stores are built with');
+    await expect(h1).not.toContainText('Shopify');
+    await expect(page.locator('.hero__lead')).toContainText(/[\d,]+ real Shopify stores/);
     const tops: number[] = [];
-    for (const id of ids) {
+    for (const id of [
+      'hero-title',
+      'ind-title',
+      'gal-title',
+      'sec-title',
+      'dec-title',
+      'learn-title',
+      'src-title',
+    ]) {
       const el = page.locator(`#${id}`);
       await expect(el).toHaveCount(1);
       tops.push(await el.evaluate((n) => n.getBoundingClientRect().top + window.scrollY));
     }
     expect([...tops].sort((a, b) => a - b)).toEqual(tops);
+    // Nothing here sells a plan that is switched off.
+    await expect(page.locator('main')).not.toContainText('Get Pro');
   });
 
-  test('the announcement pill links the newest teardown', async ({ page }) => {
+  test('the first screen: a box to check any store, and a sharp real capture', async ({ page }) => {
     await prepare(page);
     await page.goto('/');
-    const pill = page.locator('.hero .announce');
-    await expect(pill).toBeVisible();
-    await expect(pill).toContainText(/Teardown:/);
-    await expect(pill).toHaveAttribute('href', /^\/teardowns\/[a-z0-9-]+$/);
-  });
-
-  test('hero actions: browse stores, and search as a link to /search', async ({ page }) => {
-    await prepare(page);
-    await page.goto('/');
-    const hero = page.locator('.hero');
-    await expect(hero.getByRole('link', { name: 'Browse stores' })).toHaveAttribute(
-      'href',
-      '/stores',
-    );
-    const search = hero.getByRole('link', { name: /^Search/ });
-    await expect(search).toHaveAttribute('href', '/search');
-    await expect(search).toHaveAttribute('data-palette-open', /.*/);
-    for (const box of [
-      await hero.getByRole('link', { name: 'Browse stores' }).boundingBox(),
-      await search.boundingBox(),
-    ]) {
-      expect(box!.height).toBeGreaterThanOrEqual(40);
+    const input = page.getByLabel('Which theme and apps does a store use?');
+    const button = page.getByRole('button', { name: 'Check this store' });
+    for (const el of [input, button]) {
+      const box = (await el.boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.y + box.height).toBeLessThan(page.viewportSize()!.height);
     }
+    const form = page.locator('form.check');
+    await expect(form).toHaveAttribute('action', '/theme-detector');
+    await expect(form).toHaveAttribute('method', 'get');
+    await expect(input).toHaveAttribute('name', 'url');
+
+    // The one eager image: high priority, never the 480px tile, and wide enough for its box.
+    const img = page.locator('.win__pane:not([hidden]) img');
+    await expect(img).toHaveAttribute('fetchpriority', 'high');
+    await expect(img).toHaveAttribute('loading', 'eager');
+    await expect(page.locator('main img[fetchpriority="high"]')).toHaveCount(1);
+    await expect.poll(() => img.evaluate(loaded)).toBeGreaterThan(0);
+    const { src, natural, shown } = await img.evaluate((el) => {
+      const i = el as HTMLImageElement;
+      return { src: i.currentSrc, natural: i.naturalWidth, shown: i.clientWidth };
+    });
+    expect(src).not.toContain('.tile.');
+    expect(natural).toBeGreaterThanOrEqual(shown);
   });
 
-  test('without JS: search goes to /search, steps stay readable, nothing is hidden', async ({
-    browser,
+  test('the address goes to the detector', async ({ page }) => {
+    await prepare(page);
+    await page.route('**/theme-detector**', (route) =>
+      route.fulfill({ status: 200, contentType: 'text/html', body: '<h1>ok</h1>' }),
+    );
+    await page.goto('/');
+    await page.getByLabel('Which theme and apps does a store use?').fill('gymshark.com');
+    await page.keyboard.press('Enter');
+    await page.waitForURL(/\/theme-detector\?url=gymshark\.com$/);
+  });
+
+  test('the store window switches stores, with that store’s own tags', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/');
+    const tabs = page.getByRole('tablist', { name: 'Stores to look at' }).getByRole('tab');
+    expect(await tabs.count()).toBeGreaterThanOrEqual(4);
+    const panes = page.locator('[data-win-pane]:not([hidden])');
+    await expect(panes).toHaveCount(1);
+    await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+    const theme = panes.locator('.tag').first();
+    await expect(theme).toContainText('Theme');
+    await expect(theme).toHaveAttribute('href', /^\/themes\/[a-z0-9-]+$/);
+    await expect(panes.locator('.tag').nth(1)).toHaveAttribute('href', /^\/apps\/[a-z0-9.-]+$/);
+    const first = await panes.getAttribute('data-name');
+
+    await tabs.nth(1).click();
+    await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+    await expect(panes).toHaveCount(1);
+    const name = (await panes.getAttribute('data-name'))!;
+    expect(name).not.toBe(first);
+    await expect(page.locator('[data-win-more]')).toContainText(name);
+    await expect(page.locator('[data-win-more]')).toHaveAttribute(
+      'href',
+      (await panes.getAttribute('data-href'))!,
+    );
+    await expect.poll(() => panes.locator('img').evaluate(loaded)).toBeGreaterThan(0);
+
+    // Arrow keys move between stores.
+    await page.keyboard.press('ArrowRight');
+    await expect(tabs.nth(2)).toBeFocused();
+    await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true');
+    await expectNoHorizontalOverflow(page);
+    expect(new URL(page.url()).pathname).toBe('/');
+  });
+
+  test('picking an industry answers in place, with numbers from the API', async ({
+    page,
+    request,
   }) => {
+    await prepare(page);
+    await page.goto('/');
+    const links = page.locator('[data-ind-link]');
+    await expect(links).toHaveCount(14);
+    const link = page.locator('[data-ind-link="food-and-drink"]');
+    await expect(link).toHaveAttribute('href', '/stores/category/food-and-drink');
+    await link.click();
+    const panel = page.locator('[data-industry-panel="food-and-drink"]');
+    await expect(panel).toBeVisible();
+    await expect(link).toHaveAttribute('aria-current', 'true');
+    await expect(page.locator('[data-ind-link][aria-current]')).toHaveCount(1);
+    expect(new URL(page.url()).pathname).toBe('/');
+
+    const res = await request.get('/api/v1/insights?category=food-and-drink');
+    const { data } = (await res.json()) as {
+      data: {
+        sample: { stores: number };
+        themes: { items: { theme: { name: string }; stores: number }[] };
+        jobs: { category: { slug: string }; apps: { share: number; app: { href: string } }[] }[];
+      };
+    };
+    await expect(panel.locator('.ip__finding')).toContainText(/^\d+% of food and drink stores run/);
+    await expect(panel.locator('.ip__theme').first()).toContainText(
+      `${data.themes.items[0]!.theme.name}`,
+    );
+    const email = data.jobs.find((j) => j.category.slug === 'email-and-sms')!.apps[0]!;
+    const row = panel.locator('.jobs tbody tr').first();
+    await expect(row.locator('a')).toHaveAttribute('href', email.app.href);
+    await expect(row.locator('.jobs__pct')).toHaveText(`${Math.round(email.share * 100)}%`);
+    await expect(
+      panel.getByRole('link', { name: `See all ${data.sample.stores} food and drink stores` }),
+    ).toHaveAttribute('href', '/stores/category/food-and-drink');
+    await expectNoHorizontalOverflow(page);
+  });
+
+  test('the industry fragment is not indexable and unknown industries 404', async ({ request }) => {
+    const ok = await request.get('/home/industry/pets');
+    expect(ok.status()).toBe(200);
+    expect(ok.headers()['x-robots-tag']).toContain('noindex');
+    expect(await ok.text()).not.toContain('<html');
+    expect((await request.get('/home/industry/not-an-industry')).status()).toBe(404);
+  });
+
+  test('without JS: every choice is a link to a page with the answer', async ({ browser }) => {
     const context = await browser.newContext({ javaScriptEnabled: false });
     const page = await context.newPage();
-    await prepare(page);
     await page.goto('/');
-    // Reveal-on-scroll never hides content without JS.
-    const hidden = await page
-      .locator('.reveal')
-      .evaluateAll((els) => els.filter((el) => getComputedStyle(el).opacity !== '1').length);
-    expect(hidden).toBe(0);
-    // The product window's page types and sections are plain links into the store viewer.
-    const pageLinks = page.locator('[data-pw-page]');
-    expect(await pageLinks.count()).toBeGreaterThanOrEqual(2);
-    for (const href of await pageLinks.evaluateAll((els) =>
-      els.map((el) => el.getAttribute('href') ?? ''),
-    )) {
-      expect(href).toMatch(/^\/stores\/[a-z0-9.-]+\?page=[a-z-]+&device=desktop$/);
-    }
-    await page
-      .locator('.hero')
-      .getByRole('link', { name: /^Search/ })
-      .click();
-    await page.waitForURL(/\/search$/);
+    await expect(page.locator('[data-win-pane]:not([hidden])')).toHaveCount(1);
+    for (const href of await page
+      .locator('[data-win-tab]')
+      .evaluateAll((els) => els.map((el) => el.getAttribute('href') ?? '')))
+      expect(href).toMatch(/^\/stores\/[a-z0-9.-]+$/);
+    for (const href of await page
+      .locator('[data-ind-link]')
+      .evaluateAll((els) => els.map((el) => el.getAttribute('href') ?? '')))
+      expect(href).toMatch(/^\/stores\/category\/[a-z0-9-]+$/);
     await context.close();
   });
 
-  test('the product window: page types switch in place, rows light their section', async ({
-    page,
-  }) => {
+  test('gallery, sections, pairs and reading lead to their pages', async ({ page }) => {
     await prepare(page);
     await page.goto('/');
-    const win = page.locator('[data-pw]');
-    await expect(win.locator('.window__url')).toHaveText(/\./);
-    if (!isWide(page)) {
-      // Phones get the mobile capture with its first tags, cropped; no sidebars.
-      await expect(win.locator('.pw__phone')).toBeVisible();
-      await expect(win.locator('.pw__side')).toBeHidden();
-      await expect(win.locator('.pw__list')).toBeHidden();
-      const tags = win.locator('.pw__phone .fp__tag');
-      expect(await tags.count()).toBeGreaterThanOrEqual(3);
-      await expect(tags.first()).toBeVisible();
-      return;
+    const shots = page.locator('.gal__shot:visible');
+    expect(await shots.count()).toBeGreaterThanOrEqual(isWide(page) ? 7 : 6);
+    for (const el of await shots.all())
+      await expect(el).toHaveAttribute('href', /^\/stores\/[a-z0-9.-]+$/);
+    expect(await page.locator('.gal__item--desktop').count()).toBeGreaterThan(0);
+
+    const cuts = page.locator('.cut');
+    expect(await cuts.count()).toBeGreaterThanOrEqual(3);
+    for (const el of await cuts.all()) {
+      await expect(el.locator('.cut__shot')).toHaveAttribute('href', /^\/sections\/[a-z-]+$/);
+      await expect(el).toContainText(/[\d,]+ examples?/);
     }
-    const current = win.locator('[data-pw-page][aria-current="true"]');
-    await expect(current).toHaveCount(1);
-    const visiblePane = win.locator('[data-pw-pane]:not([hidden])');
-    await expect(visiblePane).toHaveCount(1);
-    expect(await visiblePane.locator('.fp__tag').count()).toBeGreaterThanOrEqual(4);
 
-    // Switch to another page type without leaving the home page.
-    const slug = await win
-      .locator('[data-pw-page]:not([aria-current])')
-      .first()
-      .getAttribute('data-pw-page');
-    const other = win.locator(`[data-pw-page="${slug}"]`);
-    await other.click();
-    await expect(other).toHaveAttribute('aria-current', 'true');
-    await expect(win.locator(`[data-pw-pane="${slug}"]`)).toBeVisible();
-    await expect(win.locator(`[data-pw-list="${slug}"]`)).toBeVisible();
-    expect(new URL(page.url()).pathname).toBe('/');
-
-    // Hovering a section row outlines its region on the capture; clicking marks it current.
-    const row = win.locator(`[data-pw-list="${slug}"] [data-pw-target]`).nth(2);
-    const id = await row.getAttribute('data-pw-target');
-    await row.hover();
-    await expect(win.locator(`[data-region="${id}"]`)).toHaveClass(/is-hover/);
-    await row.click();
-    await expect(row).toHaveAttribute('aria-current', '');
-    expect(new URL(page.url()).pathname).toBe('/');
+    const pairs = page.locator('.dec__q');
+    expect(await pairs.count()).toBeGreaterThanOrEqual(4);
+    for (const el of await pairs.all()) {
+      await expect(el).toHaveText(/^.+ or .+\?$/);
+      await expect(el).toHaveAttribute('href', /^\/compare\/[a-z0-9.-]+-vs-[a-z0-9.-]+$/);
+    }
+    // One fact each, never a blank or a broken number.
+    for (const line of await page.locator('.dec__line').allTextContents())
+      expect(line).toMatch(/\d/);
+    await expect(page.locator('.learn__h a')).toHaveAttribute('href', /^\/teardowns\/[a-z0-9-]+$/);
+    await expect(
+      page.locator('.src').getByRole('link', { name: 'how we scan and count' }),
+    ).toHaveAttribute('href', '/methodology');
+    await expect(page.locator('.src')).toContainText(/scan ran on \d{1,2} [A-Z][a-z]{2} \d{4}/);
   });
 
-  test('the curated strip lists curated stores and links to them', async ({ page }) => {
-    await prepare(page);
-    await page.goto('/');
-    const links = page.locator('.strip__link:visible');
-    expect(await links.count()).toBeGreaterThanOrEqual(6);
-    for (const href of await links.evaluateAll((els) =>
-      els.map((el) => el.getAttribute('href') ?? ''),
-    )) {
-      expect(href).toMatch(/^\/stores\/[a-z0-9.-]+$/);
-    }
-  });
-
-  test('how it works: the active step drives the visual and is keyboard operable', async ({
-    page,
-  }) => {
-    await prepare(page);
-    await page.goto('/');
-    const how = page.locator('[data-how]');
-    await expect(how).toHaveAttribute('data-theme', 'dark');
-    if (!isWide(page)) {
-      // Phones: every step stacked with its own visual.
-      await expect(how.locator('.how__grid')).toBeHidden();
-      const items = how.locator('.how__item');
-      expect(await items.count()).toBeGreaterThanOrEqual(3);
-      for (const item of await items.all()) await expect(item.locator('.hv')).toBeVisible();
-      return;
-    }
-    const buttons = how.locator('.how__btn');
-    expect(await buttons.count()).toBeGreaterThanOrEqual(3);
-    await expect(buttons.first()).toHaveAttribute('aria-expanded', 'true');
-    await expect(how.locator('#how-v-0')).toBeVisible();
-    await expect(how.locator('#how-v-1')).toBeHidden();
-
-    await buttons.nth(1).click();
-    await expect(buttons.nth(1)).toHaveAttribute('aria-expanded', 'true');
-    await expect(buttons.first()).toHaveAttribute('aria-expanded', 'false');
-    await expect(how.locator('#how-v-1')).toBeVisible();
-    await expect(how.locator('#how-d-1')).toBeVisible();
-    await expect(how.locator('#how-d-0')).toBeHidden();
-
-    // Arrow keys move between steps.
-    await page.keyboard.press('ArrowDown');
-    await expect(buttons.nth(2)).toBeFocused();
-    await expect(buttons.nth(2)).toHaveAttribute('aria-expanded', 'true');
-    await expect(how.locator('#how-v-2 .cc__tag').first()).toBeVisible();
-  });
-
-  test('the bento shows real data; app ranks come from usage.rank', async ({ page, request }) => {
-    await prepare(page);
-    await page.goto('/');
-    const res = await request.get('/api/v1/apps?limit=6');
-    const apps = (await res.json()).data.items as Array<{
-      short_name: string;
-      usage: { rank: number | null; stores: number };
-    }>;
-    const rows = page.locator('.ranks__row');
-    await expect(rows).toHaveCount(apps.length);
-    for (const [i, app] of apps.entries()) {
-      await expect(rows.nth(i).locator('.ranks__n')).toHaveText(String(app.usage.rank ?? '–'));
-      await expect(rows.nth(i).locator('.ranks__title')).toHaveText(app.short_name);
-    }
-    // Ties share a rank: equal usage → equal rank.
-    for (let i = 1; i < apps.length; i++) {
-      if (apps[i]!.usage.stores === apps[i - 1]!.usage.stores)
-        expect(apps[i]!.usage.rank).toBe(apps[i - 1]!.usage.rank);
-    }
-    // Every card carries UI, not an icon: a table, a compare pair, tagged crops, a capture.
-    await expect(page.locator('.bento .tt tbody tr').first()).toBeVisible();
-    await expect(page.locator('.bento .pair')).toHaveAttribute('href', /^\/compare\//);
-    expect(await page.locator('.bento .crops__tag:visible').count()).toBeGreaterThanOrEqual(2);
-    await expect(page.locator('.bento .td .cc__marker').first()).toBeVisible();
-    await expect(page.locator('.bento .source-note').first()).toContainText(
-      /\d{1,2} [A-Za-z]{3} \d{4}/,
-    );
-  });
-
-  test('latest captures link to a store page at a page type and device', async ({ page }) => {
-    await prepare(page);
-    await page.goto('/');
-    const tiles = page.locator('a.wall__tile');
-    expect(await tiles.count()).toBeGreaterThanOrEqual(20);
-    const hrefs = await tiles.evaluateAll((els) => els.map((el) => el.getAttribute('href') ?? ''));
-    for (const href of hrefs) {
-      expect(href).toMatch(
-        /^\/stores\/[a-z0-9.-]+\?page=(home|collection|product)&device=(desktop|mobile)$/,
-      );
-    }
-    expect(hrefs.some((h) => h.endsWith('device=mobile'))).toBe(true);
-    expect(hrefs.some((h) => h.endsWith('device=desktop'))).toBe(true);
-    // Each tile is named (store, page, device) and carries its domain pill.
-    await expect(tiles.first()).toHaveAttribute('aria-label', /, home page, (desktop|mobile)/);
-    await expect(tiles.first().locator('.wall__pill')).toContainText(/\./);
-  });
-
-  test('the gallery is static and reveals are skipped with reduced motion', async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: 'reduce' });
+  test('nothing moves on its own; tags only swing after a pick', async ({ page }) => {
     await prepare(page);
     await page.goto('/');
     await page.waitForLoadState('load');
-    expect(await runningAnimations(page, '.wall')).toBe(0);
-    const hidden = await page
-      .locator('.reveal')
-      .evaluateAll((els) => els.filter((el) => getComputedStyle(el).opacity !== '1').length);
-    expect(hidden).toBe(0);
-  });
-
-  test('the Pro band shows plan prices and two actions', async ({ page }) => {
-    await prepare(page);
-    await page.goto('/');
-    const pro = page.locator('section.pro');
-    await expect(pro).toHaveAttribute('data-theme', 'dark');
-    await expect(pro).toContainText(/\$\d+ a month/);
-    await expect(pro.getByRole('link', { name: /Get Pro/ })).toHaveClass(/btn--accent/);
-    await expect(pro.getByRole('link', { name: 'See plans' })).toHaveAttribute('href', '/pro');
+    const running = () =>
+      page.evaluate(
+        () =>
+          document
+            .querySelector('main')!
+            .getAnimations({ subtree: true })
+            .filter((a) => {
+              return a instanceof CSSAnimation && a.playState === 'running';
+            }).length,
+      );
+    expect(await running()).toBe(0);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.locator('[data-win-tab="1"]').click();
+    expect(await running()).toBe(0);
   });
 
   test('ships WebSite (with SearchAction) and Organization JSON-LD', async ({ page }) => {
@@ -323,7 +284,7 @@ test.describe('command palette', () => {
       'true',
     );
     await page.keyboard.press('Enter');
-    await page.waitForURL(/\/themes\/prestige$/);
+    await page.waitForURL(/\/themes\/prestige$/, { waitUntil: 'domcontentloaded' });
   });
 
   test('"/" typed into a field is left alone', async ({ page }) => {
@@ -336,23 +297,15 @@ test.describe('command palette', () => {
     await expect(page.locator('dialog[data-palette]')).toBeHidden();
   });
 
-  test('the header search trigger opens it instead of navigating', async ({ page }) => {
+  test('the search trigger opens it instead of navigating', async ({ page }) => {
     await prepare(page);
     await page.goto('/');
-    await page.locator('header [data-palette-open]:visible').first().click();
-    await expect(page.locator('dialog[data-palette]')).toBeVisible();
-    expect(new URL(page.url()).pathname).toBe('/');
-  });
-
-  test('the hero Search button opens it instead of navigating', async ({ page }) => {
-    await prepare(page);
-    await page.goto('/');
+    // The header on wide screens, the bottom bar on phones.
     await page
-      .locator('.hero')
-      .getByRole('link', { name: /^Search/ })
+      .locator('header [data-palette-open]:visible, [data-bnav-search]:visible')
+      .first()
       .click();
     await expect(page.locator('dialog[data-palette]')).toBeVisible();
-    await expect(page.getByRole('combobox', { name: /search/i })).toBeFocused();
     expect(new URL(page.url()).pathname).toBe('/');
   });
 
@@ -363,10 +316,11 @@ test.describe('command palette', () => {
     await page.keyboard.press('Control+k');
     const input = page.getByRole('combobox', { name: /search/i });
     await input.pressSequentially('zzzzzz');
-    await expect(dialog.locator('[data-palette-state]')).toContainText('No matches');
-    // Enter with no result goes to the full results page and remembers the query.
+    await expect(dialog.locator('[data-palette-state]')).toContainText('zzzzzz');
+    // It offers pages to open instead, the first one ready for Enter, and remembers the query.
+    await expect(dialog.getByRole('option').first()).toHaveAttribute('aria-selected', 'true');
     await page.keyboard.press('Enter');
-    await page.waitForURL(/\/search\?q=zzzzzz/);
+    await page.waitForURL((url) => url.pathname !== '/', { waitUntil: 'domcontentloaded' });
     await page.keyboard.press('Control+k');
     await expect(dialog.getByRole('option', { name: 'zzzzzz' })).toBeVisible();
   });

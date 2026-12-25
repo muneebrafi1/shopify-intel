@@ -1,13 +1,12 @@
 ---
 /**
- * Every detected store running a theme, as a table: store (mark, name, domain), the theme
- * version it runs, its most-used apps (icons) and app count, currency, and capture state. The
- * store name is the row's one link. Below 640px version and currency fold away and the app icons
- * give way to the count.
+ * Every detected store running a theme, as a table: store, line of business and the apps it
+ * adds. The store name is the row's one link. Below 640px the line of business and the app names
+ * give way to the number of apps.
  */
 import StoreMark from '~/components/ui/StoreMark.astro';
 import AppIcon from '~/components/ui/AppIcon.astro';
-import Badge from '~/components/ui/Badge.astro';
+import { brandName } from './copy';
 import type { StoreListItem } from '~/server/api/v1/types';
 
 interface Props {
@@ -16,12 +15,12 @@ interface Props {
   class?: string;
 }
 const { stores, label, class: className } = Astro.props;
-const capture = (s: StoreListItem) =>
-  s.is_captured
-    ? { label: 'Captured', tone: 'positive' as const }
-    : s.is_curated
-      ? { label: 'Preview', tone: 'neutral' as const }
-      : { label: 'Not captured', tone: 'outline' as const };
+const appsLine = (s: StoreListItem) => {
+  if (s.app_count === 0) return 'None found';
+  const names = [...new Set(s.top_apps.map((a) => brandName(a.short_name)))].slice(0, 3);
+  const more = s.app_count - names.length;
+  return `${names.join(', ')}${more > 0 ? `${names.length ? ' and ' : ''}${more} more` : ''}`;
+};
 ---
 
 <div class:list={['table-wrap', 'tstores', className]}>
@@ -31,71 +30,45 @@ const capture = (s: StoreListItem) =>
       <tr>
         <th scope="col">Store</th>
         <th scope="col" class="tstores__opt">
-          Version
+          Sells
         </th>
-        <th scope="col" class="tstores__apps-h">
-          Apps
-        </th>
-        <th scope="col" class="tstores__opt">
-          Currency
-        </th>
-        <th scope="col" class="tstores__cap-h">
-          Capture
-        </th>
+        <th scope="col">Apps</th>
       </tr>
     </thead>
     <tbody>
       {stores.map((s) => {
-        const c = capture(s);
         const icons = s.top_apps.slice(0, 3);
         return (
           <tr>
             <td>
               <div class="tstores__store">
-                <StoreMark domain={s.domain} name={s.name} size={28} />
+                <span class="tstores__mark">
+                  <StoreMark domain={s.domain} name={s.name} size={28} />
+                </span>
                 <span class="tstores__id">
                   <a href={s.href} class="tstores__name stretched-link">
                     {s.display_name}
                   </a>
-                  {(s.name || s.theme.version) && (
-                    <span class="tstores__sub">
-                      {s.name && <span class="mono">{s.domain}</span>}
-                      {s.theme.version && (
-                        <span class="tstores__sub-v mono">v{s.theme.version}</span>
-                      )}
-                    </span>
-                  )}
+                  <span class="tstores__sub">
+                    {s.domain}
+                    {s.theme.version ? `, version ${s.theme.version}` : ''}
+                  </span>
                 </span>
               </div>
             </td>
-            <td class:list={['tstores__opt', 'tstores__mono', { 'is-muted': !s.theme.version }]}>
-              {s.theme.version ?? '—'}
-            </td>
+            <td class="tstores__opt tstores__quiet">{s.category?.name ?? 'Not sorted yet'}</td>
             <td>
               <span class="tstores__apps">
                 {icons.length > 0 && (
                   <span class="tstores__icons" aria-hidden="true">
                     {icons.map((a) => (
-                      <AppIcon src={a.icon_url} name={a.short_name} size={20} />
+                      <AppIcon src={a.icon_url} name={a.short_name} size={24} />
                     ))}
                   </span>
                 )}
-                <span
-                  class="num tstores__count"
-                  title={icons.length ? icons.map((a) => a.short_name).join(', ') : undefined}
-                >
-                  {s.app_count}
-                  <span class="tstores__unit">{s.app_count === 1 ? ' app' : ' apps'}</span>
-                </span>
+                <span class="tstores__names">{appsLine(s)}</span>
+                <span class="tstores__count">{s.app_count}</span>
               </span>
-            </td>
-            <td class:list={['tstores__opt', 'tstores__mono', { 'is-muted': !s.currency }]}>
-              {s.currency ?? '—'}
-            </td>
-            <td>
-              <Badge tone={c.tone} size="sm" dot={s.is_captured}>
-                {c.label}
-              </Badge>
             </td>
           </tr>
         );
@@ -107,6 +80,9 @@ const capture = (s: StoreListItem) =>
 <style>
   .tstores tbody tr {
     position: relative;
+  }
+  .tstores tbody td {
+    height: 60px;
   }
   .tstores tbody tr:has(.stretched-link:focus-visible) {
     outline: 2px solid var(--focus);
@@ -121,6 +97,12 @@ const capture = (s: StoreListItem) =>
     gap: var(--space-3);
     min-width: 0;
   }
+  /* Marks differ in width (logos): one column keeps the names in line. */
+  .tstores__mark {
+    display: flex;
+    flex: none;
+    width: 52px;
+  }
   .tstores__id {
     display: flex;
     flex-direction: column;
@@ -129,85 +111,54 @@ const capture = (s: StoreListItem) =>
   .tstores__name {
     overflow: hidden;
     color: var(--ink);
-    font-weight: var(--weight-medium);
+    font-weight: var(--weight-strong);
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .tstores tbody tr:hover .tstores__name {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
   .tstores__sub {
-    display: flex;
-    gap: var(--space-2);
-    min-width: 0;
     overflow: hidden;
     color: var(--ink-3);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .tstores__sub > :global(*) {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .tstores__sub-v {
-    display: none;
-  }
-  .tstores__mono {
-    color: var(--ink-2);
-    font-family: var(--font-mono);
-    font-size: var(--text-sm);
-  }
-  .tstores .is-muted {
+  .tstores__quiet {
     color: var(--ink-3);
-  }
-  .tstores__apps-h {
-    width: 140px;
-  }
-  .tstores__cap-h {
-    width: 132px;
   }
   .tstores__apps {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--space-3);
+    color: var(--ink-2);
   }
   .tstores__icons {
     display: inline-flex;
+    gap: var(--space-1);
   }
-  .tstores__icons :global(.app-icon) {
-    box-shadow: 0 0 0 2px var(--bg);
-  }
-  .tstores__icons :global(.app-icon + .app-icon) {
-    margin-left: -5px;
-  }
-  .tstores__count {
-    color: var(--ink-2);
-    font-family: var(--font-mono);
+  .tstores__names {
     font-size: var(--text-sm);
   }
-  .tstores__unit {
-    font-family: var(--font-sans);
-    font-size: var(--text-xs);
-    color: var(--ink-3);
+  .tstores__count {
+    display: none;
   }
   @media (max-width: 639px) {
     .tstores__opt,
+    .tstores__names,
     .tstores__icons {
       display: none;
     }
-    .tstores__sub-v {
+    .tstores__count {
       display: inline;
     }
     .tstores :global(.table) {
-      width: 100%;
       table-layout: fixed;
     }
-    .tstores__apps-h {
-      width: 64px;
-    }
-    .tstores__cap-h {
-      width: 92px;
-    }
-    .tstores__unit {
-      display: none;
+    .tstores :global(th:nth-child(3)) {
+      width: 56px;
     }
   }
 </style>

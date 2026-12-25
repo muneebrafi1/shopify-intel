@@ -1,0 +1,132 @@
+---
+/** One bar cut into parts that add up to the whole, with the parts named underneath. */
+interface Part {
+  label: string;
+  value: number;
+  display: string;
+  text?: string;
+  highlight?: boolean;
+}
+interface Props {
+  title: string;
+  parts: Part[];
+  class?: string;
+}
+const { title, parts, class: className } = Astro.props;
+const total = parts.reduce((n, p) => n + p.value, 0) || 1;
+let shade = 0;
+const shaded = parts.map((p) => ({ ...p, tone: p.highlight ? 'on' : String(shade++) }));
+---
+
+<figure class:list={['split', className]}>
+  <figcaption>{title}</figcaption>
+  <div class="split__bar" aria-hidden="true">
+    {shaded.map((p) => (
+      <span data-tone={p.tone} style={`flex-grow:${(p.value / total).toFixed(4)}`} />
+    ))}
+  </div>
+  <dl>
+    {shaded.map((p) => (
+      <div>
+        <dt>
+          <span class="split__key" data-tone={p.tone} aria-hidden="true" />
+          {p.label}
+        </dt>
+        <dd>
+          <strong>{p.display}</strong>
+          {p.text && <span>{p.text}</span>}
+        </dd>
+      </div>
+    ))}
+  </dl>
+</figure>
+
+<style>
+  figcaption {
+    margin-bottom: var(--space-4);
+    color: var(--ink);
+    font-size: var(--text-body);
+    font-weight: var(--weight-semibold);
+  }
+  .split__bar {
+    display: flex;
+    gap: 2px;
+    height: 44px;
+  }
+  .split__bar span {
+    flex-basis: 0;
+    min-width: 3px;
+  }
+  [data-tone='on'] {
+    background: var(--accent);
+    box-shadow: inset 0 0 0 1.5px var(--accent-fg);
+  }
+  [data-tone='0'] {
+    background: var(--ink);
+  }
+  [data-tone='1'] {
+    background: color-mix(in srgb, var(--ink) 66%, var(--bg));
+  }
+  [data-tone='2'] {
+    background: color-mix(in srgb, var(--ink) 38%, var(--bg));
+  }
+  [data-tone='3'] {
+    background: color-mix(in srgb, var(--ink) 18%, var(--bg));
+  }
+  dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: var(--space-5) var(--space-6);
+    margin-top: var(--space-5);
+  }
+  dt {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    color: var(--ink);
+    font-size: var(--text-ui);
+    line-height: 1.35;
+  }
+  .split__key {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    transform: translateY(1px);
+  }
+  dd {
+    display: grid;
+    gap: 2px;
+    margin: 4px 0 0 20px;
+  }
+  dd strong {
+    font-size: var(--text-h2);
+    font-stretch: var(--stretch-display);
+    font-weight: var(--weight-display);
+    letter-spacing: var(--tracking-display);
+    line-height: 1.05;
+  }
+  dd span {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.45;
+  }
+  @media (max-width: 639px) {
+    dl {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-4);
+    }
+    dl > div {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: baseline;
+      gap: 0 var(--space-3);
+    }
+    dd {
+      display: contents;
+    }
+    dd span {
+      grid-column: 1 / -1;
+      margin: 2px 0 0 20px;
+    }
+  }
+</style>

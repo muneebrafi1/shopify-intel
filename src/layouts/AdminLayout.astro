@@ -1,6 +1,6 @@
 ---
 /**
- * The protected admin's app shell (Linear-like): a 232px sidebar with the sections and their
+ * The protected admin's app shell: a 232px sidebar with the sections and their
  * counts, a sticky top bar with the breadcrumb and the page's actions, and the content area.
  * Below 1024px the sidebar becomes a top bar with a menu sheet (a native <details>, so it works
  * without JS), and the breadcrumb + actions row sits above the page title.
@@ -106,10 +106,10 @@ const hasActions = Astro.slots.has('actions');
         d.setAttribute('data-theme-pref', pref);
         d.className += ' js';
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute('content', dark ? '#0a0a0b' : '#ffffff');
+        if (meta) meta.setAttribute('content', dark ? '#000000' : '#ffffff');
       })();
     </script>
-    <title>{`${title} · Admin · ${SITE_NAME}`}</title>
+    <title>{`${title} (admin) | ${SITE_NAME}`}</title>
     <meta name="robots" content="noindex, nofollow" />
     <meta name="referrer" content="same-origin" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -309,7 +309,7 @@ const hasActions = Astro.slots.has('actions');
           if (menu.open) menu.querySelector<HTMLElement>('.amenu__nav a')?.focus();
         });
       }
-      // Sticky top bar: hairline + blur once the content has scrolled under it.
+      // Sticky top bar: a hairline once the content has scrolled under it.
       const top = document.querySelector<HTMLElement>('.atop');
       if (top) {
         const onScroll = () => top.toggleAttribute('data-scrolled', window.scrollY > 4);
@@ -457,7 +457,6 @@ const hasActions = Astro.slots.has('actions');
     height: 56px;
     padding: 0 var(--space-2) 0 var(--space-2);
     border-bottom: 1px solid var(--line);
-    /* Solid (no backdrop-filter): a filter would trap the fixed menu sheet inside the bar. */
     background: var(--bg);
   }
   .mbar__section {
@@ -737,9 +736,7 @@ const hasActions = Astro.slots.has('actions');
     }
     .atop[data-scrolled] {
       border-bottom-color: var(--line);
-      background: var(--header-bg);
-      backdrop-filter: saturate(1.4) blur(12px);
-      -webkit-backdrop-filter: saturate(1.4) blur(12px);
+      background: var(--bg);
     }
     .atop__section {
       display: inline-flex !important;
@@ -813,9 +810,8 @@ const hasActions = Astro.slots.has('actions');
     font-size: var(--text-xs);
   }
   .a-mono {
-    font-family: var(--font-mono);
     font-size: var(--text-xs);
-    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
   }
   .a-muted {
     color: var(--ink-3);
@@ -1029,7 +1025,7 @@ const hasActions = Astro.slots.has('actions');
     text-align: left;
   }
   .a-table tr.is-editing {
-    background: var(--accent-wash);
+    background: var(--accent-soft);
   }
   .a-table tr.is-editing > td:first-child {
     box-shadow: inset 2px 0 0 var(--ink);
@@ -1110,16 +1106,14 @@ const hasActions = Astro.slots.has('actions');
       margin: var(--space-2) 0 0;
       text-align: left;
     }
-    /* Meta cells: "Desktop · Layout preview · Sections 12". Spacing is in the generated
-       content (no-break spaces) so a label and its value never split across lines. */
+    /* Meta cells sit in one line with a gap between them ("Desktop  Captured  Sections 12"). A
+       no-break space keeps a label and its value together. */
     .a-table--stack td[data-label]::before {
       content: attr(data-label) '\00a0';
     }
-    .a-table--stack td.is-meta ~ td.is-meta::before {
-      content: '·\00a0\00a0';
-    }
-    .a-table--stack td.is-meta ~ td.is-meta[data-label]::before {
-      content: '·\00a0\00a0' attr(data-label) '\00a0';
+    .a-table--stack td.is-meta::after {
+      content: '';
+      margin-right: var(--space-3);
     }
     .a-table--stack td.is-meta .a-sub {
       display: inline;

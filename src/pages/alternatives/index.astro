@@ -1,326 +1,268 @@
 ---
 /**
- * /alternatives — every app and theme with an alternatives page. Browse pattern: header,
- * browse bar (search, kind pills, category, sort; all URL state), then cards grouped by app
- * category (busiest first) and a themes group. Each app card names the most used apps stores
- * run instead (the order the detail page ranks them in); theme cards show a curated store.
+ * /alternatives: "what else is there?" for every app and theme. By job, busiest first: each job
+ * lists its most used apps, every name leading to what else does that job. Themes come last.
+ * ?q= searches names, ?kind=app|theme and ?category=<slug|themes> narrow the list.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import PageHeader from '~/components/ui/PageHeader.astro';
-import BrowseBar, { type FilterGroup } from '~/components/ui/BrowseBar.astro';
-import Card from '~/components/ui/Card.astro';
-import AppIcon from '~/components/ui/AppIcon.astro';
+import SectionHeader from '~/components/ui/SectionHeader.astro';
 import Button from '~/components/ui/Button.astro';
+import Chip from '~/components/ui/Chip.astro';
+import ChipRow from '~/components/ui/ChipRow.astro';
 import EmptyState from '~/components/ui/EmptyState.astro';
-import Icon from '~/components/ui/Icon.astro';
-import Shot from '~/components/media/Shot.astro';
+import AppIcon from '~/components/ui/AppIcon.astro';
 import { api } from '~/server/api';
+import { formatPrice } from '~/lib/format';
+import { thumbUrl } from '~/lib/media';
+import { sayName } from '~/components/compare/words';
 
 const params = Astro.url.searchParams;
 const kindParam = params.get('kind');
 const kind = kindParam === 'app' || kindParam === 'theme' ? kindParam : null;
 const q = (params.get('q') ?? '').trim().slice(0, 100);
-const sort = params.get('sort') === 'name' ? 'name' : 'usage';
-const catParam = params.get('category');
+const catParam = params.get('category') ?? '';
 
-const [{ data, meta }, { data: themes }] = await Promise.all([
+const [{ data }, { data: themeList }] = await Promise.all([
   api.listAlternatives(),
   api.listThemes({ limit: 100, sort: 'usage' }),
 ]);
-const themeInfo = new Map(themes.items.map((t) => [t.slug, t]));
-const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const themeBy = new Map(themeList.items.map((t) => [t.slug, t]));
+const norm = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
 const nq = norm(q);
 const hit = (...parts: Array<string | null | undefined>) =>
   !nq || parts.some((p) => p && norm(p).includes(nq));
 
-type AppAlt = (typeof data.apps)[number];
-interface Group {
-  key: string;
-  label: string;
-  href?: string;
-  weight: number;
-  apps: AppAlt[];
+// A full name, or a search only one thing answers to, goes straight to its page.
+if (q) {
+  const named = [
+    ...data.apps.map((a) => ({
+      href: a.href,
+      names: [a.app.slug, a.app.short_name, sayName(a.app.short_name), a.app.name],
+    })),
+    ...data.themes.map((t) => ({ href: t.href, names: [t.theme.slug, t.theme.name] })),
+  ];
+  const exact = named.find((x) => x.names.some((n) => norm(n) === nq));
+  const close = named.filter((x) => x.names.some((n) => norm(n).includes(nq)));
+  const only = exact ?? (close.length === 1 ? close[0] : undefined);
+  if (only) return Astro.redirect(only.href, 302);
 }
-// Every category, ranked by its most used app (for the dropdown, ignoring search).
-const byCat = new Map<string, Group>();
+
+interface Job {
+  slug: string;
+  name: string;
+  href: string | null;
+  apps: typeof data.apps;
+}
+const jobs = new Map<string, Job>();
+// The API lists apps by use, so the first one of a job is its most used and sets its place.
 for (const a of data.apps) {
-  const key = a.app.category?.slug ?? 'other';
-  const g = byCat.get(key) ?? {
-    key,
-    label: a.app.category?.name ?? 'Other apps',
-    href: a.app.category?.href,
-    weight: 0,
-    apps: [],
-  };
-  g.weight = Math.max(g.weight, a.stores);
-  g.apps.push(a);
-  byCat.set(key, g);
+  const c = a.app.category;
+  const slug = c?.slug ?? 'other';
+  const job = jobs.get(slug) ?? { slug, name: c?.name ?? 'Other', href: c?.href ?? null, apps: [] };
+  job.apps.push(a);
+  jobs.set(slug, job);
 }
-const allGroups = [...byCat.values()].sort((x, y) => y.weight - x.weight);
-const catSel = catParam && (catParam === 'themes' || byCat.has(catParam)) ? catParam : null;
-
-// "Instead": the most used other apps in the same category (what the detail page ranks first).
-const insteadOf = (a: AppAlt) => {
-  const g = byCat.get(a.app.category?.slug ?? 'other');
-  return (g?.apps ?? [])
-    .filter((o) => o.app.slug !== a.app.slug)
-    .sort((x, y) => y.stores - x.stores)
-    .slice(0, 3);
-};
-
-const order = <T extends { stores: number }>(items: T[], name: (x: T) => string) =>
-  items
-    .slice()
-    .sort((x, y) => (sort === 'name' ? name(x).localeCompare(name(y)) : y.stores - x.stores));
-
-const showApps = kind !== 'theme' && (!catSel || catSel !== 'themes');
-const showThemes = kind !== 'app' && (!catSel || catSel === 'themes');
-const appGroups = showApps
-  ? allGroups
-      .filter((g) => !catSel || g.key === catSel)
-      .map((g) => ({
-        ...g,
-        apps: order(
-          g.apps.filter((a) => hit(a.app.short_name, a.app.name, g.label)),
-          (a) => a.app.short_name,
-        ),
-      }))
-      .filter((g) => g.apps.length > 0)
+const allJobs = [...jobs.values()].filter((j) => j.apps.length > 1);
+const category = catParam === 'themes' || jobs.has(catParam) ? catParam : null;
+const showThemes = kind !== 'app' && (!category || category === 'themes');
+const showApps = kind !== 'theme' && category !== 'themes';
+const shownJobs = showApps
+  ? allJobs
+      .filter((j) => !category || j.slug === category)
+      .map((j) => ({ ...j, apps: j.apps.filter((a) => hit(a.app.short_name, a.app.name, j.name)) }))
+      .filter((j) => j.apps.length > 0)
   : [];
-const themeItems = showThemes
-  ? order(
-      data.themes.filter((t) => hit(t.theme.name, themeInfo.get(t.theme.slug)?.vendor)),
-      (t) => t.theme.name,
-    )
+const shownThemes = showThemes
+  ? data.themes.filter((t) => hit(t.theme.name, themeBy.get(t.theme.slug)?.vendor))
   : [];
-const shown = appGroups.reduce((n, g) => n + g.apps.length, 0) + themeItems.length;
-const total = data.apps.length + data.themes.length;
-
-// ---- URLs ------------------------------------------------------------------------------------
-const hrefWith = (next: Record<string, string | null | undefined>) => {
-  const state: Record<string, string | null> = {
-    q: q || null,
-    kind,
-    category: catSel,
-    sort: sort === 'name' ? 'name' : null,
-  };
-  for (const [k, v] of Object.entries(next)) if (v !== undefined) state[k] = v;
-  const u = new URLSearchParams();
-  for (const [k, v] of Object.entries(state)) if (v) u.set(k, v);
-  const s = u.toString();
-  return s ? `/alternatives?${s}` : '/alternatives';
-};
-const groups: FilterGroup[] = [
-  {
-    key: 'kind',
-    label: 'Kind',
-    options: [
-      { label: 'All', href: hrefWith({ kind: null }), selected: !kind, count: total },
-      {
-        label: 'Apps',
-        href: hrefWith({ kind: 'app', category: catSel === 'themes' ? null : undefined }),
-        selected: kind === 'app',
-        count: data.apps.length,
-      },
-      {
-        label: 'Themes',
-        href: hrefWith({
-          kind: 'theme',
-          category: catSel && catSel !== 'themes' ? null : undefined,
-        }),
-        selected: kind === 'theme',
-        count: data.themes.length,
-      },
-    ],
-  },
-  {
-    key: 'category',
-    label: 'Category',
-    options: [
-      { label: 'All categories', href: hrefWith({ category: null }), selected: !catSel },
-      ...(kind !== 'theme'
-        ? allGroups.map((g) => ({
-            label: g.label,
-            href: hrefWith({ category: g.key }),
-            selected: g.key === catSel,
-            count: g.apps.length,
-          }))
-        : []),
-      ...(kind !== 'app'
-        ? [
-            {
-              label: 'Themes',
-              href: hrefWith({ category: 'themes' }),
-              selected: catSel === 'themes',
-              count: data.themes.length,
-            },
-          ]
-        : []),
-    ],
-  },
+const nothing = shownJobs.length === 0 && shownThemes.length === 0;
+/** Names before "more". Searching or opening one job shows them all. */
+const FIRST = q || category ? Infinity : 6;
+const chips = allJobs.filter((j, i) => i < 8 || j.slug === category);
+/** Suggestions, most used first. */
+const names = [
+  ...new Set([
+    ...data.apps.map((a) => sayName(a.app.short_name)),
+    ...data.themes.map((t) => t.theme.name),
+  ]),
 ];
-const sortOptions = [
-  { label: 'Most used', href: hrefWith({ sort: null }), selected: sort === 'usage' },
-  { label: 'A–Z', href: hrefWith({ sort: 'name' }), selected: sort === 'name' },
-];
+const filtered = !!kind || !!category || !!q;
 
 const abs = (p: string) => new URL(p, Astro.site ?? Astro.url).href;
-const jsonLd = {
-  '@type': 'ItemList',
-  name: 'Alternatives to Shopify apps and themes',
-  numberOfItems: total,
-  itemListElement: data.apps.slice(0, 40).map((a, i) => ({
-    '@type': 'ListItem',
-    position: i + 1,
-    name: `Alternatives to ${a.app.short_name}`,
-    url: abs(a.href),
-  })),
-};
-const filtered = !!kind || !!catSel || !!q || sort !== 'usage';
-
+const jsonLd = [
+  {
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: abs('/') },
+      { '@type': 'ListItem', position: 2, name: 'Alternatives', item: abs('/alternatives') },
+    ],
+  },
+  {
+    '@type': 'ItemList',
+    name: 'Alternatives to Shopify apps and themes',
+    numberOfItems: data.apps.length + data.themes.length,
+    itemListElement: data.apps.slice(0, 50).map((a, i) => ({
+      '@type': 'ListItem',
+      position: i + 1,
+      name: `${sayName(a.app.short_name)} alternatives`,
+      url: abs(a.href),
+    })),
+  },
+];
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 ---
 
 <BaseLayout
-  title="Alternatives to Shopify apps and themes"
-  description="What else stores run instead: every app we track with the other apps in its category, and every theme with the themes closest to it, ranked by usage on real stores."
+  title="Alternatives to Shopify apps and themes, by job"
+  description={`What else does the job? Alternatives to ${data.apps.length} Shopify apps and ${data.themes.length} themes, with what each costs, how it is rated and how many stores run it.`}
   canonical="/alternatives"
   noindex={filtered}
   jsonLd={jsonLd}
 >
   <div class="container alti">
-    <PageHeader title="Alternatives" >
-      <a slot="actions" class="alti__cmp" href="/compare">
-        Compare
-        <Icon name="arrow-right" size={14} />
-      </a>
+    <PageHeader
+      title="Find an alternative"
+      description="Name the app or theme you have, or were told to get. You see what else does the same job, what it costs, and where it is better."
+    >
+      <form class="alti__search" action="/alternatives" method="get" role="search">
+        <label for="alti-q">App or theme</label>
+        <div>
+          <input
+            id="alti-q"
+            name="q"
+            type="search"
+            value={q}
+            placeholder="Klaviyo"
+            autocomplete="off"
+            maxlength="100"
+            list="alti-names"
+          />
+          <datalist id="alti-names">
+            {names.map((n) => (
+              <option value={n} />
+            ))}
+          </datalist>
+          <Button type="submit" variant="accent" size="lg">
+            Find alternatives
+          </Button>
+        </div>
+      </form>
     </PageHeader>
 
-    <BrowseBar
-      groups={groups}
-      pills="kind"
-      total={shown}
-      noun={shown === 1 ? 'page' : 'pages'}
-      sort={sortOptions}
-      clearHref="/alternatives"
-      search={{
-        value: q,
-        placeholder: 'Search apps and themes',
-        hidden: { kind, category: catSel, sort: sort === 'name' ? 'name' : null },
-      }}
-    />
+    <nav class="alti__jump" aria-label="Jobs">
+      <ChipRow>
+        <Chip href="/alternatives" selected={!filtered}>
+          Everything
+        </Chip>
+        <Chip href="/alternatives?kind=theme" selected={kind === 'theme' || category === 'themes'}>
+          Themes
+        </Chip>
+        {chips.map((j) => (
+          <Chip href={`/alternatives?category=${j.slug}`} selected={category === j.slug}>
+            {j.name}
+          </Chip>
+        ))}
+      </ChipRow>
+    </nav>
 
-    {shown === 0 && (
-      <div class="page-block">
+    {nothing && (
+      <div class="alti__none">
         <EmptyState
-          title={q ? `Nothing matches “${q}”` : 'Nothing in this view'}
+          title={q ? `We know no app or theme called “${q}”` : 'Nothing in this view'}
+          body="Try the start of the name, or browse by job."
           align="start"
         >
           <Button href="/alternatives" variant="secondary">
-            Clear filters
+            See everything
           </Button>
         </EmptyState>
       </div>
     )}
 
-    {appGroups.length > 0 && (
-      <section class="alti__kind" aria-labelledby="alti-apps">
-        <div class="alti__kind-head">
-          <h2 id="alti-apps" class="h2">
-            Apps
-          </h2>
-        </div>
-        {appGroups.map((g) => (
-          <section class="alti__group" aria-labelledby={`cat-${g.key}`}>
-            <div class="alti__ghead">
-              <h3 id={`cat-${g.key}`} class="alti__gtitle">
-                {g.label}
-              </h3>
-              {g.href && (
-                <a class="alti__glink" href={g.href}>
-                  Category page
-                  <Icon name="arrow-right" size={14} />
-                </a>
-              )}
-            </div>
-            <ul class="alti__grid">
-              {g.apps.map((a) => {
-                const instead = insteadOf(a);
-                return (
-                  <li>
-                    <Card interactive padding="sm" class="acard">
-                      <div class="acard__top">
-                        <AppIcon src={a.app.icon_url} name={a.app.short_name} size={36} />
-                        <div class="acard__id">
-                          <h4 class="acard__name">
-                            <a href={a.href} class="stretched-link">
-                              <span class="visually-hidden">Alternatives to </span>
-                              {a.app.short_name}
-                            </a>
-                          </h4>
-                        </div>
-                      </div>
-                      {instead.length > 0 && (
-                        <p class="acard__instead">
-                          <span class="acard__stack" aria-hidden="true">
-                            {instead.map((o) => (
-                              <AppIcon src={o.app.icon_url} name={o.app.short_name} size={20} />
-                            ))}
-                          </span>
-                          <span class="acard__names">
-                            {instead
-                              .slice(0, 2)
-                              .map((o) => o.app.short_name)
-                              .join(', ')}
-                          </span>
-                        </p>
-                      )}
-                    </Card>
-                  </li>
-                );
-              })}
-            </ul>
+    {shownJobs.length > 0 && (
+      <div
+        class:list={['alti__jobs', { 'alti__jobs--one': shownJobs.length === 1 }]}
+        id="alti-apps"
+      >
+        {shownJobs.map((j) => (
+          <section aria-labelledby={`job-${j.slug}`}>
+            <h2 class="h3" id={`job-${j.slug}`}>
+              {j.href ? <a href={j.href}>{j.name}</a> : j.name}
+            </h2>
+            {[j.apps.slice(0, FIRST), j.apps.slice(FIRST)].map((list, i) => {
+              const items = (
+                <ul>
+                  {list.map((a) => (
+                    <li>
+                      <a href={a.href}>
+                        <AppIcon src={a.app.icon_url} name={a.app.short_name} size={28} />
+                        <span>
+                          <span class="visually-hidden">Alternatives to </span>
+                          {sayName(a.app.short_name)}
+                        </span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              );
+              return list.length === 0 ? null : i === 0 ? (
+                items
+              ) : (
+                <details>
+                  <summary>{list.length} more</summary>
+                  {items}
+                </details>
+              );
+            })}
           </section>
         ))}
-      </section>
+      </div>
     )}
 
-    {themeItems.length > 0 && (
-      <section class="alti__kind" aria-labelledby="alti-themes">
-        <div class="alti__kind-head">
-          <h2 id="alti-themes" class="h2">
-            Themes
-          </h2>
-        </div>
-        <ul class="alti__grid alti__grid--themes">
-          {themeItems.map((t) => {
-            const info = themeInfo.get(t.theme.slug);
-            const p = info?.previews[0];
+    {shownThemes.length > 0 && (
+      <section class="alti__themes" id="alti-themes" aria-labelledby="alti-themes-title">
+        <SectionHeader
+          id="alti-themes-title"
+          title="Themes"
+          description="Open one to see the themes closest to it: same maker, similar price, or on similar stores."
+          href="/theme-finder"
+          linkLabel="Find a theme for what you sell"
+        />
+        <ul>
+          {shownThemes.map((t) => {
+            const info = themeBy.get(t.theme.slug);
+            const image = info?.previews[0]?.image;
+            const h = image ? Math.min(image.height, Math.round(image.width * 0.75)) : 0;
+            const price =
+              info?.price.cents === 0
+                ? 'Free'
+                : info?.price.cents
+                  ? formatPrice(info.price.cents)
+                  : null;
             return (
               <li>
-                <Card interactive padding="sm" class="acard acard--theme">
-                  {p && (
-                    <Shot
-                      slot="media"
-                      src={p.image.src}
-                      width={p.image.width}
-                      height={p.image.height}
-                      device="desktop"
-                      ratio="16 / 10"
-                      flush
-                      alt={`${t.theme.name} on a curated store, home page`}
-                    />
-                  )}
-                  <h3 class="acard__name">
-                    <a href={t.href} class="stretched-link">
-                      <span class="visually-hidden">Alternatives to </span>
-                      {t.theme.name}
-                    </a>
-                  </h3>
-                  <p class="acard__meta">
-                    {[info?.vendor, info?.price.label].filter(Boolean).join(' · ') || 'Theme'}
-                  </p>
-                </Card>
+                {image && (
+                  <img
+                    src={thumbUrl(image.src, { cropHeight: h, width: 720 })}
+                    alt=""
+                    width={image.width}
+                    height={h}
+                    loading="lazy"
+                    decoding="async"
+                  />
+                )}
+                <h3>
+                  <a href={t.href} class="stretched-link">
+                    <span class="visually-hidden">Alternatives to </span>
+                    {t.theme.name}
+                  </a>
+                </h3>
+                <p>{[price, info?.vendor && `by ${info.vendor}`].filter(Boolean).join(', ')}</p>
               </li>
             );
           })}
@@ -332,227 +274,165 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 
 <style>
   .alti {
-    padding-bottom: var(--section-y-app);
+    padding-bottom: var(--section-y);
   }
-  .alti__cmp {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 40px;
-    color: var(--ink-2);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
-    white-space: nowrap;
-  }
-  .alti__cmp:hover {
-    color: var(--ink);
-  }
-  .alti__cmp :global(.icon),
-  .alti__glink :global(.icon) {
-    transition: transform var(--dur-fast) var(--ease-out);
-  }
-  .alti__cmp:hover :global(.icon),
-  .alti__glink:hover :global(.icon) {
-    transform: translateX(2px);
-  }
-  .alti__kind {
-    margin-top: var(--space-10);
-  }
-  .alti__kind + .alti__kind {
-    margin-top: var(--space-16);
-  }
-  .alti__kind-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--space-2) var(--space-6);
-    padding-bottom: var(--space-4);
-    border-bottom: 1px solid var(--line);
-  }
-  .alti__kind-n {
-    margin-left: var(--space-2);
-    color: var(--ink-3);
-    font-family: var(--font-mono);
-    font-size: var(--text-sm);
-    font-weight: 400;
-    letter-spacing: 0;
-    vertical-align: 0.35em;
-  }
-  .alti__kind-desc {
-    max-width: 440px;
-    color: var(--ink-3);
-    font-size: var(--text-ui);
-  }
-  .alti__group {
-    padding-block: var(--space-6);
-    border-bottom: 1px solid var(--line);
-  }
-  .alti__ghead {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: baseline;
-    gap: 2px var(--space-4);
-    margin-bottom: var(--space-4);
-  }
-  .alti__gtitle {
-    font-size: var(--text-h4);
-    font-weight: var(--weight-strong);
-    letter-spacing: -0.01em;
-  }
-  .alti__gnote {
-    grid-column: 1;
-    color: var(--ink-3);
-    font-size: var(--text-xs);
-  }
-  .alti__glink {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-    align-self: center;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 40px;
-    color: var(--ink-2);
-    font-size: var(--text-sm);
-    white-space: nowrap;
-  }
-  .alti__glink:hover {
-    color: var(--ink);
-  }
-
-  /* <640: a shelf per category; ≥640: a grid. */
-  .alti__grid {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: min(78%, 300px);
-    gap: var(--space-3);
-    margin-inline: calc(var(--page-gutter) * -1);
-    padding: 4px var(--page-gutter) var(--space-2);
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    scroll-padding-inline: var(--page-gutter);
-    scrollbar-width: none;
-  }
-  .alti__grid::-webkit-scrollbar {
-    display: none;
-  }
-  .alti__grid > li {
-    min-width: 0;
-    scroll-snap-align: start;
-  }
-  .alti__grid--themes {
+  .alti__search {
+    max-width: 640px;
     margin-top: var(--space-6);
   }
-
-  .acard {
-    height: 100%;
+  .alti__search label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
   }
-  .acard__top {
+  .alti__search > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+  .alti__search input {
+    height: 52px;
+    min-width: 0;
+    padding-inline: var(--space-4);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-control);
+    background: var(--surface);
+    font-size: 1.0625rem;
+  }
+  .alti__search input::placeholder {
+    color: var(--ink-3);
+    opacity: 1;
+  }
+  .alti__search input:focus-visible {
+    border-color: var(--ink);
+    outline-offset: 0;
+  }
+  .alti__search :global(.btn) {
+    height: 52px;
+  }
+  .alti__jump {
+    padding-block: var(--space-3) var(--space-2);
+    border-top: 1px solid var(--line);
+  }
+  .alti__none {
+    margin-top: var(--space-8);
+  }
+  .alti__jobs {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8);
+    margin-top: var(--space-8);
+  }
+  .alti__jobs h2 {
+    padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--line);
+  }
+  .alti__jobs h2 a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .alti__jobs ul {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 var(--space-4);
+    padding-top: var(--space-2);
+  }
+  .alti__jobs details ul {
+    padding-top: 0;
+  }
+  .alti__jobs li a {
     display: flex;
     align-items: center;
     gap: var(--space-3);
+    min-height: 48px;
+    padding-block: 5px;
+    line-height: 1.25;
+  }
+  .alti__jobs li a > span:last-child {
     min-width: 0;
+    overflow-wrap: anywhere;
   }
-  .acard__id {
-    min-width: 0;
+  .alti__jobs li a:hover > span:last-child {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
-  .acard__name {
-    overflow: hidden;
-    font-size: var(--text-md);
-    font-weight: var(--weight-semibold);
-    letter-spacing: -0.01em;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .acard__name a {
-    color: var(--ink);
-  }
-  .acard__meta {
-    color: var(--ink-3);
-    font-size: var(--text-xs);
-  }
-  .acard__meta .num {
-    color: var(--ink-2);
-  }
-  .acard--theme .acard__name {
-    margin-top: 2px;
-  }
-  .acard__meta--n {
-    margin-top: var(--space-2);
-  }
-  .acard__instead {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-width: 0;
-    margin-top: var(--space-3);
-    padding-top: var(--space-3);
-    border-top: 1px solid var(--line);
-    color: var(--ink-3);
-    font-size: var(--text-xs);
-  }
-  .acard__stack {
+  .alti__jobs summary {
     display: inline-flex;
-    flex: none;
+    align-items: center;
+    min-height: 44px;
+    font-weight: var(--weight-strong);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.25em;
+    list-style: none;
+    cursor: pointer;
   }
-  .acard__stack :global(.app-icon) {
-    box-shadow: 0 0 0 2px var(--surface);
+  .alti__jobs summary::-webkit-details-marker {
+    display: none;
   }
-  .acard__stack :global(.app-icon + .app-icon) {
-    margin-left: -6px;
+  .alti__jobs summary:hover {
+    text-decoration-color: currentColor;
   }
-  .acard__names {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .alti__jobs details[open] summary {
+    display: none;
   }
-  .alti__foot {
+  .alti__themes {
+    margin-top: var(--section-y);
+  }
+  .alti__jump + .alti__themes {
     margin-top: var(--space-8);
   }
-
+  .alti__themes ul {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-6) var(--space-3);
+  }
+  .alti__themes li {
+    position: relative;
+  }
+  .alti__themes img {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    border-radius: var(--radius-well);
+    background: var(--capture-bg);
+    box-shadow: 0 0 0 1px var(--shot-ring);
+    object-fit: cover;
+    object-position: top center;
+  }
+  .alti__themes li:hover img {
+    box-shadow: 0 0 0 2px var(--ink);
+  }
+  .alti__themes h3 {
+    margin-top: var(--space-3);
+    font-size: var(--text-h4);
+  }
+  .alti__themes li p {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
   @media (min-width: 640px) {
-    .alti__grid {
-      grid-auto-flow: row;
+    .alti__search > div {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .alti__jobs:not(.alti__jobs--one) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      grid-auto-columns: auto;
-      gap: var(--space-3);
-      margin-inline: 0;
-      padding: 0;
-      overflow: visible;
-      scroll-snap-type: none;
+      gap: var(--space-10) var(--space-8);
+    }
+    .alti__themes ul {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--space-8) var(--space-6);
     }
   }
   @media (min-width: 1024px) {
-    .alti__group {
-      display: grid;
-      grid-template-columns: 232px minmax(0, 1fr);
-      gap: var(--space-8);
-      padding-block: var(--space-8);
-    }
-    .alti__ghead {
-      position: sticky;
-      top: calc(var(--header-h) + 88px);
-      align-self: start;
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 4px;
-      margin: 0;
-      padding-top: 6px;
-    }
-    .alti__glink {
-      align-self: flex-start;
-      min-height: 32px;
-      margin-top: var(--space-2);
-    }
-    .alti__grid {
+    .alti__jobs:not(.alti__jobs--one) {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
-    .alti__grid--themes {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: var(--space-4);
+    .alti__jobs--one ul {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .alti__themes ul {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
     }
   }
 </style>

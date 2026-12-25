@@ -1,0 +1,170 @@
+---
+/**
+ * Free or paid? The two groups of themes side by side: what they cost, how many hand-picked
+ * stores run them, what buyers say on the Theme Store, and the features most paid themes list
+ * that no free one does. All counted from the themes we cover.
+ */
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import type { ThemeListItem } from '~/server/api/v1/types';
+import { formatCount, formatPrice } from '~/lib/format';
+import { joinList } from './copy';
+
+interface Props {
+  id: string;
+  themes: ThemeListItem[];
+}
+const { id, themes } = Astro.props;
+const free = themes.filter((t) => t.price.is_free);
+const paid = themes.filter((t) => t.price.is_free === false);
+
+const range = (values: number[], show: (n: number) => string = String) => {
+  if (values.length === 0) return 'Not known';
+  const [lo, hi] = [Math.min(...values), Math.max(...values)];
+  return lo === hi ? show(lo) : `${show(lo)} to ${show(hi)}`;
+};
+const stores = (ts: ThemeListItem[]) => ts.reduce((n, t) => n + (t.evidence?.stores ?? 0), 0);
+const features = (ts: ThemeListItem[]) =>
+  ts.flatMap((t) => (t.evidence?.features.length ? [t.evidence.features.length] : []));
+const reviews = (ts: ThemeListItem[]) => ts.flatMap((t) => (t.reviews ? [t.reviews] : []));
+const positive = (ts: ThemeListItem[]) => reviews(ts).map((r) => r.positive_pct);
+const reviewCount = (ts: ThemeListItem[]) => reviews(ts).reduce((n, r) => n + r.count, 0);
+const typical = (ts: ThemeListItem[]) => {
+  const xs = features(ts).sort((a, b) => a - b);
+  return xs[Math.floor(xs.length / 2)] ?? 0;
+};
+
+const rows = [
+  {
+    label: 'Themes we cover',
+    free: free.length <= 3 ? joinList(free.map((t) => t.name)) : String(free.length),
+    paid: String(paid.length),
+  },
+  {
+    label: 'Price',
+    free: 'Nothing',
+    paid: `${range(
+      paid.flatMap((t) => (t.price.cents ? [t.price.cents] : [])),
+      (n) => formatPrice(n),
+    )}, once per store`,
+  },
+  {
+    label: 'Hand-picked stores on them',
+    free: String(stores(free)),
+    paid: String(stores(paid)),
+  },
+  {
+    label: 'Built-in features they list',
+    free: range(features(free)),
+    paid: range(features(paid)),
+  },
+  {
+    label: 'Positive Theme Store reviews',
+    free: `${range(positive(free), (n) => `${n}%`)} of ${formatCount(reviewCount(free))}`,
+    paid: `${range(positive(paid), (n) => `${n}%`)} of ${formatCount(reviewCount(paid))}`,
+  },
+];
+
+const has = (t: ThemeListItem, item: string) => !!t.evidence?.features.includes(item);
+const onlyPaid = [...new Set(paid.flatMap((t) => t.evidence?.features ?? []))]
+  .filter((item) => free.every((t) => !has(t, item)))
+  .map((item) => ({ item, n: paid.filter((t) => has(t, item)).length }))
+  .filter((f) => f.n >= paid.length / 2)
+  .sort((a, b) => b.n - a.n || a.item.localeCompare(b.item));
+---
+
+<div class="fop">
+  <div>
+    <SectionHeader
+      {id}
+      title="Is a paid theme worth it?"
+      description={`${stores(paid)} of the ${stores(free) + stores(paid)} hand-picked stores on these themes pay for one. A typical paid theme lists ${typical(paid)} built-in features on the Theme Store; the free ones list ${joinList(features(free).map(String))}.`}
+    />
+    <table class="fop__table">
+      <thead>
+        <tr>
+          <td></td>
+          <th scope="col">Free</th>
+          <th scope="col">Paid</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr>
+            <th scope="row">{r.label}</th>
+            <td>{r.free}</td>
+            <td>{r.paid}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+  {onlyPaid.length > 0 && (
+    <div class="fop__only">
+      <h3 class="h3">Listed by most paid themes and by no free one</h3>
+      <p>On a free theme you would need an app or custom work for these.</p>
+      <ul>
+        {onlyPaid.map((f) => (
+          <li>
+            {f.item}
+            <span class="num">
+              {f.n} of {paid.length}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )}
+</div>
+
+<style>
+  .fop {
+    display: grid;
+    gap: var(--space-10);
+  }
+  @media (min-width: 1024px) {
+    .fop {
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+      gap: var(--space-16);
+    }
+  }
+  .fop__table {
+    width: 100%;
+    font-size: var(--text-ui);
+  }
+  .fop__table tr {
+    border-bottom: 1px solid var(--line);
+  }
+  .fop__table :is(td, th) {
+    padding: var(--space-3) var(--space-4) var(--space-3) 0;
+    color: var(--ink);
+    font-weight: var(--weight-regular);
+    text-align: left;
+    vertical-align: top;
+  }
+  .fop__table thead th {
+    font-weight: var(--weight-semibold);
+  }
+  .fop__table tbody th {
+    width: 34%;
+    color: var(--ink-3);
+  }
+  .fop__only p {
+    margin-top: var(--space-2);
+    color: var(--ink-3);
+  }
+  .fop__only ul {
+    margin-top: var(--space-4);
+    border-top: 1px solid var(--line);
+  }
+  .fop__only li {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding-block: var(--space-2);
+    border-bottom: 1px solid var(--line);
+    color: var(--ink);
+  }
+  .fop__only li span {
+    color: var(--ink-3);
+  }
+</style>

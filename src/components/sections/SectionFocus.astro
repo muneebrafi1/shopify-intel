@@ -1,278 +1,219 @@
 ---
 /**
- * One section in focus: an identity row (type on store, page/device/app badges, prev/next in
- * the type, Save, Open page), the crop large in a product Window, and a facts card.
- * The detail page renders it as its hero; the library's lightbox fetches the same markup
- * (`[data-section-focus]`) from the detail page, so there is one source of truth for both.
+ * One example, large: what it is and on which store, the theme and app behind it as swing tags,
+ * save, share and a way to its full page, then the crop edge to edge and a line of facts.
+ * Wide crops span the page; narrow ones (a buy box, a phone crop) stand at their real size with
+ * the facts beside them.
+ *
+ * The detail page renders it as its hero, and the library's lightbox fetches the same markup
+ * (`[data-section-focus]`) from that page, so there is one source for both. The default slot sits
+ * under the facts.
  */
 import SaveButton from '~/components/domain/SaveButton.astro';
 import LocalSave from '~/components/domain/LocalSave.astro';
 import ShareLink from '~/components/domain/ShareLink.astro';
-import AppIcon from '~/components/ui/AppIcon.astro';
-import Badge from '~/components/ui/Badge.astro';
 import Button from '~/components/ui/Button.astro';
-import FactsCard from '~/components/ui/FactsCard.astro';
 import Icon from '~/components/ui/Icon.astro';
-import Kbd from '~/components/ui/Kbd.astro';
-import Window from '~/components/ui/Window.astro';
+import Tag from '~/components/ui/Tag.astro';
 import { formatDate } from '~/lib/format';
 import type { SectionDetail, StoreListItem } from '~/server/api/v1/types';
-import { pageLabel, pagePhrase } from './library';
+import { fmt, ordinal, pageLabel, sectionName } from './library';
 
 interface Props {
   detail: SectionDetail;
-  /** Source line for the capture ("Planned capture layouts …", date). */
-  source: { label: string; asOf: string };
-  /** The store's list entry (theme version, storefront URL, scan dates), when found. */
+  /** The store's list entry (theme version, storefront URL), when found. */
   store?: StoreListItem | null;
   class?: string;
 }
-const { detail, source, store, class: className } = Astro.props;
+const { detail, store, class: className } = Astro.props;
 const { section: s, screenshot: shot, in_type: seq } = detail;
 
 const ordered = [...shot.sections].sort((a, b) => a.order_index - b.order_index);
-const index = Math.max(
-  0,
-  ordered.findIndex((x) => x.id === s.id),
-);
-const page = pageLabel(s.page_type);
-const deviceLabel = s.device === 'mobile' ? 'Mobile' : 'Desktop';
+const place =
+  Math.max(
+    0,
+    ordered.findIndex((x) => x.id === s.id),
+  ) + 1;
+const page = pageLabel(s.page_type).toLowerCase();
+const phone = s.device === 'mobile';
+const lower = s.type.name.toLowerCase();
+const themeHref = store?.theme.theme?.href ?? s.theme?.href;
+const theme = themeHref ? (store?.theme.label ?? s.theme!.name) : null;
+const storeUrl = store?.url ?? `https://${s.store.domain}`;
 const fullPageHref = `${s.store.href}?page=${s.page_type}&device=${s.device}#section-${s.id}`;
 const captured = shot.captured_at && !s.is_placeholder ? formatDate(shot.captured_at) : null;
-const themeLabel = store?.theme.label ?? s.theme?.name ?? 'Custom theme';
-const themeHref = store?.theme.theme?.href ?? s.theme?.href;
-const storeUrl = store?.url ?? `https://${s.store.domain}`;
-const plateStyle = `--ar:${s.crop.width} / ${s.crop.height};--native:${s.crop.width}px`;
-// Long sections (a desktop product grid, a mobile footer) would shrink to a sliver if fitted to
-// the height: show them at full width in a plate that scrolls instead.
-const long = s.crop.height / s.crop.width > (s.device === 'mobile' ? 2.4 : 1);
+const narrow = s.crop.width < 1000;
+// Much longer than a screen: show the start and let people open the rest.
+const long = s.crop.height > (narrow ? 1400 : 1100);
 ---
 
 <div
-  class:list={['sf', `sf--${s.device}`, { 'sf--long': long }, className]}
+  class:list={['sf', `sf--${s.device}`, { 'sf--narrow': narrow, 'sf--long': long }, className]}
   data-section-focus
   data-id={s.id}
   data-title={`${s.type.name} on ${s.store.display_name}`}
 >
   <header class="sf__head">
     <div class="sf__id">
-      <h1 class="sf__title" data-sf-title>
-        {s.type.name} <span class="tone-muted">on {s.store.display_name}</span>
+      <h1 class="sf__title display-md" data-sf-title>
+        {s.type.name} on {s.store.display_name}
       </h1>
-      <div class="sf__badges">
-        <Badge tone="outline">{page}</Badge>
-        <Badge tone="outline" icon={s.device === 'mobile' ? 'device-mobile' : 'desktop'}>
-          {deviceLabel} · {shot.viewport_w}px
-        </Badge>
-        {s.app && (
-          <a href={s.app.href} class="sf__app-badge">
-            <AppIcon src={s.app.icon_url} name={s.app.short_name} size={16} />
-            {s.app.short_name}
-          </a>
+      <div class="sf__tags">
+        {theme && (
+          <Tag href={themeHref} label="Theme">
+            {theme}
+          </Tag>
         )}
+        {store?.theme.is_custom && <Tag tone="plain">Custom theme</Tag>}
+        {s.app && (
+          <Tag href={s.app.href} label="App" title={`${s.app.short_name} draws this section`}>
+            {s.app.short_name}
+          </Tag>
+        )}
+        <span class="sf__where">
+          {page.charAt(0).toUpperCase() + page.slice(1)}, {phone ? 'phone' : 'desktop'}
+        </span>
       </div>
     </div>
-
     <div class="sf__actions">
-      <nav class="sf__seq" aria-label={`Browse ${s.type.name.toLowerCase()} sections`} data-sf-seq>
-        {seq.prev ? (
-          <a class="sf__step" href={seq.prev.href} rel="prev" data-sf-prev>
-            <Icon name="arrow-left" size={16} />
-            <span class="visually-hidden">Previous {s.type.name.toLowerCase()} section</span>
-          </a>
-        ) : (
-          <span class="sf__step is-off" aria-hidden="true">
-            <Icon name="arrow-left" size={16} />
-          </span>
-        )}
-        {seq.next ? (
-          <a class="sf__step" href={seq.next.href} rel="next" data-sf-next>
-            <Icon name="arrow-right" size={16} />
-            <span class="visually-hidden">Next {s.type.name.toLowerCase()} section</span>
-          </a>
-        ) : (
-          <span class="sf__step is-off" aria-hidden="true">
-            <Icon name="arrow-right" size={16} />
-          </span>
-        )}
-      </nav>
       <LocalSave
         kind="section"
         id={s.id}
-        name={`${s.type.name} on ${s.store.display_name}`}
+        name={sectionName(s)}
+        group={s.type.name}
         href={s.href}
-        thumb={s.crop.src}
-        size="md"
+        thumb={s.crop.is_placeholder ? null : s.crop.src}
       />
       <ShareLink
-        title={`${s.type.name} section on ${s.store.display_name}`}
+        title={`${s.type.name} on ${s.store.display_name}`}
         url={new URL(s.href, Astro.url).href}
-        size="md"
       />
       <SaveButton itemType="section" itemId={s.id} size="md" />
-      <Button href={fullPageHref} variant="primary" arrow class="sf__open">
-        Open page
+      <Button href={fullPageHref} variant="primary" class="sf__open">
+        See the whole page
       </Button>
     </div>
   </header>
 
-  <div class="sf__main">
-    <figure class="sf__figure">
-      <Window url={s.store.domain} class="sf__window" bodyClass="sf__well">
-        <span slot="toolbar" class="sf__dims">
-          {s.crop.width} × {s.crop.height}
-        </span>
-        <div
-          class="sf__plate"
-          style={plateStyle}
-          tabindex={long ? 0 : undefined}
-          aria-label={long ? 'Section crop (scrolls)' : undefined}
-        >
-          <img
-            class="sf__img"
-            src={s.crop.src}
-            alt={`${s.type.name} section on ${s.store.display_name}, ${pagePhrase(s.page_type, s.device)}`}
-            width={s.crop.width}
-            height={s.crop.height}
-            loading="eager"
-            decoding="async"
-            fetchpriority="high"
-          />
-        </div>
-      </Window>
-      <figcaption class="sf__cap">
-        <span>
-          <span class="num">{index + 1}</span>
-          <span class="sf__of">/</span>
-          <span class="num">{ordered.length}</span> on the {page.toLowerCase()}
-        </span>
-        <span class="sf__keys" data-sf-seq>
-          <Kbd>←</Kbd>
-          <Kbd>→</Kbd>
-        </span>
-      </figcaption>
-    </figure>
+  <figure class="sf__figure">
+    <div class="sf__plate" style={`--w:${s.crop.width};--h:${s.crop.height}`}>
+      <img
+        class="sf__img"
+        src={s.crop.src}
+        alt={`The ${lower} on the ${page} of ${s.store.display_name}, on ${phone ? 'a phone' : 'desktop'}`}
+        width={s.crop.width}
+        height={s.crop.height}
+        loading="eager"
+        decoding="async"
+        fetchpriority="high"
+      />
+    </div>
+    {long && (
+      <button type="button" class="sf__rest" data-sf-rest>
+        Show all of it
+      </button>
+    )}
+  </figure>
 
-    <FactsCard
-      class="sf__facts"
-      title="Section facts"
-      sticky
-      source={source.label}
-      asOf={source.asOf}
-      items={[
-        { label: 'Store', value: s.store.display_name, href: s.store.href },
-        ...(s.store.display_name !== s.store.domain
-          ? [{ label: 'Domain', value: s.store.domain, mono: true }]
-          : []),
-        { label: 'Theme', value: themeLabel, ...(themeHref ? { href: themeHref } : {}) },
-        { label: 'Page type', value: page },
-        { label: 'Device', value: `${deviceLabel}, ${shot.viewport_w}px viewport` },
-        { label: 'Position', value: `${index + 1} of ${ordered.length} on the page` },
-        { label: 'Size', value: `${s.crop.width} × ${s.crop.height} px`, mono: true },
-      ]}
-    >
-      {s.app && (
-        <div class="facts__row">
-          <dt>App</dt>
-          <dd>
-            <a href={s.app.href} class="sf__app">
-              <AppIcon src={s.app.icon_url} name={s.app.short_name} size={16} />
-              <span>{s.app.short_name}</span>
-            </a>
-          </dd>
-        </div>
-      )}
-      <div class="facts__row">
+  <nav class="sf__seq" aria-label={`Other ${lower} examples`} data-sf-seq>
+    {seq.prev ? (
+      <a class="sf__step" href={seq.prev.href} rel="prev" data-sf-prev>
+        <Icon name="caret-left" size={18} />
+        Previous
+      </a>
+    ) : (
+      <span class="sf__step is-off">
+        <Icon name="caret-left" size={18} />
+        Previous
+      </span>
+    )}
+    <span class="sf__pos num">
+      {fmt(seq.position)} of {fmt(seq.total)}
+    </span>
+    {seq.next ? (
+      <a class="sf__step" href={seq.next.href} rel="next" data-sf-next>
+        Next
+        <Icon name="caret-right" size={18} />
+      </a>
+    ) : (
+      <span class="sf__step is-off">
+        Next
+        <Icon name="caret-right" size={18} />
+      </span>
+    )}
+  </nav>
+
+  <dl class="sf__facts">
+    <div>
+      <dt>Store</dt>
+      <dd>
+        <a class="link" href={s.store.href}>
+          {s.store.display_name}
+        </a>
+      </dd>
+    </div>
+    <div>
+      <dt>Place on the page</dt>
+      <dd>
+        {ordinal(place).charAt(0).toUpperCase() + ordinal(place).slice(1)} of {ordered.length}{' '}
+        sections
+      </dd>
+    </div>
+    <div>
+      <dt>Size</dt>
+      <dd class="num">
+        {fmt(s.crop.width)} by {fmt(s.crop.height)} pixels
+      </dd>
+    </div>
+    {captured && (
+      <div>
         <dt>Captured</dt>
-        <dd>
-          {captured ? <span class="mono">{captured}</span> : <span class="sf__muted">—</span>}
-        </dd>
+        <dd>{captured}</dd>
       </div>
-      <Button
-        slot="actions"
-        href={storeUrl}
-        variant="secondary"
-        iconRight="arrow-up-right"
-        external
-        full
-      >
-        Visit {s.store.domain}
-      </Button>
-    </FactsCard>
-  </div>
+    )}
+    <div>
+      <dt>Live store</dt>
+      <dd>
+        <a class="link" href={storeUrl} target="_blank" rel="noopener nofollow">
+          {s.store.domain}
+          <span class="visually-hidden"> (opens in a new tab)</span>
+        </a>
+      </dd>
+    </div>
+  </dl>
+  <slot />
 </div>
 
 <style>
   .sf {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      'id'
-      'figure'
-      'actions'
-      'facts';
-    gap: var(--space-4);
+    gap: var(--space-5);
   }
-  @media (min-width: 1024px) {
-    .sf {
-      grid-template-columns: minmax(0, 1fr) 320px;
-      grid-template-areas:
-        'id actions'
-        'figure facts';
-      column-gap: var(--space-8);
-      row-gap: var(--space-6);
-      align-items: start;
-    }
-  }
-  .sf__head,
-  .sf__main {
+  /* Phones: name it, show it, then the controls. */
+  .sf__head {
     display: contents;
   }
-  .sf__id {
-    grid-area: id;
-    min-width: 0;
+  .sf__figure,
+  .sf__seq {
+    order: 1;
   }
   .sf__actions {
-    grid-area: actions;
-  }
-  .sf__figure {
-    grid-area: figure;
-    min-width: 0;
+    order: 2;
   }
   .sf__facts {
-    grid-area: facts;
+    order: 3;
   }
-
-  /* Identity row */
-  .sf__title {
-    font-size: var(--text-display-md);
-    font-weight: var(--weight-semibold);
-    letter-spacing: -0.03em;
-    line-height: 1.1;
-    text-wrap: balance;
-  }
-  .sf__badges {
+  .sf__tags {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--space-2) var(--space-3);
     margin-top: var(--space-3);
   }
-  .sf__app-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 22px;
-    padding: 0 9px 0 3px;
-    border-radius: var(--radius-pill);
-    background: var(--surface-2);
-    color: var(--ink);
-    font-size: var(--text-xs);
-    font-weight: 520;
-    transition: background-color var(--dur-fast) var(--ease-out);
-  }
-  .sf__app-badge:hover {
-    background: var(--surface-3);
+  .sf__where {
+    color: var(--ink-3);
+    font-size: var(--text-ui);
   }
   .sf__actions {
     display: flex;
@@ -280,165 +221,176 @@ const long = s.crop.height / s.crop.width > (s.device === 'mobile' ? 2.4 : 1);
     align-items: center;
     gap: var(--space-2);
   }
-  @media (min-width: 1024px) {
-    .sf__actions {
-      justify-self: end;
-      align-self: end;
+
+  .sf__figure {
+    position: relative;
+    min-width: 0;
+    margin: 0;
+  }
+  .sf__plate {
+    position: relative;
+    width: min(100%, calc(var(--w) * 1px));
+    overflow: hidden;
+    border-radius: var(--radius-well);
+    background: var(--capture-bg);
+  }
+  .sf__plate::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--shot-ring);
+    pointer-events: none;
+  }
+  .sf__img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  /* A strip shrunk to a phone's width cannot be read: keep it tall enough and let it be panned. */
+  @media (max-width: 767px) {
+    .sf--desktop:not(.sf--narrow) .sf__plate {
+      width: 100%;
+      overflow-x: auto;
+      scrollbar-width: thin;
+    }
+    .sf--desktop:not(.sf--narrow) .sf__img {
+      width: max(100%, calc(var(--w) / var(--h) * 72px));
+      max-width: none;
+    }
+    .sf__plate {
+      margin-inline: auto;
     }
   }
-  .sf__actions :global(.sf__open) {
-    flex: 1 1 auto;
+  :global(html.js) .sf--long .sf__plate {
+    max-height: 900px;
   }
-  @media (min-width: 1024px) {
-    .sf__actions {
-      flex: none;
-      flex-wrap: nowrap;
-    }
+  :global(html.js) .sf--long.is-open .sf__plate {
+    max-height: none;
+  }
+  .sf__rest {
+    display: none;
+  }
+  :global(html.js) .sf--long:not(.is-open) .sf__rest {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: min(100%, 1440px);
+    min-height: 48px;
+    margin-top: var(--space-2);
+    border-radius: var(--radius-control);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+    font-weight: var(--weight-semibold);
+  }
+  .sf__rest:hover {
+    background: var(--surface-2);
   }
 
-  /* Prev / next within the type */
   .sf__seq {
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    gap: 2px;
-    height: 36px;
-    padding: 2px;
-    border-radius: var(--radius-control);
-    background: var(--surface);
-    box-shadow:
-      inset 0 0 0 1px var(--line-strong),
-      var(--shadow-xs);
+    justify-content: space-between;
+    gap: var(--space-3);
   }
   .sf__step {
-    display: inline-grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    border-radius: 6px;
-    color: var(--ink);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 116px;
+    height: 48px;
+    padding: 0 var(--space-4);
+    border-radius: var(--radius-control);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+    font-weight: var(--weight-semibold);
     transition: background-color var(--dur-fast) var(--ease-out);
   }
   a.sf__step:hover {
     background: var(--surface-2);
   }
-  a.sf__step:active {
-    background: var(--surface-3);
-  }
-  a.sf__step:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
-  }
   .sf__step.is-off {
+    box-shadow: inset 0 0 0 1px var(--line);
     color: var(--ink-4);
   }
-  .sf__of {
+  .sf__pos {
     color: var(--ink-3);
-    font-weight: var(--weight-regular);
-    padding: 0 2px;
+    font-size: var(--text-ui);
   }
-  @media (max-width: 1023px) {
-    .sf__step {
-      width: 40px;
-      height: 40px;
+
+  .sf__facts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4) var(--space-5);
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--line);
+  }
+  .sf__facts dt {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .sf__facts dd {
+    margin: 2px 0 0;
+    overflow-wrap: anywhere;
+    font-size: var(--text-body);
+    font-weight: var(--weight-medium);
+  }
+
+  @media (max-width: 639px) {
+    .sf__actions :global(.sf__open) {
+      flex: 1 0 100%;
+      min-height: 48px;
     }
-    .sf__seq {
-      height: 44px;
-    }
-    .sf__actions :global(.btn) {
+    .sf__actions :global(:is(.lsave, .share)) {
+      flex: 1 1 0;
       min-height: 44px;
     }
   }
-
-  .sf__figure {
-    margin: 0;
-  }
-  .sf__dims {
-    color: var(--ink-3);
-    font-family: var(--font-mono);
-    font-size: var(--text-2xs);
-    white-space: nowrap;
-  }
-  .sf__plate {
-    --maxh: 64vh;
-    display: grid;
-    place-items: center;
-    min-height: 220px;
-    padding: var(--space-5) var(--space-3);
-    background: var(--surface-2);
-  }
-  .sf--mobile .sf__plate {
-    --maxh: 70vh;
-  }
-  .sf__img {
-    display: block;
-    width: min(100%, var(--native), calc(var(--maxh) * var(--ar)));
-    height: auto;
-    aspect-ratio: var(--ar);
-    border-radius: var(--radius-xs);
-    background: var(--capture-bg);
-    box-shadow: var(--shadow-shot);
-  }
-  .sf--mobile .sf__img {
-    border-radius: 14px;
-  }
-  @media (min-width: 1024px) {
-    .sf__plate {
-      min-height: clamp(280px, 52vh, 600px);
-      padding: var(--space-10) var(--space-8);
-    }
-  }
-  .sf--long .sf__img {
-    width: min(100%, var(--native));
-  }
   @media (min-width: 768px) {
-    .sf--long .sf__plate {
-      display: block;
-      max-height: 76vh;
-      overflow-y: auto;
-      overscroll-behavior: contain;
-      scrollbar-width: thin;
+    .sf__head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: var(--space-4);
     }
-    .sf--long .sf__img {
-      margin-inline: auto;
+    .sf__figure,
+    .sf__seq,
+    .sf__facts {
+      order: 0;
     }
-    .sf--long.sf--desktop .sf__img {
-      width: min(100%, 880px);
+    .sf__actions {
+      flex: none;
     }
-  }
-  .sf__plate:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: -2px;
-  }
-  .sf__cap {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2) var(--space-4);
-    margin-top: var(--space-3);
-    color: var(--ink-3);
-    font-size: var(--text-sm);
-    line-height: 1.4;
-  }
-  .sf__keys {
-    display: none;
-    align-items: center;
-    gap: 4px;
-    font-size: var(--text-xs);
-  }
-  @media (hover: hover) and (pointer: fine) {
-    .sf__keys {
-      display: inline-flex;
+    .sf__facts {
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     }
   }
-
-  .sf__facts :global(dd a.sf__app) {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    vertical-align: middle;
-  }
-  .sf__muted {
-    color: var(--ink-3);
+  /* Narrow crops: real size on the left, everything else beside them. */
+  @media (min-width: 900px) {
+    .sf--narrow {
+      grid-template-columns: minmax(0, auto) minmax(300px, 1fr);
+      grid-template-rows: auto auto auto 1fr;
+      column-gap: var(--space-12);
+    }
+    .sf--narrow .sf__figure {
+      grid-row: 1 / -1;
+      grid-column: 1;
+      max-width: 640px;
+    }
+    .sf--narrow .sf__head {
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: flex-start;
+      gap: var(--space-6);
+    }
+    .sf--narrow .sf__seq {
+      justify-content: flex-start;
+      margin-top: var(--space-2);
+    }
+    .sf--narrow .sf__facts {
+      align-self: start;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      max-width: 520px;
+      margin-top: var(--space-2);
+    }
   }
 </style>

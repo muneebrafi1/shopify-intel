@@ -1,0 +1,111 @@
+---
+/**
+ * Whole pages drawn as stacks of blocks, side by side and to the same scale, so you can see what
+ * each store puts where. Blocks of the type in `mark` are yellow.
+ */
+import type { PageOutline } from '~/server/api/v1/types';
+import { plainType } from './text';
+
+interface Props {
+  pages: PageOutline[];
+  mark?: string[];
+  caption: string;
+}
+const { pages, mark = [], caption } = Astro.props;
+const FRAME = new Set(['announcement-bar', 'header', 'footer', 'breadcrumbs']);
+const tallest = Math.max(...pages.map((p) => p.height), 1);
+/** Drawing height in px for the longest page. */
+const SCALE = Math.min(0.12, 760 / tallest);
+---
+
+<figure class="outlines">
+  <figcaption>{caption}</figcaption>
+  <div class="outlines__grid">
+    {pages.map((p) => (
+      <div class="outlines__page">
+        <h3>
+          <a href={p.store.href}>{p.store.display_name}</a>
+        </h3>
+        <ol style={`height:${Math.round(p.height * SCALE)}px`}>
+          {p.sections.map((s) => {
+            const h = Math.max(2, s.height * SCALE - 2);
+            return (
+              <li
+                class:list={{
+                  'is-frame': FRAME.has(s.type.slug),
+                  'is-on': mark.includes(s.type.slug),
+                }}
+                style={`top:${(s.y * SCALE).toFixed(1)}px;height:${h.toFixed(1)}px`}
+              >
+                <span class:list={{ 'visually-hidden': h < 17 }}>{plainType(s.type)}</span>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+    ))}
+  </div>
+</figure>
+
+<style>
+  figcaption {
+    margin-bottom: var(--space-4);
+    color: var(--ink);
+    font-size: var(--text-body);
+    font-weight: var(--weight-semibold);
+  }
+  .outlines__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-8) var(--space-4);
+  }
+  .outlines__page:nth-child(n + 5) {
+    display: none;
+  }
+  @media (min-width: 768px) {
+    .outlines__grid {
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: var(--space-5);
+    }
+    .outlines__page:nth-child(n + 5) {
+      display: block;
+    }
+  }
+  h3 {
+    overflow: hidden;
+    margin-bottom: var(--space-2);
+    font-size: var(--text-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  h3 a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  ol {
+    position: relative;
+  }
+  li {
+    position: absolute;
+    inset-inline: 0;
+    overflow: hidden;
+    padding: 2px 6px 0;
+    background: var(--surface-3);
+    color: var(--ink);
+    font-size: var(--text-2xs);
+    line-height: 1.2;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  li.is-frame {
+    background: none;
+    box-shadow: inset 0 0 0 1px var(--line);
+    color: var(--ink-3);
+  }
+  li.is-on {
+    background: var(--accent);
+    box-shadow: inset 0 0 0 1.5px var(--accent-fg);
+    color: var(--accent-fg);
+    font-weight: var(--weight-strong);
+  }
+</style>

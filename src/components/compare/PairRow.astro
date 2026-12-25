@@ -1,0 +1,75 @@
+---
+/** One comparison as a line: both marks, the question, what decides it. The whole row links. */
+import AppIcon from '~/components/ui/AppIcon.astro';
+import ThemeMark from '~/components/ui/ThemeMark.astro';
+import type { ComparisonLink } from '~/server/api/v1/types';
+import { pairNames } from './pair-line';
+
+interface Props {
+  link: ComparisonLink;
+  question: string;
+  line: string;
+  level?: 3 | 4;
+}
+const { link, question, line, level = 3 } = Astro.props;
+const H = `h${level}` as 'h3' | 'h4';
+const names = pairNames(link);
+const sides = [
+  { ref: link.a, name: names[0] },
+  { ref: link.b, name: names[1] },
+];
+---
+
+<div class="pair">
+  <span class="pair__marks" aria-hidden="true">
+    {sides.map((s) =>
+      s.ref.kind === 'theme' ? (
+        <ThemeMark slug={s.ref.slug} name={s.name} size={32} />
+      ) : (
+        <AppIcon src={s.ref.icon_url} name={s.name} size={32} />
+      ),
+    )}
+  </span>
+  <div class="pair__text">
+    <H class="pair__q">
+      <a href={link.href} class="stretched-link">
+        {question}
+      </a>
+    </H>
+    <p class="pair__line">{line}</p>
+  </div>
+</div>
+
+<style>
+  .pair {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-3);
+    height: 100%;
+    padding-block: var(--space-3);
+  }
+  .pair__marks {
+    display: flex;
+    gap: 4px;
+    margin-top: 2px;
+  }
+  .pair__q {
+    font-size: var(--text-body);
+    font-weight: var(--weight-semibold);
+    line-height: 1.3;
+    text-wrap: pretty;
+  }
+  .pair:hover .pair__q a {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .pair__line {
+    margin-top: 2px;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+  }
+</style>

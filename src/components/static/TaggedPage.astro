@@ -1,0 +1,144 @@
+---
+/**
+ * One whole store page with its sections named: the capture on the left with a swing tag at the
+ * top of every section, the same sections as a list on the right. Shows how a page is cut up.
+ * Uses the first of the given stores whose home page is really captured, and renders nothing when
+ * there is none.
+ */
+import Tag from '~/components/ui/Tag.astro';
+import { api } from '~/server/api';
+import type { StoreDetail } from '~/server/api/v1/types';
+import { formatDate } from '~/lib/format';
+
+interface Props {
+  /** Store domains to try, best first. */
+  domains: string[];
+  class?: string;
+}
+const { domains, class: className } = Astro.props;
+
+type HomeShot = NonNullable<StoreDetail['pages'][number]['screenshots']['desktop']>;
+let shot: HomeShot | null = null;
+try {
+  for (const domain of domains) {
+    const { data } = await api.getStore({ domain });
+    const home = data.pages.find((p) => p.page_type.slug === 'home')?.screenshots.desktop;
+    // Only a real capture that goes down the page shows what the figure is about.
+    if (home && !home.is_placeholder && home.height > 2 * home.width) {
+      shot = home;
+      break;
+    }
+  }
+} catch (err) {
+  console.error('tagged page failed', err);
+}
+const sections = shot
+  ? [...shot.sections].sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x)
+  : [];
+const top = (y: number) => `top:${((y / (shot?.height ?? 1)) * 100).toFixed(3)}%`;
+/** Shorter than this (CSS px at 1440 wide) and the tag would cover the next section. */
+const ROOM_FOR_TAG = 120;
+---
+
+{shot && sections.length > 0 && (
+  <figure class:list={['tpage', className]}>
+    <div class="tpage__page" data-theme="light">
+      <img
+        src={shot.image.src}
+        width={shot.width}
+        height={shot.height}
+        alt={`${shot.store.display_name} home page, top to bottom`}
+        loading="lazy"
+        decoding="async"
+      />
+      {sections
+        .filter((s) => s.rect.h >= ROOM_FOR_TAG && s.rect.x === 0)
+        .map((s) => (
+          <span class="tpage__cut" style={top(s.rect.y)} aria-hidden="true">
+            <Tag size="sm">{s.type.name}</Tag>
+          </span>
+        ))}
+    </div>
+    <figcaption class="tpage__side">
+      <p>
+        The home page of{' '}
+        <a href={`/stores/${shot.store.domain}`}>{shot.store.display_name.replace(/\.$/, '')}</a>,
+        cut into {sections.length} sections:
+      </p>
+      <ol>
+        {sections.map((s) => (
+          <li>
+            {s.type.name}
+            {s.app && <span> by {s.app.short_name}</span>}
+          </li>
+        ))}
+      </ol>
+      {shot.captured_at && <p>Captured on {formatDate(shot.captured_at)}.</p>}
+    </figcaption>
+  </figure>
+)}
+
+<style>
+  .tpage {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 4fr);
+    gap: var(--space-5);
+    align-items: start;
+    margin-block: var(--space-8);
+  }
+  .tpage__page {
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--radius-well);
+    background: var(--capture-bg);
+  }
+  .tpage__page::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--shot-ring);
+    pointer-events: none;
+  }
+  .tpage__page img {
+    width: 100%;
+    height: auto;
+  }
+  .tpage__cut {
+    position: absolute;
+    left: 0;
+    right: 0;
+    border-top: 1px solid var(--accent);
+    line-height: 0;
+  }
+  .tpage__cut :global(.tag) {
+    margin-left: 6px;
+  }
+  .tpage__side {
+    position: sticky;
+    top: calc(var(--header-h) + var(--space-6));
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+    line-height: 1.5;
+  }
+  .tpage__side ol {
+    margin-block: var(--space-4);
+    padding: 0;
+    list-style: none;
+  }
+  .tpage__side li {
+    margin: 0;
+    padding: 6px 0;
+    border-top: 1px solid var(--line);
+    color: var(--ink);
+  }
+  .tpage__side li span {
+    color: var(--ink-3);
+  }
+  @media (min-width: 640px) {
+    .tpage {
+      grid-template-columns: 320px minmax(0, 1fr);
+      gap: var(--space-8);
+    }
+  }
+</style>

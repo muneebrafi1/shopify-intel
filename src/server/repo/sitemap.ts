@@ -3,8 +3,11 @@
  * noindex, never opted-out/inactive, never query-filtered). Queries stay well inside D1's free
  * 50-statement request limit.
  */
+import { GUIDES, guideHref } from '../../components/guides/registry.ts';
 import { PRO_ENABLED } from '../../config/flags.ts';
 import { hrefs } from '../api/v1/hrefs.ts';
+import { MIN_TYPE_STORES } from '../../lib/section-leads.ts';
+import type { SectionType } from '../../lib/taxonomy.ts';
 import type { Db } from '../db/types.ts';
 
 interface SitemapUrl {
@@ -20,6 +23,9 @@ const STATIC_PATHS = [
   '/apps/categories',
   '/sections',
   '/teardowns',
+  '/guides',
+  '/theme-detector',
+  '/theme-finder',
   '/compare',
   '/alternatives',
   '/about',
@@ -118,9 +124,10 @@ export async function buildCoreSitemap(db: Db, origin: string): Promise<string> 
        ORDER BY ac.slug`,
     ),
     db.all<{ slug: string }>(
-      `SELECT DISTINCT s.section_type AS slug FROM sections s
+      `SELECT s.section_type AS slug FROM sections s
        JOIN screenshots sh ON sh.id = s.screenshot_id AND sh.is_current = 1 AND sh.is_placeholder = 0
        JOIN stores st ON st.id = s.store_id AND st.status = 'active'
+       GROUP BY s.section_type HAVING COUNT(DISTINCT s.store_id) >= ${MIN_TYPE_STORES}
        ORDER BY s.section_type`,
     ),
     db.all<{ slug: string; published_at: string }>(
@@ -171,6 +178,11 @@ export async function buildCoreSitemap(db: Db, origin: string): Promise<string> 
            WHERE st.current_theme_id = t.id AND st.is_curated = 1 AND st.is_captured = 1
              AND st.status = 'active'
          )
+         -- Smaller galleries are noindex: the theme page already shows those stores.
+         AND (
+           SELECT COUNT(*) FROM stores st
+           WHERE st.current_theme_id = t.id AND st.is_curated = 1 AND st.status = 'active'
+         ) >= 4
        ORDER BY t.slug`,
     ),
   ]);
@@ -194,6 +206,11 @@ export async function buildCoreSitemap(db: Db, origin: string): Promise<string> 
     })),
     ...categories.map((c) => ({ path: hrefs.appCategory(c.slug), lastmod: dataDay })),
     ...sectionTypes.map((st) => ({ path: hrefs.sectionType(st.slug), lastmod: dataDay })),
+    // Guides carry live numbers, so they change with the data as well as with their text.
+    ...GUIDES.map((g) => ({
+      path: guideHref(g.slug),
+      lastmod: dataDay && dataDay > g.updated ? dataDay : g.updated,
+    })),
     ...teardowns.map((t) => ({
       path: hrefs.teardown(t.slug),
       lastmod: isoDay(t.published_at) ?? dataDay,
@@ -205,19 +222,48 @@ export async function buildCoreSitemap(db: Db, origin: string): Promise<string> 
   return renderUrlSet(origin, entries);
 }
 
+/**
+ * The section type pages with the crops on their first screenful, so image search can find them.
+ * Single examples (/sections/<type>/<id>) are noindex and stay out.
+ */
 export async function buildSectionsSitemap(db: Db, origin: string): Promise<string> {
-  const rows = await db.all<{ id: number; section_type: string; lastmod: string | null }>(
-    `SELECT s.id, s.section_type, COALESCE(sh.captured_at, st.last_seen) AS lastmod
-     FROM sections s
-     JOIN screenshots sh ON sh.id = s.screenshot_id AND sh.is_current = 1 AND sh.is_placeholder = 0
-     JOIN stores st ON st.id = s.store_id AND st.status = 'active'
-     ORDER BY s.id`,
+  const base = origin.replace(/\/$/, '');
+  const rows = await db.all<{ type: string; r2_key: string | null; lastmod: string | null }>(
+    `SELECT type, r2_key, lastmod FROM (
+       SELECT s.section_type AS type, s.r2_key_crop AS r2_key,
+         MAX(COALESCE(sh.captured_at, st.last_seen)) OVER (PARTITION BY s.section_type) AS lastmod,
+         ROW_NUMBER() OVER (PARTITION BY s.section_type
+           ORDER BY s.is_featured DESC, s.device, s.design_score DESC, s.id) AS place,
+         COUNT(*) OVER (PARTITION BY s.section_type) AS stores
+       FROM sections s
+       JOIN screenshots sh ON sh.id = s.screenshot_id AND sh.is_current = 1 AND sh.is_placeholder = 0
+       JOIN stores st ON st.id = s.store_id AND st.status = 'active'
+       WHERE s.is_current = 1 AND s.is_hidden = 0 AND s.id = (
+         SELECT MIN(o.id) FROM sections o
+         WHERE o.store_id = s.store_id AND o.section_type = s.section_type
+           AND o.is_current = 1 AND o.is_hidden = 0 AND o.device = 'desktop')
+     ) WHERE place <= 24 AND stores >= ${MIN_TYPE_STORES}
+     ORDER BY type, place`,
   );
-  return renderUrlSet(
-    origin,
-    rows.map((r) => ({
-      path: hrefs.section(r.section_type, r.id),
-      lastmod: isoDay(r.lastmod),
-    })),
-  );
+  const types = new Map<string, typeof rows>();
+  for (const r of rows) types.set(r.type, [...(types.get(r.type) ?? []), r]);
+  const lines = [...types].map(([type, crops]) => {
+    const day = isoDay(crops[0]?.lastmod);
+    const images = crops
+      .filter((c) => c.r2_key)
+      .map(
+        (c) =>
+          `<image:image><image:loc>${xmlEscape(`${base}/media/${c.r2_key}`)}</image:loc></image:image>`,
+      );
+    return `  <url><loc>${xmlEscape(`${base}${hrefs.sectionType(type as SectionType)}`)}</loc>${
+      day ? `<lastmod>${day}</lastmod>` : ''
+    }${images.join('')}</url>`;
+  });
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">',
+    ...lines,
+    '</urlset>',
+    '',
+  ].join('\n');
 }

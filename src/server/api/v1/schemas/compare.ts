@@ -19,6 +19,12 @@ export const GetComparisonInput = z.object({
     ),
 });
 
+export const PriceModelEnum = z
+  .enum(['free', 'install', 'freemium', 'limited', 'paid', 'unknown'])
+  .describe(
+    "What the App Store listing shows. free: no paid plan listed. install: only 'Free to install' (charges may come outside the listing). freemium: a usable free plan and paid plans. limited: the free plan is for development stores, drafts or a trial. paid: no free plan. unknown: no price shown.",
+  );
+
 const CellValue = z.union([z.string(), z.number(), z.boolean(), z.null()]);
 
 export const MatrixRowSchema = named(
@@ -57,6 +63,32 @@ export const ComparisonDetailSchema = named(
       .array(z.object({ app: AppRefSchema, a_stores: int(), b_stores: int() }))
       .describe('Themes only: apps popular on both themes.'),
     matrix: z.array(MatrixRowSchema),
+    price_models: z
+      .object({ a: PriceModelEnum, b: PriceModelEnum })
+      .nullable()
+      .describe('Apps only.'),
+    topics: z
+      .object({ a: z.array(z.string()), b: z.array(z.string()) })
+      .nullable()
+      .describe(
+        'Apps only: things one App Store listing names and the other does not. Null when one of them has no feature list to read. A missing word is not a missing feature.',
+      ),
+    curated: z
+      .object({ stores: int(), a: int(), b: int() })
+      .describe('Hand-picked stores in all, and those running each side now.'),
+    industries: z
+      .array(
+        z.object({
+          industry: CategoryRefSchema.describe('A store industry; href is its hub page.'),
+          stores: int().describe('Hand-picked stores in the industry.'),
+          a: int(),
+          b: int(),
+        }),
+      )
+      .describe('Hand-picked stores running each side, per industry, largest industry first.'),
+    stack: z
+      .array(z.object({ app: AppRefSchema, a_stores: int(), b_stores: int() }))
+      .describe('Apps found most often on the stores of either side, with the count on each.'),
     related: z.array(ComparisonLinkSchema),
   }),
 );
@@ -100,8 +132,25 @@ export const AlternativesSchema = named(
             'True when the pair is a curated comparison with a page; other pairs 404 (no thin pages).',
           ),
         reasons: z.array(z.string()),
+        price_model: PriceModelEnum.nullable().describe('Apps only.'),
+        listed_under: z
+          .string()
+          .nullable()
+          .describe("Apps only: the App Store's own category, e.g. 'Email marketing'."),
+        only_here: z
+          .array(z.string())
+          .describe(
+            'What this one lists and the original does not: words in the App Store listing (apps) or features on the Theme Store page (themes).',
+          ),
       }),
     ),
+    original: z
+      .object({
+        price_model: PriceModelEnum.nullable(),
+        listed_under: z.string().nullable(),
+        launched_on: z.string().nullable(),
+      })
+      .describe('The same facts for the app or theme the alternatives are for.'),
     comparisons: z.array(ComparisonLinkSchema),
   }),
 );
@@ -125,6 +174,7 @@ export const ListAlternativesOutput = z.object({
   ),
 });
 
+export type PriceModel = z.infer<typeof PriceModelEnum>;
 export type MatrixRow = z.infer<typeof MatrixRowSchema>;
 export type ComparisonDetail = z.infer<typeof ComparisonDetailSchema>;
 export type ListComparisonsOutput = z.infer<typeof ListComparisonsOutput>;

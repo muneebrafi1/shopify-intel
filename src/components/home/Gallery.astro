@@ -1,0 +1,202 @@
+---
+/**
+ * Stores worth a look: big captures in mixed shapes (desktop pages wide, phone pages tall), each
+ * with its theme on a tag and its apps in the caption. Layout by position, not by store.
+ */
+import Tag from '~/components/ui/Tag.astro';
+import type { Device } from '~/lib/taxonomy';
+
+export interface GalleryStore {
+  name: string;
+  href: string;
+  device: Device;
+  image: { src: string; width: number; height: number };
+  theme: { name: string; price: string | null; custom: boolean } | null;
+  apps: string;
+}
+interface Props {
+  stores: GalleryStore[];
+  total: string;
+}
+const { stores, total } = Astro.props;
+---
+
+<section class="gal" aria-labelledby="gal-title">
+  <div class="gal__head">
+    <h2 class="display-md" id="gal-title">
+      Good stores to look at
+    </h2>
+    <p class="gal__lead">
+      Open one to see its home, collection and product pages, on desktop and phone.{' '}
+      <a class="link" href="/stores">
+        Browse all {total} stores
+      </a>
+    </p>
+  </div>
+  <ul class="gal__grid">
+    {stores.map((s) => (
+      <li class:list={['gal__item', `gal__item--${s.device}`]}>
+        <a class="gal__shot" href={s.href}>
+          <img
+            src={s.image.src}
+            width={s.image.width}
+            height={s.image.height}
+            alt={`Home page of ${s.name} on ${s.device === 'mobile' ? 'a phone' : 'desktop'}`}
+            loading="lazy"
+            decoding="async"
+          />
+          {s.theme && (
+            <Tag label={s.theme.custom ? undefined : 'Theme'} class="gal__tag">
+              {s.theme.custom ? 'Custom theme' : s.theme.name}
+              {s.theme.price && `, ${s.theme.price}`}
+            </Tag>
+          )}
+        </a>
+        <p class="gal__cap">
+          <a class="gal__name" href={s.href}>
+            {s.name}
+          </a>
+          <span class="gal__apps">{s.apps}</span>
+        </p>
+      </li>
+    ))}
+  </ul>
+</section>
+
+<style>
+  .gal__lead {
+    max-width: 44em;
+    margin-top: var(--space-3);
+    color: var(--ink-2);
+    font-size: var(--text-lead);
+    line-height: 1.55;
+  }
+  .gal__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-8) var(--space-4);
+    margin-top: var(--space-8);
+  }
+  .gal__item {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .gal__item--desktop {
+    grid-column: 1 / -1;
+  }
+  .gal__shot {
+    position: relative;
+    display: block;
+    flex: 1;
+    overflow: hidden;
+    border-radius: var(--radius-well);
+    background: var(--surface-2);
+  }
+  .gal__item--desktop .gal__shot {
+    aspect-ratio: 1.45;
+  }
+  .gal__item--mobile .gal__shot {
+    aspect-ratio: 0.56;
+  }
+  .gal__shot::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--shot-ring);
+    pointer-events: none;
+  }
+  .gal__shot:hover::after {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .gal__shot img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top center;
+  }
+  .gal__shot :global(.gal__tag) {
+    position: absolute;
+    left: 10px;
+    bottom: 10px;
+    z-index: 1;
+    max-width: calc(100% - 20px);
+  }
+  .gal__cap {
+    padding-top: var(--space-3);
+    line-height: 1.4;
+  }
+  .gal__name,
+  .gal__apps {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .gal__name {
+    font-size: var(--text-h4);
+    font-weight: var(--weight-semibold);
+  }
+  .gal__name:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .gal__apps {
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+  }
+  @media (max-width: 639px) {
+    .gal__item--mobile .gal__apps {
+      font-size: var(--text-sm);
+      white-space: normal;
+    }
+    .gal__item--mobile:nth-child(3n + 4) {
+      display: none;
+    }
+  }
+  @media (min-width: 768px) {
+    .gal__grid {
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: var(--space-10) var(--space-6);
+      margin-top: var(--space-10);
+    }
+    /* Row one: a wide desktop page beside one phone page of the same height. */
+    .gal__item:nth-child(1) {
+      grid-column: span 8;
+    }
+    .gal__item:nth-child(2) {
+      grid-column: span 4;
+    }
+    /* Row two: two phone pages, then a desktop page. */
+    .gal__item:nth-child(3),
+    .gal__item:nth-child(4) {
+      grid-column: span 3;
+    }
+    .gal__item:nth-child(5) {
+      grid-column: span 6;
+    }
+    /* Row three: two desktop pages, uneven. */
+    .gal__item:nth-child(6) {
+      grid-column: span 5;
+    }
+    .gal__item:nth-child(7) {
+      grid-column: span 7;
+    }
+    .gal__item:nth-child(n + 2):nth-child(-n + 4) .gal__shot {
+      aspect-ratio: auto;
+      min-height: 100%;
+    }
+    .gal__item:nth-child(5) .gal__shot {
+      aspect-ratio: 1.24;
+    }
+    .gal__item:nth-child(n + 2):nth-child(-n + 4) .gal__shot {
+      min-height: 0;
+    }
+    .gal__item:nth-child(6) .gal__shot {
+      aspect-ratio: auto;
+    }
+  }
+</style>

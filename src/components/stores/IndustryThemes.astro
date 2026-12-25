@@ -1,0 +1,189 @@
+---
+/**
+ * The themes an industry picks, each shown on up to three of its stores. One row per theme: what
+ * it is, what it costs and how many stores run it on the left, the stores themselves on the right.
+ */
+import Tag from '~/components/ui/Tag.astro';
+import Shot from '~/components/media/Shot.astro';
+import type { InsightTheme, StoreListItem } from '~/server/api/v1/types';
+import { formatPrice, pluralize } from '~/lib/format';
+import { isShowableStore } from '~/lib/related-rails';
+import { timesAsCommon } from './industries';
+import { share } from './words';
+
+interface Props {
+  themes: InsightTheme[];
+  stores: readonly StoreListItem[];
+  /** Hand-picked stores in the industry. */
+  sample: number;
+  industry: { slug: string; word: string };
+  class?: string;
+}
+const { themes, stores, sample, industry, class: className } = Astro.props;
+const shotsFor = (slug: string) =>
+  stores
+    .filter((s) => s.theme.theme?.slug === slug && s.preview)
+    // Real pages before drawn ones, and stores whose first screen is not a sale banner first.
+    .sort(
+      (a, b) =>
+        Number(a.preview!.image.is_placeholder) - Number(b.preview!.image.is_placeholder) ||
+        Number(isShowableStore(b.domain)) - Number(isShowableStore(a.domain)),
+    )
+    .slice(0, 3);
+const rows = themes.map((t) => ({ ...t, shots: shotsFor(t.theme.slug), times: timesAsCommon(t) }));
+const priceLabel = (t: InsightTheme) =>
+  t.price.is_free ? 'Free' : t.price.cents ? formatPrice(t.price.cents) : null;
+---
+
+<ol class:list={['ithemes', className]}>
+  {rows.map((t, r) => (
+    <li class="itheme">
+      <div class="itheme__what">
+        <h3 class="itheme__name">
+          <a href={t.theme.href}>{t.theme.name}</a>
+          {priceLabel(t) && <Tag size="sm">{priceLabel(t)}</Tag>}
+        </h3>
+        <p class="itheme__n">
+          On <strong>{pluralize(t.stores, 'store')}</strong> of {sample} ({share(t.stores, sample)}
+          ).
+          {t.times && <> That is {t.times} times as common as across all our stores.</>}
+        </p>
+        <p class="itheme__more">
+          <a class="link" href={`/stores?theme=${t.theme.slug}&category=${industry.slug}`}>
+            {t.stores === 1 ? 'See the store' : `See all ${t.stores} on ${t.theme.name}`}
+          </a>
+        </p>
+      </div>
+      <ul class="itheme__shots">
+        {t.shots.map((s, i) => (
+          <li>
+            <a class="itheme__store" href={s.href}>
+              <Shot
+                src={s.preview!.image.src}
+                width={s.preview!.image.width}
+                height={s.preview!.image.height}
+                device={s.preview!.device}
+                alt=""
+                eager={r === 0}
+                priority={r === 0 && i === 0}
+              />
+              <span class="itheme__label">{s.display_name}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </li>
+  ))}
+</ol>
+
+<style>
+  .itheme {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+    padding-block: var(--space-6);
+    border-top: 1px solid var(--line);
+  }
+  .itheme:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+  .itheme__name {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    font-size: 1.75rem;
+    font-weight: var(--weight-display);
+    font-stretch: var(--stretch-display);
+    line-height: 1.05;
+    letter-spacing: var(--tracking-display);
+  }
+  .itheme__name > :global(.tag) {
+    font-stretch: 100%;
+  }
+  .itheme__name a:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.15em;
+  }
+  .itheme__n {
+    margin-top: var(--space-2);
+    max-width: 38ch;
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+    line-height: 1.5;
+  }
+  .itheme__n strong {
+    color: var(--ink);
+    font-weight: var(--weight-semibold);
+  }
+  .itheme__more {
+    margin-top: var(--space-2);
+    font-size: var(--text-ui);
+  }
+  .itheme__more a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+  }
+  .itheme__shots {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+  .itheme__store {
+    display: block;
+  }
+  .itheme__store:hover :global(.shot::after) {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .itheme__store:hover .itheme__label {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .itheme__label {
+    display: block;
+    margin-top: var(--space-2);
+    overflow: hidden;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* Phones: the stores sit in a row you can swipe, big enough to see. */
+  @media (max-width: 639px) {
+    .itheme__shots {
+      display: flex;
+      gap: var(--space-3);
+      margin-inline: calc(var(--page-gutter) * -1);
+      padding-inline: var(--page-gutter);
+      overflow-x: auto;
+      scroll-padding-inline: var(--page-gutter);
+      scroll-snap-type: x mandatory;
+      scrollbar-width: none;
+    }
+    .itheme__shots::-webkit-scrollbar {
+      display: none;
+    }
+    .itheme__shots > li {
+      flex: 0 0 72%;
+      scroll-snap-align: start;
+    }
+    .itheme__shots > li:only-child {
+      flex-basis: 100%;
+    }
+    .itheme__more a {
+      min-height: 44px;
+    }
+  }
+  @media (min-width: 1024px) {
+    .itheme {
+      grid-template-columns: minmax(0, 4fr) minmax(0, 9fr);
+      gap: var(--space-10);
+      padding-block: var(--space-8);
+    }
+    .itheme__shots {
+      gap: var(--space-5);
+    }
+  }
+</style>

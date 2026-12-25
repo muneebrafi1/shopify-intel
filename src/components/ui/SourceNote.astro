@@ -1,48 +1,31 @@
 ---
-/** "Source: … · 17 Nov 2026. How we detect" — the footnote under any block of numbers. */
-import Icon from './Icon.astro';
-
+/**
+ * Where a block of numbers comes from: "Source: Shopify App Store, 20 Nov 2026. How we check".
+ * Shown only with `force`: most pages say it once in their own words instead.
+ */
 interface Props {
   source: string;
   asOf?: string;
   href?: string;
   class?: string;
-  /** Source lines are not shown on pages (methodology lives on /methodology); opt in here. */
   force?: boolean;
 }
 const { source, asOf, href = '/methodology', class: className, force = false } = Astro.props;
 ---
 
-{force && <p class:list={['source-note', className]}>
-  <Icon name="info" size={13} />
-  <span>
-    Source: {source}
-    {asOf && (
-      <>
-        {' '}
-        · <span class="num">{asOf}</span>
-      </>
-    )}
-    .{href && ' '}
-    {href && <a href={href}>How we detect</a>}
-  </span>
-</p>}
+{force && (
+  <p class:list={['source-note', className]}>
+    Source: {asOf ? `${source}, ${asOf}` : source}. {href && <a href={href}>How we check</a>}
+  </p>
+)}
 
 <style>
   .source-note {
-    display: flex;
-    gap: 6px;
-    align-items: flex-start;
     color: var(--ink-3);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     line-height: 1.45;
   }
-  .source-note :global(.icon) {
-    margin-top: 1px;
-    color: var(--ink-4);
-  }
   .source-note a {
-    margin-left: 2px;
     color: var(--ink-2);
     text-decoration: underline;
     text-decoration-color: var(--line-strong);

@@ -8,11 +8,14 @@ import {
   decodeCursor,
   nextOffsetCursor,
 } from '../api/v1/pagination.ts';
-import type { Facet, ScreenshotThumb } from '../api/v1/schemas/common.ts';
+import type { CategoryRef, Facet, ScreenshotThumb } from '../api/v1/schemas/common.ts';
 import type {
   CuratedStoreShots,
   PriceBand,
   ThemeDetail,
+  ThemeEvidence,
+  ThemeExample,
+  ThemeIndustry,
   ThemeListItem,
   ThemeStoreRow,
 } from '../api/v1/schemas/themes.ts';
@@ -20,6 +23,7 @@ import type { SqlValue } from '../db/types.ts';
 import { activeLinks, buildCta } from './affiliate.ts';
 import { comparisonLinks } from './comparisons.ts';
 import { ftsPrefixQuery } from './fts.ts';
+import { median } from './insights.ts';
 import {
   APP_REF_COLS,
   appRef,
@@ -35,7 +39,9 @@ import {
   type AppRefRow,
 } from './refs.ts';
 import { THUMB_COLS, groupedSectionCards, toThumb, type ThumbRow } from './visual.ts';
-import { isAvoidedLead, leadRank } from '../../lib/theme-leads.ts';
+import { categoryDisplayName } from '../../lib/format.ts';
+import { latestVersion } from '../../lib/version.ts';
+import { isAvoidedLead, leadPlace, leadRank } from '../../lib/theme-leads.ts';
 
 export const THEME_SELECT = `SELECT t.id, t.slug, t.name, t.vendor, t.vendor_slug, t.theme_store_id,
   t.price_cents, t.price_label, t.marketplace, t.official_url,
@@ -154,11 +160,221 @@ async function themePreviews(
   return out;
 }
 
+// ---------------------------------------------------------------------------------------------
+// Which industries pick a theme (hand-picked stores: the only ones with an industry)
+// ---------------------------------------------------------------------------------------------
+interface ThemeIndustries {
+  /** Every active hand-picked store. */
+  total: number;
+  /** Stores per industry slug, whatever theme they run. */
+  sizes: Map<string, { ref: CategoryRef; stores: number }>;
+  byTheme: Map<number, { stores: number; industries: Map<string, number> }>;
+}
+
+async function readThemeIndustries(ctx: Ctx): Promise<ThemeIndustries> {
+  const rows = await ctx.db.all<{
+    slug: string | null;
+    name: string | null;
+    theme_id: number | null;
+    n: number;
+  }>(
+    `SELECT s.category_slug AS slug, c.name,
+       CASE WHEN s.current_theme_is_custom = 0 THEN s.current_theme_id END AS theme_id,
+       COUNT(*) AS n
+     FROM stores s LEFT JOIN store_categories c ON c.slug = s.category_slug
+     WHERE s.status = 'active' AND s.is_curated = 1
+     GROUP BY 1, 3`,
+  );
+  const out: ThemeIndustries = { total: 0, sizes: new Map(), byTheme: new Map() };
+  for (const r of rows) {
+    out.total += r.n;
+    if (r.slug) {
+      const size = out.sizes.get(r.slug) ?? { ref: industryRef(r.slug, r.name), stores: 0 };
+      size.stores += r.n;
+      out.sizes.set(r.slug, size);
+    }
+    if (r.theme_id === null) continue;
+    const theme = out.byTheme.get(r.theme_id) ?? { stores: 0, industries: new Map() };
+    theme.stores += r.n;
+    if (r.slug) theme.industries.set(r.slug, (theme.industries.get(r.slug) ?? 0) + r.n);
+    out.byTheme.set(r.theme_id, theme);
+  }
+  return out;
+}
+
+const industryRef = (slug: string, name: string | null): CategoryRef => ({
+  slug,
+  name: categoryDisplayName(name ?? slug) ?? slug,
+  href: hrefs.storeCategory(slug),
+});
+
+/** One read per request, however many batches of themes a request hydrates. */
+const industriesMemo = new WeakMap<Ctx, Promise<ThemeIndustries>>();
+function themeIndustries(ctx: Ctx): Promise<ThemeIndustries> {
+  const hit = industriesMemo.get(ctx);
+  if (hit) return hit;
+  const read = readThemeIndustries(ctx);
+  industriesMemo.set(ctx, read);
+  return read;
+}
+
+function industriesOf(all: ThemeIndustries, themeId: number): ThemeIndustry[] {
+  const theme = all.byTheme.get(themeId);
+  if (!theme) return [];
+  const overall = ratio(theme.stores, all.total);
+  return [...theme.industries]
+    .flatMap(([slug, stores]) => {
+      const size = all.sizes.get(slug);
+      return size
+        ? [
+            {
+              ...size.ref,
+              stores,
+              of: size.stores,
+              share: ratio(stores, size.stores),
+              overall_share: overall,
+            },
+          ]
+        : [];
+    })
+    .sort((a, b) => b.stores - a.stores || b.share - a.share || a.name.localeCompare(b.name));
+}
+
+const EXAMPLES = 6;
+const EVIDENCE_APPS = 6;
+
+/**
+ * What backs a recommendation: real stores on each theme with their home captures, the apps they
+ * add and the published features. With a category, its stores only (up to six per theme, the
+ * most presentable captures first); without one, the best store of every industry per theme.
+ */
+async function themeEvidence(
+  ctx: Ctx,
+  rows: readonly ThemeRow[],
+  category: string | undefined,
+): Promise<Map<number, ThemeEvidence>> {
+  const ids = jsonIds(rows.map((r) => r.id));
+  const inThemes = 'IN (SELECT value FROM json_each(?))';
+  const onTheme = `s.status = 'active' AND s.is_curated = 1 AND s.current_theme_is_custom = 0
+    AND s.current_theme_id ${inThemes}${category ? ' AND s.category_slug = ?' : ''}`;
+  const params: SqlValue[] = category ? [ids, category] : [ids];
+  const [industries, shots, apps, features] = await Promise.all([
+    themeIndustries(ctx),
+    ctx.db.all<
+      ThumbRow & {
+        g_theme: number;
+        theme_slug: string;
+        domain: string;
+        name: string | null;
+        is_curated: number;
+        version: string | null;
+        app_count: number;
+        category_slug: string | null;
+        category_name: string | null;
+        is_featured: number;
+        design_score: number | null;
+      }
+    >(
+      `SELECT s.current_theme_id AS g_theme, t.slug AS theme_slug, ${THUMB_COLS}, s.domain, s.name,
+         s.is_curated, s.current_theme_version AS version, s.app_count, s.category_slug,
+         c.name AS category_name, s.is_featured, s.design_score
+       FROM stores s
+       JOIN themes t ON t.id = s.current_theme_id
+       JOIN screenshots sh ON sh.store_id = s.id AND sh.is_current = 1 AND sh.page_type = 'home'
+       LEFT JOIN store_categories c ON c.slug = s.category_slug
+       WHERE ${onTheme}
+       ORDER BY s.current_theme_id, s.list_position, sh.device, sh.id`,
+      params,
+    ),
+    ctx.db.all<AppRefRow & { g_theme: number; stores: number }>(
+      `SELECT * FROM (
+         SELECT s.current_theme_id AS g_theme, COUNT(*) AS stores, ${APP_REF_COLS},
+           ROW_NUMBER() OVER (
+             PARTITION BY s.current_theme_id ORDER BY COUNT(*) DESC, a.slug) AS g_rn
+         FROM store_apps sa
+         JOIN stores s ON s.id = sa.store_id AND ${onTheme}
+         JOIN apps a ON a.id = sa.app_id AND a.status = 'active'
+         LEFT JOIN app_categories ac ON ac.id = a.category_id
+         WHERE sa.removed_at IS NULL
+         GROUP BY s.current_theme_id, a.id
+       ) WHERE g_rn <= ${EVIDENCE_APPS} ORDER BY g_theme, g_rn`,
+      params,
+    ),
+    ctx.db.all<{ g_theme: number; item: string }>(
+      `SELECT theme_id AS g_theme, item FROM theme_features WHERE theme_id ${inThemes}
+       GROUP BY theme_id, item ORDER BY theme_id, MIN(position)`,
+      [ids],
+    ),
+  ]);
+  const size = category ? industries.sizes.get(category) : undefined;
+  const shotsOf = byTheme(shots);
+  const appsOf = byTheme(apps);
+  const featuresOf = byTheme(features);
+  return new Map(
+    rows.map((row) => {
+      const theme = industries.byTheme.get(row.id);
+      const stores = category ? (theme?.industries.get(category) ?? 0) : (theme?.stores ?? 0);
+      const of = size?.stores ?? (category ? 0 : industries.total);
+      const examples = new Map<string, { item: ThemeExample; order: number[] }>();
+      for (const [i, r] of (shotsOf.get(row.id) ?? []).entries()) {
+        const entry = examples.get(r.domain) ?? {
+          item: {
+            store: storeRef(r),
+            category: r.category_slug ? industryRef(r.category_slug, r.category_name) : null,
+            version: r.version,
+            app_count: r.app_count,
+            desktop: null,
+            mobile: null,
+          },
+          // Real captures first, then hand-picked leads, sale-led pages last, then quality.
+          order: [
+            r.is_placeholder,
+            leadPlace(r.theme_slug, r.domain),
+            -r.is_featured,
+            -(r.design_score ?? 0),
+            i,
+          ],
+        };
+        const thumb = toThumb(r, ctx);
+        entry.item[thumb.device] ??= thumb;
+        examples.set(r.domain, entry);
+      }
+      const ranked = [...examples.values()].sort((a, b) => {
+        const d = a.order.findIndex((v, i) => v !== b.order[i]);
+        return d === -1 ? 0 : a.order[d]! - b.order[d]!;
+      });
+      const seen = new Set<string>();
+      const picked = category
+        ? ranked.slice(0, EXAMPLES)
+        : ranked.filter(({ item }) => {
+            const key = item.category?.slug ?? '';
+            return seen.has(key) ? false : seen.add(key);
+          });
+      const versions = ranked.flatMap((x) => x.item.version ?? []);
+      return [
+        row.id,
+        {
+          category: size?.ref ?? null,
+          stores,
+          of,
+          share: ratio(stores, of),
+          overall_share: ratio(theme?.stores ?? 0, industries.total),
+          latest_version: latestVersion(versions),
+          examples: picked.map((x) => x.item),
+          top_apps: (appsOf.get(row.id) ?? []).map((r) => ({ app: appRef(r), stores: r.stores })),
+          features: (featuresOf.get(row.id) ?? []).map((f) => f.item),
+        },
+      ];
+    }),
+  );
+}
+
 export async function hydrateThemes(ctx: Ctx, rows: ThemeRow[]): Promise<ThemeListItem[]> {
   const ids = rows.map((r) => r.id);
-  const [previews, links] = await Promise.all([
+  const [previews, links, industries] = await Promise.all([
     themePreviews(ctx, ids, 3),
     activeLinks(ctx, 'theme', ids),
+    themeIndustries(ctx),
   ]);
   return rows.map((r) => ({
     ...themeRef(r),
@@ -177,6 +393,15 @@ export async function hydrateThemes(ctx: Ctx, rows: ThemeRow[]): Promise<ThemeLi
       officialUrl: r.official_url,
       label: r.marketplace ? `View on ${r.marketplace}` : `Visit ${r.vendor ?? 'vendor'} site`,
     }),
+    industries: industriesOf(industries, r.id),
+    reviews:
+      r.review_positive_pct !== null && r.review_count && r.store_checked_at
+        ? {
+            positive_pct: r.review_positive_pct,
+            count: r.review_count,
+            checked_at: r.store_checked_at,
+          }
+        : null,
   }));
 }
 
@@ -190,6 +415,10 @@ export interface ListThemesParams {
   q?: string | undefined;
   /** Only these themes. */
   slugs?: readonly string[] | undefined;
+  /** Industry slug: usage order counts its stores only, and items carry their evidence. */
+  category?: string | undefined;
+  /** Add `evidence` (real stores, their apps, published features) to every item. */
+  evidence?: boolean | undefined;
   sort: 'usage' | 'name' | 'price';
   cursor?: string | undefined;
   limit: number;
@@ -240,10 +469,18 @@ export async function listThemes(ctx: Ctx, p: ListThemesParams) {
   const vendorW = themeWhere(p, ['vendor']);
   const bandW = themeWhere(p, ['price_band']);
   const withFacets = p.facets !== false;
+  if (p.category && !(await themeIndustries(ctx)).sizes.has(p.category)) {
+    throw notFound(`Industry '${p.category}'`);
+  }
+  const inCategory =
+    p.category && p.sort === 'usage'
+      ? `(SELECT COUNT(*) FROM stores s WHERE s.current_theme_id = t.id AND s.status = 'active'
+           AND s.is_curated = 1 AND s.current_theme_is_custom = 0 AND s.category_slug = ?) DESC, `
+      : '';
   const [rows, total, vendors, bands] = await Promise.all([
     ctx.db.all<ThemeRow>(
-      `${THEME_SELECT} WHERE ${w.sql} ORDER BY ${THEME_ORDER[p.sort]} LIMIT ? OFFSET ?`,
-      [...w.params, p.limit, offset],
+      `${THEME_SELECT} WHERE ${w.sql} ORDER BY ${inCategory}${THEME_ORDER[p.sort]} LIMIT ? OFFSET ?`,
+      [...w.params, ...(inCategory && p.category ? [p.category] : []), p.limit, offset],
     ),
     ctx.db.first<{ n: number }>(`SELECT COUNT(*) AS n FROM themes t WHERE ${w.sql}`, w.params),
     withFacets
@@ -264,8 +501,14 @@ export async function listThemes(ctx: Ctx, p: ListThemesParams) {
   ]);
   const n = total?.n ?? 0;
   const bandOrder = Object.keys(BAND_LABELS) as PriceBand[];
+  const [items, evidence] = await Promise.all([
+    hydrateThemes(ctx, rows),
+    p.evidence || p.category ? themeEvidence(ctx, rows, p.category) : null,
+  ]);
   return {
-    items: await hydrateThemes(ctx, rows),
+    items: evidence
+      ? items.map((item, i) => ({ ...item, evidence: evidence.get(rows[i]!.id) }))
+      : items,
     facets: {
       vendors: vendors,
       price_bands: bandOrder.flatMap((b) => {
@@ -471,13 +714,17 @@ async function curatedShots(
       name: string | null;
       is_curated: number;
       version: string | null;
+      category_slug: string | null;
+      category_name: string | null;
+      app_count: number;
     }
   >(
     `SELECT sh.theme_id AS g_theme, t.slug AS theme_slug, ${THUMB_COLS}, st.domain, st.name, st.is_curated,
-       st.current_theme_version AS version
+       st.current_theme_version AS version, st.category_slug, c.name AS category_name, st.app_count
      FROM screenshots sh
      JOIN stores st ON st.id = sh.store_id AND st.status = 'active'
      JOIN themes t ON t.id = sh.theme_id
+     LEFT JOIN store_categories c ON c.slug = st.category_slug
      WHERE sh.theme_id IN (SELECT value FROM json_each(?)) AND sh.is_current = 1
      ORDER BY sh.theme_id, st.is_featured DESC, st.design_score DESC, st.list_position, sh.id`,
     [jsonIds(themeIds)],
@@ -486,12 +733,17 @@ async function curatedShots(
   const slugByTheme = new Map<number, string>();
   for (const r of rows) {
     slugByTheme.set(r.g_theme, r.theme_slug);
-    if (isAvoidedLead(r.domain) && leadRank(r.theme_slug, r.domain) >= 1000) continue;
     const byStore = out.get(r.g_theme) ?? new Map<string, CuratedStoreShots>();
     out.set(r.g_theme, byStore);
     let entry = byStore.get(r.domain);
     if (!entry) {
-      entry = { store: storeRef(r), version: r.version, pages: [] };
+      entry = {
+        store: storeRef(r),
+        version: r.version,
+        category: r.category_slug ? industryRef(r.category_slug, r.category_name) : null,
+        app_count: r.app_count,
+        pages: [],
+      };
       byStore.set(r.domain, entry);
     }
     const thumb = toThumb(r, ctx);
@@ -506,7 +758,7 @@ async function curatedShots(
     [...out].map(([id, byStore]) => {
       const slug = slugByTheme.get(id) ?? '';
       const items = [...byStore.values()].sort(
-        (a, b) => leadRank(slug, a.store.domain) - leadRank(slug, b.store.domain),
+        (a, b) => leadPlace(slug, a.store.domain) - leadPlace(slug, b.store.domain),
       );
       return [id, items];
     }),
@@ -536,6 +788,17 @@ function featureGroups(rows: ReadonlyArray<{ a: string; b: string }>) {
   return [...groups].map(([group, items]) => ({ group, items }));
 }
 
+/** The most used free and the most used paid theme: what a feature list is compared with. */
+const YARDSTICKS = ['= 0', '> 0']
+  .map(
+    (test) => `SELECT id FROM (
+      SELECT t.id FROM themes t JOIN theme_stats ts ON ts.theme_id = t.id
+      WHERE t.status = 'active' AND t.price_cents ${test}
+        AND EXISTS (SELECT 1 FROM theme_features f WHERE f.theme_id = t.id)
+      ORDER BY ts.store_count DESC, t.id LIMIT 1)`,
+  )
+  .join(' UNION ');
+
 const byTheme = <T extends { g_theme: number }>(rows: readonly T[]) =>
   groupBy(rows, (r) => r.g_theme);
 
@@ -557,6 +820,8 @@ export async function themeDetails(
     curated,
     stores,
     topApps,
+    jobs,
+    appCounts,
     byType,
     samples,
     similarity,
@@ -573,16 +838,34 @@ export async function themeDetails(
     ),
     curatedShots(ctx, themeIds),
     themeStoresFirstPages(ctx, themeIds, opts.storesLimit),
-    ctx.db.all<AppRefRow & { g_theme: number; stores: number }>(
+    // The twelve most used apps per theme, plus the top three of every app job.
+    ctx.db.all<AppRefRow & { g_theme: number; stores: number; g_rn: number; g_job: number }>(
       `SELECT * FROM (
          SELECT u.theme_id AS g_theme, u.store_count AS stores, ${APP_REF_COLS},
-           ROW_NUMBER() OVER (PARTITION BY u.theme_id ORDER BY u.store_count DESC, a.slug) AS g_rn
+           ROW_NUMBER() OVER (PARTITION BY u.theme_id ORDER BY u.store_count DESC, a.slug) AS g_rn,
+           ROW_NUMBER() OVER (
+             PARTITION BY u.theme_id, a.category_id ORDER BY u.store_count DESC, a.slug) AS g_job
          FROM theme_app_usage u
          JOIN apps a ON a.id = u.app_id AND a.status = 'active'
          LEFT JOIN app_categories ac ON ac.id = a.category_id
          WHERE u.theme_id ${inThemes}
-       ) WHERE g_rn <= 12 ORDER BY g_theme, g_rn`,
+       ) WHERE g_rn <= 12 OR g_job <= 3 ORDER BY g_theme, g_rn`,
       [ids],
+    ),
+    // Stores with at least one app per job, on each theme and (g_theme null) on any other.
+    ctx.db.all<{ g_theme: number | null; slug: string; name: string; stores: number }>(
+      `SELECT CASE WHEN s.current_theme_id ${inThemes} THEN s.current_theme_id END AS g_theme,
+         ac.slug, ac.name, COUNT(DISTINCT s.id) AS stores
+       FROM store_apps sa
+       JOIN stores s ON s.id = sa.store_id AND s.status = 'active'
+       JOIN apps a ON a.id = sa.app_id AND a.status = 'active'
+       JOIN app_categories ac ON ac.id = a.category_id
+       WHERE sa.removed_at IS NULL
+       GROUP BY 1, ac.id ORDER BY stores DESC, ac.name`,
+      [ids],
+    ),
+    ctx.db.all<{ g_theme: number | null; app_count: number }>(
+      `SELECT current_theme_id AS g_theme, app_count FROM stores WHERE status = 'active'`,
     ),
     ctx.db.all<{ g_theme: number; section_type: string; count: number }>(
       `SELECT s.theme_id AS g_theme, s.section_type, COUNT(*) AS count FROM sections s
@@ -613,7 +896,7 @@ export async function themeDetails(
            FROM theme_presets WHERE theme_id ${inThemes}
          UNION ALL
          SELECT theme_id, 'feature', feature_group, item, 1, position
-           FROM theme_features WHERE theme_id ${inThemes}
+           FROM theme_features WHERE theme_id ${inThemes} OR theme_id IN (${YARDSTICKS})
        ) ORDER BY g_theme, k, pos`,
       [ids, ids],
     ),
@@ -632,6 +915,30 @@ export async function themeDetails(
   const itemById = new Map(listed.map((r, i) => [r.id, items[i]]));
 
   const versionsOf = byTheme(versions);
+  const jobsOf = groupBy(jobs, (j) => j.g_theme);
+  const appCountsOf = groupBy(appCounts, (a) => a.g_theme);
+  const overallMedian = median(appCounts.map((a) => a.app_count));
+  const jobTotals = new Map<string, number>();
+  for (const j of jobs) jobTotals.set(j.slug, (jobTotals.get(j.slug) ?? 0) + j.stores);
+  const yardstick = (free: boolean) =>
+    similarity.all
+      .filter((t) => (free ? t.price_cents === 0 : (t.price_cents ?? 0) > 0))
+      .filter((t) => featuresOf.has(t.id))
+      .sort((a, b) => b.store_count - a.store_count || a.id - b.id)[0];
+  const featureGap = (row: ThemeRow): ThemeDetail['feature_gap'] => {
+    const other = row.price_cents === null ? undefined : yardstick(row.price_cents > 0);
+    const mine = featuresOf.get(row.id);
+    if (!other || other.id === row.id || !mine) return null;
+    const names = (id: number) => [...new Set((featuresOf.get(id) ?? []).map((f) => f.b))];
+    const here = names(row.id);
+    const there = names(other.id);
+    return {
+      theme: themeRef(other),
+      price: price(other.price_cents, other.price_label),
+      only_here: here.filter((f) => !there.includes(f)),
+      only_there: there.filter((f) => !here.includes(f)),
+    };
+  };
   const topAppsOf = byTheme(topApps);
   const byTypeOf = byTheme(byType);
   const presetsOf = byTheme(presets.filter((p) => p.kind === 'preset'));
@@ -643,6 +950,8 @@ export async function themeDetails(
     const scored = similar[i] ?? [];
     const types = byTypeOf.get(row.id) ?? [];
     const themeTags = tagsOf.get(row.id) ?? [];
+    const apps = topAppsOf.get(row.id) ?? [];
+    const counts = appCountsOf.get(row.id) ?? [];
     return [
       {
         theme: item,
@@ -653,11 +962,26 @@ export async function themeDetails(
         })),
         curated_stores: curated.get(row.id) ?? [],
         stores: stores.get(row.id) ?? themeStorePage([], opts.storesLimit, 0),
-        top_apps: (topAppsOf.get(row.id) ?? []).map((r) => ({
-          app: appRef(r),
-          stores: r.stores,
-          share: ratio(r.stores, row.store_count),
+        top_apps: apps
+          .filter((r) => r.g_rn <= 12)
+          .map((r) => ({
+            app: appRef(r),
+            stores: r.stores,
+            share: ratio(r.stores, row.store_count),
+          })),
+        app_jobs: (jobsOf.get(row.id) ?? []).map((j) => ({
+          category: { slug: j.slug, name: j.name, href: hrefs.appCategory(j.slug) },
+          stores: j.stores,
+          share: ratio(j.stores, counts.length),
+          overall_share: ratio(jobTotals.get(j.slug) ?? 0, appCounts.length),
+          apps: apps
+            .filter((r) => r.app_cat_slug === j.slug && r.g_job <= 3)
+            .map((r) => ({ app: appRef(r), stores: r.stores })),
         })),
+        apps_per_store: {
+          median: median(counts.map((c) => c.app_count)),
+          overall_median: overallMedian,
+        },
         sections: {
           total: types.reduce((sum, t) => sum + t.count, 0),
           by_type: types.map((t) => ({ type: sectionTypeRef(t.section_type), count: t.count })),
@@ -679,6 +1003,7 @@ export async function themeDetails(
                 features: featureGroups(featuresOf.get(row.id) ?? []),
               }
             : null,
+        feature_gap: featureGap(row),
         tags: {
           style: themeTags.filter((t) => t.kind === 'style').map((t) => t.tag),
           industry: themeTags.filter((t) => t.kind === 'industry').map((t) => t.tag),

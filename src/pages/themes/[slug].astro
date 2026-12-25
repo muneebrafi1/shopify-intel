@@ -1,46 +1,35 @@
 ---
 /**
- * /themes/<slug>: a theme as an app view. Breadcrumb → identity row (name, vendor, price,
- * latest version seen, usage rank; Compare, Save and the Theme Store CTA) → "Seen on" (the theme
- * on a real store, page by page, with pinned section tags) beside a sticky facts card → every
- * detected store running it → apps most used with it → versions → sections from those stores →
- * similar themes and side-by-side comparisons.
+ * /themes/<slug>: is this theme worth its price, and what does it look like in real use?
+ * First screen: name, price ticket, the answer in a paragraph, the Theme Store link, the facts a
+ * buyer checks, and one real store on it. Then the same page across stores, who picks it, what
+ * stores add with apps, what it has built in next to a free (or paid) theme, sections, themes to
+ * compare, and every store we found on it.
  *
- * URL state: ?page=&device= (Seen on), ?cursor=&p= (stores list paging). Unknown slugs are 404s.
- * Ranks are the API's usage ranks (equal usage shares a rank, shown as "#3").
- * D1 budget: getTheme + listStores + getScreenshot + getMeta ≈ 33 queries (limit 50).
+ * URL state: ?page=&device= (examples), ?cursor=&p= (stores table). Unknown slugs are 404s.
+ * D1 budget: getTheme (17) + listStores (about 10) + getMeta, well under 45.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import { shareOgSrc } from '~/lib/share-og';
-import PageHeader from '~/components/ui/PageHeader.astro';
-import ThemeMark from '~/components/ui/ThemeMark.astro';
-import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
 import SectionHeader from '~/components/ui/SectionHeader.astro';
-import SourceNote from '~/components/ui/SourceNote.astro';
-import FactsCard from '~/components/ui/FactsCard.astro';
-import Badge from '~/components/ui/Badge.astro';
 import Button from '~/components/ui/Button.astro';
 import Tabs from '~/components/ui/Tabs.astro';
-import Chip from '~/components/ui/Chip.astro';
-import ChipRow from '~/components/ui/ChipRow.astro';
 import EmptyState from '~/components/ui/EmptyState.astro';
-import AffiliateCta from '~/components/domain/AffiliateCta.astro';
-import SaveButton from '~/components/domain/SaveButton.astro';
-import LocalSave from '~/components/domain/LocalSave.astro';
-import ShareLink from '~/components/domain/ShareLink.astro';
 import ThemeCard from '~/components/domain/ThemeCard.astro';
 import SectionCard from '~/components/domain/SectionCard.astro';
-import type { FullPageSection } from '~/components/media/FullPage.astro';
+import ThemeHero from '~/components/themes/ThemeHero.astro';
 import SeenOn from '~/components/themes/SeenOn.astro';
+import WhoPicks from '~/components/themes/WhoPicks.astro';
+import ThemeJobs from '~/components/themes/ThemeJobs.astro';
+import BuiltIn from '~/components/themes/BuiltIn.astro';
 import ThemeStores from '~/components/themes/ThemeStores.astro';
-import VersionList from '~/components/themes/VersionList.astro';
-import ThemeApps from '~/components/themes/ThemeApps.astro';
 import CompareList from '~/components/themes/CompareList.astro';
 import { detailHref, latestVersion, readPlateState } from '~/components/themes/params';
+import { pickedBy, priceText, seenIn, storesWord, themeAnswer } from '~/components/themes/copy';
 import { api, isApiError, orNotFound } from '~/server/api';
 import type { StoreListItem } from '~/server/api/v1/types';
 import { CORE_PAGE_TYPES, PAGE_TYPES, type PageType } from '~/lib/taxonomy';
-import { THEME_LEADS, leadThumbs } from '~/lib/theme-leads';
+import { leadThumbs } from '~/lib/theme-leads';
 import { formatCount, formatDate } from '~/lib/format';
 
 const STORES_PAGE = 24;
@@ -68,96 +57,64 @@ try {
 const stores: StoreListItem[] = storesRes.data.items;
 const storesTotal = storesRes.meta.pagination?.total ?? detail.stores.total;
 const nextCursor = storesRes.meta.pagination?.next_cursor ?? null;
+const covered = (await api.getMeta({})).data.counts.themes;
 
-// ---- Seen on: page types with captures, the current view and its lead capture's sections ----
+// ---- Examples: the store in the hero, then one capture per store of the chosen page --------
 const curated = detail.curated_stores;
 const pageSet = new Set(curated.flatMap((c) => c.pages.map((p) => p.page_type)));
-const leadPage = THEME_LEADS[slug]?.[0]?.page_type;
 const pages: PageType[] = PAGE_TYPES.map((p) => p.slug).filter((p) => pageSet.has(p));
-if (leadPage && pages.includes(leadPage as PageType)) {
-  const rest = pages.filter((p) => p !== leadPage);
-  pages.splice(0, pages.length, leadPage as PageType, ...rest);
-}
 const plate = readPlateState(sp, pages.length ? pages : CORE_PAGE_TYPES);
-const keep = { cursor: cursor ?? null, p: listPage };
-const leadShot = curated
-  .map((c) => c.pages.find((p) => p.page_type === plate.page)?.[plate.device])
-  .find(Boolean);
+const homeShot = (c: (typeof curated)[number]) =>
+  c.pages.find((p) => p.page_type === 'home')?.desktop;
+const lead =
+  curated.find((c) => homeShot(c) && !homeShot(c)!.is_placeholder) ??
+  curated.find(homeShot) ??
+  curated[0] ??
+  null;
+// The hero already shows this page of the lead store.
+const examples =
+  plate.page === 'home' && plate.device === 'desktop' && curated.length > 3
+    ? curated.filter((c) => c !== lead)
+    : curated;
+const curatedTotal = theme.curated_store_count;
 
-const shotRes = leadShot ? await api.getScreenshot({ id: leadShot.id }).catch(() => null) : null;
-const leadSections: FullPageSection[] = (shotRes?.data.sections ?? []).map((s) => ({
-  id: s.id,
-  type: s.type.slug,
-  name: s.type.name,
-  y: s.rect.y,
-  height: s.rect.h,
-  x: s.rect.x,
-  w: s.rect.w,
-  app: s.app ? { name: s.app.short_name, slug: s.app.slug, iconUrl: s.app.icon_url } : null,
-  href: s.href,
-}));
-// Detected app counts for the curated stores in the caption (they lead the stores list).
-const appCounts = new Map(stores.map((s) => [s.domain, s.app_count]));
-
-// ---- Identity + facts ----------------------------------------------------------------------
+// ---- Facts ---------------------------------------------------------------------------------
 const usage = theme.usage;
-const source = meta.sources[usage.source];
-const asOf = formatDate(usage.as_of);
-const sourceLabel = (source?.label ?? 'Our scan').replace(/ of .*$/, '');
-const priceText = theme.price.is_free ? 'Free' : (theme.price.label ?? 'Price not listed');
-const latest = latestVersion(detail.versions.map((v) => v.version));
-const _latestStores = detail.versions.find((v) => v.version === latest)?.stores ?? 0;
-
-// Published on the theme's Theme Store page (read on store.checked_at).
+const price = priceText(theme);
 const store = detail.theme_store;
-const storeCheckedOn = store ? formatDate(store.checked_at) : null;
-const featureCount = store?.features.reduce((n, g) => n + g.items.length, 0) ?? 0;
-
-// Price and vendor lead the facts card; the rows with notes follow in its slot.
+const seenVersion = latestVersion(detail.versions.map((v) => v.version));
 const facts = [
-  { label: 'Price', value: priceText },
-  theme.vendor_info
-    ? { label: 'Vendor', value: theme.vendor_info.name, href: theme.vendor_info.href }
-    : { label: 'Vendor', value: 'Unknown' },
-];
-const _moreFacts = [
-  ...(theme.theme_store_id
-    ? [{ label: 'Theme Store ID', value: String(theme.theme_store_id) }]
-    : []),
-  ...(theme.marketplace ? [{ label: 'Listed on', value: theme.marketplace }] : []),
-  ...(detail.presets.length
-    ? [{ label: 'Presets', value: detail.presets.map((p) => p.name).join(', ') }]
-    : []),
-  ...(store?.version ? [{ label: 'Theme Store version', value: store.version }] : []),
-  ...(store?.review_count && store.review_positive_pct !== null
-    ? [
-        {
-          label: 'Theme Store reviews',
-          value: `${store.review_positive_pct}% positive of ${formatCount(store.review_count)}`,
-        },
-      ]
-    : []),
-];
+  {
+    label: 'Price',
+    value: theme.price.is_free
+      ? 'Free'
+      : theme.price.cents
+        ? `${price}, paid once for one store`
+        : price,
+  },
+  theme.reviews && {
+    label: 'Theme Store reviews',
+    value: `${theme.reviews.positive_pct}% positive of ${formatCount(theme.reviews.count)}`,
+  },
+  store?.version && { label: 'Newest version', value: store.version },
+  seenVersion && { label: 'Version seen on a store', value: seenVersion },
+  detail.presets.length > 1 && {
+    label: 'Styles included',
+    value: detail.presets.map((p) => p.name).join(', '),
+  },
+].filter((f): f is { label: string; value: string } => !!f);
 
 const cta =
   theme.cta ??
   (detail.official_url
     ? { href: detail.official_url, label: 'View in Theme Store', is_affiliate: false }
     : null);
-const similar = detail.similar.slice(0, 3);
+const similar = detail.similar.slice(0, 4);
 const comparisons = detail.comparisons;
-const themeThumb = leadThumbs(slug)[0]?.image.src ?? null;
+const hasCompare = similar.length > 0 || comparisons.length > 0;
 
-const compareHref =
-  similar.length > 0 || comparisons.length > 0 ? '#compare' : `/alternatives/${slug}`;
-
-// Section types by how often they appear; the rest are one click away in the library.
-const TYPE_CHIPS = 10;
-const typeChips = [...detail.sections.by_type].sort((a, b) => b.count - a.count);
-
-// ---- Lower blocks --------------------------------------------------------------------------
+// ---- Sections: lead with the ones that carry a theme's look; header and footer go last -----
 const sections = detail.sections;
-// Lead with the sections that carry a theme's look; chrome (header, footer) goes last.
 const SAMPLE_ORDER = [
   'hero',
   'product-gallery',
@@ -179,32 +136,43 @@ const orderOf = (t: string) => {
   const i = SAMPLE_ORDER.indexOf(t);
   return i === -1 ? SAMPLE_ORDER.length + (t === 'header' || t === 'footer' ? 10 : 0) : i;
 };
-const sectionSamples = [...sections.items]
+const wide = sections.items.filter((s) => s.device === 'desktop');
+const sectionSamples = [...(wide.length >= 4 ? wide : sections.items)]
   .sort((a, b) => orderOf(a.type.slug) - orderOf(b.type.slug))
   .slice(0, 8);
-const pageName = (p: string) => PAGE_TYPES.find((x) => x.slug === p)?.name ?? p;
-const sectionsHref = `/sections?theme=${encodeURIComponent(slug)}`;
-const similarReason = (r: string[]) =>
-  r
-    .map(
-      (x) =>
-        ({
-          'same-vendor': 'Same vendor',
-          'similar-price': 'Similar price',
-          'shared-apps': 'Shared apps',
-        })[x] ?? x,
-    )
-    .join(' · ');
+const pageName = (p: string) => PAGE_TYPES.find((x) => x.slug === p)?.name.toLowerCase() ?? p;
 
+const SIMILAR: Record<string, string> = {
+  'same-vendor': 'same maker',
+  'similar-price': 'similar price',
+  'shared-apps': 'used with the same apps',
+};
+const similarReason = (r: string[], free: boolean | null) => {
+  const text = r
+    .map((x) => (x === 'similar-price' && free ? 'also free' : (SIMILAR[x] ?? x)))
+    .join(', ');
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : null;
+};
+
+const tabs = [
+  { label: 'Examples', href: '#seen-on', selected: true },
+  ...(theme.industries.length > 0 ? [{ label: 'Who picks it', href: '#who' }] : []),
+  ...(detail.app_jobs.length > 0 ? [{ label: 'Apps they add', href: '#apps' }] : []),
+  ...(store ? [{ label: 'Built in', href: '#built-in' }] : []),
+  ...(sectionSamples.length > 0 ? [{ label: 'Sections', href: '#sections' }] : []),
+  ...(hasCompare ? [{ label: 'Compare', href: '#compare' }] : []),
+  { label: 'All stores', href: '#stores' },
+];
 const storesFrom = (listPage - 1) * STORES_PAGE + 1;
 const storesTo = storesFrom + stores.length - 1;
+const nextCount = Math.min(STORES_PAGE, storesTotal - storesTo);
 
 // ---- SEO ---------------------------------------------------------------------------------
 const site = Astro.site ?? Astro.url;
 const abs = (path: string) => new URL(path, site).href;
-const titleLong = `${theme.name} Shopify theme: stores using it, sections, apps`;
-const title = titleLong.length <= 62 ? titleLong : `${theme.name} Shopify theme on real stores`;
-const description = `${theme.name}${theme.vendor ? ` by ${theme.vendor}` : ''} (${priceText}) seen on ${formatCount(usage.stores)} of ${formatCount(usage.denominator)} scanned Shopify stores: home, collection and product pages on desktop and mobile, the sections they use, apps installed alongside it and similar themes.`;
+const title = `${theme.name} theme: real stores, price and apps`;
+const who = pickedBy(theme.industries);
+const description = `${theme.name}${theme.vendor ? ` by ${theme.vendor}` : ''}, ${theme.price.is_free ? 'a free Shopify theme' : `a ${price} Shopify theme`}, on ${formatCount(usage.stores)} real stores.${who ? ` ${who}.` : ''} See their pages, the apps they add, what is built in and themes to compare.`;
 const jsonLd = [
   {
     '@type': 'BreadcrumbList',
@@ -215,14 +183,16 @@ const jsonLd = [
     ],
   },
   {
-    '@type': 'CreativeWork',
-    name: `${theme.name} Shopify theme`,
-    genre: 'Shopify theme',
+    '@type': 'SoftwareApplication',
+    name: `${theme.name} theme for Shopify`,
+    applicationCategory: 'DesignApplication',
+    applicationSubCategory: 'Shopify theme',
+    operatingSystem: 'Shopify',
     url: abs(theme.href),
-    description,
-    ...(theme.vendor ? { creator: { '@type': 'Organization', name: theme.vendor } } : {}),
+    ...(theme.vendor ? { author: { '@type': 'Organization', name: theme.vendor } } : {}),
     ...(detail.official_url ? { sameAs: detail.official_url } : {}),
-    ...(theme.theme_store_id ? { identifier: String(theme.theme_store_id) } : {}),
+    ...(store?.version ? { softwareVersion: store.version } : {}),
+    ...(store ? { featureList: store.features.flatMap((g) => g.items).join(', ') } : {}),
     ...(typeof theme.price.cents === 'number'
       ? {
           offers: {
@@ -234,6 +204,21 @@ const jsonLd = [
         }
       : {}),
   },
+  ...(curated.length > 0
+    ? [
+        {
+          '@type': 'ItemList',
+          name: `Stores using the ${theme.name} theme`,
+          numberOfItems: storesTotal,
+          itemListElement: curated.slice(0, 20).map((c, i) => ({
+            '@type': 'ListItem',
+            position: i + 1,
+            name: c.store.display_name,
+            url: abs(c.store.href),
+          })),
+        },
+      ]
+    : []),
 ];
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
@@ -249,204 +234,68 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   {jsonLd}
 >
   <div class="container th">
-    <PageHeader title={theme.name} class="th-id">
-      <ThemeMark slot="mark" slug={theme.slug} name={theme.name} size={56} />
-      <Breadcrumbs
-        slot="top"
-        items={[
-          { label: 'Home', href: '/' },
-          { label: 'Themes', href: '/themes' },
-          { label: theme.name },
-        ]}
-      />
-      <div slot="meta" class="th-chips">
-        {theme.vendor_info ? (
-          <span class="th-chips__by">
-            by <a href={theme.vendor_info.href}>{theme.vendor_info.name}</a>
-          </span>
-        ) : null}
-        <Badge tone={theme.price.is_free ? 'positive' : 'neutral'}>{priceText}</Badge>
-        {latest && (
-          <Badge tone="outline" mono title="Latest version seen on stores in our scan">
-            v{latest}
-          </Badge>
-        )}
-      </div>
-      <div slot="actions" class="th-actions">
-        <Button href={compareHref} variant="secondary" icon="scales" class="th-act">
-          Compare
-        </Button>
-        <LocalSave
-          kind="theme"
-          id={slug}
-          name={theme.name}
-          href={theme.href}
-          thumb={themeThumb}
-          size="md"
-          class="th-act"
-        />
-        <ShareLink title={theme.name} size="md" class="th-act" />
-        <SaveButton itemType="theme" itemId={slug} size="md" class="th-act" />
-        {cta && (
-          <AffiliateCta
-            href={cta.href}
-            label={cta.label}
-            isAffiliate={cta.is_affiliate}
-            size="md"
-            class="th-cta"
-          />
-        )}
-      </div>
-    </PageHeader>
+    <ThemeHero
+      {theme}
+      answer={themeAnswer(detail, covered)}
+      {cta}
+      {facts}
+      {lead}
+      compareHref={hasCompare ? '#compare' : `/alternatives/${slug}`}
+      thumb={leadThumbs(slug)[0]?.image.src ?? null}
+    />
 
     <div class="th-tabs">
-      <Tabs
-        items={[
-          { label: 'Seen on', href: '#seen-on', selected: true },
-          { label: 'Stores', href: '#stores' },
-          ...(detail.top_apps.length > 0 ? [{ label: 'Apps', href: '#apps' }] : []),
-          ...(similar.length > 0 || comparisons.length > 0
-            ? [{ label: 'Compare', href: '#compare' }]
-            : []),
-        ]}
-        label={`${theme.name} sections`}
-        size="sm"
-        class="th-tabs__tabs"
-      />
+      <Tabs items={tabs} label={`On this page: ${theme.name}`} class="th-tabs__tabs" />
     </div>
 
-    <div class="th-layout">
-      <SeenOn
-        slug={slug}
-        name={theme.name}
-        curated={curated}
-        state={plate}
-        pages={pages}
-        sections={leadSections}
-        appCounts={appCounts}
-        keep={keep}
-        class="th-main"
-      />
+    <SeenOn
+      slug={slug}
+      name={theme.name}
+      curated={examples}
+      state={plate}
+      pages={pages}
+      all={curatedTotal > 3 ? { href: `${theme.href}/stores`, count: curatedTotal } : null}
+      keep={{ cursor: cursor ?? null, p: listPage }}
+      class="th-block"
+    />
 
-      <aside class="th-side" aria-label={`${theme.name} facts`}>
-        <FactsCard title="Theme facts" items={facts} sticky>
-          <div class="facts__row">
-            <dt>Latest version</dt>
-            <dd class="th-fact">
-              {latest ? <span class="num">{latest}</span> : <span class="th-fact__muted">Not recorded</span>}
-            </dd>
-          </div>
-        </FactsCard>
-      </aside>
-
-      <section class="th-main th-block" id="stores" aria-labelledby="th-stores-title">
-        <SectionHeader
-          id="th-stores-title"
-          title={`Stores using ${theme.name}`}
-          href={curated.length > 0 ? `${theme.href}/stores` : undefined}
-          linkLabel="Gallery"
-        />
-        {stores.length === 0 ? (
-          <EmptyState
-            title={`No stores using ${theme.name}`}
-            body=""
-            size="sm"
-            level={3}
-            class="th-empty"
-          >
-            <Button href="/themes" size="sm" variant="secondary">
-              Browse all themes
-            </Button>
-          </EmptyState>
-        ) : (
-          <ThemeStores stores={stores} label={`Stores using ${theme.name}`} class="th-table" />
+    {(theme.industries.length > 0 || detail.app_jobs.length > 0) && (
+      <div class="th-block th-two">
+        {theme.industries.length > 0 && (
+          <WhoPicks name={theme.name} industries={theme.industries} />
         )}
-        <div class="th-pager">
-          {(listPage > 1 || nextCursor) && (
-            <div class="th-pager__buttons">
-              {listPage > 1 && (
-                <Button
-                  href={detailHref(slug, plate, { hash: 'stores' })}
-                  size="sm"
-                  icon="caret-left"
-                >
-                  First page
-                </Button>
-              )}
-              {nextCursor && (
-                <Button
-                  href={detailHref(slug, plate, {
-                    cursor: nextCursor,
-                    p: listPage + 1,
-                    hash: 'stores',
-                  })}
-                  size="sm"
-                  iconRight="caret-right"
-                  rel="next"
-                >
-                  Next {Math.min(STORES_PAGE, storesTotal - storesTo)}
-                </Button>
-              )}
-            </div>
-          )}
-        </div>
-      </section>
-
-      {detail.top_apps.length > 0 && (
-        <section class="th-main th-block" id="apps" aria-labelledby="th-apps-title">
-          <SectionHeader
-            id="th-apps-title"
-            title={`Apps most used with ${theme.name}`}
+        {detail.app_jobs.length > 0 && (
+          <ThemeJobs
+            name={theme.name}
+            jobs={detail.app_jobs}
+            appsPerStore={detail.apps_per_store}
+            of={usage.stores}
           />
-          <ThemeApps apps={detail.top_apps} of={usage.stores} />
-        </section>
-      )}
+        )}
+      </div>
+    )}
 
-      <section class="th-main th-block" aria-labelledby="th-versions-title">
-        <SectionHeader
-          id="th-versions-title"
-          title="Versions"
+    {store && store.features.length > 0 && (
+      <div class="th-block">
+        <BuiltIn
+          name={theme.name}
+          priceLabel={price}
+          isFree={!!theme.price.is_free}
+          facts={store}
+          gap={detail.feature_gap}
         />
-        <VersionList versions={detail.versions} />
-      </section>
+      </div>
+    )}
 
-      {store && featureCount > 0 && (
-        <section class="th-main th-block" id="features" aria-labelledby="th-features-title">
-          <SectionHeader id="th-features-title" title="Features" />
-          <div class="th-features">
-            {store.features.map((g) => (
-              <div class="th-features__group">
-                <h3 class="th-features__title">{g.group}</h3>
-                <ul class="th-features__list">
-                  {g.items.map((item) => (
-                    <li>{item}</li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-    </div>
-
-    {sections.total > 0 && (
-      <section class="th-wide" aria-labelledby="th-sections-title">
+    {sectionSamples.length > 0 && (
+      <section class="th-block" id="sections" aria-labelledby="th-sections-title">
         <SectionHeader
           id="th-sections-title"
-          title={`Sections on ${theme.name}`}
-          href={sectionsHref}
-          linkLabel="Open in the library"
+          title={`Sections from stores on ${theme.name}`}
+          description={`${formatCount(sections.total)} blocks cut from their pages. An app icon means an app drew it, not the theme.`}
+          href={`/sections?theme=${encodeURIComponent(slug)}`}
+          linkLabel="See them all"
         />
-        <ChipRow label="Section types" class="th-types">
-          {typeChips.slice(0, TYPE_CHIPS).map((t) => (
-            <Chip href={`${t.type.href}?theme=${encodeURIComponent(slug)}`}>
-              {t.type.name}
-            </Chip>
-          ))}
-          {typeChips.length > TYPE_CHIPS && (
-            <Chip href={sectionsHref}>{`+${typeChips.length - TYPE_CHIPS} more types`}</Chip>
-          )}
-        </ChipRow>
         <div class="grid grid--sections th-sections">
           {sectionSamples.map((s) => (
             <SectionCard
@@ -454,8 +303,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
               crop={s.crop}
               device={s.device}
               typeName={s.type.name}
-              storeLabel={s.store.display_name}
-              meta={`${s.type.name} · ${pageName(s.page_type)} · ${s.device === 'mobile' ? 'Mobile' : 'Desktop'}`}
+              storeLabel={s.type.name}
+              meta={`${s.store.display_name}, ${pageName(s.page_type)} page`}
               app={s.app ? { name: s.app.short_name, iconUrl: s.app.icon_url } : null}
             />
           ))}
@@ -463,297 +312,101 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       </section>
     )}
 
-    {(similar.length > 0 || comparisons.length > 0) && (
-      <section class="th-wide th-compare" id="compare" aria-labelledby="th-compare-title">
+    {hasCompare && (
+      <section class="th-block" id="compare" aria-labelledby="th-compare-title">
         <SectionHeader
           id="th-compare-title"
-          title={`Compare ${theme.name} with similar themes`}
+          title={`Themes to weigh against ${theme.name}`}
+          description="Picked by maker, price and the apps their stores run."
           href={`/alternatives/${slug}`}
           linkLabel={`All ${theme.name} alternatives`}
         />
         {similar.length > 0 && (
           <div class="grid grid--themes th-similar">
             {similar.map((s) => (
-              <div class="th-similar__item">
-                <ThemeCard
-                  slug={s.theme.slug}
-                  name={s.theme.name}
-                  href={s.theme.href}
-                  vendor={s.theme.vendor ?? 'Unknown vendor'}
-                  priceLabel={s.theme.price.is_free ? 'Free' : (s.theme.price.label ?? '—')}
-                  storesCount={s.theme.usage.stores}
-                  share={s.theme.usage.share}
-                  rank={s.theme.usage.rank}
-                  shots={s.theme.previews.map((p) => ({
-                    src: p.image.src,
-                    width: p.image.width,
-                    height: p.image.height,
-                    device: p.device,
-                    alt: `${s.theme.name} theme on a live store, home page`,
-                  }))}
-                />
-                {s.reasons.length > 0 && <p class="th-similar__why">{similarReason(s.reasons)}</p>}
-              </div>
+              <ThemeCard
+                slug={s.theme.slug}
+                name={s.theme.name}
+                href={s.theme.href}
+                vendor={s.theme.vendor ?? 'an unknown maker'}
+                priceLabel={priceText(s.theme)}
+                storesCount={s.theme.usage.stores}
+                note={similarReason(s.reasons, s.theme.price.is_free) ?? seenIn(s.theme.industries)}
+                shots={s.theme.previews.map((p) => ({
+                  src: p.image.src,
+                  width: p.image.width,
+                  height: p.image.height,
+                  device: p.device,
+                  alt: `${s.theme.name} theme on a live store, home page`,
+                }))}
+              />
             ))}
           </div>
         )}
         {comparisons.length > 0 && (
           <div class="th-pairs">
-            <h3 class="th-pairs__title">Side by side</h3>
+            <h3 class="h3">Side by side</h3>
             <CompareList slug={slug} items={comparisons} />
           </div>
         )}
       </section>
     )}
 
-    <footer class="th-source">
-      <SourceNote
-        source={source?.label ?? 'Our scan'}
-        asOf={source?.label.includes(asOf) ? undefined : asOf}
-        href={source?.url ?? '/methodology'}
+    <section class="th-block" id="stores" aria-labelledby="th-stores-title">
+      <SectionHeader
+        id="th-stores-title"
+        title={`Every store we found on ${theme.name}`}
+        description={`${formatCount(storesTotal)} of the ${formatCount(usage.denominator)} Shopify stores we scanned on ${formatDate(usage.as_of)}. The sample leans to well-known brands.`}
       />
-    </footer>
+      {stores.length === 0 ? (
+        <EmptyState
+          title={`No stores using ${theme.name}`}
+          body="None of the stores we scanned run it right now."
+          size="sm"
+          level={3}
+        >
+          <Button href="/themes" size="sm" variant="secondary">
+            Browse all themes
+          </Button>
+        </EmptyState>
+      ) : (
+        <ThemeStores stores={stores} label={`Stores using ${theme.name}`} />
+      )}
+      {(listPage > 1 || nextCursor) && (
+        <div class="th-pager">
+          <p>
+            {storesFrom} to {storesTo} of {storesTotal}
+          </p>
+          {listPage > 1 && (
+            <Button href={detailHref(slug, plate, { hash: 'stores' })}>First page</Button>
+          )}
+          {nextCursor && (
+            <Button
+              href={detailHref(slug, plate, {
+                cursor: nextCursor,
+                p: listPage + 1,
+                hash: 'stores',
+              })}
+              rel="next"
+            >
+              {`Next ${nextCount} ${storesWord(nextCount)}`}
+            </Button>
+          )}
+        </div>
+      )}
+      <p class="th-method">
+        <a class="link" href="/methodology">
+          How we check which theme a store runs
+        </a>
+      </p>
+    </section>
   </div>
 </BaseLayout>
 
 <style>
-  /* ---- Identity row ---- */
-  .th-chips {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-    margin-top: var(--space-3);
+  .th {
+    padding-bottom: var(--space-16);
   }
-  .th-lead {
-    margin-top: var(--space-4);
-    max-width: 600px;
-  }
-  .th-chips__by {
-    margin-right: var(--space-1);
-    color: var(--ink-2);
-    font-size: var(--text-ui);
-  }
-  .th-chips__by a {
-    color: var(--ink);
-    font-weight: var(--weight-medium);
-    text-decoration: underline;
-    text-decoration-color: var(--line-strong);
-    text-underline-offset: 0.2em;
-  }
-  .th-chips__by a:hover {
-    text-decoration-color: currentColor;
-  }
-  .th-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--space-2);
-  }
-  /* The CTA's button joins the action row; its disclosure note sits under the whole row. */
-  .th-actions :global(.th-cta) {
-    display: contents;
-  }
-  .th-actions :global(.th-cta .cta__note) {
-    flex-basis: 100%;
-    max-width: none;
-    text-align: right;
-  }
-  /* Below 1280 the actions sit under the identity (primary first), so the text keeps its
-     width; below 640 the primary spans the row and Compare/Save split the next one. */
-  @media (max-width: 1279px) {
-    .th-actions {
-      justify-content: flex-start;
-      width: 100%;
-    }
-    .th-actions :global(.th-cta .btn) {
-      order: -1;
-    }
-    .th-actions :global(.th-cta .cta__note) {
-      text-align: left;
-    }
-  }
-  @media (min-width: 1024px) and (max-width: 1279px) {
-    .th :global(.th-id .ph__row) {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: var(--space-5);
-    }
-  }
-  @media (max-width: 639px) {
-    .th-actions :global(.th-cta .btn) {
-      flex-basis: 100%;
-    }
-    .th-actions :global(.th-act) {
-      flex: 1 1 0;
-    }
-  }
-
-  /* ---- Main column + sticky facts ---- */
-  .th-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: var(--space-12);
-  }
-  @media (min-width: 1024px) {
-    .th-layout {
-      grid-template-columns: minmax(0, 1fr) 320px;
-      column-gap: var(--space-12);
-      row-gap: var(--space-16);
-    }
-    .th-layout > :global(.th-main) {
-      grid-column: 1;
-    }
-    .th-side {
-      grid-column: 2;
-      grid-row: 1 / span 4;
-    }
-  }
-  .th-fact {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-  }
-  .th-fact__note {
-    color: var(--ink-3);
-    font-size: var(--text-xs);
-  }
-  .th-fact__muted {
-    color: var(--ink-3);
-  }
-  .th-side__bias {
-    margin-top: var(--space-1);
-  }
-  .th-pager {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-    padding-top: var(--space-4);
-  }
-  .th-pager__status,
-  .th-note {
-    color: var(--ink-3);
-    font-size: var(--text-xs);
-    line-height: 1.45;
-  }
-  .th-note {
-    margin-top: var(--space-3);
-  }
-  .th-pager__status a {
-    color: var(--ink-2);
-    text-decoration: underline;
-    text-decoration-color: var(--line-strong);
-    text-underline-offset: 0.2em;
-  }
-  .th-pager__buttons {
-    display: flex;
-    gap: var(--space-2);
-  }
-
-  .th-features {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: var(--space-6) var(--space-8);
-    margin-top: var(--space-4);
-  }
-  .th-features__title {
-    margin-bottom: var(--space-2);
-    color: var(--ink);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-semibold);
-  }
-  .th-features__list {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    color: var(--ink-2);
-    font-size: var(--text-sm);
-    line-height: 1.45;
-  }
-  .th-note a,
-  .th-side__bias a {
-    color: var(--ink-2);
-    text-decoration: underline;
-    text-decoration-color: var(--line-strong);
-    text-underline-offset: 0.2em;
-  }
-
-  /* ---- Full-width related blocks ---- */
-  .th-wide {
-    margin-top: var(--space-16);
-    padding-top: var(--section-y-app);
-    border-top: 1px solid var(--line);
-  }
-  .th-sections {
-    margin-top: var(--space-5);
-  }
-  @media (pointer: coarse) {
-    .th-wide :global(.th-types .chip) {
-      height: 40px;
-    }
-  }
-  /* 390: four sections two-up, and similar themes as a sideways row (one card and a peek). */
-  @media (max-width: 639px) {
-    .th-sections {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: var(--space-4) var(--space-3);
-    }
-    .th-sections > :global(:nth-child(n + 5)) {
-      display: none;
-    }
-    .th-similar {
-      display: flex;
-      gap: var(--space-3);
-      margin-inline: calc(var(--page-gutter) * -1);
-      padding: 2px var(--page-gutter) var(--space-2);
-      overflow-x: auto;
-      overscroll-behavior-x: contain;
-      scroll-snap-type: x mandatory;
-      scroll-padding-inline: var(--page-gutter);
-      scrollbar-width: none;
-    }
-    .th-similar::-webkit-scrollbar {
-      display: none;
-    }
-    .th-similar__item {
-      flex: 0 0 80%;
-      scroll-snap-align: start;
-    }
-  }
-  .th-similar__item {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-  .th-similar__item :global(.theme-card) {
-    flex: 1;
-  }
-  .th-similar__why {
-    margin-top: var(--space-2);
-    padding-left: var(--space-1);
-    color: var(--ink-3);
-    font-size: var(--text-xs);
-  }
-  .th-pairs {
-    margin-top: var(--space-10);
-  }
-  .th-pairs__title {
-    margin-bottom: var(--space-3);
-    color: var(--ink);
-    font-size: var(--text-h4);
-    font-weight: var(--weight-semibold);
-    letter-spacing: -0.01em;
-  }
-
-  .th-source {
-    margin-top: var(--space-16);
-    padding-block: var(--space-4);
-    border-top: 1px solid var(--line);
-  }
-
   .th-tabs {
     position: sticky;
     top: var(--header-h);
@@ -763,36 +416,109 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     background: var(--bg);
     box-shadow: inset 0 -1px 0 var(--line);
   }
-  @supports (backdrop-filter: blur(1px)) {
-    .th-tabs {
-      background: var(--header-bg);
-      backdrop-filter: saturate(1.6) blur(16px);
+  .th-tabs :global(.th-tabs__tabs) {
+    box-shadow: none;
+  }
+  .th-block {
+    margin-top: var(--space-16);
+  }
+  /* The page already keeps targets clear of the header; this adds the sticky tabs. */
+  .th :global([id]) {
+    scroll-margin-top: calc(44px + var(--space-2));
+  }
+  .th-tabs + :global(.th-block) {
+    margin-top: var(--space-10);
+  }
+  .th-two {
+    display: grid;
+    gap: var(--space-16);
+  }
+  .th-two > :global(*) {
+    min-width: 0;
+  }
+  @media (min-width: 1024px) {
+    .th-block {
+      margin-top: var(--space-20);
+    }
+    .th-tabs + :global(.th-block) {
+      margin-top: var(--space-12);
+    }
+    .th-two {
+      grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+      gap: var(--space-16);
+    }
+  }
+  @media (min-width: 1280px) {
+    .th-similar {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
     }
   }
   @media (max-width: 639px) {
-    .th-tabs :global(.th-tabs__tabs) {
-      margin-right: calc(var(--page-gutter) * -1);
-      padding-right: var(--page-gutter);
-      -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent);
-      mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent);
+    .th-sections,
+    .th-similar {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-6) var(--space-3);
     }
+    .th-sections > :global(:nth-child(n + 7)) {
+      display: none;
+    }
+    .th-similar :global(.theme-card__body) {
+      flex-direction: column-reverse;
+      gap: var(--space-2);
+    }
+  }
+  .th-pairs {
+    margin-top: var(--space-10);
+  }
+  .th-pairs h3 {
+    margin-bottom: var(--space-3);
+  }
+  .th-pager {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    margin-top: var(--space-5);
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+  }
+  .th-pager p {
+    margin-right: auto;
+  }
+  .th-method {
+    margin-top: var(--space-6);
+    font-size: var(--text-sm);
   }
 </style>
 
 <script>
-  const tabs = Array.from(document.querySelectorAll<HTMLAnchorElement>('.th-tabs .tabs__item'));
-  const targets = tabs.map((tab) => document.querySelector<HTMLElement>(tab.hash));
+  // Mark the part of the page being read in the sticky tabs, and keep that tab in view.
   const bar = document.querySelector<HTMLElement>('.th-tabs');
+  const row = bar?.querySelector<HTMLElement>('.tabs');
+  const tabs = Array.from(row?.querySelectorAll<HTMLAnchorElement>('.tabs__item') ?? []);
+  const targets = tabs.map((tab) => document.querySelector<HTMLElement>(tab.hash));
+  let current = -1;
   const mark = () => {
-    const line = (bar?.getBoundingClientRect().bottom ?? 80) + 8;
-    let current = 0;
+    const line = (bar?.getBoundingClientRect().bottom ?? 100) + 48;
+    let at = 0;
+    let best = -Infinity;
     targets.forEach((el, i) => {
-      if (el && el.getBoundingClientRect().top <= line) current = i;
+      const top = el?.getBoundingClientRect().top ?? Infinity;
+      // Two blocks side by side: the one that was asked for.
+      const asked = top === best && tabs[i]?.hash === location.hash;
+      if (top <= line && (top > best || asked)) {
+        best = top;
+        at = i;
+      }
     });
+    if (at === current) return;
+    current = at;
     tabs.forEach((tab, i) => {
-      if (i === current) tab.setAttribute('aria-current', 'page');
+      if (i === at) tab.setAttribute('aria-current', 'page');
       else tab.removeAttribute('aria-current');
     });
+    const tab = tabs[at];
+    if (row && tab) row.scrollLeft = tab.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2;
   };
   if (tabs.length > 1) {
     mark();

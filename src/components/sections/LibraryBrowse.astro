@@ -1,30 +1,31 @@
 ---
 /**
  * The browse block shared by /sections and /sections/<type>: the sticky browse bar (search,
- * section-type pills, page/theme/app filters, count, sort, grid/list), an optional search
- * notice, the results and the lightbox. Device is a header switch on wide screens, so its
- * dropdown steps aside there (it stays in the Filters sheet below 1024px).
+ * section types, page/theme/app filters, device switch), an optional search notice, the results
+ * and the lightbox. The device switch stays in the bar at every width. Below 1024px the search field
+ * steps aside: site search is in the bottom bar.
  */
-import BrowseBar, { type FilterGroup, type SortOption } from '~/components/ui/BrowseBar.astro';
+import BrowseBar, { type FilterGroup } from '~/components/ui/BrowseBar.astro';
+import Segmented, { type SegmentedItem } from '~/components/ui/Segmented.astro';
 import Notice from '~/components/ui/Notice.astro';
-import type { Device } from '~/lib/taxonomy';
 import type { SectionCard } from '~/server/api/v1/types';
 import SectionGrid from './SectionGrid.astro';
 import SectionLightbox from './SectionLightbox.astro';
 
 interface Props {
   groups: FilterGroup[];
-  sort: SortOption[];
   items: SectionCard[];
   total: number;
-  tag: 'type' | 'page';
+  /** What a card says about its section. */
+  label: 'type' | 'page';
+  /** Plural noun for counts, e.g. "hero sections". */
+  noun?: string;
   page: number;
   pageSize: number;
   nextHref: string | null;
   firstHref: string;
   clearHref: string;
-  device?: Device | undefined;
-  view: { current: 'grid' | 'index'; gridHref: string; indexHref: string };
+  devices: SegmentedItem[];
   search: { value: string; hidden: Record<string, string | undefined> };
   /** The search box query that matched nothing. */
   unmatched?: string | null;
@@ -32,17 +33,16 @@ interface Props {
 }
 const {
   groups,
-  sort,
   items,
   total,
-  tag,
+  label,
+  noun = 'sections',
   page,
   pageSize,
   nextHref,
   firstHref,
   clearHref,
-  device,
-  view,
+  devices,
   search,
   unmatched,
   class: className,
@@ -55,16 +55,16 @@ const {
     groups={groups}
     pills="type"
     total={total}
-    noun={total === 1 ? 'section' : 'sections'}
-    sort={sort}
-    view={view}
+    noun={noun}
     clearHref={clearHref}
     search={{
       value: search.value,
-      placeholder: 'Search type, theme, app, store',
+      placeholder: 'Type, theme, app or store',
       hidden: search.hidden,
     }}
-  />
+  >
+    <Segmented slot="switch" label="Device" size="sm" items={devices} class="lib__device" />
+  </BrowseBar>
   <div class="lib__results" id="results" tabindex="-1">
     <slot name="lead" />
     {unmatched && (
@@ -76,14 +76,14 @@ const {
     <SectionGrid
       items={items}
       total={total}
-      tag={tag}
+      label={label}
+      noun={noun}
+      sayDevice={!devices.some((d) => d.selected && d.value !== 'all')}
       page={page}
       pageSize={pageSize}
       nextHref={nextHref}
       firstHref={firstHref}
       clearHref={clearHref}
-      device={device}
-      view={view.current}
     />
   </div>
   <SectionLightbox />
@@ -108,27 +108,42 @@ const {
 
 <style>
   .lib__results {
-    margin-top: var(--space-5);
+    margin-top: var(--space-4);
     scroll-margin-top: calc(var(--header-h) + 72px);
   }
   .lib__results:focus {
     outline: none;
   }
   .lib :global(.lib__notice) {
-    margin-bottom: var(--space-5);
+    margin-bottom: var(--space-6);
   }
   .lib :global(.lib__notice a) {
     text-decoration: underline;
     text-underline-offset: 0.2em;
   }
-  @media (min-width: 1024px) {
-    /* Device lives in the header switch here (the first dropdown after the type pills). */
-    .lib :global(.fbar__groups > details.fpill:first-of-type) {
+  @media (max-width: 1023px) {
+    .lib :global(.fbar__search) {
       display: none;
     }
-    /* 31 type pills would squeeze the search to its icon: give it a fixed width. */
+  }
+  @media (max-width: 639px) {
+    .lib :global(.fbar__mobile),
+    .lib :global(.lib__device) {
+      min-height: 44px;
+    }
+    .lib :global(.lib__device .seg__item) {
+      min-height: 38px;
+    }
+  }
+  @media (min-width: 1024px) {
     .lib :global(.fbar__search) {
-      flex: 0 0 clamp(200px, 18vw, 260px);
+      flex: 0 0 clamp(180px, 17vw, 250px);
+    }
+    .lib :global(.fbar__pills) {
+      flex: 1 1 0;
+    }
+    .lib :global(.fbar__right) {
+      flex: none;
     }
     .lib__results {
       margin-top: var(--space-6);

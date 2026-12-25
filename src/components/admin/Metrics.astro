@@ -1,11 +1,9 @@
 ---
 /**
- * Metric cards: one card with hairline cells (Stripe-style), each a label, the number in tabular
- * figures and one quiet note. Cells with `href` are links (hover fills, an arrow appears).
+ * Metrics: one outlined strip of cells, each a label, a number and one quiet note. Cells with
+ * `href` are links (they fill on hover).
  * 2 columns on phones, 3 on tablets, up to 6 wide. Every strip carries its source line.
  */
-import Icon from '~/components/ui/Icon.astro';
-
 interface Metric {
   label: string;
   value: number | string;
@@ -28,14 +26,13 @@ const fmt = (v: number | string) => (typeof v === 'number' ? v.toLocaleString('e
       return (
         <div class="metric">
           <dt class="metric__label">{m.label}</dt>
-          <dd class="metric__value num">
+          <dd class="metric__value">
             <Cell
               href={m.href}
               class="metric__link"
               aria-label={m.href ? `${m.label}: ${fmt(m.value)}` : undefined}
             >
               {fmt(m.value)}
-              {m.href && <Icon name="arrow-up-right" size={14} class="metric__arrow" />}
             </Cell>
           </dd>
           {m.note && <dd class="metric__note">{m.note}</dd>}
@@ -111,19 +108,6 @@ const fmt = (v: number | string) => (typeof v === 'number' ? v.toLocaleString('e
   a.metric__link:focus-visible::after {
     border-radius: var(--radius-sm);
     box-shadow: inset 0 0 0 2px var(--ink);
-  }
-  .metric__link :global(.metric__arrow) {
-    margin-top: 4px;
-    color: var(--ink-3);
-    opacity: 0;
-    transform: translate(-2px, 2px);
-    transition:
-      opacity var(--dur-fast) var(--ease-out),
-      transform var(--dur-base) var(--ease-out);
-  }
-  .metric:hover :global(.metric__arrow) {
-    opacity: 1;
-    transform: none;
   }
   .metric__note {
     order: 3;

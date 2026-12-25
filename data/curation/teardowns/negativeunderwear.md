@@ -1,8 +1,8 @@
 ---
 slug: negativeunderwear
 store: negativeunderwear.com
-title: "Negative Underwear: twelve apps layered onto Shopify's free Dawn theme"
-dek: What our 17 Nov 2026 scan detected on negativeunderwear.com — Dawn 10.0.0, Intelligems testing, Okendo, ShopMy, Afterpay and Global-e.
+title: 'Negative Underwear runs twelve apps on a theme that costs nothing'
+dek: 'A free theme, a very plain page, and money spent on testing, creators and selling abroad instead.'
 published_at: '2026-11-26'
 is_sample: false
 notes:
@@ -10,56 +10,46 @@ notes:
     page_type: home
     device: desktop
     section_type: header
-    title: 'Minimal header on Dawn 10.0.0 with Global-e'
-    body: negativeunderwear.com builds on Shopify’s free Dawn 10.0.0 theme (20 of 930 scanned stores) and pairs it with Global-e CrossBorder (31 of 930) for international localization.
+    title: 'A header with nothing extra in it'
+    body: 'The wordmark, a handful of links and two words on the right, search and cart. The sale links sit in the same row, and only the gift guide is in red.'
   - n: 2
     page_type: home
     device: desktop
     section_type: hero
-    title: 'Editorial hero structure without heavy theme chrome'
-    body: Rather than paying for a $300–$500 third-party theme, the storefront relies on Dawn’s clean section grid with full-bleed campaign hero blocks.
+    title: 'The model stands between the words'
+    body: 'One photo fills the screen, with the two words of the sale set on either side of her. The details and the only link are small, at the bottom left.'
   - n: 3
     page_type: home
     device: desktop
-    section_type: featured-collection
-    title: 'Merchandising bands tested with Intelligems'
-    body: Intelligems (37 of 930 scanned stores) is active on negativeunderwear.com, pointing to ongoing price, shipping or storefront A/B experiments on top of Dawn.
+    section_type: collection-list
+    title: 'Categories as big plain text'
+    body: 'Bras, underwear, lounge, sleep. No pictures, only large words to click. It costs nothing to load and is hard to miss on a phone.'
   - n: 4
     page_type: product
     device: desktop
     section_type: buy-box
-    title: 'Installments in the buy box via Afterpay'
-    body: Afterpay On-Site Messaging (18 of 930 scanned stores) sits alongside the product buy box, while Okendo (48 of 930) and Rise (24 of 930) cover loyalty, reviews and store credit.
+    title: 'Pay later, next to the price'
+    body: '[Afterpay](/apps/afterpay-messaging) was detected, and its message belongs in the buy box. Reviews and loyalty come from [Okendo](/apps/okendo-reviews).'
 ---
 
-> **Note.** Written from our 17 Nov 2026 scan of 930 Shopify stores (theme, detected apps, tracking tags) and Shopify App Store / Theme Store records. No revenue, traffic or conversion estimates are used.
+## What you can take from it
 
-## Theme
+1. **A free theme can carry a serious brand.** Big photos, large type and empty space do the work here. All of that is available on any theme.
+2. **Try categories as text.** If your category photos are weak or all look alike, large words are faster and clearer.
+3. **Spend where it can be measured.** The store saved on the theme and runs an app that tests prices and offers.
 
-negativeunderwear.com runs [Dawn](/themes/dawn) **10.0.0**, Shopify’s free reference theme. Dawn is the most widely detected theme in our 930-store scan (20 stores, rank 1; compare with [Dawn vs Prestige](/compare/dawn-vs-prestige) or [Dawn vs Horizon](/compare/dawn-vs-horizon)), and `negativeunderwear.com` is the only one of those 20 where the scan read a version number.
+## The theme
 
-## Apps
+The store runs [Dawn](/themes/dawn) 10.0.0, the free theme made by Shopify. We cannot see how much custom code sits on top of it. Compare it with [Prestige](/compare/dawn-vs-prestige) or with [Horizon](/compare/dawn-vs-horizon), the newer free one.
 
-Instead of spending on a paid theme, the store runs twelve identified apps (zero unresolved detections) across eight categories:
+## What stands out in the apps
 
-- **Email & SMS:** [Klaviyo](/apps/klaviyo), [Alia](/apps/alia) and [AfterShip Email Marketing](/apps/automizely-messages)
-- **Loyalty & Rewards:** [Okendo](/apps/okendo-reviews) and [Rise Gift Cards & Store Credit](/apps/gift-card-loyalty-program)
-- **Chat & Support:** [Gorgias](/apps/helpdesk)
-- **Testing & Personalization:** [Intelligems](/apps/intelligems)
-- **Currency & Translation:** [Global-e CrossBorder](/apps/global-e-crossborder)
-- **Affiliate & Referral:** [ShopMy Creator Affiliates](/apps/shopmy)
-- **Privacy & Security:** [NoFraud](/apps/nofraud)
-- **Payments & BNPL:** [Afterpay On-Site Messaging](/apps/afterpay-messaging)
-- **Analytics:** [Polar Analytics](/apps/polar-analytics)
+- **Testing.** [Intelligems](/apps/intelligems) runs price and offer tests.
+- **Creators.** [ShopMy](/apps/shopmy) handles affiliate links from creators. [Fishwife](/teardowns/fishwife) uses it too.
+- **Abroad.** [Global-e](/apps/global-e-crossborder) shows local prices and handles duties.
+- **Three email tools.** [Klaviyo](/apps/klaviyo), [Alia](/apps/alia) and [AfterShip Email](/apps/automizely-messages) were all detected. Klaviyo sends the campaigns, Alia is for pop-ups.
 
-> Free theme, twelve specialized apps: the budget goes into experimentation, creator affiliates and cross-border tooling instead of theme licensing.
+## What we could not see
 
-## Tracking
-
-Two tracking tags were detected: **Google Ads** and **Google Tag Manager**, complemented on the analytics side by Polar Analytics inside the app layer.
-
-## What stands out in this stack
-
-1. **Free Dawn, premium experimentation:** Running [Intelligems](/apps/intelligems) (37 of 930 stores) on [Dawn](/themes/dawn) keeps template markup straightforward to split-test.
-2. **Creator-led acquisition:** [ShopMy](/apps/shopmy) (28 of 930 stores) appears here just as on [Fishwife](/teardowns/fishwife), reflecting creator affiliate programs over traditional coupon networks.
-3. **Overlapping email/SMS signals:** Detecting [Klaviyo](/apps/klaviyo), [Alia](/apps/alia) and [AfterShip Email Marketing](/apps/automizely-messages) together mirrors a common pattern where popups, lifecycle flows and shipping-triggered messages sit in separate tools.
+- What the store is testing. We see the testing app, not the tests.
+- Whether all three email tools are in use.

@@ -1,57 +1,52 @@
 ---
 /**
- * A short list of related apps or themes with how often they appear next to this one:
- * co-installed apps ("41% of Judge.me stores also run Klaviyo") and the themes those stores
- * use. Each row: icon (apps), name + sub line, a share bar and the store count. Bars are
- * scaled to the first row (the list is ordered by share).
+ * A short list with a bar per row: apps that run next to this one, the themes their stores use, or
+ * the industries where an app is most common. Bars are on one scale (the largest share in the
+ * list). `mark` draws a reference line, e.g. the average over all stores.
  */
 import AppIcon from '~/components/ui/AppIcon.astro';
+import { pctShort } from './helpers';
 
 export interface ShareItem {
   href: string;
   name: string;
   sub?: string | null;
   iconUrl?: string | null;
-  stores: number;
+  /** 0..1 */
   share: number;
 }
 interface Props {
   items: ShareItem[];
-  kind: 'app' | 'theme';
+  /** Show app icons. */
+  icons?: boolean;
   /** Screen-reader description of the share, e.g. "of Judge.me stores". */
   shareOf: string;
   label: string;
+  /** Reference share (0..1), drawn as a line across the bars. */
+  mark?: number;
   class?: string;
 }
-const { items, kind, shareOf, label, class: className } = Astro.props;
-const max = Math.max(...items.map((i) => i.share), 0);
-const pct = (share: number) => {
-  const p = share * 100;
-  return `${p.toFixed(p >= 10 || p === 0 ? 0 : 1)}%`;
-};
+const { items, icons = false, shareOf, label, mark, class: className } = Astro.props;
+const max = Math.max(...items.map((i) => i.share), mark ?? 0, 0);
+const w = (share: number) => `${max > 0 ? Math.max(2, (share / max) * 100).toFixed(1) : 0}%`;
 ---
 
-<ol class:list={['shares', `shares--${kind}`, className]} aria-label={label}>
+<ol class:list={['shares', { 'shares--icons': icons }, className]} aria-label={label}>
   {items.map((item) => (
     <li>
       <a href={item.href} class="shares__row">
-        {kind === 'app' && <AppIcon src={item.iconUrl} name={item.name} size={28} />}
+        {icons && <AppIcon src={item.iconUrl} name={item.name} size={32} />}
         <span class="shares__main">
           <span class="shares__name">{item.name}</span>
           {item.sub && <span class="shares__sub">{item.sub}</span>}
         </span>
         <span class="shares__bar" aria-hidden="true">
-          <span
-            style={`width:${max > 0 ? Math.max(3, (item.share / max) * 100).toFixed(1) : 0}%`}
-          />
+          <span class="shares__fill" style={`width:${w(item.share)}`} />
+          {typeof mark === 'number' && <span class="shares__mark" style={`left:${w(mark)}`} />}
         </span>
-        <span class="shares__pct num">
-          {pct(item.share)}
+        <span class="shares__pct">
+          {pctShort(item.share)}
           <span class="visually-hidden"> {shareOf}</span>
-        </span>
-        <span class="shares__stores num">
-          {item.stores.toLocaleString('en-US')}
-          <span class="visually-hidden"> stores</span>
         </span>
       </a>
     </li>
@@ -59,33 +54,25 @@ const pct = (share: number) => {
 </ol>
 
 <style>
-  .shares__row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 64px 40px;
-    grid-template-areas: 'main bar pct' 'main bar stores';
-    align-items: center;
-    column-gap: var(--space-3);
-    min-height: 52px;
-    padding: var(--space-2);
-    margin-inline: calc(var(--space-2) * -1);
-    border-radius: var(--radius-control);
-    transition: background-color var(--dur-fast) var(--ease-out);
-  }
-  .shares--app .shares__row {
-    grid-template-columns: 28px minmax(0, 1fr) 64px 40px;
-    grid-template-areas: 'icon main bar pct' 'icon main bar stores';
-  }
-  .shares__row:hover {
-    background: var(--surface-2);
-  }
-  .shares__row > :global(.app-icon) {
-    grid-area: icon;
-  }
-  .shares li + li {
+  .shares {
     border-top: 1px solid var(--line);
   }
+  .shares li {
+    border-bottom: 1px solid var(--line);
+  }
+  .shares__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(72px, 30%) 44px;
+    align-items: center;
+    column-gap: var(--space-3);
+    min-height: 48px;
+    padding-block: 6px;
+  }
+  .shares--icons .shares__row {
+    grid-template-columns: 32px minmax(0, 1fr) minmax(72px, 30%) 44px;
+    min-height: 56px;
+  }
   .shares__main {
-    grid-area: main;
     display: flex;
     flex-direction: column;
     min-width: 0;
@@ -95,44 +82,43 @@ const pct = (share: number) => {
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--ink);
-    font-size: var(--text-ui);
     font-weight: var(--weight-medium);
+    line-height: 1.35;
+  }
+  .shares__row:hover .shares__name {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
   }
   .shares__sub {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--ink-3);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
+    line-height: 1.35;
   }
   .shares__bar {
-    grid-area: bar;
     position: relative;
-    height: 6px;
-    border-radius: 3px;
+    height: 8px;
     background: var(--surface-2);
-    overflow: hidden;
   }
-  .shares__row:hover .shares__bar {
-    background: var(--surface-3);
-  }
-  .shares__bar > span {
+  .shares__fill {
     position: absolute;
     inset: 0 auto 0 0;
-    border-radius: inherit;
-    background: color-mix(in srgb, var(--ink) 62%, transparent);
+    background: var(--ink);
+  }
+  .shares__mark {
+    position: absolute;
+    top: -5px;
+    bottom: -5px;
+    width: 2px;
+    background: var(--ink-3);
+    box-shadow: 0 0 0 1px var(--bg);
   }
   .shares__pct {
-    grid-area: pct;
     color: var(--ink);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
-    text-align: right;
-  }
-  .shares__stores {
-    grid-area: stores;
-    color: var(--ink-3);
-    font-size: var(--text-xs);
+    font-weight: var(--weight-strong);
     text-align: right;
   }
 </style>

@@ -1,71 +1,64 @@
 ---
 slug: youngla
 store: youngla.com
-title: 'YoungLA: a Prestige store with ten identified apps'
-dek: What our 17 Nov 2026 scan found on youngla.com (theme, apps, tracking) and where each app is expected to appear on the page.
+title: 'YoungLA shows sixteen products before it says a word about itself'
+dek: 'One banner, then four rows of products with the sale price and the colours on every card. The page works like a shop floor.'
 published_at: '2026-11-17'
-is_sample: true
+is_sample: false
 notes:
   - n: 1
     page_type: home
     device: desktop
     section_type: header
-    title: 'Country and currency: Global-e CrossBorder'
-    body: Global-e CrossBorder was detected, together with EasyLocation, a second Currency & Translation app. Apps in this category usually add a country or currency selector to the header, so the header is attributed to Global-e.
+    title: 'Three menu items and a flag'
+    body: 'For him, for her, collabs. On the right a country selector: Global-e and EasyLocation, two apps for currency and country, were both detected here.'
   - n: 2
     page_type: home
     device: desktop
-    section_type: ugc-gallery
-    title: 'Customer photos above the footer'
-    body: 'After a slideshow, a featured collection and a collection list, the home page ends with a customer photo gallery. No on-page email signup was captured: Attentive and AfterShip Email Marketing were detected, so signup most likely happens in a popup, which we do not slice.'
+    section_type: featured-collection
+    title: 'Sixteen products, straight away'
+    body: 'Two tabs switch the whole grid between men and women, so one block does the work of two. Each card carries the price with the code applied, the old price and the colours.'
   - n: 3
-    page_type: product
+    page_type: home
     device: desktop
-    section_type: upsell
-    title: 'A related-products row, with no upsell app'
-    body: 'Below the reviews, a row of related products sits before the footer. No upsell app was detected on youngla.com, so this row is most likely the theme’s own recommendations section.'
+    section_type: ugc-gallery
+    title: 'Customer photos close the page'
+    body: 'After the products and four category tiles, an Instagram gallery sits above the footer. There is no email sign-up block above it; the form is in the footer.'
   - n: 4
     page_type: product
     device: desktop
+    section_type: buy-box
+    title: 'The size chart is on the page'
+    body: "Material, fabric weight, fit and the model's height are written out, with the size table under them. You can choose a size without opening anything."
+  - n: 5
+    page_type: product
+    device: desktop
     section_type: reviews
-    title: 'Product reviews: Loox'
-    body: Loox is the one reviews app we identified on this store; the same scan found it on 54 of 930 stores. Product-review apps usually render a reviews block on the product page, so that section is attributed to Loox.
+    title: 'Loox collects the reviews'
+    body: '[Loox](/apps/loox) is the one reviews app we identified. Its stars also show on some product cards on the home page.'
 ---
 
-> **How this was written.** From our scan of 17 November 2026 and our captures of 25 November
-> 2026 (home, collection and product pages, desktop and mobile) of youngla.com. Apps are matched
-> to sections from the page code; where an app could render in more than one place, we say so.
+## What you can take from it
 
-## Theme
+1. **If people know your brand, show the goods.** A returning customer wants to see what is new. YoungLA gives them four rows before anything else.
+2. **Put the sale price on the card, code included.** Nobody has to work out what a percentage off means for this pair of trousers.
+3. **Use tabs instead of two grids.** For him and For her share one block, so the page stays half as long.
+4. **Write the size chart into the page.** A link hides it from the people who need it most.
 
-youngla.com runs **Prestige 9.3.0**, a paid theme by Maestrooo, listed at $400 on the Shopify Theme
-Store. Prestige was detected on 13 of the 930 stores in the same scan.
+## The theme
 
-## Apps
+YoungLA runs [Prestige](/themes/prestige) 9.3.0, a $400 theme by Maestrooo. The page uses its normal sections, filled with a lot of products.
 
-The scan picked up eleven app signatures. Ten are identified apps, grouped here by category:
+## What stands out in the apps
 
-- **Reviews:** Loox
-- **Email & SMS:** Attentive and AfterShip Email Marketing
-- **Loyalty & Rewards:** Rise Gift Cards & Store Credit and Rivo
-- **Currency & Translation:** Global-e CrossBorder and EasyLocation
-- **Shipping & Returns:** Navidium Shipping Protection
-- **Privacy & Security:** Consentmo GDPR Compliance and NoFraud
+We picked up eleven app signatures. Ten are identified apps.
 
-Four categories hold two apps each: email, loyalty, currency and privacy. In most pairs only one app
-renders on the storefront; the other works behind the scenes (sending email, scoring fraud, storing consent).
+- **Pairs.** Email, loyalty, currency and privacy have two apps each. Usually one of a pair shows on the page and the other works behind it.
+- **No upsell app.** The row of related products on the product page is most likely the theme's own.
+- **One tracking tag.** Only Northbeam, a tool that works out which ads led to a sale.
 
-The eleventh signature, `trustpilot`, is not attributed to any app. It was matched to an App Store
-listing that turned out to be a different app, so it stays unidentified until we can verify it.
+## What we could not see
 
-## Tracking
-
-One tracking tag was detected: **Northbeam**, a marketing attribution tool.
-
-## Open questions
-
-1. Where the Global-e country selector sits in the header on desktop and mobile.
-2. Which loyalty app owns the on-page loyalty block, if there is one.
-3. How Loox reviews are laid out on the product page, and whether they also appear on the home page.
-4. Where the Navidium opt-in appears in the cart.
-5. Whether the unidentified `trustpilot` signature shows up as a visible widget anywhere.
+- Which of the two loyalty apps, Rise and Rivo, shows points to customers.
+- Where the Navidium shipping protection offer appears. We do not capture carts.
+- What the eleventh signature, `trustpilot`, belongs to. It once matched an App Store listing for a different app, so we leave it unnamed until we can check it.

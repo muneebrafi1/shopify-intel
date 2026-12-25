@@ -1,15 +1,11 @@
 ---
 /**
- * The section in the context of its page: the full-page capture (pinned tags, this section
- * outlined in accent and scrolled into view) in a window that scrolls on its own, beside the
- * page's sections in order. Hovering or focusing a row outlines that section on the page; each
- * row links to that section's own page.
+ * The example where it lives: the page's sections in order beside the full-page capture, which
+ * opens scrolled to this one. Pointing at a row outlines that section on the page; choosing it
+ * opens that section's own page.
  */
 import FullPage, { type FullPageSection } from '~/components/media/FullPage.astro';
 import AppIcon from '~/components/ui/AppIcon.astro';
-import Badge from '~/components/ui/Badge.astro';
-import Icon from '~/components/ui/Icon.astro';
-import Window from '~/components/ui/Window.astro';
 import type { ScreenshotDetail } from '~/server/api/v1/types';
 import { pageLabel } from './library';
 
@@ -17,10 +13,9 @@ interface Props {
   shot: ScreenshotDetail;
   currentId: number;
   storeLabel: string;
-  fullPageHref: string;
   class?: string;
 }
-const { shot, currentId, storeLabel, fullPageHref, class: className } = Astro.props;
+const { shot, currentId, storeLabel, class: className } = Astro.props;
 const ordered = [...shot.sections].sort((a, b) => a.order_index - b.order_index);
 const sections: FullPageSection[] = ordered.map((s) => ({
   id: s.id,
@@ -33,71 +28,59 @@ const sections: FullPageSection[] = ordered.map((s) => ({
   app: s.app ? { name: s.app.short_name, slug: s.app.slug, iconUrl: s.app.icon_url } : null,
   href: s.href,
 }));
-const page = pageLabel(shot.page_type.slug);
-const pad = (n: number) => String(n).padStart(2, '0');
-// The current section's outline, rendered on the server (no JS needed to see it).
+const page = pageLabel(shot.page_type.slug).toLowerCase();
 const id = Number(currentId);
-const currentCss = `[data-ctx="${id}"] .fp__region[data-region="${id}"]::before{border:2px solid var(--ink);background:var(--accent-wash)}[data-ctx="${id}"] .fp__region[data-region="${id}"] .fp__tag{opacity:1;transform:none;background:var(--accent-btn);color:var(--accent-fg)}[data-ctx="${id}"] .fp__region[data-region="${id}"] :is(.fp__tag-n,.fp__tag-app){color:var(--accent-fg)}`;
+// This section's outline, rendered on the server (no JS needed to see it).
+const here = `[data-ctx="${id}"] .fp__region[data-region="${id}"]`;
+const currentCss = `${here}::before{border:3px solid var(--ink)}${here} .fp__tag{opacity:1;background:var(--accent);color:var(--accent-fg)}`;
 ---
 
 <style is:inline set:html={currentCss}></style>
 <div class:list={['ctx', `ctx--${shot.device}`, className]} data-ctx={id}>
-  <Window url={shot.store.domain} class="ctx__window">
-    <a slot="toolbar" href={fullPageHref} class="ctx__open">
-      Full page
-      <Icon name="arrow-up-right" size={12} />
-    </a>
-    <div class="ctx__scroll" data-ctx-scroll tabindex="0" aria-label={`${page} of ${storeLabel}`}>
-      <FullPage
-        src={shot.image.src}
-        width={shot.width}
-        height={shot.height}
-        device={shot.device}
-        alt={`${storeLabel}, ${page.toLowerCase()} on ${shot.device}, with this section outlined${shot.is_placeholder ? ' (layout preview, not a screenshot)' : ''}`}
-        sections={sections}
-        rail={false}
-        bare
-        class="ctx__fp"
-      />
-    </div>
-  </Window>
-
-  <div class="ctx__side">
-    <p class="ctx__head">
-      <span>
-        {page}, {shot.device}
-      </span>
-      <span>Sections</span>
-    </p>
-    <ol class="ctx__list">
-      {ordered.map((x, i) => {
-        const current = x.id === id;
-        return (
-          <li>
-            <a
-              href={x.href}
-              class:list={['ctx__row', { 'is-current': current }]}
-              aria-current={current ? 'page' : undefined}
-              data-ctx-target={String(x.id)}
-            >
-              <span class="ctx__n num">{pad(i + 1)}</span>
-              <span class="ctx__name">{x.type.name}</span>
-              {current && (
-                <Badge tone="accent" size="sm" class="ctx__here">
-                  This section
-                </Badge>
-              )}
-              {x.app && (
-                <span class="ctx__app" title={`Rendered by ${x.app.name}`}>
-                  <AppIcon src={x.app.icon_url} name={x.app.short_name} size={16} />
-                  <span class="ctx__app-name">{x.app.short_name}</span>
-                </span>
-              )}
-            </a>
-          </li>
-        );
-      })}
-    </ol>
+  <ol class="ctx__list" aria-label={`Sections on the ${page}, from the top`}>
+    {ordered.map((x) => {
+      const current = x.id === id;
+      return (
+        <li>
+          <a
+            href={x.href}
+            class:list={['ctx__row', { 'is-current': current }]}
+            aria-current={current ? 'page' : undefined}
+            data-ctx-target={String(x.id)}
+          >
+            <span class="ctx__name">{x.type.name}</span>
+            {current && <span class="ctx__this">this one</span>}
+            {x.app && (
+              <span class="ctx__app">
+                <AppIcon src={x.app.icon_url} name={x.app.short_name} size={20} />
+                <span class="ctx__app-name">{x.app.short_name}</span>
+              </span>
+            )}
+          </a>
+        </li>
+      );
+    })}
+  </ol>
+  <div
+    class="ctx__scroll"
+    data-ctx-scroll
+    tabindex="0"
+    role="group"
+    aria-label={`The ${page} of ${storeLabel}, scrollable`}
+  >
+    <FullPage
+      src={shot.image.src}
+      width={shot.width}
+      height={shot.height}
+      device={shot.device}
+      alt={`The ${page} of ${storeLabel} on ${shot.device === 'mobile' ? 'a phone' : 'desktop'}, with this section outlined`}
+      sections={sections}
+      rail={false}
+      lightbox={false}
+      tags="hover"
+      bare
+      class="ctx__fp"
+    />
   </div>
 </div>
 
@@ -107,41 +90,39 @@ const currentCss = `[data-ctx="${id}"] .fp__region[data-region="${id}"]::before{
     if (!scroller) return;
     const region = (id: string) =>
       root.querySelector<HTMLElement>(`.fp__region[data-region="${CSS.escape(id)}"]`);
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const bring = (el: HTMLElement, smooth: boolean) => {
       const box = scroller.getBoundingClientRect();
       const r = el.getBoundingClientRect();
-      const top = scroller.scrollTop + r.top - box.top - Math.min(96, box.height * 0.2);
+      // Centre it when it fits, otherwise show its start with a little of what is above.
+      const room = Math.max(48, (box.height - r.height) / 2);
       scroller.scrollTo({
-        top: Math.max(0, top),
-        behavior: smooth && !reduced ? 'smooth' : 'auto',
+        top: Math.max(0, scroller.scrollTop + r.top - box.top - room),
+        behavior: smooth && !calm ? 'smooth' : 'auto',
       });
     };
-    // Start with this section in view (once the capture has a size).
     const current = region(root.dataset.ctx ?? '');
     if (current) {
+      bring(current, false);
       const img = scroller.querySelector('img');
-      const go = () => bring(current, false);
-      if (img && !img.complete) img.addEventListener('load', go, { once: true });
-      go();
+      if (img && !img.complete)
+        img.addEventListener('load', () => bring(current, false), { once: true });
     }
-    // Hover or focus a row: outline that section and bring it into view.
     let timer = 0;
-    const setHover = (id: string | null) => {
+    const point = (id: string | null) => {
       root
         .querySelectorAll<HTMLElement>('.fp__region')
         .forEach((el) => el.classList.toggle('is-hover', el.dataset.region === id));
       window.clearTimeout(timer);
-      if (!id) return;
-      const el = region(id);
+      const el = id ? region(id) : null;
       if (el) timer = window.setTimeout(() => bring(el, true), 120);
     };
     root.querySelectorAll<HTMLElement>('[data-ctx-target]').forEach((row) => {
       const id = row.dataset.ctxTarget!;
-      row.addEventListener('mouseenter', () => setHover(id));
-      row.addEventListener('focus', () => setHover(id));
-      row.addEventListener('mouseleave', () => setHover(null));
-      row.addEventListener('blur', () => setHover(null));
+      row.addEventListener('mouseenter', () => point(id));
+      row.addEventListener('focus', () => point(id));
+      row.addEventListener('mouseleave', () => point(null));
+      row.addEventListener('blur', () => point(null));
     });
   });
 </script>
@@ -150,121 +131,55 @@ const currentCss = `[data-ctx="${id}"] .fp__region[data-region="${id}"]::before{
   .ctx {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-5);
-  }
-  @media (min-width: 1024px) {
-    .ctx {
-      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-      gap: var(--space-8);
-      align-items: start;
-    }
-  }
-  .ctx__open {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    color: var(--ink-2);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
-    white-space: nowrap;
-  }
-  .ctx__open:hover {
-    color: var(--ink);
+    gap: var(--space-6);
   }
   .ctx__scroll {
-    height: 440px;
+    height: min(560px, 70dvh);
     overflow-y: auto;
-    overscroll-behavior: contain;
-    padding: var(--space-4);
+    overscroll-behavior: auto;
+    border-radius: var(--radius-well);
+    background: var(--surface-2);
+    box-shadow: 0 0 0 1px var(--line-strong);
     scrollbar-width: thin;
     scrollbar-color: var(--line-strong) transparent;
   }
-  .ctx__scroll:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: -2px;
-  }
-  @media (min-width: 1024px) {
-    .ctx__scroll {
-      height: 620px;
-      padding: var(--space-6);
-    }
-  }
-  /* A smaller map than the store viewer: more of the page in view at once. */
+  /* The page runs edge to edge in its viewer. */
   .ctx :global(.ctx__fp .fp__canvas) {
-    max-width: 640px;
+    max-width: none;
+    border-radius: 0;
+    box-shadow: none;
   }
   .ctx--mobile :global(.ctx__fp .fp__canvas) {
-    max-width: 320px;
-  }
-  .ctx :global(.ctx__fp .fp__region) {
-    scroll-margin-top: 24px;
-  }
-
-  .ctx__head {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--space-3);
-    padding: 0 var(--space-3) var(--space-2);
-    color: var(--ink-3);
-    font-size: var(--text-sm);
-  }
-  .ctx__list {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
+    max-width: 390px;
   }
   .ctx__row {
-    position: relative;
     display: flex;
     align-items: center;
     gap: var(--space-3);
-    min-height: 44px;
-    padding: 6px var(--space-3);
-    border-radius: var(--radius-control);
+    min-height: 48px;
+    padding-block: var(--space-2);
+    border-top: 1px solid var(--line);
     color: var(--ink-2);
-    font-size: var(--text-ui);
-    transition:
-      background-color var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
+    font-size: var(--text-body);
   }
-  .ctx__row:hover,
-  .ctx__row:focus-visible {
-    background: var(--surface-2);
-    color: var(--ink);
+  .ctx__list > li:last-child .ctx__row {
+    border-bottom: 1px solid var(--line);
+  }
+  .ctx__row:hover .ctx__name {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
   .ctx__row.is-current {
-    background: var(--surface-2);
     color: var(--ink);
-    font-weight: var(--weight-medium);
+    font-weight: var(--weight-semibold);
   }
-  .ctx__row.is-current::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 10px;
-    bottom: 10px;
-    width: 2px;
-    border-radius: 2px;
-    background: var(--accent);
-  }
-  .ctx__n {
-    flex: none;
-    width: 20px;
+  .ctx__this {
     color: var(--ink-3);
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
-  }
-  .ctx__row.is-current .ctx__n {
-    color: var(--accent-text);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-regular);
   }
   .ctx__name {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .ctx__row :global(.ctx__here) {
-    flex: none;
   }
   .ctx__app {
     display: inline-flex;
@@ -273,19 +188,34 @@ const currentCss = `[data-ctx="${id}"] .fp__region[data-region="${id}"]::before{
     min-width: 0;
     margin-left: auto;
     color: var(--ink-3);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     font-weight: var(--weight-regular);
   }
   .ctx__app-name {
-    max-width: 96px;
     overflow: hidden;
+    max-width: 120px;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  @media (min-width: 1024px) {
-    .ctx__side {
-      position: sticky;
-      top: calc(var(--header-h) + var(--space-6));
+  /* Phones: the page first, then what is on it. */
+  @media (max-width: 899px) {
+    .ctx__scroll {
+      order: -1;
+    }
+  }
+  @media (min-width: 900px) {
+    .ctx {
+      grid-template-columns: minmax(240px, 3fr) minmax(0, 9fr);
+      gap: var(--space-12);
+      align-items: start;
+    }
+    .ctx__scroll {
+      height: 680px;
+    }
+    .ctx__list {
+      max-height: 680px;
+      overflow-y: auto;
+      scrollbar-width: thin;
     }
   }
 </style>

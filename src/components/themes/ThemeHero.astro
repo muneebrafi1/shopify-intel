@@ -1,0 +1,272 @@
+---
+/**
+ * The first screen of a theme page: name with its price ticket, the answer in a paragraph, the
+ * way to the Theme Store, the facts a buyer checks, and beside them one real store on the theme,
+ * on a computer and on a phone. On phones the pictures come right after the name.
+ */
+import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
+import Button from '~/components/ui/Button.astro';
+import Tag from '~/components/ui/Tag.astro';
+import Shot from '~/components/media/Shot.astro';
+import AffiliateCta from '~/components/domain/AffiliateCta.astro';
+import SaveButton from '~/components/domain/SaveButton.astro';
+import LocalSave from '~/components/domain/LocalSave.astro';
+import ShareLink from '~/components/domain/ShareLink.astro';
+import type { Cta, CuratedStoreShots, ThemeListItem } from '~/server/api/v1/types';
+import { priceText } from './copy';
+
+interface Props {
+  theme: ThemeListItem;
+  answer: string;
+  cta: Cta | { href: string; label: string; is_affiliate: boolean } | null;
+  facts: { label: string; value: string }[];
+  /** The store pictured. */
+  lead: CuratedStoreShots | null;
+  compareHref: string;
+  thumb: string | null;
+}
+const { theme, answer, cta, facts, lead, compareHref, thumb } = Astro.props;
+const home = lead?.pages.find((p) => p.page_type === 'home');
+const desktop = home?.desktop ?? null;
+const mobile = home?.mobile ?? null;
+---
+
+<header class="hero">
+  <Breadcrumbs
+    items={[
+      { label: 'Home', href: '/' },
+      { label: 'Themes', href: '/themes' },
+      { label: theme.name },
+    ]}
+  />
+  <div class="hero__grid">
+    <div class="hero__id">
+      <h1 class="display-lg">{theme.name}</h1>
+      <div class="hero__ticket">
+        <Tag size="lg">{priceText(theme)}</Tag>
+        {theme.vendor_info && (
+          <p>
+            Made by{' '}
+            <a class="link" href={theme.vendor_info.href}>
+              {theme.vendor_info.name}
+            </a>
+          </p>
+        )}
+      </div>
+    </div>
+
+    {lead && (desktop || mobile) && (
+      <figure class:list={['hero__pics', { 'hero__pics--one': !desktop || !mobile }]}>
+        <a href={lead.store.href} class="hero__pair">
+          {desktop && (
+            <Shot
+              src={desktop.image.src}
+              width={desktop.image.width}
+              height={desktop.image.height}
+              device="desktop"
+              alt={`${lead.store.display_name} home page on ${theme.name}, desktop`}
+              priority
+              class="hero__desktop"
+            />
+          )}
+          {mobile && (
+            <Shot
+              src={mobile.image.src}
+              width={mobile.image.width}
+              height={mobile.image.height}
+              device="mobile"
+              alt="The same page on a phone"
+              eager
+              class="hero__phone"
+            />
+          )}
+        </a>
+        <figcaption>
+          <a class="link" href={lead.store.href}>
+            {lead.store.display_name}
+          </a>
+          {lead.category ? `, ${lead.category.name.toLowerCase()}` : ''}, on {theme.name}
+          {lead.version ? ` ${lead.version}` : ''}
+        </figcaption>
+      </figure>
+    )}
+
+    <div class="hero__text">
+      <p class="hero__answer">{answer}</p>
+      <div class="hero__actions th-actions">
+        {cta && (
+          <AffiliateCta
+            href={cta.href}
+            label={cta.label}
+            isAffiliate={cta.is_affiliate}
+            size="lg"
+            class="hero__cta"
+          />
+        )}
+        <div class="hero__more">
+          <Button href={compareHref} variant="secondary">
+            Compare
+          </Button>
+          <LocalSave
+            kind="theme"
+            id={theme.slug}
+            name={theme.name}
+            href={theme.href}
+            {thumb}
+            size="md"
+          />
+          <ShareLink title={theme.name} size="md" />
+          <SaveButton itemType="theme" itemId={theme.slug} size="md" />
+        </div>
+      </div>
+      <dl class="hero__facts">
+        {facts.map((f) => (
+          <div>
+            <dt>{f.label}</dt>
+            <dd>{f.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  </div>
+</header>
+
+<style>
+  .hero {
+    padding-block: var(--space-6) var(--space-10);
+  }
+  .hero__grid {
+    display: grid;
+    gap: var(--space-5);
+    margin-top: var(--space-4);
+  }
+  .hero__ticket {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    margin-top: var(--space-3);
+    color: var(--ink-2);
+  }
+  .hero__answer {
+    color: var(--ink);
+    font-size: var(--text-lead);
+    line-height: 1.55;
+  }
+  .hero__actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+    margin-top: var(--space-5);
+  }
+  .hero__more {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .hero__more :global(:is(.btn, .lsave, .share)) {
+    height: 40px;
+  }
+  .hero__facts {
+    display: grid;
+    margin-top: var(--space-6);
+    border-top: 1px solid var(--line);
+    font-size: var(--text-ui);
+  }
+  .hero__facts div {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding-block: 9px;
+    border-bottom: 1px solid var(--line);
+  }
+  .hero__facts dt {
+    flex: none;
+    color: var(--ink-3);
+  }
+  .hero__facts dd {
+    margin: 0;
+    color: var(--ink);
+    text-align: right;
+  }
+
+  .hero__pics {
+    min-width: 0;
+    margin: 0;
+  }
+  .hero__pair {
+    display: grid;
+    grid-template-columns: minmax(0, 2.35fr) minmax(0, 1fr);
+    gap: var(--space-2);
+    border-radius: var(--radius-well);
+  }
+  .hero__pics--one .hero__pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hero__pair :global(.hero__desktop) {
+    --ratio: 1 / 1;
+  }
+  /* The phone capture takes the height of the desktop one. */
+  .hero__pics:not(.hero__pics--one) .hero__pair :global(.hero__phone) {
+    aspect-ratio: auto;
+    height: 100%;
+  }
+  .hero__pair:hover :global(.shot::after) {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .hero__pics figcaption {
+    margin-top: var(--space-2);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  @media (min-width: 640px) {
+    .hero__pair {
+      grid-template-columns: minmax(0, 2.95fr) minmax(0, 1fr);
+      gap: var(--space-3);
+    }
+    .hero__pair :global(.hero__desktop) {
+      --ratio: 4 / 3;
+    }
+    .hero__actions {
+      flex-flow: row wrap;
+    }
+  }
+  @media (max-width: 639px) {
+    .hero__actions :global(.hero__cta),
+    .hero__actions :global(.hero__cta .btn),
+    .hero__more {
+      width: 100%;
+    }
+    .hero__more > :global(*) {
+      flex: 1;
+    }
+    .hero__more :global(:is(.btn, .lsave, .share)) {
+      height: 44px;
+    }
+  }
+  @media (min-width: 1024px) {
+    .hero {
+      padding-block: var(--space-8) var(--space-12);
+    }
+    .hero__grid {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+      grid-template-rows: auto 1fr;
+      column-gap: var(--space-14);
+    }
+    .hero__pics {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+    }
+    .hero__pair {
+      grid-template-columns: minmax(0, 2.45fr) minmax(0, 1fr);
+    }
+    .hero__pair :global(.hero__desktop) {
+      --ratio: 1 / 1;
+    }
+    .hero__actions {
+      flex-direction: column;
+    }
+  }
+</style>

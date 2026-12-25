@@ -32,6 +32,13 @@ export type {
   Insights,
   InsightTheme,
 } from './schemas/insights.ts';
+export type {
+  AnatomySection,
+  IndustryStack,
+  IndustryStacks,
+  PageAnatomy,
+  PageOutline,
+} from './schemas/evidence.ts';
 export type { Envelope, ErrorCode, ErrorResponse, ResponseMeta } from './schemas/envelope.ts';
 export type {
   ListStoresInput,
@@ -49,15 +56,20 @@ export type {
   ListThemesOutput,
   PriceBand,
   ThemeDetail,
+  ThemeEvidence,
+  ThemeExample,
+  ThemeIndustry,
   ThemeListItem,
   ThemeStoreRow,
 } from './schemas/themes.ts';
 export type {
   AppCategory,
+  AppCategoryDetail,
   AppDetail,
   AppFacts,
   AppListItem,
   AppPlan,
+  AppUsage,
   AppPricing,
   AppStoreRow,
   ListAppsInput,
@@ -77,6 +89,7 @@ export type {
   ListSectionsInput,
   ListSectionsOutput,
   SectionDetail,
+  SectionTypeDetail,
   SectionTypeInfo,
 } from './schemas/sections.ts';
 export type {

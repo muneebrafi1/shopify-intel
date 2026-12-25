@@ -1,64 +1,63 @@
 ---
 slug: thursdayboots
 store: thursdayboots.com
-title: 'Thursday Boot Co.: Atlantic 13.4.0 with twelve apps and nine tracking tags'
-dek: What our 17 Nov 2026 scan detected on thursdayboots.com — dual returns tools, dual back-in-stock apps, Global-e and a heavy ad-measurement layer.
+title: 'Thursday Boot Co. sells boots on a home page with no product grid'
+dek: 'Categories fill the page and prices wait until the next click. Here is how it does that, and the twelve apps around it.'
 published_at: '2026-11-26'
 is_sample: false
 notes:
   - n: 1
     page_type: home
     device: desktop
-    section_type: header
-    title: 'Cross-border storefront header with Global-e'
-    body: thursdayboots.com runs Global-e CrossBorder (31 of 930 scanned stores) on top of Atlantic 13.4.0 ($300 by Pixel Union), adding international currency and shipping localization at the top level.
+    section_type: collection-list
+    title: 'The menu is already open'
+    body: "Eleven categories sit in a plain row under the header, from men's boots to women's handbags. You reach any of them in one click, without opening a menu."
   - n: 2
     page_type: home
     device: desktop
     section_type: slideshow
-    title: 'Editorial hero slideshow on Atlantic'
-    body: Atlantic opens with a full-width slideshow followed by stacked campaign hero bands and customer review proof further down the home page.
+    title: 'One offer, two buttons'
+    body: 'The banner has a single message, a free gift, and asks the only question that matters at this point: men or women.'
   - n: 3
     page_type: home
     device: desktop
-    section_type: footer
-    title: 'Nine tracking tags anchored via Google Tag Manager'
-    body: Alongside Google Tag Manager, the scan recorded GA4, Google Ads, Meta Pixel, Microsoft UET, Pinterest Tag, Heap, LiveIntent and Northbeam.
+    section_type: reviews
+    title: 'The number first, then four short quotes'
+    body: 'The heading is the claim itself, 175,000+ five-star reviews, with the average on the right. We found no reviews app on the store, so this block is probably part of the theme.'
+  - n: 4
+    page_type: home
+    device: desktop
+    section_type: logo-list
+    title: 'Press logos come last'
+    body: 'GQ, Vogue, WSJ and four others in one grey row, after the categories, the reviews and the story. They back up the page; they do not open it.'
+  - n: 5
+    page_type: product
+    device: desktop
+    section_type: hero
+    title: 'Each colour is a photo of the bag'
+    body: 'Nine small product photos replace the usual colour dots, grouped by leather and canvas. The line under the price gives the pay-later amount, and the one under the button gives the last date for returns.'
 ---
 
-> **Note.** Written from our 17 Nov 2026 scan of 930 Shopify stores (theme, detected apps, tracking tags) and Shopify App Store / Theme Store records. No revenue, traffic or conversion estimates are used.
+## What you can take from it
 
-## Theme
+1. **Send people to a category when you sell several kinds of thing.** Boots, jackets and bags have different buyers. A row of twelve mixed products would be wrong for most of them.
+2. **Keep the main categories visible.** A second row of plain links costs 48 pixels and saves everyone a click.
+3. **Show variants as product photos when colour is hard to judge.** A name like Old English tells you nothing, and a brown dot not much more.
 
-thursdayboots.com runs [Atlantic](/themes/atlantic) **13.4.0**, a $300 theme by Pixel Union with five presets (Atlantic, Plush, Cotton, Atrium and Parfum). Atlantic appeared on 5 of the 930 stores in the scan (rank 16), and `thursdayboots.com` is the only one of those 5 where a version number was observed.
+## The theme
 
-## Apps
+The store runs [Atlantic](/themes/atlantic) 13.4.0, a $300 theme by Pixel Union. It comes with five presets. Nothing on the home page needs more than its standard sections: a slideshow, category lists, image with text and a logo row.
 
-Twelve apps were identified on `thursdayboots.com`, with zero unresolved detections:
+## What stands out in the apps
 
-- **Email & SMS:** [Klaviyo](/apps/klaviyo), [Hulk Contact Form Builder](/apps/form-builder-by-hulkapps) and [Pop-Ups & Spotlight by Justuno](/apps/justuno)
-- **Wishlist & Back in Stock:** [AMP Back in Stock](/apps/amp-back-in-stock) and [Amp Back in Stock & Preorder +](/apps/backinstock)
-- **Shipping & Returns:** [Redo](/apps/redo) and [Loop Returns & Exchanges](/apps/loop-returns)
-- **Currency & Translation:** [Global-e CrossBorder](/apps/global-e-crossborder)
-- **Product Options & Sizing:** [Hulk Product Options, Variants](/apps/product-options-by-hulkapps-1)
-- **Chat & Support:** [Zendesk](/apps/zendesk)
-- **Analytics:** [Blotout EdgeTag](/apps/edgetag)
-- **Privacy & Security:** [TrueVault Polaris](/apps/truevault-polaris)
+- **Two returns apps.** [Redo](/apps/redo) and [Loop Returns](/apps/loop-returns) were both detected. [See how they compare](/compare/loop-returns-vs-redo).
+- **Two back-in-stock apps.** Both are by AMP, so one may be left over from a switch.
+- **Zendesk, not Gorgias.** Most stores we check with a helpdesk run [Gorgias](/apps/helpdesk). This one uses [Zendesk](/apps/zendesk). [The two side by side](/compare/helpdesk-vs-zendesk).
+- **Selling abroad.** [Global-e](/apps/global-e-crossborder) was detected, and the footer has a country and currency selector.
 
-> Twelve apps with two notable category pairs: Redo alongside Loop Returns, and two AMP back-in-stock scripts.
+It also measures a lot. We found nine tracking tags, among them Google Ads, Meta Pixel, Microsoft, Pinterest, Heap and Northbeam.
 
-Notice the absence of a standalone App Store reviews plugin in the detections, even though the home page includes a reviews section: that points to native or custom-rendered review blocks rather than a third-party widget like Judge.me or Yotpo.
+## What we could not see
 
-## Tracking
-
-Nine tracking tags were detected — one of the largest measurement footprints among curated stores:
-
-- **Core tags:** Google Tag Manager, Google Analytics 4
-- **Paid social & search:** Google Ads, Meta Pixel, Microsoft UET, Pinterest Tag, LiveIntent
-- **Attribution & product analytics:** Northbeam, Heap (plus Blotout EdgeTag among apps)
-
-## What stands out in this stack
-
-1. **Redo and Loop Returns side by side:** See [Loop Returns vs Redo](/compare/loop-returns-vs-redo) for how the two compare across the wider 930-store scan (Redo on 43 stores vs Loop on 21).
-2. **Zendesk over Gorgias:** Among curated stores, most run [Gorgias](/apps/helpdesk) (76 of 930); Thursday Boot Co. uses [Zendesk](/apps/zendesk) (7 of 930; compare in [Gorgias vs Zendesk](/compare/helpdesk-vs-zendesk)).
-3. **Server-side and privacy tooling:** Detecting [Blotout EdgeTag](/apps/edgetag) (4 of 930) alongside [TrueVault Polaris](/apps/truevault-polaris) (3 of 930) reflects heavier compliance and first-party event plumbing than typical mid-market storefronts.
+- Which of the two returns apps is in use.
+- Whether the reviews block is written by hand or filled from a source we do not recognise.

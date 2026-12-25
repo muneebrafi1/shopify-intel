@@ -1,0 +1,447 @@
+---
+/**
+ * The page around a guide: title, the answer, one figure beside it, a contents list on wide
+ * screens, the text, what to do next and which guide to read next. Pages fill the slots:
+ * `answer` (one or two paragraphs that settle the question), `figure`, and the body as
+ * <section id> blocks that match `toc`.
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
+import Button from '~/components/ui/Button.astro';
+import { SITE_NAME } from '~/config/site';
+import { formatDate } from '~/lib/format';
+import { guideBySlug, guideHref } from './registry';
+
+interface Action {
+  href: string;
+  label: string;
+  text: string;
+}
+interface Props {
+  slug: string;
+  toc: { id: string; label: string }[];
+  /** What the numbers were counted on. */
+  sample: string;
+  /** Date of the newest data used on the page (YYYY-MM-DD). */
+  dataDate?: string;
+  /** Social image: a real capture when the page shows one. */
+  image?: string;
+  actions: [Action, ...Action[]];
+}
+const { slug, toc, sample, dataDate = '', image, actions } = Astro.props;
+const guide = guideBySlug(slug);
+const updated = dataDate > guide.updated ? dataDate : guide.updated;
+const [main, ...others] = actions;
+
+const site = Astro.site ?? Astro.url;
+const url = new URL(guideHref(slug), site).href;
+const org = { '@type': 'Organization', name: SITE_NAME, url: new URL('/', site).href };
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: guide.seoTitle,
+    description: guide.description,
+    datePublished: guide.published,
+    dateModified: updated,
+    author: { '@type': 'Organization', name: SITE_NAME, url: new URL('/about', site).href },
+    publisher: org,
+    mainEntityOfPage: url,
+    image: new URL(image ?? '/og-default.png', site).href,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Guides', item: new URL('/guides', site).href },
+      { '@type': 'ListItem', position: 2, name: guide.title, item: url },
+    ],
+  },
+];
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+---
+
+<BaseLayout
+  title={guide.seoTitle}
+  description={guide.description}
+  canonical={guideHref(slug)}
+  ogType="article"
+  ogImage={image}
+  jsonLd={jsonLd}
+>
+  <article class="guide">
+    <header
+      class:list={['container', 'guide__head', { 'guide__head--solo': !Astro.slots.has('figure') }]}
+    >
+      <Breadcrumbs items={[{ label: 'Guides', href: '/guides' }, { label: guide.title }]} />
+      <div class="guide__top">
+        <div class="guide__intro">
+          <h1 class="display-lg">{guide.title}</h1>
+          <div class="guide__answer">
+            <slot name="answer" />
+          </div>
+          <p class="guide__by">
+            <span class="guide__author">Editorial team</span>{' '}
+            <span>
+              Updated <time datetime={updated}>{formatDate(updated)}</time>
+            </span>
+            <span>
+              {sample} <a href="/methodology">How we count</a>
+            </span>
+          </p>
+        </div>
+        {Astro.slots.has('figure') && (
+          <div class="guide__figure">
+            <slot name="figure" />
+          </div>
+        )}
+      </div>
+    </header>
+
+    <div class="container guide__cols">
+      <nav class="guide__toc" aria-labelledby="toc-title" data-toc>
+        <p id="toc-title">On this page</p>
+        <ol>
+          {toc.map((t) => (
+            <li>
+              <a href={`#${t.id}`}>{t.label}</a>
+            </li>
+          ))}
+        </ol>
+      </nav>
+      <div class="guide__body">
+        <slot />
+      </div>
+    </div>
+
+    <section class="container guide__next" aria-labelledby="next-title">
+      <div class="guide__do">
+        <h2 id="next-title" class="h2">
+          Do this next
+        </h2>
+        <p>{main.text}</p>
+        <Button href={main.href} variant="accent" size="lg">
+          {main.label}
+        </Button>
+        {others.length > 0 && (
+          <ul>
+            {others.map((a) => (
+              <li>
+                <a href={a.href}>{a.label}</a>
+                <span>{a.text}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div class="guide__read">
+        <h2 class="h2">Read next</h2>
+        <ul>
+          {guide.related.map(guideBySlug).map((g) => (
+            <li>
+              <a href={guideHref(g.slug)}>{g.title}</a>
+              <span>{g.summary}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  </article>
+</BaseLayout>
+
+<script>
+  // Mark the contents entry of the section being read.
+  document.querySelectorAll<HTMLElement>('[data-toc]').forEach((toc) => {
+    const links = new Map<Element, HTMLAnchorElement>();
+    toc.querySelectorAll<HTMLAnchorElement>('a[href^="#"]').forEach((a) => {
+      const target = document.getElementById(a.hash.slice(1));
+      if (target) links.set(target, a);
+    });
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          links.forEach((a, el) => {
+            if (el === entry.target) a.setAttribute('aria-current', 'true');
+            else a.removeAttribute('aria-current');
+          });
+        }
+      },
+      { rootMargin: '-20% 0px -70% 0px' },
+    );
+    links.forEach((_, el) => observer.observe(el));
+  });
+</script>
+
+<style>
+  .guide__head {
+    padding-top: var(--space-6);
+  }
+  .guide__top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8);
+    margin-top: var(--space-5);
+  }
+  .guide__answer {
+    display: grid;
+    gap: var(--space-3);
+    margin-top: var(--space-5);
+    color: var(--ink);
+    font-size: var(--text-lead);
+    line-height: 1.55;
+  }
+  .guide__answer :global(a) {
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .guide__answer :global(a:hover) {
+    text-decoration-color: currentColor;
+  }
+  .guide__by {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px var(--space-4);
+    margin-top: var(--space-5);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+  }
+  .guide__author {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+  }
+  .guide__by a {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.2em;
+  }
+  .guide__figure {
+    min-width: 0;
+  }
+  @media (min-width: 1024px) {
+    .guide__head {
+      padding-top: var(--space-8);
+    }
+    .guide__top {
+      grid-template-columns: minmax(0, 6fr) minmax(0, 6fr);
+      gap: var(--space-16);
+      align-items: start;
+      margin-top: var(--space-6);
+    }
+    .guide__head--solo .guide__top {
+      grid-template-columns: minmax(0, 820px);
+    }
+  }
+
+  .guide__cols {
+    margin-top: var(--space-14);
+  }
+  .guide__toc {
+    display: none;
+  }
+  @media (min-width: 1200px) {
+    .guide__cols {
+      display: grid;
+      grid-template-columns: 200px minmax(0, 1fr);
+      gap: var(--space-16);
+      margin-top: var(--space-20);
+    }
+    .guide__toc {
+      display: block;
+      position: sticky;
+      top: calc(var(--header-h) + var(--space-8));
+      align-self: start;
+      max-height: calc(100dvh - var(--header-h) - var(--space-16));
+      overflow-y: auto;
+      font-size: var(--text-sm);
+      line-height: 1.4;
+    }
+    .guide__toc p {
+      padding-bottom: var(--space-2);
+      color: var(--ink-3);
+    }
+    .guide__toc a {
+      display: block;
+      padding: 7px 0 7px var(--space-3);
+      border-left: 3px solid var(--line);
+      color: var(--ink-2);
+    }
+    .guide__toc a:hover {
+      color: var(--ink);
+      border-left-color: var(--ink-4);
+    }
+    .guide__toc a:focus-visible {
+      outline-offset: -2px;
+    }
+    .guide__toc a[aria-current] {
+      border-left-color: var(--ink);
+      color: var(--ink);
+      font-weight: var(--weight-strong);
+    }
+  }
+
+  .guide__next {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-12);
+    margin-block: var(--space-20) var(--space-20);
+  }
+  .guide__next > div {
+    padding-top: var(--space-6);
+    border-top: 2px solid var(--ink);
+  }
+  .guide__do > p {
+    max-width: 46ch;
+    margin-block: var(--space-3) var(--space-5);
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    line-height: 1.55;
+  }
+  .guide__next ul {
+    margin-top: var(--space-4);
+  }
+  .guide__next li {
+    position: relative;
+    display: grid;
+    gap: 2px;
+    padding-block: var(--space-4);
+    border-bottom: 1px solid var(--line);
+  }
+  .guide__next li:last-child {
+    border-bottom: 0;
+  }
+  .guide__next li a {
+    color: var(--ink);
+    font-size: var(--text-h4);
+    font-weight: var(--weight-semibold);
+    line-height: 1.3;
+  }
+  .guide__next li a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+  .guide__next li:hover a {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .guide__next li span {
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+    line-height: 1.5;
+  }
+  @media (min-width: 1024px) {
+    .guide__next {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-16);
+    }
+  }
+</style>
+
+<style is:global>
+  /* Text of a guide. Paragraphs keep a reading width; charts, tables and captures may use the
+     whole column. */
+  .guide__body > section {
+    scroll-margin-top: calc(var(--header-h) + var(--space-6));
+  }
+  .guide__body > section + section {
+    margin-top: var(--space-16);
+  }
+  @media (min-width: 1024px) {
+    .guide__body > section + section {
+      margin-top: var(--space-20);
+    }
+  }
+  .guide__body h2 {
+    max-width: 22em;
+    font-size: var(--text-h2);
+    font-weight: var(--weight-display);
+    font-stretch: var(--stretch-display);
+    line-height: 1.06;
+    letter-spacing: var(--tracking-display);
+  }
+  .guide__body h3 {
+    font-size: var(--text-h3);
+    line-height: 1.25;
+  }
+  .guide__body :is(.g-text, section > p, section > ul) {
+    max-width: var(--reading-max);
+    color: var(--ink-2);
+    font-size: 1.0625rem;
+    line-height: 1.65;
+  }
+  .guide__body :is(section > p, section > ul, section > h3, .g-text > * + *) {
+    margin-top: var(--space-4);
+  }
+  .guide__body section > ul,
+  .guide__body .g-text ul {
+    display: grid;
+    gap: var(--space-2);
+    padding-left: 1.2em;
+    list-style: square;
+  }
+  .guide__body section > ul li::marker,
+  .guide__body .g-text ul li::marker {
+    color: var(--ink);
+    font-size: 0.8em;
+  }
+  .guide__body section > h3 {
+    margin-top: var(--space-10);
+  }
+  .guide__body :is(section > p, section > ul, .g-text) :is(strong, b) {
+    color: var(--ink);
+    font-weight: var(--weight-semibold);
+  }
+  .guide__body :is(section > p, section > ul, .g-text) a:not(.btn, .tag) {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .guide__body :is(section > p, section > ul, .g-text) a:not(.btn, .tag):hover {
+    text-decoration-color: currentColor;
+  }
+  .guide__body code {
+    padding: 0.1em 0.35em;
+    border-radius: var(--radius-xs);
+    background: var(--surface-2);
+    color: var(--ink);
+    font-family: var(--font-code);
+    font-size: 0.88em;
+  }
+  .guide__body section > figure,
+  .guide__body section > .g-block {
+    margin-top: var(--space-8);
+  }
+  .guide__body section > :is(figure, .g-block, .g-so) + :is(p, ul) {
+    margin-top: var(--space-8);
+  }
+  /* What it means for the reader: set larger, under a heavy rule. */
+  .guide__body .g-so {
+    max-width: var(--reading-max);
+    margin-top: var(--space-10);
+    padding-top: var(--space-4);
+    border-top: 2px solid var(--ink);
+    color: var(--ink);
+    font-size: var(--text-lead);
+    font-weight: var(--weight-medium);
+    line-height: 1.5;
+  }
+  .guide__body .g-so p + p {
+    margin-top: var(--space-3);
+  }
+  .guide__body .g-so a {
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .guide__body .g-so a:hover {
+    text-decoration-color: currentColor;
+  }
+</style>

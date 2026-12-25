@@ -1,0 +1,252 @@
+---
+/**
+ * The finder before anything is chosen: for each industry, the paid and the free theme its
+ * stores use most, on a real store that runs the paid one. Every tile opens that industry.
+ */
+import Shot from '~/components/media/Shot.astro';
+import Tag from '~/components/ui/Tag.astro';
+import type { Industry, ThemeListItem } from '~/server/api/v1/types';
+import { priceText, storesWord } from '../copy';
+import { finderHref, type FinderState } from './state';
+
+interface Props {
+  industries: Industry[];
+  themes: ThemeListItem[];
+  state: FinderState;
+}
+const { industries, themes, state } = Astro.props;
+
+const tiles = industries.map((industry) => {
+  const used = themes
+    .flatMap((theme) => {
+      const n = theme.industries.find((i) => i.slug === industry.slug)?.stores ?? 0;
+      return n > 0 ? [{ theme, n }] : [];
+    })
+    .sort((a, b) => b.n - a.n || b.theme.usage.stores - a.theme.usage.stores);
+  const paid = used.find((u) => u.theme.price.is_free === false);
+  const free = used.find((u) => u.theme.price.is_free);
+  // The picture: a real capture if we have one, from the most used theme that has one.
+  const pictures = used.flatMap((u) => {
+    const ex = u.theme.evidence?.examples.find((x) => x.category?.slug === industry.slug);
+    return ex?.desktop ? [{ ...u, ex, shot: ex.desktop }] : [];
+  });
+  const picture =
+    pictures.find((p) => p.theme === paid?.theme && !p.shot.is_placeholder) ??
+    pictures.find((p) => !p.shot.is_placeholder) ??
+    pictures.find((p) => p.theme === paid?.theme) ??
+    pictures[0];
+  return { industry, paid, free, picture };
+});
+const overall = [...themes]
+  .sort((a, b) => (b.evidence?.stores ?? 0) - (a.evidence?.stores ?? 0))
+  .slice(0, 6);
+---
+
+<ul class="tiles">
+  {tiles.map(({ industry, paid, free, picture }, i) => (
+    <li class="tile">
+      {picture && (
+        <div class="tile__shot">
+          <Shot
+            src={picture.shot.image.src}
+            width={picture.shot.image.width}
+            height={picture.shot.image.height}
+            device="desktop"
+            alt={`${picture.ex.store.display_name}, a store on ${picture.theme.name}`}
+            eager={i < 4}
+          />
+          <Tag label="Theme" size="sm" class="tile__tag">
+            {picture.theme.name}
+          </Tag>
+        </div>
+      )}
+      <h3 class="tile__name">
+        <a class="stretched-link" href={finderHref(state, { sells: industry.slug })}>
+          {industry.name}
+        </a>
+      </h3>
+      <dl class="tile__picks">
+        {[
+          { label: 'Paid', pick: paid },
+          { label: 'Free', pick: free },
+        ].map(({ label, pick }) => (
+          <div>
+            <dt>{label}</dt>
+            <dd>
+              {pick ? (
+                <>
+                  <b>{pick.theme.name}</b>
+                  {label === 'Paid' && ` ${priceText(pick.theme)}`}{' '}
+                  <span>
+                    {pick.n} {storesWord(pick.n)}
+                  </span>
+                </>
+              ) : (
+                <span class="tile__none">none of ours</span>
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </li>
+  ))}
+  <li class="tile tile--other">
+    <h3 class="tile__name">Something else?</h3>
+    <p class="tile__lead">Across all the stores we picked, these run most.</p>
+    <ul class="tile__overall">
+      {overall.map((t) => (
+        <li>
+          <a href={t.href}>{t.name}</a>
+          <span>{priceText(t)}</span>
+          <span class="num">{t.evidence?.stores} stores</span>
+        </li>
+      ))}
+    </ul>
+  </li>
+</ul>
+
+<style>
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-8) var(--space-3);
+  }
+  @media (min-width: 640px) {
+    .tiles {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--space-10) var(--space-5);
+    }
+  }
+  @media (min-width: 1024px) {
+    .tiles {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: var(--space-12) var(--space-6);
+    }
+  }
+  .tile {
+    position: relative;
+    min-width: 0;
+  }
+  .tile:has(.stretched-link:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 4px;
+    border-radius: var(--radius-well);
+  }
+  .tile .stretched-link:focus-visible {
+    outline: none;
+  }
+  .tile__shot {
+    position: relative;
+  }
+  .tile:hover .tile__shot :global(.shot::after) {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .tile__shot :global(.tile__tag) {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    z-index: 2;
+    max-width: calc(100% - 16px);
+  }
+  .tile__name {
+    margin-top: var(--space-3);
+    font-size: var(--text-lg);
+    line-height: 1.25;
+  }
+  .tile:hover .tile__name {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .tile--other {
+    grid-column: 1 / -1;
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--line);
+  }
+  .tile--other .tile__name {
+    margin-top: 0;
+    text-decoration: none;
+  }
+  .tile__lead {
+    margin-top: var(--space-1);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .tile__overall {
+    margin-top: var(--space-3);
+  }
+  .tile__overall li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 5.5em;
+    align-items: center;
+    gap: var(--space-4);
+    min-height: 44px;
+    border-top: 1px solid var(--line);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .tile__overall li > :last-child {
+    text-align: right;
+  }
+  .tile__overall a {
+    color: var(--ink);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-strong);
+  }
+  .tile__overall a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  @media (min-width: 640px) {
+    .tile--other {
+      grid-column: auto;
+      padding-top: 0;
+      border-top: 0;
+    }
+    .tile__overall li {
+      min-height: 32px;
+    }
+  }
+  @media (min-width: 1024px) {
+    .tile--other {
+      grid-column: span 2;
+      padding-left: var(--space-6);
+      border-left: 1px solid var(--line);
+    }
+  }
+  .tile__picks {
+    display: grid;
+    gap: 2px;
+    margin-top: var(--space-1);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+  }
+  .tile__picks div {
+    display: grid;
+    grid-template-columns: 2.4em minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+  .tile__picks dt,
+  .tile__picks dd span {
+    color: var(--ink-3);
+  }
+  .tile__picks dd {
+    margin: 0;
+    color: var(--ink-2);
+  }
+  .tile__picks b {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+  }
+  .tile__picks dd span {
+    display: block;
+  }
+  @media (min-width: 1024px) {
+    .tile__picks dd span {
+      display: inline;
+    }
+    .tile__picks dd span::before {
+      content: 'on ';
+    }
+  }
+</style>

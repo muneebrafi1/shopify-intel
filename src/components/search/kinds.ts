@@ -1,6 +1,6 @@
 /**
- * Search result kinds: page order, labels, the index each one belongs to, the row action and the
- * glyph used when a hit has no picture. Shared by /search and its result rows.
+ * Search result kinds: page order, labels and the index each one belongs to. Shared by /search
+ * and its result rows.
  */
 import type { IconName } from '~/components/ui/icons';
 import type { SearchKind } from '~/server/api/v1/types';
@@ -12,7 +12,6 @@ export interface KindInfo {
   tab: string;
   href: string;
   all: string;
-  action: string;
   icon: IconName;
 }
 
@@ -23,7 +22,6 @@ export const KIND: Record<SearchKind, KindInfo> = {
     tab: 'Stores',
     href: '/stores',
     all: 'All stores',
-    action: 'Open store',
     icon: 'storefront',
   },
   theme: {
@@ -32,7 +30,6 @@ export const KIND: Record<SearchKind, KindInfo> = {
     tab: 'Themes',
     href: '/themes',
     all: 'All themes',
-    action: 'View theme',
     icon: 'paint-brush',
   },
   app: {
@@ -41,43 +38,38 @@ export const KIND: Record<SearchKind, KindInfo> = {
     tab: 'Apps',
     href: '/apps',
     all: 'All apps',
-    action: 'View app',
     icon: 'puzzle-piece',
   },
   'app-category': {
-    one: 'Category',
-    many: 'App categories',
-    tab: 'Categories',
+    one: 'Apps by job',
+    many: 'Apps by job',
+    tab: 'Jobs',
     href: '/apps/categories',
-    all: 'All categories',
-    action: 'Browse category',
+    all: 'All app jobs',
     icon: 'squares-four',
   },
   'section-type': {
     one: 'Section',
-    many: 'Section types',
+    many: 'Page sections',
     tab: 'Sections',
     href: '/sections',
-    all: 'Sections library',
-    action: 'See sections',
+    all: 'All sections',
     icon: 'stack',
   },
   vendor: {
-    one: 'Vendor',
-    many: 'Theme vendors',
-    tab: 'Vendors',
+    one: 'Theme maker',
+    many: 'Theme makers',
+    tab: 'Makers',
     href: '/themes',
     all: 'All themes',
-    action: 'See themes',
     icon: 'tag-simple',
   },
   teardown: {
     one: 'Teardown',
-    many: 'Teardowns',
+    many: 'Store teardowns',
     tab: 'Teardowns',
     href: '/teardowns',
     all: 'All teardowns',
-    action: 'Read',
     icon: 'article',
   },
 };
@@ -88,9 +80,9 @@ export const ORDER: SearchKind[] = [
   'app',
   'store',
   'section-type',
+  'app-category',
   'vendor',
   'teardown',
-  'app-category',
 ];
 
 /** Kinds with an exact title match lead; everything else follows ORDER. */
@@ -107,19 +99,11 @@ export function leadKinds<T extends { kind: SearchKind; items: { title: string }
       : [],
   );
   const rank = (k: SearchKind) => {
-    const exactBoost = exact.has(k) ? 0 : 10;
     const i = ORDER.indexOf(k);
-    return exactBoost + (i === -1 ? 50 : i);
+    return (exact.has(k) ? 0 : 10) + (i === -1 ? 50 : i);
   };
   return [...groups].sort((a, b) => rank(a.kind) - rank(b.kind));
 }
 
 export const isKind = (value: string | null): value is SearchKind =>
   !!value && (ORDER as string[]).includes(value);
-
-/** A short query for a popular pick: "Klaviyo: Email Marketing & SMS" → "Klaviyo". */
-export function shortQuery(title: string): string {
-  const head = title.split(/\s*[:|(‑–—]\s*|\s+-\s+/)[0]!.trim();
-  if (head.length <= 18) return head;
-  return head.split(/\s+/)[0]!;
-}

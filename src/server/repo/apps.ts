@@ -11,11 +11,13 @@ import {
 } from '../api/v1/pagination.ts';
 import type {
   AppCategory,
+  AppCategoryDetail,
   AppDetail,
   AppFacts,
   AppListItem,
   AppPlan,
   AppStoreRow,
+  AppUsage,
 } from '../api/v1/schemas/apps.ts';
 import type { Facet, SectionCard } from '../api/v1/schemas/common.ts';
 import type { SqlValue } from '../db/types.ts';
@@ -32,6 +34,7 @@ import {
   categorySurfaces,
   groupBy,
   jsonIds,
+  pageTypeRef,
   parseStringArray,
   ratio,
   storeRef,
@@ -43,9 +46,26 @@ import {
 } from './refs.ts';
 import { groupedSectionCards, homePreviews } from './visual.ts';
 
+/**
+ * A plan (json_each row `p` over apps `a`) a live store can stay on for free. The App Store also
+ * lists $0 plans as "Free to install", where charges may apply outside the listing: those count
+ * only when the plan is called free, says what it includes and sits next to paid plans. Trials and
+ * plans for development or partner stores never count.
+ */
+const FREE_PLAN = `${['%develop%', '%dev %', '%dev', '%trial%', '%testing%', '%partner%']
+  .map((x) => `json_extract(p.value, '$.name') NOT LIKE '${x}'`)
+  .join(' AND ')} AND (
+  json_extract(p.value, '$.price_label') IN ('Free', '$0')
+  OR (json_extract(p.value, '$.price_label') = 'Free to install' AND a.from_price_cents > 0
+    AND json_extract(p.value, '$.name') LIKE '%free%'
+    AND json_array_length(p.value, '$.features') > 1))`;
+
 const APP_COLS = `a.id, ${APP_REF_COLS}, a.developer, a.tagline, a.rating, a.reviews,
   a.free_plan, a.from_price_cents, a.trial_days, a.built_for_shopify, a.profile,
   a.app_store_url, a.website_url, a.category_id,
+  CASE WHEN a.free_plan = 1 AND a.plans_json LIKE '%"price_cents":0%' AND NOT EXISTS (
+    SELECT 1 FROM json_each(a.plans_json) p WHERE ${FREE_PLAN})
+    THEN 1 ELSE 0 END AS free_to_install,
   COALESCE(st.store_count, 0) AS store_count, st.denominator, st.rank_overall,
   st.rank_in_category, COALESCE(st.section_count, 0) AS section_count`;
 const APP_FROM = `FROM apps a
@@ -62,6 +82,7 @@ export interface AppRow extends AppRefRow {
   free_plan: number | null;
   from_price_cents: number | null;
   trial_days: number | null;
+  free_to_install: number;
   built_for_shopify: number | null;
   profile: 'full' | 'basic';
   app_store_url: string | null;
@@ -245,6 +266,140 @@ export async function listAppCategories(ctx: Ctx): Promise<AppCategory[]> {
   });
 }
 
+interface IndustryRow {
+  slug: string;
+  name: string;
+  n: number;
+}
+/** Hand-picked stores per industry, largest first. */
+const industrySizes = (ctx: Ctx) =>
+  ctx.db.all<IndustryRow>(
+    `SELECT c.slug, c.name, COUNT(*) AS n
+     FROM stores s JOIN store_categories c ON c.slug = s.category_slug
+     WHERE s.status = 'active' AND s.is_curated = 1
+     GROUP BY c.slug ORDER BY n DESC, c.name`,
+  );
+const industryRef = (r: IndustryRow) => ({
+  slug: r.slug,
+  name: r.name,
+  href: hrefs.storeCategory(r.slug),
+});
+
+/** One job: how many stores run an app for it, what each industry chose, listed free plans. */
+export async function getAppCategory(ctx: Ctx, slug: string): Promise<AppCategoryDetail> {
+  const cat = await ctx.db.first<{ id: number; slug: string; name: string; scanned: number }>(
+    `SELECT id, slug, name,
+       (SELECT COUNT(*) FROM stores WHERE status = 'active') AS scanned
+     FROM app_categories WHERE slug = ?`,
+    [slug],
+  );
+  if (!cat) throw notFound(`App category '${slug}'`);
+  const inJob = `FROM store_apps sa
+    JOIN stores s ON s.id = sa.store_id AND s.status = 'active'
+    JOIN apps a ON a.id = sa.app_id AND a.status = 'active' AND a.category_id = ?
+    LEFT JOIN app_categories ac ON ac.id = a.category_id
+    WHERE sa.removed_at IS NULL`;
+  const [sizes, reach, chosen, plans] = await Promise.all([
+    industrySizes(ctx),
+    ctx.db.all<{ industry: string | null; stores: number; several: number }>(
+      `SELECT industry, COUNT(*) AS stores, SUM(n > 1) AS several FROM (
+         SELECT CASE WHEN s.is_curated = 1 THEN s.category_slug END AS industry,
+           COUNT(DISTINCT a.id) AS n
+         ${inJob} GROUP BY s.id
+       ) GROUP BY industry`,
+      [cat.id],
+    ),
+    ctx.db.all<AppRefRow & { industry: string; n: number }>(
+      `SELECT s.category_slug AS industry, ${APP_REF_COLS}, COUNT(DISTINCT s.id) AS n
+       ${inJob} AND s.is_curated = 1 AND s.category_slug IS NOT NULL
+       GROUP BY s.category_slug, a.id ORDER BY n DESC, a.short_name, a.slug`,
+      [cat.id],
+    ),
+    ctx.db.all<{ slug: string; plan: string }>(
+      `SELECT a.slug, json_group_array(json(p.value)) AS plan
+       FROM apps a, json_each(a.plans_json) p LEFT JOIN app_stats st ON st.app_id = a.id
+       WHERE a.status = 'active' AND a.category_id = ? AND a.free_plan = 1 AND ${FREE_PLAN}
+       GROUP BY a.id ORDER BY COALESCE(st.store_count, 0) DESC, a.slug LIMIT 8`,
+      [cat.id],
+    ),
+  ]);
+  const sum = (key: 'stores' | 'several') => reach.reduce((n, r) => n + r[key], 0);
+  const byIndustry = groupBy(chosen, (r) => r.industry);
+  return {
+    category: { slug: cat.slug, name: cat.name, href: hrefs.appCategory(cat.slug) },
+    stores: sum('stores'),
+    several: sum('several'),
+    denominator: cat.scanned,
+    share: ratio(sum('stores'), cat.scanned),
+    industries: sizes.map((i) => {
+      const stores = reach.find((r) => r.industry === i.slug)?.stores ?? 0;
+      return {
+        industry: industryRef(i),
+        sample: i.n,
+        stores,
+        share: ratio(stores, i.n),
+        apps: (byIndustry.get(i.slug) ?? [])
+          .slice(0, 3)
+          .map((r) => ({ app: appRef(r), stores: r.n, share: ratio(r.n, stores) })),
+      };
+    }),
+    free_plans: plans.flatMap((p) => {
+      const [plan] = parsePlans(p.plan);
+      return plan ? [{ app_slug: p.slug, name: plan.name, features: plan.features }] : [];
+    }),
+    source: ctx.data.scanSourceId,
+    as_of: ctx.data.dataAsOf,
+  };
+}
+
+/** Which industries run an app most, and which pages its sections were captured on. */
+export async function getAppUsage(ctx: Ctx, slug: string): Promise<AppUsage> {
+  const app = await findApp(ctx, slug);
+  if (!app) throw notFound(`App '${slug}'`);
+  const [sizes, found, pages] = await Promise.all([
+    industrySizes(ctx),
+    ctx.db.all<{ slug: string; n: number }>(
+      `SELECT s.category_slug AS slug, COUNT(DISTINCT s.id) AS n
+       FROM store_apps sa JOIN stores s ON s.id = sa.store_id
+       WHERE sa.app_id = ? AND sa.removed_at IS NULL AND s.status = 'active' AND s.is_curated = 1
+         AND s.category_slug IS NOT NULL
+       GROUP BY s.category_slug`,
+      [app.id],
+    ),
+    ctx.db.all<{ page_type: string; n: number }>(
+      `SELECT s.page_type, COUNT(DISTINCT s.store_id) AS n
+       FROM sections s JOIN stores st ON st.id = s.store_id AND st.status = 'active'
+       WHERE s.app_id = ? AND s.is_current = 1 AND s.is_placeholder = 0
+       GROUP BY s.page_type ORDER BY n DESC, s.page_type`,
+      [app.id],
+    ),
+  ]);
+  const nOf = new Map(found.map((r) => [r.slug, r.n]));
+  const sample = sizes.reduce((n, i) => n + i.n, 0);
+  const stores = found.reduce((n, r) => n + r.n, 0);
+  return {
+    app_slug: app.app_slug,
+    sample,
+    stores,
+    share: ratio(stores, sample),
+    industries: sizes
+      .map((i) => ({
+        industry: industryRef(i),
+        sample: i.n,
+        stores: nOf.get(i.slug) ?? 0,
+        share: ratio(nOf.get(i.slug) ?? 0, i.n),
+      }))
+      .filter((i) => i.stores > 0)
+      .sort((a, b) => b.share - a.share || b.stores - a.stores),
+    pages: pages.map((p) => {
+      const type = pageTypeRef(p.page_type);
+      return { page_type: type.slug, name: type.name, stores: p.n };
+    }),
+    source: ctx.data.scanSourceId,
+    as_of: ctx.data.dataAsOf,
+  };
+}
+
 // ---------------------------------------------------------------------------------------------
 // Detail
 // ---------------------------------------------------------------------------------------------
@@ -290,7 +445,7 @@ export async function findApps(
   return out;
 }
 
-function parsePlans(json: string | null): AppPlan[] {
+export function parsePlans(json: string | null): AppPlan[] {
   if (!json) return [];
   try {
     const v: unknown = JSON.parse(json);

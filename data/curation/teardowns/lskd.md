@@ -1,8 +1,8 @@
 ---
 slug: lskd
 store: lskd.co
-title: 'LSKD: thirteen apps on Impulse, spanning search, video and loyalty'
-dek: What our 17 Nov 2026 scan detected on lskd.co — Impulse 7.3.1, three messaging tools, two loyalty apps, Algolia search and Tolstoy video.
+title: 'LSKD paid for a theme, then replaced its search'
+dek: 'A $500 theme and thirteen apps. Most stores leave search to the theme; this one swapped it out and added shoppable video.'
 published_at: '2026-11-26'
 is_sample: false
 notes:
@@ -10,59 +10,48 @@ notes:
     page_type: home
     device: desktop
     section_type: header
-    title: 'Navigation and store entry on Impulse 7.3.1'
-    body: lskd.co runs Impulse 7.3.1 ($500 by Archetype Themes). The desktop header anchors category navigation and account/cart controls above a multi-band home page.
+    title: "Search that is not the theme's"
+    body: '[Algolia](/apps/algolia-search), a separate search service, was detected on the store. In our 17 November scan it was on only 4 of 930.'
   - n: 2
     page_type: home
     device: desktop
     section_type: newsletter
-    title: 'Three Email & SMS apps: Klaviyo, Alia and PushOwl'
-    body: Klaviyo (383 of 930 scanned stores), Alia (32 of 930) and Brevo PushOwl (16 of 930) were all detected on lskd.co. On-page newsletter attribution goes to Klaviyo, the most widely seen email platform in the scan, while Alia covers popups and PushOwl handles browser push.
+    title: 'Three tools share one list'
+    body: '[Klaviyo](/apps/klaviyo) sends the email, [Alia](/apps/alia) shows the pop-ups and [Brevo PushOwl](/apps/pushowl) sends browser notifications. The sign-up on the page belongs to Klaviyo.'
   - n: 3
     page_type: collection
     device: desktop
     section_type: collection-header
-    title: 'Collection merchandising paired with Algolia'
-    body: lskd.co is one of only 4 stores in the 930-store scan detected with Algolia AI Search & Discovery, sitting alongside Impulse’s built-in collection header and filtering layout.
+    title: 'A normal collection page on top'
+    body: "The title and filters are the theme's own layout. The change is in what decides the results, which you cannot see on the page."
   - n: 4
     page_type: home
     device: desktop
     section_type: footer
-    title: 'Compliance and storefront utilities at the base'
-    body: Pandectes GDPR Compliance (28 of 930 stores) and Gorgias (76 of 930) round out the storefront utility layer without crowding the primary merchandising bands above the footer.
+    title: 'The dull jobs live down here'
+    body: 'Cookie consent comes from [Pandectes](/apps/gdpr-cookie-consent) and support from [Gorgias](/apps/helpdesk). Neither takes space from the products.'
 ---
 
-> **Note.** Written from our 17 Nov 2026 scan of 930 Shopify stores (theme, detected apps, tracking tags) and Shopify App Store / Theme Store records. No revenue, traffic or conversion estimates are used.
+## What you can take from it
 
-## Theme
+1. **Fix search when people use it and leave.** Look at the searches in your own reports that return nothing. If the list is short, rename products first; that is free. Algolia is for ranges too large for that.
+2. **Give each messaging tool one job.** Email, pop-ups and push from three apps is fine if each does something the others do not.
+3. **Let returns have their own tool.** LSKD keeps returns and support in separate apps. That keeps refunds out of the inbox where questions arrive.
 
-lskd.co runs [Impulse](/themes/impulse) **7.3.1**, a paid theme by Archetype Themes listed at $500 on the Shopify Theme Store with four presets (Impulse, Dune, Terrain and Apothecary). Impulse appeared on 8 of the 930 stores in the scan (rank 6 overall), and `lskd.co` is the only one of those 8 where the scan read a version number.
+## The theme
 
-## Apps
+LSKD runs [Impulse](/themes/impulse) 7.3.1, a $500 theme by Archetype Themes with four presets.
 
-The scan identified thirteen apps on `lskd.co` (with zero unresolved signatures), tied with [Fishwife](/teardowns/fishwife) for the highest count among curated stores:
+## What stands out in the apps
 
-- **Email & SMS:** [Klaviyo](/apps/klaviyo), [Alia](/apps/alia) and [Brevo PushOwl](/apps/pushowl)
-- **Loyalty & Rewards:** [Rise Gift Cards & Store Credit](/apps/gift-card-loyalty-program) and [Rivo](/apps/rivo-loyalty)
-- **Reviews:** [Yotpo Product Reviews App](/apps/yotpo)
-- **Chat & Support:** [Gorgias](/apps/helpdesk)
-- **Wishlist & Back in Stock:** [Amp Back in Stock & Preorder +](/apps/backinstock)
-- **Shipping & Returns:** [Loop Returns & Exchanges](/apps/loop-returns)
-- **Video & UGC:** [Tolstoy](/apps/tolstoy)
-- **Search & Merchandising:** [Algolia AI Search & Discovery](/apps/algolia-search)
-- **Affiliate & Referral:** [Rakuten Advertising](/apps/rakuten-advertising)
-- **Privacy & Security:** [Pandectes GDPR Compliance](/apps/gdpr-cookie-consent)
+We identified thirteen apps, as many as [Fishwife](/teardowns/fishwife).
 
-> Thirteen resolved apps across ten categories — with overlap concentrated in email/SMS and loyalty.
+- **Video next to reviews.** [Tolstoy](/apps/tolstoy) adds shoppable video, and [Yotpo](/apps/yotpo) collects the star ratings. Compare Yotpo with [Loox](/compare/loox-vs-yotpo) or [Judge.me](/compare/judgeme-vs-yotpo).
+- **Two loyalty apps.** [Rise](/apps/gift-card-loyalty-program) covers gift cards and store credit, [Rivo](/apps/rivo-loyalty) points and tiers.
+- **Returns.** [Loop Returns](/apps/loop-returns) handles exchanges.
+- **Ads.** Triple Whale tracks which ads sell, and [Rakuten](/apps/rakuten-advertising) runs affiliates.
 
-Two categories carry multiple tools: three apps in Email & SMS (Klaviyo, Alia and PushOwl) and two in Loyalty & Rewards (Rise and Rivo). In practice, those pairs divide sub-jobs — gift cards and store credit versus points/VIP tiers, and email flows versus popups and push notifications.
+## What we could not see
 
-## Tracking
-
-Two tracking tags were detected: **Google Tag Manager** and **Triple Whale**, the latter handling ecommerce attribution alongside Rakuten on the affiliate side.
-
-## What stands out in this stack
-
-1. **Dedicated search over theme defaults:** [Algolia](/apps/algolia-search) appeared on just 4 of 930 scanned stores, making it an uncommon addition on top of Impulse.
-2. **Shoppable video alongside reviews:** Pairing [Tolstoy](/apps/tolstoy) (14 of 930 stores) with [Yotpo](/apps/yotpo) (77 of 930; see [Loox vs Yotpo](/compare/loox-vs-yotpo) or [Judge.me vs Yotpo](/compare/judgeme-vs-yotpo)) splits video UGC from standard star ratings.
-3. **Returns and support separation:** [Loop Returns](/apps/loop-returns) sits next to [Gorgias](/apps/helpdesk) rather than relying on a single helpdesk plugin for exchanges.
+- Where the Tolstoy videos play.
+- Whether loyalty members see points on the product page.

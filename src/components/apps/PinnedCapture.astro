@@ -1,10 +1,9 @@
 ---
 /**
- * One section pinned on its real page: the store's full-page capture, framed around the
- * section an app renders, with that section outlined in accent and a pinned label ("Reviews ·
- * Judge.me"). The rest of the page stays visible but washed out, so the eye lands on the app.
- * This is the apps area's core visual (app detail "Seen on", category "Where they show up",
- * the grid view of the apps index).
+ * One section shown in place on its real page: the store's full-page capture, framed around the
+ * section an app renders, outlined, with the same yellow swing tag as ui/Tag ("Reviews Judge.me")
+ * hanging from its corner. The rest of the page stays visible but paler, so the eye lands on the
+ * app. The apps area's core visual (app page, category page, grid view of the index).
  *
  * The frame has a fixed aspect ratio (`ratio`, width / height). The capture is scaled to the
  * frame width and shifted up (negative margin-top, a percentage of the width) so the section
@@ -17,10 +16,10 @@ import { thumbUrl } from '~/lib/media';
 
 interface Props {
   section: Pick<SectionCard, 'rect' | 'screenshot' | 'device'>;
-  /** Pinned label, e.g. "Reviews · Judge.me". */
+  /** The kind of section, set in regular weight: "Reviews". */
   label: string;
-  /** Muted second half of the label (usually the app name). */
-  labelMuted?: string | null;
+  /** Who renders it, set in bold after the label: "Judge.me". */
+  app?: string | null;
   alt: string;
   /** Frame aspect ratio as width / height (e.g. 1.6 for 16:10). */
   ratio: number;
@@ -33,7 +32,7 @@ interface Props {
 const {
   section,
   label,
-  labelMuted,
+  app,
   alt,
   ratio,
   href,
@@ -63,6 +62,9 @@ const full = x <= 0 && w >= imgW - 1;
 // anchored to the side of the frame it sits on, so it stays readable.
 const narrow = !full && w < imgW * 0.6;
 const atEnd = narrow && x + w / 2 > imgW / 2;
+// Thin strips would hide under their own tag: hang it above them, or below at the page top.
+const thin = h < imgW * 0.13;
+const place = !thin ? 'in' : y - offset > imgW * 0.07 ? 'above' : 'below';
 const regionStyle = [
   `top:${pct(y, served)}`,
   `height:${pct(Math.min(h, served - y), served)}`,
@@ -91,12 +93,16 @@ const Tag = href ? 'a' : 'div';
       fetchpriority={eager ? 'high' : undefined}
     />
     <span
-      class:list={['pin__region', { 'pin__region--narrow': narrow, 'pin__region--end': atEnd }]}
+      class:list={[
+        'pin__region',
+        `pin__region--${place}`,
+        { 'pin__region--narrow': narrow, 'pin__region--end': atEnd },
+      ]}
       style={regionStyle}
     >
       <span class="pin__tag">
-        {label}
-        {labelMuted && <span class="pin__tag-muted">· {labelMuted}</span>}
+        <span class="pin__tag-type">{label}</span>
+        {app && <span class="pin__tag-app">{app}</span>}
       </span>
     </span>
   </div>
@@ -122,73 +128,101 @@ const Tag = href ? 'a' : 'div';
     object-fit: cover;
     object-position: top;
   }
-  /* The section: accent outline; everything around it is washed out by a spread shadow, which
-     the frame clips. */
-  .pin__region {
+  /* The hairline ring keeps white pages off a white background. */
+  .pin::after {
+    content: '';
     position: absolute;
-    border-radius: 4px;
-    box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--bg) 55%, transparent);
+    inset: 0;
+    z-index: 2;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--shot-ring);
     pointer-events: none;
   }
-  /* The outline sits just inside the section, so it stays visible at the frame edges. */
+  /* The section: an ink outline; the page around it is paler (a spread shadow the frame clips). */
+  .pin__region {
+    position: absolute;
+    box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--bg) 42%, transparent);
+    pointer-events: none;
+  }
   .pin__region::after {
     content: '';
     position: absolute;
-    inset: 3px;
-    border: 1.5px solid var(--ink);
-    border-radius: 4px;
+    inset: 0;
+    border: 2px solid var(--ink);
   }
   .pin__tag {
+    --cut: 6px;
     position: absolute;
     z-index: 1;
-    left: 10px;
-    top: 10px;
+    left: 0;
+    top: 0;
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    max-width: calc(100% - 20px);
-    height: 22px;
-    padding: 0 8px;
-    border-radius: var(--radius-pill);
-    background: var(--btn-bg);
-    color: var(--btn-fg);
-    font-family: var(--font-mono);
-    font-size: var(--text-2xs);
+    max-width: 100%;
+    height: 28px;
+    padding: 0 14px 0 11px;
+    clip-path: polygon(
+      0 0,
+      calc(100% - var(--cut)) 0,
+      100% var(--cut),
+      100% calc(100% - var(--cut)),
+      calc(100% - var(--cut)) 100%,
+      0 100%
+    );
+    background: var(--accent);
+    color: var(--accent-fg);
+    font-size: var(--text-sm);
     line-height: 1;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.18);
     transition: background-color var(--dur-fast) var(--ease-out);
   }
+  .pin__tag-type {
+    flex: none;
+  }
+  .pin__tag-app {
+    overflow: hidden;
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    font-weight: var(--weight-semibold);
+  }
+  .pin__region--above .pin__tag {
+    top: auto;
+    bottom: 100%;
+  }
+  .pin__region--below .pin__tag {
+    top: 100%;
+  }
   .pin__region--narrow .pin__tag {
-    max-width: calc(100cqw - 20px);
+    max-width: 100cqw;
   }
   .pin__region--end .pin__tag {
     left: auto;
-    right: 10px;
-  }
-  .pin__tag-muted {
-    color: var(--btn-fg-2);
-  }
-  .pin--sm .pin__region--end .pin__tag {
-    left: auto;
-    right: 7px;
+    right: 0;
+    padding: 0 11px 0 14px;
+    clip-path: polygon(
+      var(--cut) 0,
+      100% 0,
+      100% 100%,
+      var(--cut) 100%,
+      0 calc(100% - var(--cut)),
+      0 var(--cut)
+    );
   }
   .pin--sm .pin__tag {
-    left: 7px;
-    top: 7px;
-    height: 18px;
-    padding: 0 6px;
-    font-size: 10px;
+    --cut: 5px;
+    height: 22px;
+    padding: 0 11px 0 8px;
+    font-size: var(--text-2xs);
+  }
+  .pin--sm .pin__region--end .pin__tag {
+    padding: 0 8px 0 11px;
+  }
+  .pin--sm .pin__region::after {
+    border-width: 1.5px;
   }
   a.pin:hover .pin__tag,
   a.pin:focus-visible .pin__tag {
-    background: var(--accent-btn);
-    color: var(--accent-fg);
-  }
-  a.pin:hover .pin__tag-muted,
-  a.pin:focus-visible .pin__tag-muted {
-    color: color-mix(in srgb, var(--accent-fg) 72%, transparent);
+    background: var(--accent-hover);
   }
 </style>

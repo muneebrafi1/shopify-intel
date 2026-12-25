@@ -3,23 +3,38 @@ import { expectHealthyPage, prepare } from './helpers';
 
 /** /teardowns and /teardowns/<slug>. Runs at 390px and 1440px (playwright.config.ts). */
 
+const SLUGS = [
+  'fctrylab',
+  'fishwife',
+  'flybyjing',
+  'gravityblankets',
+  'lskd',
+  'marinelayer',
+  'negativeunderwear',
+  'saltandstone',
+  'switch-nails',
+  'thesill',
+  'thursdayboots',
+  'youngla',
+];
+
 test.describe('teardowns', () => {
-  test('index is healthy, leads with the newest and labels samples', async ({ page }) => {
+  test('index is healthy, leads with one store and lists every teardown once', async ({ page }) => {
     await expectHealthyPage(page, '/teardowns');
-    await expect(page.locator('.lead a[href="/teardowns/negativeunderwear"]')).toBeVisible();
-    await expect(page.locator('.tds')).toContainText('Sample');
-    await expect(page.locator('.tds__grid .td-card')).toHaveCount(5);
-    expect(await page.locator('main').textContent()).not.toContain('N°');
+    await expect(page.locator('.tds__lead .td-card')).toHaveCount(1);
+    for (const slug of SLUGS)
+      await expect(page.locator(`main a[href="/teardowns/${slug}"]`)).toHaveCount(1);
+    expect(await page.locator('.tds__group').count()).toBeGreaterThan(1);
+    const ld = (await page.locator('script[type="application/ld+json"]').allTextContents()).join(
+      '',
+    );
+    expect(ld).toContain('"ItemList"');
+    const text = await page.locator('main').textContent();
+    expect(text).not.toContain('N°');
+    expect(text).not.toMatch(/\bsample\b/i);
   });
 
-  for (const slug of [
-    'negativeunderwear',
-    'lskd',
-    'thursdayboots',
-    'youngla',
-    'thesill',
-    'fishwife',
-  ]) {
+  for (const slug of SLUGS) {
     test(`detail is healthy: ${slug}`, async ({ page }) => {
       await expectHealthyPage(page, `/teardowns/${slug}`);
       const ld = (await page.locator('script[type="application/ld+json"]').allTextContents()).join(
@@ -27,29 +42,73 @@ test.describe('teardowns', () => {
       );
       expect(ld).toContain('"Article"');
       expect(ld).toContain('BreadcrumbList');
+      // The lessons come before the annotated pages.
+      expect(await page.locator('.td__lessons li').count()).toBeGreaterThan(1);
+      const lessons = await page.locator('.td__lessons').boundingBox();
+      const walk = await page.locator('.td__walk').boundingBox();
+      expect(lessons!.y).toBeLessThan(walk!.y);
       await expect(page.locator('.td__sheet a[href^="/stores/"]').first()).toBeVisible();
       await expect(page.locator('.td__byline')).toContainText('Editorial team');
       expect(await page.locator('main').textContent()).not.toContain('N°');
     });
   }
 
-  test('reading column: 680px max, sans title, TOC only on wide screens', async ({ page }) => {
+  test('titles use the site typeface and keep the trademark out', async ({ page }) => {
     await prepare(page);
     await page.goto('/teardowns/youngla');
-    const column = await page.locator('.td__main').boundingBox();
-    expect(column!.width).toBeLessThanOrEqual(681);
-    const font = await page.locator('h1').evaluate((el) => getComputedStyle(el).fontFamily);
-    expect(font).toMatch(/^"?Instrument Sans/);
-    expect(font).not.toMatch(/Newsreader/i);
-    const wide = (page.viewportSize()?.width ?? 0) >= 1200;
-    await expect(page.locator('.td__toc')).toBeVisible({ visible: wide });
-    if (wide) {
-      await page.locator('.td__toc a', { hasText: 'The stack' }).click();
-      await expect(page.locator('#stack')).toBeInViewport();
+    const h1 = page.locator('h1');
+    const font = await h1.evaluate((el) => getComputedStyle(el).fontFamily);
+    expect(font).toMatch(/^"?Shopfront Sans/);
+    await expect(h1).not.toContainText('Shopify');
+    const column = await page.locator('.td-prose').boundingBox();
+    expect(column!.width).toBeLessThanOrEqual(701);
+  });
+
+  test('each note has the number of the pin on its capture, in order', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/teardowns/youngla');
+    const spots = page.locator('.spot');
+    const count = await spots.count();
+    expect(count).toBe(5);
+    let pinned = 0;
+    for (let i = 0; i < count; i++) {
+      const spot = spots.nth(i);
+      await expect(spot.locator('.spot__n')).toHaveText(String(i + 1));
+      // A section that is not on the current capture is a note without a picture.
+      if (await spot.locator('.cf').count()) {
+        pinned += 1;
+        await expect(spot.locator('.cf__pin')).toHaveText(String(i + 1));
+        await expect(spot.locator('.cf__outline')).toHaveCount(1);
+      }
+    }
+    expect(pinned).toBeGreaterThan(0);
+  });
+
+  test('a note sits next to the spot it talks about', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/teardowns/youngla');
+    const wide = (page.viewportSize()?.width ?? 0) >= 900;
+    for (const spot of await page.locator('.spot:has(.cf)').all()) {
+      const frame = (await spot.locator('.cf').boundingBox())!;
+      const pin = (await spot.locator('.cf__pin').boundingBox())!;
+      const label = (await spot.locator('.spot__n').boundingBox())!;
+      // The pin is inside the frame, whole.
+      expect(pin.x).toBeGreaterThanOrEqual(frame.x - 1);
+      expect(pin.x + pin.width).toBeLessThanOrEqual(frame.x + frame.width + 1);
+      expect(pin.y).toBeGreaterThanOrEqual(frame.y - 1);
+      if (wide) {
+        // Beside the capture and level with its pin.
+        expect(label.x).toBeGreaterThan(frame.x + frame.width);
+        expect(Math.abs(label.y - pin.y)).toBeLessThanOrEqual(14);
+      } else {
+        // Right under the capture.
+        expect(label.y - (frame.y + frame.height)).toBeGreaterThanOrEqual(0);
+        expect(label.y - (frame.y + frame.height)).toBeLessThanOrEqual(24);
+      }
     }
   });
 
-  test('the corrected YoungLA text renders: ten identified apps, no Trustgear', async ({
+  test('YoungLA: ten identified apps, and the unknown signature stays unnamed', async ({
     page,
   }) => {
     await prepare(page);
@@ -57,44 +116,12 @@ test.describe('teardowns', () => {
     const prose = page.locator('.td-prose');
     await expect(prose).toContainText('Ten are identified apps');
     await expect(prose).not.toContainText('Trustgear');
-    // Numbered takeaways keep inline code inside the item's text cell.
-    const item = prose.locator('ol.md-ol li').last();
-    await expect(item.locator('> span')).toContainText('trustpilot');
-    await expect(item.locator('> span code')).toHaveCount(1);
+    await expect(prose.locator('li', { hasText: 'trustpilot' }).locator('code')).toHaveCount(1);
   });
 
-  test('note numbers match the section numbers on the capture', async ({ page }) => {
-    await prepare(page);
-    await page.goto('/teardowns/youngla');
-    // Notes whose section type is not on the current capture have no link (shown as "—").
-    const nums = page.locator('a.tdnote__num[href]');
-    const count = await nums.count();
-    expect(count).toBeGreaterThan(0);
-    for (let i = 0; i < count; i++) {
-      const num = (await nums.nth(i).textContent())!.trim();
-      const href = await nums.nth(i).getAttribute('href');
-      const id = href!.replace('#section-', '');
-      // FullPage tags read "02 Header · App": same number as the rail on the store page.
-      const tag = page.locator(`[data-region="${id}"] .fp__tag`);
-      await expect(tag).toContainText(num);
-      // Annotated sections keep their tag visible.
-      await expect(tag).toHaveCSS('opacity', '1');
-    }
-  });
-
-  test('a note scrolls to its section and capture tabs switch the capture', async ({ page }) => {
-    await prepare(page);
-    await page.goto('/teardowns/youngla');
-    const first = page.locator('a.tdnote__num[href]').first();
-    const href = await first.getAttribute('href');
-    await first.click();
-    await expect(page.locator(href!)).toBeInViewport();
-
-    const tabs = page.locator('.tdplates__tabs a');
-    expect(await tabs.count()).toBeGreaterThan(1);
-    await tabs.nth(1).click();
-    await expect(page).toHaveURL(/[?&]plate=[a-z-]+/);
-    await expect(tabs.nth(1)).toHaveAttribute('aria-current', 'page');
+  test('old links to one capture still open the teardown', async ({ page }) => {
+    await expectHealthyPage(page, '/teardowns/youngla?plate=product-desktop');
+    await expect(page.locator('#notes')).toBeAttached();
   });
 
   test('unknown teardown is a 404', async ({ page }) => {

@@ -1,95 +1,85 @@
 ---
 /**
- * Mono code block with a copy button. `variant="line"` is a compact one-line command (curl
- * examples under endpoint rows); `block` is a multi-line sample (JSON responses).
+ * A code sample with a Copy button. `prompt` is for shell commands: it shows a "$" (not copied)
+ * and wraps long lines, so the whole command can be read on a phone. Everything else scrolls
+ * sideways inside the block. `variant="line"` is the compact one-line form.
  */
-import Icon from '~/components/ui/Icon.astro';
-
 interface Props {
   code: string;
-  /** Small mono caption above the block, e.g. "Response" or "bash". */
+  /** What the sample is, e.g. "Response" or "~/.cursor/mcp.json". */
   label?: string;
   variant?: 'block' | 'line';
-  /** Show a "$" prompt before a one-line command (not copied). */
   prompt?: boolean;
   class?: string;
 }
 const { code, label, variant = 'block', prompt = false, class: className } = Astro.props;
 ---
 
-<div class:list={['code', `code--${variant}`, className]} data-code>
-  {label && <p class="code__label">{label}</p>}
-  <div class="code__body">
-    <pre
-      class="code__pre"
-      tabindex="0"
-    ><code>{prompt && <span class="code__prompt" aria-hidden="true">$ </span>}<span data-code-text>{code}</span></code></pre>
-    <button type="button" class="code__copy" data-copy aria-label="Copy to clipboard" title="Copy">
-      <Icon name="copy" size={15} class="code__icon code__icon--copy" />
-      <Icon name="check" size={15} class="code__icon code__icon--done" />
+<div class:list={['code', `code--${variant}`, { 'code--wrap': prompt }, className]} data-code>
+  <div class="code__bar">
+    {label && <p class="code__label">{label}</p>}
+    <button type="button" class="code__copy" data-copy hidden>
+      <span data-copy-label>Copy</span>
+      <span class="visually-hidden">{label ? `: ${label}` : ' this code'}</span>
     </button>
   </div>
+  <pre
+    class="code__pre"
+    tabindex="0"
+  ><code>{prompt && <span class="code__prompt" aria-hidden="true">$ </span>}<span data-code-text>{code}</span></code></pre>
 </div>
 
 <script>
-  document.querySelectorAll<HTMLElement>('[data-code]').forEach((block) => {
-    const button = block.querySelector<HTMLButtonElement>('[data-copy]');
-    const text = block.querySelector<HTMLElement>('[data-code-text]')?.textContent ?? '';
-    if (!button) return;
-    if (!navigator.clipboard) {
-      button.hidden = true;
-      return;
-    }
-    let timer: number | undefined;
-    button.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(text);
-        button.dataset.copied = 'true';
-        button.setAttribute('aria-label', 'Copied');
-        window.clearTimeout(timer);
-        timer = window.setTimeout(() => {
-          delete button.dataset.copied;
-          button.setAttribute('aria-label', 'Copy to clipboard');
-        }, 1600);
-      } catch {
-        // Clipboard blocked (permissions); the text is still selectable.
-      }
+  if (navigator.clipboard) {
+    document.querySelectorAll<HTMLElement>('[data-code]').forEach((block) => {
+      const button = block.querySelector<HTMLButtonElement>('[data-copy]');
+      const word = button?.querySelector<HTMLElement>('[data-copy-label]');
+      const text = block.querySelector<HTMLElement>('[data-code-text]')?.textContent ?? '';
+      if (!button || !word) return;
+      button.hidden = false;
+      let timer: number | undefined;
+      button.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          word.textContent = 'Copied';
+          window.clearTimeout(timer);
+          timer = window.setTimeout(() => {
+            word.textContent = 'Copy';
+          }, 1600);
+        } catch {
+          // Clipboard blocked by a permission: the text can still be selected.
+        }
+      });
     });
-  });
+  }
 </script>
 
 <style>
-  /* A hairline card in both themes: label bar on top (block), mono body, copy button. */
   .code {
+    position: relative;
     min-width: 0;
     overflow: hidden;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-well);
-    background: var(--surface);
-    box-shadow: var(--shadow-xs);
+    border-radius: var(--radius-control);
+    background: var(--surface-2);
   }
-  .code__label {
+  .code__bar {
     display: flex;
     align-items: center;
-    height: 34px;
-    padding: 0 var(--space-4);
-    border-bottom: 1px solid var(--line);
-    background: var(--surface-2);
-    color: var(--ink-3);
-    font-family: var(--font-code);
-    font-size: var(--text-xs);
+    min-height: 40px;
+    padding: 0 var(--space-1) 0 var(--space-4);
   }
-  .code__body {
-    position: relative;
-    display: flex;
-    align-items: flex-start;
+  .code__label {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .code__pre {
-    flex: 1;
-    min-width: 0;
     overflow-x: auto;
     margin: 0;
-    padding: var(--space-4) var(--space-2) var(--space-4) var(--space-4);
+    padding: 0 var(--space-4) var(--space-4);
     color: var(--ink);
     font-family: var(--font-code);
     font-size: var(--text-sm);
@@ -97,71 +87,60 @@ const { code, label, variant = 'block', prompt = false, class: className } = Ast
     tab-size: 2;
     scrollbar-width: thin;
   }
-  .code__pre:focus-visible {
+  .code__pre:focus-visible,
+  .code__copy:focus-visible {
     outline-offset: -2px;
   }
-  .code__pre code {
+  /* Also undoes the inline-code look inside .prose. */
+  .code .code__pre code {
+    padding: 0;
+    background: none;
+    box-shadow: none;
     font: inherit;
     white-space: pre;
+  }
+  .code.code--wrap .code__pre code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
   .code__prompt {
     color: var(--ink-3);
     user-select: none;
   }
-  /* One-line command under an endpoint row: a quiet well, no card chrome. */
-  .code--line {
-    border-radius: var(--radius-control);
-    background: var(--surface-2);
-    box-shadow: none;
-  }
-  .code--line .code__body {
-    align-items: center;
-  }
-  .code--line .code__pre {
-    padding-block: var(--space-2);
-    padding-left: var(--space-3);
-    font-size: var(--text-xs);
-    line-height: 1.6;
-  }
   .code__copy {
-    display: inline-flex;
     flex: none;
-    align-items: center;
-    justify-content: center;
-    width: 30px;
-    height: 30px;
-    margin: 8px 8px 0 0;
+    height: 36px;
+    margin-left: auto;
+    padding: 0 var(--space-3);
     border-radius: var(--radius-control);
-    color: var(--ink-3);
-    transition:
-      background-color var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
   }
   .code__copy:hover {
     background: var(--surface-3);
     color: var(--ink);
   }
-  .code--line .code__copy {
-    width: 28px;
-    height: 28px;
-    margin: 0 4px 0 0;
-  }
   @media (pointer: coarse) {
-    .code__copy,
-    .code--line .code__copy {
-      width: 40px;
-      height: 40px;
-      margin-top: 0;
+    .code__copy {
+      height: 44px;
     }
   }
-  .code__copy :global(.code__icon--done) {
-    display: none;
+
+  /* One line: the button sits next to the command. */
+  .code--line {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: flex-start;
   }
-  .code__copy[data-copied] :global(.code__icon--copy) {
-    display: none;
+  .code--line .code__bar {
+    flex: none;
+    padding-left: 0;
   }
-  .code__copy[data-copied] :global(.code__icon--done) {
-    display: inline-flex;
-    color: var(--positive);
+  .code--line .code__pre {
+    flex: 1;
+    min-width: 0;
+    padding: 9px 0 9px var(--space-3);
+    font-size: var(--text-xs);
   }
 </style>

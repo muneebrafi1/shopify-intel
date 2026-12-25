@@ -1,0 +1,115 @@
+---
+/**
+ * What it takes to start with the same theme and apps, added up from listed prices: the theme once,
+ * then the lowest paid plan of every app that has no free plan. It is a floor for the reader,
+ * never a statement about what the store pays, and it says so.
+ */
+import type { AppListItem } from '~/server/api/v1/types';
+import { formatPrice, pluralize } from '~/lib/format';
+
+interface Props {
+  storeLabel: string;
+  /** Name for the row, and the price: 0 = free, null = see `themeNote`. */
+  theme: { name: string; cents: number | null };
+  /** Said instead of a price: "Not for sale", "Price not listed". */
+  themeNote: string;
+  apps: AppListItem[];
+  /** Apps found, including ones without a listing we could read. */
+  found: number;
+  class?: string;
+}
+const { storeLabel, theme, themeNote, apps, found, class: className } = Astro.props;
+const free = apps.filter((a) => a.pricing.free_plan);
+const paid = apps.filter((a) => !a.pricing.free_plan && (a.pricing.from_cents ?? 0) > 0);
+const unknown = found - free.length - paid.length;
+const monthly = paid.reduce((n, a) => n + a.pricing.from_cents!, 0);
+const once = theme.cents;
+const total = [
+  once ? `${formatPrice(once)} once` : null,
+  monthly > 0 ? `from ${formatPrice(Math.round(monthly / 100) * 100)} a month` : null,
+].filter(Boolean);
+const rows = [
+  {
+    label: theme.name,
+    value: once === null ? themeNote : once ? `${formatPrice(once)} once` : 'Free',
+  },
+  ...(free.length ? [{ label: pluralize(free.length, 'app'), value: 'Free to install' }] : []),
+  ...(paid.length
+    ? [
+        {
+          label: `${pluralize(paid.length, 'paid app')}`,
+          value: `From ${formatPrice(Math.round(monthly / 100) * 100)} a month`,
+        },
+      ]
+    : []),
+  ...(unknown > 0 ? [{ label: pluralize(unknown, 'app'), value: 'Price not listed' }] : []),
+];
+---
+
+<section class:list={['cost', className]} aria-labelledby="cost-title">
+  <h2 id="cost-title" class="cost__title">
+    What it costs to start with the same setup
+  </h2>
+  <p class="cost__total">
+    {total.length ? total.join(', then ').replace(/^f/, 'F') : 'Nothing up front'}
+  </p>
+  <dl class="cost__rows">
+    {rows.map((r) => (
+      <div>
+        <dt>{r.label}</dt>
+        <dd>{r.value}</dd>
+      </div>
+    ))}
+  </dl>
+  <p class="cost__note">
+    The lowest prices on Shopify’s theme and app stores. Many apps charge more as orders or contacts
+    grow, so this is not what {storeLabel} pays.
+  </p>
+</section>
+
+<style>
+  .cost {
+    padding: var(--space-5);
+    border-radius: var(--radius-card);
+    background: var(--bg-subtle);
+  }
+  .cost__title {
+    font-size: var(--text-ui);
+    font-weight: var(--weight-medium);
+    color: var(--ink-2);
+  }
+  .cost__total {
+    margin-top: var(--space-1);
+    font-size: var(--text-h2);
+    font-weight: var(--weight-display);
+    font-stretch: var(--stretch-display);
+    line-height: 1.08;
+    letter-spacing: var(--tracking-display);
+  }
+  .cost__rows {
+    margin-top: var(--space-4);
+    border-top: 1px solid var(--line-strong);
+    font-size: var(--text-sm);
+  }
+  .cost__rows > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding-block: var(--space-2);
+    border-bottom: 1px solid var(--line);
+  }
+  .cost__rows dt {
+    color: var(--ink-2);
+  }
+  .cost__rows dd {
+    font-weight: var(--weight-strong);
+    text-align: right;
+  }
+  .cost__note {
+    margin-top: var(--space-3);
+    color: var(--ink-3);
+    font-size: var(--text-xs);
+    line-height: 1.5;
+  }
+</style>

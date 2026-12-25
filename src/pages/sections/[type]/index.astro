@@ -1,41 +1,39 @@
 ---
 /**
- * /sections/<type> — one section type: what it does on a Shopify store, how many there are and
- * where they appear, the Desktop/Mobile switch, then the same browse bar + crop grid as the
- * library scoped to the type, who renders it (apps and themes), and the other types in its
- * group.
+ * /sections/<type>: how real stores build one section. The examples come first, big and in their
+ * own shape, with the device switch and filters. Then the short guide (guides.ts), what our
+ * captures have in common (counts only), and the sections people plan together with this one.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
-import Chip from '~/components/ui/Chip.astro';
 import PageHeader from '~/components/ui/PageHeader.astro';
-import SectionHeader from '~/components/ui/SectionHeader.astro';
-import Segmented from '~/components/ui/Segmented.astro';
 import LibraryBrowse from '~/components/sections/LibraryBrowse.astro';
-import RenderedBy from '~/components/sections/RenderedBy.astro';
-import TypeCard from '~/components/sections/TypeCard.astro';
+import TypeFindings from '~/components/sections/TypeFindings.astro';
+import TypeGuide from '~/components/sections/TypeGuide.astro';
+import TypeShelf from '~/components/sections/TypeShelf.astro';
+import { GUIDES } from '~/components/sections/guides';
 import {
   PAGE_SIZE,
   activeFilterCount,
   apiSort,
   buildFilterGroups,
-  buildSort,
-  cropSource,
   deviceItems,
   filterQuery,
   fmt,
   isSectionType,
   libraryHref,
-  pageLabel,
   readFilters,
   resolveSearch,
+  sectionName,
 } from '~/components/sections/library';
-import { SECTION_TYPES, type PageType } from '~/lib/taxonomy';
-import { api, isApiError } from '~/server/api';
+import { formatDate } from '~/lib/format';
+import { MIN_TYPE_STORES } from '~/lib/section-leads';
+import type { SectionType } from '~/lib/taxonomy';
+import { api, isApiError, orNotFound } from '~/server/api';
 
 const slug = Astro.params.type;
 if (!isSectionType(slug)) return Astro.rewrite('/404');
-const type = slug;
+const type: SectionType = slug;
 
 const url = Astro.url;
 const filters = readFilters(url);
@@ -46,14 +44,12 @@ if (q) {
   if (target) return Astro.redirect(target, 302);
 }
 const filtered = activeFilterCount(filters);
-// The header and "who renders it" describe the whole type; the grid follows the filters.
+// The findings describe the whole type; the wall follows the filters.
 const narrowed = filtered > 0 || !!cursor;
 
-let list;
-let whole;
-let types;
+let loaded;
 try {
-  [list, whole, types] = await Promise.all([
+  loaded = await Promise.all([
     api.listSections({
       type,
       page_type: filters.page,
@@ -65,160 +61,132 @@ try {
       cursor,
       limit: PAGE_SIZE,
     }),
-    narrowed ? api.listSections({ type, sort: 'mixed', limit: 60 }) : Promise.resolve(null),
-    api.listSectionTypes({}),
+    narrowed ? api.listSections({ type, sort: 'mixed', limit: PAGE_SIZE }) : null,
+    // A type with nothing captured (the cart ones) has no page.
+    orNotFound(api.getSectionType({ type })),
+    api.listSectionTypes({ examples: 10 }),
   ]);
 } catch (err) {
+  // A stale or hand-edited cursor: start the same filters from the top.
   if (isApiError(err) && err.status === 400) return Astro.redirect(libraryHref(type, filters), 302);
   throw err;
 }
-whole ??= list;
+const [list, whole, found, types] = loaded;
+if (!found) return Astro.rewrite('/404');
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 
 const { data, meta } = list;
-const info = whole.data.section_type ?? data.section_type;
-if (!info) return Astro.rewrite('/404');
-// A type with nothing captured (cart-only types) has no page.
-if ((whole.meta.pagination?.total ?? whole.data.items.length) === 0) return Astro.rewrite('/404');
+const all = whole?.data ?? data;
+const detail = found.data;
+const info = detail.section_type;
+const lower = info.name.toLowerCase();
+const guide = GUIDES[type];
+const words = guide ?? { one: `a ${lower} section`, many: `${lower} sections` };
+const heading = guide?.heading ?? `${info.name} examples`;
 
-const taxonomy = SECTION_TYPES.find((t) => t.slug === type)!;
 const total = meta.pagination?.total ?? data.items.length;
 const page = cursor ? Math.max(2, Number.parseInt(url.searchParams.get('p') ?? '', 10) || 2) : 1;
 const nextCursor = meta.pagination?.next_cursor;
 const nextHref = nextCursor
   ? `/sections/${type}${filterQuery(filters, { cursor: nextCursor, p: String(page + 1) })}`
   : null;
-const groups = buildFilterGroups(data.facets, type, filters);
-const source = cropSource(whole.meta, whole.data.items);
 
-// Where it usually appears: page types it was seen on (most first), then the taxonomy's others.
-const pageFacets = [...whole.data.facets.page_types].sort((a, b) => b.count - a.count);
-const usualPages = [
-  ...pageFacets.map((p) => ({ slug: p.value as PageType, count: p.count })),
-  ...taxonomy.pages
-    .filter((p) => !pageFacets.some((f) => f.value === p))
-    .map((p) => ({ slug: p as PageType, count: 0 })),
-];
-
-// Who renders it, with icons from the cards we already have.
 const icons = new Map<string, string | null>();
-for (const s of [...whole.data.items, ...data.items])
-  if (s.app) icons.set(s.app.slug, s.app.icon_url);
-const appFacets = whole.data.facets.apps;
-const apps = appFacets.slice(0, 7).map((a) => ({
-  slug: a.value,
-  name: a.label,
-  count: a.count,
-  icon: icons.get(a.value) ?? null,
-  href: libraryHref(type, { app: a.value }),
-  page: `/apps/${a.value}`,
-}));
-const attributed = appFacets.reduce((n, a) => n + a.count, 0);
-const themeOwn = Math.max(0, info.count - attributed);
-const themes = whole.data.facets.themes.slice(0, 8).map((t) => ({
-  slug: t.value,
-  name: t.label,
-  count: t.count,
-  href: libraryHref(type, { theme: t.value }),
-  page: `/themes/${t.value}`,
-}));
+for (const s of [...all.items, ...data.items]) if (s.app) icons.set(s.app.slug, s.app.icon_url);
 
-// The other types in this group, with a real crop each.
-const siblings = types.data.items.filter(
-  (t) => t.group.slug === info.group.slug && t.slug !== type && t.count > 0,
-);
+// What to look at next: the guide's picks first, then whatever really sits around it.
+const near = [...detail.before, ...detail.after]
+  .sort((a, b) => b.count - a.count)
+  .map((n) => n.type.slug);
+const related = [...new Set<string>([...(guide?.related ?? []), ...near])]
+  .flatMap((s) => types.data.items.filter((t) => t.slug === s && t.slug !== type))
+  .slice(0, 4);
 
-const lower = info.name.toLowerCase();
-const title = `${info.name} sections on real Shopify stores`;
-const description = `${fmt(info.count)} ${lower} sections from ${info.stores} Shopify stores on ${info.themes} themes. ${info.description} Desktop and mobile, filterable by page type, theme and app.`;
+const intro = guide?.intro ?? info.description;
+const search = guide?.search ?? `Shopify ${lower} examples`;
+const title = `${search}: ${fmt(info.count)} from real stores`;
+const metaDescription = `See how ${fmt(info.stores)} real Shopify stores build ${words.one}, on desktop and phone, with the theme and app behind each one, and what to get right in yours.`;
 const canonical = `/sections/${type}`;
 const site = Astro.site ?? url;
+const abs = (path: string) => new URL(path, site).href;
 const jsonLd = [
   {
     '@type': 'BreadcrumbList',
     itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Sections', item: new URL('/sections', site).href },
-      { '@type': 'ListItem', position: 2, name: info.name, item: new URL(canonical, site).href },
+      { '@type': 'ListItem', position: 1, name: 'Sections', item: abs('/sections') },
+      { '@type': 'ListItem', position: 2, name: info.name, item: abs(canonical) },
     ],
   },
-  {
-    '@type': 'CollectionPage',
-    name: `${info.name} sections`,
-    description,
-    url: new URL(canonical, site).href,
-  },
+  ...(narrowed
+    ? []
+    : [
+        {
+          '@type': 'CollectionPage',
+          name: heading,
+          description: metaDescription,
+          url: abs(canonical),
+          mainEntity: {
+            '@type': 'ItemList',
+            numberOfItems: total,
+            itemListElement: data.items.map((s, i) => ({
+              '@type': 'ListItem',
+              position: i + 1,
+              item: {
+                '@type': 'ImageObject',
+                name: sectionName(s),
+                contentUrl: abs(s.crop.src),
+                url: abs(s.href),
+                width: s.crop.width,
+                height: s.crop.height,
+                creditText: s.store.domain,
+              },
+            })),
+          },
+        },
+      ]),
 ];
 ---
 
 <BaseLayout
-  title={page > 1 ? `${info.name} sections — page ${page}` : title}
-  description={description}
+  title={page > 1 ? `${heading}, page ${page}` : title}
+  description={metaDescription}
   canonical={canonical}
-  noindex={!!cursor || filtered > 1 || !!filters.store || !!filters.sort}
+  noindex={!!cursor || filtered > 1 || !!filters.store || !!filters.sort || info.stores < MIN_TYPE_STORES}
   jsonLd={jsonLd}
   wide
 >
   <div class="container--wide tx">
-    <PageHeader eyebrow={info.group.name} title={info.name} >
+    <PageHeader
+      class="tx__head"
+      title={heading}
+      description={`${intro} ${fmt(info.count)} ${info.count === 1 ? 'example' : 'examples'} from ${fmt(info.stores)} ${info.stores === 1 ? 'store' : 'stores'}.`}
+    >
       <Breadcrumbs
         slot="top"
         items={[{ label: 'Sections', href: '/sections' }, { label: info.name }]}
       />
-      <div slot="meta" class="tx__meta">
-        <div class="tx__pages" role="group" aria-label="Usually appears on">
-          <span class="tx__pages-label">Usually on</span>
-          {usualPages.map((p) =>
-            p.count > 0 ? (
-              <Chip
-                size="sm"
-                href={libraryHref(type, { ...filters, page: p.slug })}
-                selected={filters.page === p.slug}
-              >
-                {pageLabel(p.slug)}
-              </Chip>
-            ) : (
-              <span class="tx__page-off" title="Not seen on this page type yet">
-                {pageLabel(p.slug)}
-              </span>
-            ),
-          )}
-        </div>
-        {themes.length > 0 && (
-          <div class="tx__pages tx__themes" role="group" aria-label="On these themes">
-            <span class="tx__pages-label">On</span>
-            {themes.slice(0, 6).map((th) => (
-              <Chip size="sm" href={th.href} selected={filters.theme === th.slug}>
-                {th.name}
-              </Chip>
-            ))}
-          </div>
-        )}
-      </div>
-      <Segmented
-        slot="actions"
-        label="Device"
-        items={deviceItems(data.facets.devices, type, filters)}
-      />
+      {guide && (
+        <p slot="meta" class="tx__jump">
+          <a class="link" href="#guide">
+            What to get right in yours
+          </a>
+        </p>
+      )}
     </PageHeader>
 
     <LibraryBrowse
-      groups={groups}
-      sort={buildSort(type, filters)}
+      groups={buildFilterGroups(data.facets, type, filters)}
+      devices={deviceItems(type, filters)}
       items={data.items}
       total={total}
-      tag="page"
+      label="page"
+      noun={total === 1 ? 'example' : 'examples'}
       page={page}
       pageSize={PAGE_SIZE}
       nextHref={nextHref}
       firstHref={libraryHref(type, filters)}
-      clearHref={libraryHref(type, { view: filters.view })}
-      device={filters.device}
-      view={{
-        current: filters.view ?? 'grid',
-        gridHref: libraryHref(type, { ...filters, view: undefined }),
-        indexHref: libraryHref(type, { ...filters, view: 'index' }),
-      }}
+      clearHref={libraryHref(type)}
       search={{
         value: q,
         hidden: {
@@ -228,146 +196,56 @@ const jsonLd = [
           app: filters.app,
           store: filters.store,
           sort: filters.sort,
-          view: filters.view,
         },
       }}
       unmatched={q || null}
     />
 
-    <section class="tx__block" aria-labelledby="rendered-by">
-      <SectionHeader id="rendered-by" title="Apps and themes" />
-      <RenderedBy
-        typeName={info.name}
-        total={info.count}
-        apps={apps}
-        themeOwn={themeOwn}
-        themes={themes}
-        appTotal={appFacets.length}
-        themeTotal={info.themes}
-        source={source}
-      />
-    </section>
+    {guide && <TypeGuide guide={guide} class="tx__block" />}
 
-    {siblings.length > 0 && (
-      <section class="tx__block" aria-labelledby="related-types">
-        <SectionHeader
-          id="related-types"
-          title={`More ${info.group.name.toLowerCase()} sections`}
-          href="/sections"
-          linkLabel="All types"
-        />
-        <ul class="tx__types" role="list">
-          {siblings.map((t) => (
-            <li>
-              <TypeCard name={t.name} href={t.href} count={t.count} preview={t.preview} />
-            </li>
-          ))}
-        </ul>
-      </section>
+    <TypeFindings
+      type={type}
+      detail={detail}
+      guide={words}
+      apps={all.facets.apps}
+      themes={all.facets.themes}
+      icons={icons}
+      asOf={formatDate(meta.data_as_of)}
+      class="tx__block"
+    />
+
+    {related.length > 0 && (
+      <TypeShelf
+        id="related-types"
+        title="Plan these at the same time"
+        types={related}
+        href="/sections"
+        linkLabel="All section types"
+        class="tx__block"
+      />
     )}
   </div>
 </BaseLayout>
 
 <style>
   .tx {
-    padding-bottom: var(--section-y-app);
+    padding-bottom: var(--section-y);
   }
-  .tx__meta {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    margin-top: var(--space-4);
+  .tx :global(.tx__block) {
+    margin-top: var(--section-y);
   }
-  @media (max-width: 1023px) {
-    .tx :global(.ph) {
-      padding-block: var(--space-3) var(--space-3);
-    }
-    .tx :global(.ph nav[aria-label='Breadcrumb']) {
-      margin-bottom: var(--space-2);
-    }
-    .tx :global(.ph__eyebrow) {
-      display: none;
-    }
-    .tx :global(.ph__row) {
-      gap: var(--space-3);
-    }
-    .tx__meta {
-      flex-direction: column;
-      flex-wrap: nowrap;
-      align-items: stretch;
-      gap: var(--space-2);
-      margin-top: var(--space-2);
-      overflow: visible;
-    }
-    .tx__pages,
-    .tx__themes {
-      flex: none;
-      flex-wrap: nowrap;
-      max-width: 100%;
-      overflow-x: auto;
-      scrollbar-width: none;
-      -webkit-overflow-scrolling: touch;
-    }
-    .tx__pages::-webkit-scrollbar,
-    .tx__themes::-webkit-scrollbar {
-      display: none;
-    }
-  }
-  .tx__stats {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    color: var(--ink-3);
-    font-size: var(--text-sm);
-  }
-  .tx__stats .num {
-    color: var(--ink);
-    font-weight: var(--weight-medium);
-  }
-  .tx__pages {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-  }
-  .tx__pages-label {
-    margin-right: var(--space-1);
-    color: var(--ink-3);
-    font-size: var(--text-sm);
-  }
-  .tx__page-off {
+  .tx__jump a {
     display: inline-flex;
     align-items: center;
-    height: 28px;
-    padding: 0 10px;
-    border-radius: var(--radius-pill);
-    box-shadow: inset 0 0 0 1px var(--line);
-    color: var(--ink-3);
-    font-size: var(--text-sm);
+    min-height: 44px;
+    font-weight: var(--weight-medium);
   }
-  .tx__block {
-    margin-top: var(--space-12);
-    padding-top: var(--space-8);
-    border-top: 1px solid var(--line);
+  .tx :global(.tx__head) {
+    padding-bottom: var(--space-3);
   }
-  .tx__types {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-3);
-  }
-  @media (min-width: 640px) {
-    .tx__types {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-  }
-  @media (min-width: 1024px) {
-    .tx__types {
-      grid-template-columns: repeat(6, minmax(0, 1fr));
-      gap: var(--space-4);
-    }
-    .tx__block {
-      margin-top: var(--space-16);
-      padding-top: var(--space-10);
+  @media (max-width: 1023px) {
+    .tx :global(.tx__head) {
+      padding-block: var(--space-4) var(--space-2);
     }
   }
 </style>

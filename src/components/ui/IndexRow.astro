@@ -1,9 +1,8 @@
 ---
 /**
- * One row inside <IndexList>: rank · title (+ subtitle) · cells. On small screens only the rank,
+ * One row inside <IndexList>: rank, title (and subtitle), cells. On small screens only the rank,
  * title and cells marked `mobile` are shown.
- * `numbering`: 'specimen' prints "N°001" (v1; stores/themes e2e still assert it) — new pages
- * should pass 'rank' ("1") or 'none'.
+ * `numbering`: 'rank' prints the number, 'none' leaves it out ('specimen' is the v1 name for rank).
  */
 import { thumbCropHeight, thumbUrl } from '~/lib/media';
 import type { Device } from '~/lib/taxonomy';
@@ -11,7 +10,7 @@ import type { Device } from '~/lib/taxonomy';
 export interface IndexCell {
   value: string;
   mono?: boolean;
-  /** Editorial parenthetical in the serif, e.g. "(13 stores)". */
+  /** Quiet parenthetical, e.g. "(13 stores)". */
   serif?: boolean;
   muted?: boolean;
   /** Keep this cell visible on small screens (shown at the end of the row). */
@@ -36,7 +35,7 @@ const {
   subtitle,
   cells = [],
   preview,
-  numbering = 'specimen',
+  numbering = 'rank',
   class: className,
 } = Astro.props;
 const device = preview?.device ?? 'desktop';
@@ -46,12 +45,7 @@ const previewSrc = preview
       width: 600,
     })
   : undefined;
-const num =
-  numbering === 'specimen'
-    ? `N°${String(n).padStart(3, '0')}`
-    : numbering === 'rank'
-      ? String(n)
-      : '';
+const num = numbering === 'none' ? '' : String(n);
 ---
 
 <li
@@ -102,8 +96,7 @@ const num =
     background: var(--surface-2);
   }
   .irow__n {
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
   }
@@ -142,9 +135,7 @@ const num =
     text-align: right;
   }
   .irow__cell--mono {
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
-    letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
   }
   .irow__cell--serif {
     color: var(--ink-3);

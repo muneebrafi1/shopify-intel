@@ -1,0 +1,97 @@
+---
+/** One section cut out of a store page, at its own shape, with the way to all of its kind. */
+export interface SectionExample {
+  type: string;
+  /** What people call it: "Product page buy box". */
+  title: string;
+  /** What to look for, from the crop itself. */
+  use: string;
+  href: string;
+  examples: string;
+  store: string;
+  storeHref: string;
+  image: { src: string; width: number; height: number };
+}
+type Props = SectionExample & {
+  /** A portrait section (a buy box): keeps its height up to 4:3. */
+  tall?: boolean;
+};
+const { title, use, href, examples, store, storeHref, image, tall = false } = Astro.props;
+---
+
+<article class:list={['cut', { 'cut--tall': tall }]}>
+  <a class="cut__shot" href={href} style={`--r:${(image.width / image.height).toFixed(3)}`}>
+    <img
+      src={image.src}
+      width={image.width}
+      height={image.height}
+      alt={`${title} on ${store}`}
+      loading="lazy"
+      decoding="async"
+    />
+  </a>
+  <h3 class="cut__name h3">
+    <a href={href}>{title}</a>
+  </h3>
+  <p class="cut__use">{use}</p>
+  <p class="cut__from">
+    {examples}. Shown here:{' '}
+    <a class="link" href={storeHref}>
+      {store}
+    </a>
+  </p>
+</article>
+
+<style>
+  .cut__shot {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    border-radius: var(--radius-well);
+    background: var(--capture-bg);
+    aspect-ratio: min(var(--r), 8);
+  }
+  .cut__shot::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--shot-ring);
+    pointer-events: none;
+  }
+  .cut__shot:hover::after {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .cut__shot img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top left;
+  }
+  .cut--tall .cut__shot {
+    aspect-ratio: max(var(--r), 0.75);
+  }
+  .cut__name {
+    margin-top: var(--space-3);
+  }
+  .cut__name a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .cut__use {
+    margin-top: 2px;
+    color: var(--ink-2);
+    font-size: var(--text-body);
+  }
+  .cut__from {
+    margin-top: 2px;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  @media (max-width: 639px) {
+    /* A desktop strip at phone width is unreadable: show its left part at a legible size. */
+    .cut:not(.cut--tall) .cut__shot {
+      aspect-ratio: min(var(--r) * 0.62, 2.6);
+    }
+  }
+</style>

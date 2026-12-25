@@ -1,48 +1,39 @@
 ---
 /**
- * /compare/<a>-vs-<b> — two apps or two themes side by side. Only curated popular pairs have a
- * page (the API 404s any other pair with details[0].message = "not_curated"); a reversed
- * curated pair 301s to the canonical slug; unknown, identical or mixed (app + theme) pairs are
- * 404s too.
+ * /compare/<a>-vs-<b>: which of the two should I pick? Only curated popular pairs have a page
+ * (the API 404s any other pair with details[0].message = "not_curated"); a reversed curated pair
+ * 301s to the canonical slug; unknown, identical or mixed (app + theme) pairs are 404s too.
  *
- * Composition: both products facing each other → "Seen on" captures with pinned tags → the
- * fact matrix → overlap (stores using both) → plans or price → a verdict-free summary of the
- * facts → more comparisons and alternatives.
+ * Order: the short answer → both sides face to face (themes: the same page on a real store on
+ * each) → "Pick X if you want" with the numbers → only the rows that differ → how each looks on
+ * real stores → who runs which → plans → every fact → where to go next.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
 import SectionHeader from '~/components/ui/SectionHeader.astro';
-import SourceNote from '~/components/ui/SourceNote.astro';
-import Icon from '~/components/ui/Icon.astro';
 import AppIcon from '~/components/ui/AppIcon.astro';
 import ThemeMark from '~/components/ui/ThemeMark.astro';
-import CompareHead from '~/components/compare/CompareHead.astro';
-import Stage from '~/components/compare/Stage.astro';
-import FactMatrix, { type ExtraRow } from '~/components/compare/FactMatrix.astro';
+import ShareLink from '~/components/domain/ShareLink.astro';
+import AppLooks from '~/components/compare/AppLooks.astro';
+import AppSides from '~/components/compare/AppSides.astro';
 import Diptych from '~/components/compare/Diptych.astro';
+import FeatureGap from '~/components/compare/FeatureGap.astro';
+import PairRow from '~/components/compare/PairRow.astro';
+import PairTable from '~/components/compare/PairTable.astro';
 import PlanList from '~/components/compare/PlanList.astro';
-import ThemeSpec from '~/components/compare/ThemeSpec.astro';
-import Overlap, { type SharedStoreRow } from '~/components/compare/Overlap.astro';
-import PairCard from '~/components/compare/PairCard.astro';
+import StoreShots from '~/components/compare/StoreShots.astro';
+import ThemeStage from '~/components/compare/ThemeStage.astro';
+import VerdictBlock from '~/components/compare/Verdict.astro';
+import WhoRuns from '~/components/compare/WhoRuns.astro';
 import { api, isApiError } from '~/server/api';
-import type {
-  AppListItem,
-  ComparisonDetail,
-  ResponseMeta,
-  StoreListItem,
-  ThemeListItem,
-} from '~/server/api/v1/types';
+import type { ComparisonDetail, ResponseMeta } from '~/server/api/v1/types';
 import { formatCount, formatDate } from '~/lib/format';
 import { shareOgSrc } from '~/lib/share-og';
-import {
-  appPairLine,
-  appStage,
-  factSentences,
-  pluralStores,
-  sides,
-  themePairLine,
-  themeStage,
-} from '~/components/compare/compare';
+import { allFacts, differences, featureGap } from '~/components/compare/differences';
+import { appLooks, moreStores, themeStage } from '~/components/compare/looks';
+import { appPair, pairNames, themePair } from '~/components/compare/pair-line';
+import { verdict } from '~/components/compare/verdict';
+import { joinAnd, sayName } from '~/components/compare/words';
 
 const pair = Astro.params.pair ?? '';
 let cmp: ComparisonDetail;
@@ -69,193 +60,123 @@ if (!cmp.is_canonical) return Astro.redirect(`${cmp.href}${Astro.url.search}`, 3
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 
-const [a, b] = sides(cmp);
-const isApp = cmp.kind === 'app';
-const scanKey =
-  Object.keys(meta.sources).find((k) => k.startsWith('storepeek-scan')) ?? 'storepeek-scan';
-const scan = meta.sources[scanKey];
-
-// ---- Seen on ----------------------------------------------------------------------------------
-const stage = cmp.apps
-  ? appStage(cmp.apps.a, cmp.apps.b)
-  : themeStage(cmp.themes!.a, cmp.themes!.b);
-const qPage = Astro.url.searchParams.get('page');
-const qDevice = Astro.url.searchParams.get('device');
-
-// ---- Extra fact rows (from our scan, same source as the matrix's usage rows) ------------------
-const extra: ExtraRow[] = [];
-if (cmp.apps) {
-  const other = { a: b.slug, b: a.slug };
-  const top = (side: 'a' | 'b') => {
-    const c = cmp.apps![side].co_installed.find((x) => x.app.slug !== other[side]);
-    return c ? `${c.app.short_name} (${formatCount(c.stores)})` : undefined;
-  };
-  const theme = (side: 'a' | 'b') => {
-    const t = cmp.apps![side].themes[0];
-    return t ? `${t.theme.name} (${formatCount(t.stores)})` : undefined;
-  };
-  extra.push(
-    {
-      source: scanKey,
-      label: 'Run both',
-      help: 'Scanned stores running both right now',
-      both: pluralStores(cmp.shared_stores.total),
-    },
-    {
-      source: scanKey,
-      label: 'Most often installed with',
-      help: 'The app most often found next to it',
-      a: top('a'),
-      b: top('b'),
-    },
-    {
-      source: scanKey,
-      label: 'Most common theme',
-      help: 'The theme its stores run most',
-      a: theme('a'),
-      b: theme('b'),
-    },
-  );
-} else {
-  const latest = (side: 'a' | 'b') =>
-    cmp
-      .themes![side].versions.map((v) => v.version)
-      .filter((v): v is string => !!v)
-      .sort((x, y) => y.localeCompare(x, 'en', { numeric: true }))[0];
-  const topApp = (side: 'a' | 'b') => {
-    const t = cmp.themes![side];
-    const x = t.top_apps[0];
-    return x
-      ? `${x.app.short_name} (${formatCount(x.stores)} of ${formatCount(t.theme.usage.stores)})`
-      : undefined;
-  };
-  extra.push(
-    {
-      source: scanKey,
-      label: 'Ran both',
-      help: 'Stores seen on both themes at some point',
-      both: pluralStores(cmp.shared_stores.total),
-    },
-    {
-      source: scanKey,
-      label: 'Latest version seen',
-      help: 'Highest version detected on a live store',
-      a: latest('a'),
-      b: latest('b'),
-    },
-    {
-      source: scanKey,
-      label: 'Most used app on its stores',
-      help: 'The app its stores run most',
-      a: topApp('a'),
-      b: topApp('b'),
-    },
-  );
-}
-const appStoreChecked = cmp.apps ? (cmp.apps.a.app.checked_on ?? cmp.apps.b.app.checked_on) : null;
-const notes: Record<string, string> = {};
-for (const key of Object.keys(meta.sources)) {
-  if (key.startsWith('shopify-app-store') && appStoreChecked)
-    notes[key] = `Shopify App Store listings, checked ${formatDate(appStoreChecked)}`;
-}
-
-// ---- Shared stores, enriched with list data (theme, market, apps) where we have it -----------
-// One lookup of exactly the stores shown; listStores defaults to the curated stores, overlap is
-// about every detected store (scope all).
-const sharedDomains = cmp.shared_stores.items.map((s) => s.domain);
-const lookups =
-  sharedDomains.length > 0
-    ? await api
-        .listStores({
-          domains: sharedDomains,
-          scope: 'all',
-          limit: sharedDomains.length,
-          facets: false,
-        })
-        .then((r) => r.data.items)
-        .catch(() => [] as StoreListItem[])
-    : [];
-const storeInfo = new Map(lookups.map((s) => [s.domain, s]));
-const sharedRows: SharedStoreRow[] = cmp.shared_stores.items.map((s) => {
-  const info = storeInfo.get(s.domain);
+const { apps, themes } = cmp;
+const isApp = !!apps;
+const sides = (['a', 'b'] as const).map((side) => {
+  const item = apps ? apps[side].app : themes![side].theme;
   return {
-    domain: s.domain,
-    name: s.display_name,
-    href: s.href,
-    theme: info?.theme.label ?? null,
-    market: info ? [info.country, info.currency].filter(Boolean).join(' · ') || null : null,
-    apps: info?.app_count ?? null,
+    side,
+    slug: item.slug,
+    fullName: item.name,
+    name: apps ? sayName(apps[side].app.short_name) : item.name,
+    href: item.href,
+    icon: apps ? apps[side].app.icon_url : null,
+    maker: apps ? apps[side].app.developer : themes![side].theme.vendor,
+    cta: item.cta,
+    ctaLabel: apps
+      ? apps[side].app.app_store_url
+        ? 'Open on the App Store'
+        : 'Visit its site'
+      : 'Try it on the Theme Store',
+    tagline: apps ? apps[side].app.tagline : null,
+    scanned: item.usage.denominator,
   };
 });
+const [a, b] = sides as [(typeof sides)[number], (typeof sides)[number]];
+const names: [string, string] = [a.name, b.name];
+const title = `${a.name} vs ${b.name}`;
 
-// ---- Related (curated pairs only) -------------------------------------------------------------
-// One list call gives usage and listing facts for exactly the apps/themes in the related pairs,
-// so the cards read like the ones on the compare index.
-const relatedApps = new Map<string, AppListItem>();
-const relatedThemes = new Map<string, ThemeListItem>();
-const relatedSlugs = [...new Set(cmp.related.flatMap((r) => [r.a.slug, r.b.slug]))];
-if (relatedSlugs.length > 0) {
-  const lookup = { slugs: relatedSlugs, limit: 100, facets: false };
-  if (cmp.apps) {
-    const r = await api.listApps(lookup).catch(() => null);
-    for (const x of r?.data.items ?? []) relatedApps.set(x.slug, x);
-  } else {
-    const r = await api.listThemes(lookup).catch(() => null);
-    for (const x of r?.data.items ?? []) relatedThemes.set(x.slug, x);
-  }
-}
-// Titles are "<short A> vs <short B>"; entity refs carry full listing names.
-const related = cmp.related.map((r) => {
-  const [na, nb] = r.title.split(' vs ');
-  const appA = relatedApps.get(r.a.slug);
-  const appB = relatedApps.get(r.b.slug);
-  const thA = relatedThemes.get(r.a.slug);
-  const thB = relatedThemes.get(r.b.slug);
-  const line =
-    appA && appB
-      ? appPairLine(appA, appB)
-      : thA && thB
-        ? themePairLine(thA, thB)
-        : r.shared_stores
-          ? `${pluralStores(r.shared_stores)} ${isApp ? 'run' : 'ran'} both`
-          : 'Side by side on real stores';
-  return {
-    href: r.href,
-    a: {
-      name: na ?? r.a.name,
-      iconUrl: r.a.icon_url,
-      kind: isApp ? 'app' : 'theme',
-      slug: r.a.slug,
-      stores: appA?.usage.stores ?? thA?.usage.stores ?? null,
-    },
-    b: {
-      name: nb ?? r.b.name,
-      iconUrl: r.b.icon_url,
-      kind: isApp ? 'app' : 'theme',
-      slug: r.b.slug,
-      stores: appB?.usage.stores ?? thB?.usage.stores ?? null,
-    },
-    shared: r.shared_stores ?? null,
-    line,
-  };
+const v = verdict(cmp);
+const diffs = differences(cmp);
+const gap = featureGap(cmp);
+const looks = apps ? appLooks(apps.a, apps.b) : null;
+const sharedFeatures = themes
+  ? (() => {
+      const list = (s: 'a' | 'b') =>
+        new Set(themes[s].theme_store?.features.flatMap((g) => g.items) ?? []);
+      const other = list('b');
+      return [...list('a')].filter((f) => other.has(f)).length;
+    })()
+  : 0;
+
+// ---- More stores on each theme ----------------------------------------------------------------
+const onStage = new Set(
+  themes
+    ? themeStage(themes.a, themes.b).flatMap((s) =>
+        [s.a, s.b].flatMap((l) => (l ? [l.store.domain] : [])),
+      )
+    : [],
+);
+const more = themes
+  ? { a: moreStores(themes.a, onStage), b: moreStores(themes.b, onStage) }
+  : { a: [], b: [] };
+
+// ---- Where the numbers come from --------------------------------------------------------------
+const read = apps
+  ? (apps.a.app.checked_on ?? apps.b.app.checked_on)
+  : (themes!.a.theme_store?.checked_at ?? themes!.b.theme_store?.checked_at ?? null);
+const scan = Object.entries(meta.sources).find(([k]) => /scan/.test(k))?.[1];
+const basis = `Use is counted on the ${formatCount(a.scanned)} stores we scanned${
+  scan ? `, as of ${formatDate(scan.as_of)}` : ''
+}. They lean to well-known brands and are not all of Shopify. ${
+  isApp ? 'Prices, ratings and features are' : 'Prices, reviews and features are'
+} from each ${isApp ? 'App Store' : 'Theme Store'} page${read ? `, read ${formatDate(read)}` : ''}.`;
+
+// ---- Related ----------------------------------------------------------------------------------
+const slugs = [...new Set(cmp.related.flatMap((r) => [r.a.slug, r.b.slug]))];
+const lookup = { slugs, limit: 100, facets: false };
+const [relatedApps, relatedThemes] =
+  slugs.length === 0
+    ? [null, null]
+    : await Promise.all([
+        isApp ? api.listApps(lookup).catch(() => null) : null,
+        isApp ? null : api.listThemes(lookup).catch(() => null),
+      ]);
+const appBy = new Map((relatedApps?.data.items ?? []).map((x) => [x.slug, x]));
+const themeBy = new Map((relatedThemes?.data.items ?? []).map((x) => [x.slug, x]));
+const related = cmp.related.map((link) => {
+  const [xa, xb] = [appBy.get(link.a.slug), appBy.get(link.b.slug)];
+  const [ta, tb] = [themeBy.get(link.a.slug), themeBy.get(link.b.slug)];
+  const copy =
+    xa && xb
+      ? appPair(xa, xb, link)
+      : ta && tb
+        ? themePair(ta, tb)
+        : { question: `${pairNames(link).join(' or ')}?`, line: 'Side by side on real stores.' };
+  return { link, ...copy };
 });
 
-// ---- JSON-LD ----------------------------------------------------------------------------------
+// ---- SEO --------------------------------------------------------------------------------------
 const abs = (path: string) => new URL(path, Astro.site ?? Astro.url).href;
+const longTitle = `${title}: price, ${isApp ? 'ratings' : 'features'} and real stores`;
+const pageTitle = longTitle.length <= 62 ? longTitle : `${title}: which one to pick`;
+const wants = [
+  v.a[0] && `Pick ${a.name} for ${v.a[0].want.replace(/^to /, 'when you want to ')}`,
+  v.b[0] &&
+    `${v.a[0] ? '' : 'Pick '}${b.name} for ${v.b[0].want.replace(/^to /, 'when you want to ')}`,
+].filter((x): x is string => !!x);
+const lead = v.answer.length <= 165 ? v.answer : `${v.answer.split(/(?<=[a-z]\.)\s/)[0]}`;
+const description =
+  lead.length >= 60 && lead.length <= 165
+    ? lead
+    : `${title} on price, ${isApp ? 'rating' : 'features'} and the real stores that use them. ${wants.join(', ')}.`.slice(
+        0,
+        165,
+      );
 const jsonLd = [
   {
     '@type': 'BreadcrumbList',
     itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Home', item: abs('/') },
       { '@type': 'ListItem', position: 2, name: 'Compare', item: abs('/compare') },
-      { '@type': 'ListItem', position: 3, name: cmp.title, item: abs(cmp.href) },
+      { '@type': 'ListItem', position: 3, name: title, item: abs(cmp.href) },
     ],
   },
   {
     '@type': 'ItemList',
-    name: cmp.title,
+    name: title,
     numberOfItems: 2,
-    itemListElement: [a, b].map((s, i) => ({
+    itemListElement: sides.map((s, i) => ({
       '@type': 'ListItem',
       position: i + 1,
       item: {
@@ -270,505 +191,256 @@ const jsonLd = [
     })),
   },
 ];
-const description = `${cmp.title}: ${isApp ? 'where each app renders on real Shopify stores' : 'the same pages on real stores using each theme'}, with ${isApp ? 'ratings and plans' : 'prices and versions'}. Facts only, no winner.`;
-const compareTitleLong = `${cmp.title}: ${isApp ? 'ratings, plans' : 'price, versions'} and real stores using each`;
-const compareTitle =
-  compareTitleLong.length <= 62 ? compareTitleLong : `${cmp.title}: compared on real stores`;
-const board = [a, b].map((s) => ({
-  ...s,
-  price: isApp
-    ? (cmp.apps![s.side].app.pricing.label ?? '—')
-    : (cmp.themes![s.side].theme.price.label ?? '—'),
-  rating: isApp ? cmp.apps![s.side].app.rating : null,
-  reviews: isApp ? cmp.apps![s.side].app.reviews : null,
-}));
-const sharedThemes = (() => {
-  if (!cmp.apps) return [];
-  const other = new Map(cmp.apps.b.themes.map((row) => [row.theme.slug, row]));
-  return cmp.apps.a.themes
-    .flatMap((row) => {
-      const match = other.get(row.theme.slug);
-      return match ? [{ theme: row.theme, a_stores: row.stores, b_stores: match.stores }] : [];
-    })
-    .sort((x, y) => y.a_stores + y.b_stores - (x.a_stores + x.b_stores))
-    .slice(0, 8);
-})();
-const sections: Array<[string, string]> = [
-  ['summary', 'In short'],
-  ['stage', 'Seen on'],
-  ['facts', 'Facts'],
-  ['overlap', 'Overlap'],
-  ...(cmp.themes && cmp.shared_apps.length > 0 ? [['stacks', 'Apps'] as [string, string]] : []),
-  ...(sharedThemes.length > 0 ? [['themes', 'Themes'] as [string, string]] : []),
-  ['pricing', isApp ? 'Plans' : 'Price'],
-];
 ---
 
 <BaseLayout
-  title={compareTitle}
+  title={pageTitle}
   description={description}
   canonical={cmp.href}
   jsonLd={jsonLd}
   ogImage={shareOgSrc('compare', pair)}
-  ogImageAlt={compareTitle}
+  ogImageAlt={pageTitle}
 >
-  <div class="container">
-    <Breadcrumbs
-      class="cmp__crumbs"
-      items={[
-        { label: 'Home', href: '/' },
-        { label: 'Compare', href: '/compare' },
-        { label: cmp.title },
-      ]}
-    />
-    <CompareHead cmp={cmp} meta={meta} sections={sections} />
-    <section class="cmp__block cmp__summary" id="summary" aria-labelledby="summary-title">
-      <div class="cmp__summary-main">
-        <SectionHeader id="summary-title" title="In short" />
-        <div class="cmp__board">
-          {board.map((s, i) => (
-            <>
-              {i === 1 && (
-                <span class="cmp__board-vs" aria-hidden="true">
-                  vs
-                </span>
-              )}
-              <a class="cmp__board-side" href={s.href}>
-                {s.kind === 'theme' ? (
-                  <ThemeMark slug={s.slug} name={s.name} size={28} />
-                ) : (
-                  <AppIcon src={s.iconUrl} name={s.name} size={28} eager />
-                )}
-                <span class="cmp__board-id">
-                  <span class="cmp__board-name">{s.name}</span>
-                  <span class="cmp__board-facts">
-                    {s.rating != null && <span>★ {s.rating.toFixed(1)}</span>}
-                    <span>{s.price}</span>
-                    <span class="num">{formatCount(s.stores)} stores</span>
-                  </span>
-                </span>
-              </a>
-            </>
-          ))}
-        </div>
-        <ul class="cmp__facts">
-          {factSentences(cmp).map((f) => (
-            <li>
-              <span class="cmp__dot" aria-hidden="true" />
-              <span>{f}</span>
-            </li>
+  <div class="container cmp">
+    <header class="cmp__head">
+      <Breadcrumbs
+        items={[
+          { label: 'Home', href: '/' },
+          { label: 'Compare', href: '/compare' },
+          { label: title },
+        ]}
+      />
+      <div class="cmp__title">
+        <h1 class="display-md">{title}</h1>
+        <ShareLink title={title} url={cmp.href} size="md" class="cmp__share" />
+      </div>
+      <p class="lead cmp__answer" data-shape={v.shape}>
+        {v.answer}
+      </p>
+    </header>
+
+    {themes ? (
+      <ThemeStage
+        a={themes.a}
+        b={themes.b}
+        page={Astro.url.searchParams.get('page')}
+        device={Astro.url.searchParams.get('device')}
+      />
+    ) : (
+      <AppSides cmp={cmp} />
+    )}
+    <VerdictBlock verdict={v} a={a} b={b} />
+    <div class="cmp__notes">
+      {v.watch.length > 0 && (
+        <ul>
+          {v.watch.map((w) => (
+            <li>{w}</li>
           ))}
         </ul>
-        <SourceNote
-          class="cmp__note"
-          source={
-            isApp
-              ? `${scan?.label ?? 'our scan'}; ratings, plans and prices from each Shopify App Store listing${appStoreChecked ? `, checked ${formatDate(appStoreChecked)}` : ''}`
-              : `${scan?.label ?? 'our scan'}; prices and vendors are editorial, from each theme’s listing`
-          }
+      )}
+      <p>
+        {basis}{' '}
+        <a class="link" href="/methodology">
+          How we check stores
+        </a>
+      </p>
+    </div>
+
+    {diffs.length > 0 && (
+      <section class="cmp__block" id="differences" aria-labelledby="diff-title">
+        <SectionHeader
+          id="diff-title"
+          title="Where they differ"
+          description="Only the facts that are not the same on both. The better side is ticked."
         />
+        <PairTable caption={`Differences between ${title}`} names={names} rows={diffs} />
+        {v.same.length > 0 && (
+          <p class="cmp__same">
+            <strong>The same on both:</strong> they {joinAnd(v.same)}.
+          </p>
+        )}
+      </section>
+    )}
+
+    {gap && (
+      <div class="cmp__block">
+        <FeatureGap gap={gap} names={names} shared={sharedFeatures} />
       </div>
-      <nav class="cmp__alts" aria-label="Alternatives">
-        {[a, b].map((s) => (
-          <a href={s.alternativesHref} class="cmp__alt">
-            {s.kind === 'theme' ? (
-              <ThemeMark slug={s.slug} name={s.name} size={32} />
-            ) : (
-              <AppIcon src={s.iconUrl} name={s.name} size={32} />
-            )}
-            <span class="cmp__alt-text">
-              <span class="cmp__alt-k">Alternatives to</span>
-              <span class="cmp__alt-name">{s.name}</span>
-            </span>
-            <Icon name="arrow-right" size={16} />
-          </a>
-        ))}
-      </nav>
-    </section>
-  </div>
+    )}
 
-  <div class="cmp__stage">
-    <Stage model={stage} a={a} b={b} page={qPage} device={qDevice} />
-  </div>
+    {apps && looks && looks.mode !== 'empty' && (
+      <div class="cmp__block">
+        <AppLooks looks={looks} names={names} apps={apps} />
+      </div>
+    )}
 
-  <div class="container cmp">
-    <section class="cmp__block" id="facts" aria-labelledby="facts-title">
-      <SectionHeader id="facts-title" title="Facts" />
-      <FactMatrix rows={cmp.matrix} meta={meta} a={a} b={b} extra={extra} notes={notes} />
-    </section>
-
-    <section class="cmp__block" id="overlap" aria-labelledby="overlap-title">
-      <SectionHeader
-        id="overlap-title"
-        title={isApp ? 'Stores running both' : 'Stores that ran both'}
-      />
-      <Overlap
-        a={a}
-        b={b}
-        total={cmp.shared_stores.total}
-        rows={sharedRows}
-        source={scan?.label ?? 'Our scan'}
-      />
-    </section>
-
-    {cmp.themes && cmp.shared_apps.length > 0 && (
-      <section class="cmp__block" id="stacks" aria-labelledby="stacks-title">
-        <SectionHeader id="stacks-title" title="Apps used on both themes" />
-        <table class="table cmp__apps">
-          <caption class="visually-hidden">{`Apps used on both ${a.name} and ${b.name}`}</caption>
-          <thead>
-            <tr>
-              <th scope="col">App</th>
-              <th scope="col" class="cmp__opt">
-                Category
-              </th>
-              <th scope="col" class="is-num">
-                {`On ${a.name}`}
-              </th>
-              <th scope="col" class="is-num">
-                {`On ${b.name}`}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {cmp.shared_apps.map((s) => (
-              <tr>
-                <td>
-                  <a href={s.app.href} class="cmp__app">
-                    <AppIcon src={s.app.icon_url} name={s.app.short_name} size={24} />
-                    <span>{s.app.short_name}</span>
-                  </a>
-                </td>
-                <td class="cmp__opt cmp__muted">{s.app.category?.name ?? '—'}</td>
-                <td class="is-num num">{formatCount(s.a_stores)}</td>
-                <td class="is-num num">{formatCount(s.b_stores)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <SourceNote source={scan?.label ?? 'Our scan'} class="cmp__note" />
+    {more.a.length > 0 && more.b.length > 0 && (
+      <section class="cmp__block" aria-labelledby="more-title">
+        <SectionHeader
+          id="more-title"
+          title="More stores on each"
+          description="Home pages from other brands, to see how far each theme stretches."
+        />
+        <StoreShots heads={[`On ${names[0]}`, `On ${names[1]}`]} looks={more} />
       </section>
     )}
 
-    {sharedThemes.length > 0 && (
-      <section class="cmp__block" id="themes" aria-labelledby="themes-title">
-        <SectionHeader id="themes-title" title="Themes used with both" />
-        <table class="table cmp__apps">
-          <caption class="visually-hidden">{`Themes used with both ${a.name} and ${b.name}`}</caption>
-          <thead>
-            <tr>
-              <th scope="col">Theme</th>
-              <th scope="col" class="is-num">
-                {`With ${a.name}`}
-              </th>
-              <th scope="col" class="is-num">
-                {`With ${b.name}`}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {sharedThemes.map((row) => (
-              <tr>
-                <td>
-                  <a href={row.theme.href} class="cmp__app">
-                    <ThemeMark slug={row.theme.slug} name={row.theme.name} size={24} />
-                    <span>{row.theme.name}</span>
-                  </a>
-                </td>
-                <td class="is-num num">{formatCount(row.a_stores)}</td>
-                <td class="is-num num">{formatCount(row.b_stores)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <SourceNote source={scan?.label ?? 'Our scan'} class="cmp__note" />
-      </section>
-    )}
+    <div class="cmp__block">
+      <WhoRuns cmp={cmp} names={names} />
+    </div>
 
-    <section class="cmp__block" id="pricing" aria-labelledby="pricing-title">
-      <SectionHeader
-        id="pricing-title"
-        title={isApp ? 'Plans side by side' : 'Price and versions'}
-      />
-      <Diptych labels={[a.name, b.name]} name="cmp-plans">
-        {(['a', 'b'] as const).map((side) => (
-          <div slot={side}>
-            {cmp.apps ? (
-              <PlanList app={cmp.apps[side].app} />
-            ) : (
-              <ThemeSpec detail={cmp.themes![side]} />
-            )}
+    {apps && (
+      <section class="cmp__block" id="pricing" aria-labelledby="pricing-title">
+        <SectionHeader
+          id="pricing-title"
+          title="What each plan costs and includes"
+          description="As listed on the App Store. The cheapest plans rarely include the same things, so compare what you need, not only the price."
+        />
+        <Diptych labels={names} name="cmp-plans">
+          <div slot="a">
+            <PlanList app={apps.a.app} model={cmp.price_models?.a ?? 'unknown'} />
           </div>
-        ))}
-      </Diptych>
+          <div slot="b">
+            <PlanList app={apps.b.app} model={cmp.price_models?.b ?? 'unknown'} />
+          </div>
+        </Diptych>
+      </section>
+    )}
+
+    <section class="cmp__block" id="facts" aria-labelledby="facts-title">
+      <SectionHeader id="facts-title" title="Every fact we hold on both" />
+      <PairTable caption={`All facts on ${title}`} names={names} rows={allFacts(cmp)} dense />
     </section>
 
     <section class="cmp__block" aria-labelledby="next-title">
       <SectionHeader
         id="next-title"
-        title={related.length > 0 ? 'Related comparisons' : 'More comparisons'}
+        title="Still deciding?"
         href="/compare"
         linkLabel="All comparisons"
       />
-      {related.length > 0 ? (
+      <ul class="cmp__alts">
+        {sides.map((s) => (
+          <li>
+            {isApp ? (
+              <AppIcon src={s.icon} name={s.name} size={32} />
+            ) : (
+              <ThemeMark slug={s.slug} name={s.name} size={32} />
+            )}
+            <a href={`/alternatives/${s.slug}`} class="stretched-link">
+              {isApp ? `Alternatives to ${s.name}` : `Themes like ${s.name}`}
+            </a>
+          </li>
+        ))}
+      </ul>
+      {related.length > 0 && (
         <ul class="cmp__related">
           {related.map((r) => (
             <li>
-              <PairCard
-                href={r.href}
-                a={r.a}
-                b={r.b}
-                line={r.line}
-                shared={r.shared}
-                sharedVerb={isApp ? 'run' : 'ran'}
-                level={3}
-              />
+              <PairRow link={r.link} question={r.question} line={r.line} />
             </li>
           ))}
         </ul>
-      ) : (
-        <p class="cmp__muted">
-          No other popular comparisons with these two yet. Every curated pair is on the compare
-          index.
-        </p>
       )}
     </section>
   </div>
 </BaseLayout>
 
 <style>
-  .cmp__crumbs {
-    padding-top: var(--space-6);
-  }
-  .cmp__stage {
-    margin-top: var(--space-10);
-  }
   .cmp {
-    padding-bottom: var(--section-y-app);
+    padding-block: var(--space-6) var(--section-y);
   }
-  .cmp__block {
-    padding-top: var(--space-12);
-    scroll-margin-top: calc(var(--header-h) + 48px);
-  }
-  .cmp__block + .cmp__block {
+  .cmp__title {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-6);
     margin-top: var(--space-4);
   }
-  .cmp :global(.cmp__note) {
-    margin-top: var(--space-5);
-  }
-  .cmp__muted {
-    color: var(--ink-3);
-    font-size: var(--text-ui);
-  }
-  .cmp__opt {
+  .cmp__title :global(.cmp__share) {
     display: none;
   }
-  .cmp__apps {
-    table-layout: fixed;
+  .cmp__answer {
+    max-width: 74ch;
+    margin-top: var(--space-3);
   }
-  .cmp__apps th:nth-child(3),
-  .cmp__apps th:nth-child(4) {
-    width: 26%;
-  }
-  .cmp__app {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    min-width: 0;
-    font-weight: var(--weight-medium);
-  }
-  .cmp__app span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .cmp__app:hover span {
-    text-decoration: underline;
-    text-decoration-color: var(--line-strong);
-    text-underline-offset: 0.2em;
-  }
-  .cmp__muted,
-  td.cmp__muted {
-    color: var(--ink-2);
-  }
-
-  /* In short */
-  .cmp__summary {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-8);
-    padding-top: var(--space-6);
-  }
-  .cmp__block:not(#facts) {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 640px;
-  }
-  .cmp__board {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-2);
+  .cmp__head {
     margin-bottom: var(--space-6);
-    padding: var(--space-3);
-    border-radius: var(--radius-card);
-    background: var(--surface);
-    box-shadow:
-      inset 0 0 0 1px var(--line),
-      var(--highlight);
   }
-  .cmp__board-vs {
-    display: none;
-    color: var(--ink-3);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-semibold);
-    letter-spacing: 0.04em;
-    text-align: center;
-  }
-  .cmp__board-side {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    min-width: 0;
-    padding: var(--space-2);
-    border-radius: var(--radius-control);
-    color: inherit;
-  }
-  .cmp__board-side:hover {
-    background: var(--surface-2);
-  }
-  .cmp__board-id {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    gap: 2px;
-  }
-  .cmp__board-name {
-    font-weight: var(--weight-semibold);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .cmp__board-facts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 var(--space-3);
+  .cmp__notes {
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--line);
     color: var(--ink-3);
     font-size: var(--text-sm);
+    line-height: 1.55;
   }
-  @media (min-width: 640px) {
-    .cmp__board {
-      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-      align-items: center;
-    }
-    .cmp__board-vs {
-      display: block;
-    }
+  .cmp__notes > * {
+    max-width: 90ch;
   }
-  .cmp__facts {
+  .cmp__notes ul {
     display: grid;
-    gap: var(--space-3);
-    max-width: 720px;
+    gap: var(--space-2);
+    margin-bottom: var(--space-4);
+    padding-left: 1.1em;
+    list-style: disc;
+    color: var(--ink);
+    font-size: var(--text-ui);
   }
-  .cmp__facts li {
-    display: grid;
-    grid-template-columns: 14px minmax(0, 1fr);
-    gap: var(--space-3);
+  .cmp__block {
+    margin-top: var(--section-y);
+    scroll-margin-top: calc(var(--header-h) + var(--space-4));
+  }
+  .cmp__same {
+    max-width: 78ch;
+    margin-top: var(--space-4);
     color: var(--ink-2);
-    font-size: var(--text-body);
-    line-height: 1.6;
   }
-  .cmp__dot {
-    width: 6px;
-    height: 6px;
-    margin-top: 0.62em;
-    border-radius: 50%;
-    background: var(--ink-3);
+  .cmp__same strong {
+    color: var(--ink);
+    font-weight: var(--weight-semibold);
   }
   .cmp__alts {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0 var(--space-8);
+    margin-bottom: var(--space-4);
   }
-  .cmp__alts .eyebrow {
-    margin-bottom: var(--space-1);
-  }
-  .cmp__alt {
+  .cmp__alts li {
+    position: relative;
     display: flex;
     align-items: center;
     gap: var(--space-3);
-    min-height: 64px;
-    padding: var(--space-3) var(--space-4);
-    border-radius: var(--radius-card);
-    background: var(--surface);
-    box-shadow:
-      inset 0 0 0 1px var(--line),
-      var(--shadow-xs),
-      var(--highlight);
-    color: var(--ink-3);
-    transition:
-      box-shadow var(--dur-base) var(--ease-out),
-      transform var(--dur-base) var(--ease-out);
-  }
-  .cmp__alt:hover {
-    box-shadow:
-      inset 0 0 0 1px var(--line-strong),
-      var(--shadow-md),
-      var(--highlight);
-    transform: translateY(-2px);
-  }
-  .cmp__alt :global(.icon) {
-    transition: transform var(--dur-fast) var(--ease-out);
-  }
-  .cmp__alt:hover :global(.icon) {
-    color: var(--ink);
-    transform: translateX(2px);
-  }
-  .cmp__alt-text {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-width: 0;
-  }
-  .cmp__alt-k {
-    color: var(--ink-3);
-    font-size: var(--text-xs);
-  }
-  .cmp__alt-name {
-    overflow: hidden;
-    color: var(--ink);
+    min-height: 60px;
+    border-top: 1px solid var(--line);
     font-weight: var(--weight-semibold);
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  }
+  .cmp__alts a {
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.25em;
+  }
+  .cmp__alts li:hover a {
+    text-decoration-color: currentColor;
   }
   .cmp__related {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-3);
+    gap: 0 var(--space-8);
   }
-
-  @media (min-width: 640px) {
-    .cmp__opt {
-      display: table-cell;
+  .cmp__related li {
+    border-top: 1px solid var(--line);
+  }
+  @media (min-width: 768px) {
+    .cmp__title :global(.cmp__share) {
+      display: inline-flex;
+      flex: none;
     }
+    .cmp__alts,
     .cmp__related {
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: var(--space-4);
     }
   }
   @media (min-width: 1024px) {
-    .cmp__stage {
-      margin-top: var(--space-12);
-    }
-    .cmp__block {
-      padding-top: var(--space-16);
-    }
-    .cmp__summary {
-      grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
-      gap: var(--space-12);
-      align-items: start;
-    }
-    .cmp__alts {
-      padding-top: var(--space-2);
-    }
     .cmp__related {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }

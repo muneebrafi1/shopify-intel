@@ -1,17 +1,20 @@
 ---
 /**
- * /sections/<type>/<id> — one section in focus: identity row with prev/next in the type (← →),
- * the crop large in a product window beside a facts card, then the section in the context of
- * its full page (pinned tags, this one outlined) with the page's other sections, and similar
- * sections on other stores. Unknown ids 404; an id under another type 301s to its real URL.
+ * /sections/<type>/<id>: one example, large, with the store, theme and app behind it, then the
+ * same section on its full page, then more like it. Left and right arrows (or a swipe on the
+ * picture) step through the type. Unknown ids 404; an id under another type 301s to its real URL.
+ *
+ * Not indexed: there are tens of thousands of these, each a picture and a caption. The type page
+ * carries the same pictures with the guide and is the page worth finding in a search.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
 import SectionHeader from '~/components/ui/SectionHeader.astro';
-import CropCard from '~/components/sections/CropCard.astro';
 import PageContext from '~/components/sections/PageContext.astro';
 import SectionFocus from '~/components/sections/SectionFocus.astro';
-import { cropSource, pageLabel, pagePhrase } from '~/components/sections/library';
+import SectionWall from '~/components/sections/SectionWall.astro';
+import { GUIDES } from '~/components/sections/guides';
+import { pageLabel } from '~/components/sections/library';
 import { api, orNotFound } from '~/server/api';
 import { isPlaceholderSrc } from '~/lib/media';
 import { MORE_TARGET, refillMoreLikeThis } from '~/lib/related-rails';
@@ -21,7 +24,7 @@ if (!id || !/^[1-9]\d{0,9}$/.test(id)) return Astro.rewrite('/404');
 
 const res = await orNotFound(api.getSection({ id: Number(id) }));
 if (!res) return Astro.rewrite('/404');
-const { data: detail, meta } = res;
+const { data: detail } = res;
 const s = detail.section;
 if (s.type.slug !== type) return Astro.redirect(s.href, 301);
 
@@ -41,56 +44,47 @@ const store = stores?.data.items.find((x) => x.domain === s.store.domain) ?? nul
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 
 const shot = detail.screenshot;
-const ordered = [...shot.sections].sort((a, b) => a.order_index - b.order_index);
-const index = ordered.findIndex((x) => x.id === s.id);
-const source = cropSource(meta, [s]);
-const phrase = pagePhrase(s.page_type, s.device);
+const lower = s.type.name.toLowerCase();
+const guide = GUIDES[s.type.slug];
+const many = guide?.many ?? `${lower} sections`;
+const page = pageLabel(s.page_type).toLowerCase();
+const device = s.device === 'mobile' ? 'phone' : 'desktop';
 const fullPageHref = `${s.store.href}?page=${s.page_type}&device=${s.device}#section-${s.id}`;
-// Two rows on the 4-column desktop grid; remainder is fine on 2- and 1-col.
 const more = refillMoreLikeThis(detail.more_like_this, listed?.data.items ?? [], {
   id: s.id,
   storeDomain: s.store.domain,
 }).slice(0, MORE_TARGET);
 
-const title = `${s.type.name} section on ${s.store.display_name} (${phrase})`;
-const description = `The ${s.type.name.toLowerCase()} section on ${s.store.display_name}'s ${phrase}${
-  s.theme ? `, ${s.theme.name} theme` : ''
-}${s.app ? `, rendered by ${s.app.short_name}` : ''}.`;
+const title = `${s.type.name} on ${s.store.display_name}, ${page} (${device})`;
+const description = `The ${lower} on the ${page} of ${s.store.display_name}, captured on ${s.device === 'mobile' ? 'a phone' : 'desktop'}${
+  s.theme ? `. Theme: ${s.theme.name}` : ''
+}${s.app ? `. App: ${s.app.short_name}` : ''}.`;
 const ogImage =
-  !detail.screenshot.is_placeholder &&
+  !shot.is_placeholder &&
   !s.crop.is_placeholder &&
   !isPlaceholderSrc(s.crop.src) &&
   /\.(webp|png|jpe?g)$/i.test(s.crop.src.split('?')[0] ?? s.crop.src)
     ? s.crop.src
     : undefined;
-const site = Astro.site ?? Astro.url;
+const abs = (path: string) => new URL(path, Astro.site ?? Astro.url).href;
 const jsonLd = [
   {
     '@type': 'BreadcrumbList',
     itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Sections', item: new URL('/sections', site).href },
-      {
-        '@type': 'ListItem',
-        position: 2,
-        name: s.type.name,
-        item: new URL(s.type.href, site).href,
-      },
-      {
-        '@type': 'ListItem',
-        position: 3,
-        name: s.store.display_name,
-        item: new URL(s.href, site).href,
-      },
+      { '@type': 'ListItem', position: 1, name: 'Sections', item: abs('/sections') },
+      { '@type': 'ListItem', position: 2, name: s.type.name, item: abs(s.type.href) },
+      { '@type': 'ListItem', position: 3, name: s.store.display_name, item: abs(s.href) },
     ],
   },
   {
     '@type': 'ImageObject',
     name: title,
     description,
-    contentUrl: new URL(s.crop.src, site).href,
+    contentUrl: abs(s.crop.src),
     width: s.crop.width,
     height: s.crop.height,
-    isPartOf: { '@type': 'WebPage', url: new URL(s.store.href, site).href },
+    creditText: s.store.domain,
+    isPartOf: { '@type': 'WebPage', url: abs(s.store.href) },
   },
 ];
 ---
@@ -99,6 +93,7 @@ const jsonLd = [
   title={title}
   description={description}
   canonical={s.href}
+  noindex
   ogImage={ogImage}
   ogImageAlt={ogImage ? title : undefined}
   jsonLd={jsonLd}
@@ -126,36 +121,42 @@ const jsonLd = [
         { label: s.store.display_name },
       ]}
     />
-    <SectionFocus detail={detail} source={source} store={store} />
+    <SectionFocus detail={detail} store={store}>
+      {guide && s.crop.width < 1000 && (
+        <div class="dx__check">
+          <h2 class="h4">Judge it on these</h2>
+          <ul role="list">
+            {guide.tips.map((tip) => (
+              <li>{tip.title}</li>
+            ))}
+          </ul>
+          <a class="link" href={`${s.type.href}#guide`}>
+            Why each one matters
+          </a>
+        </div>
+      )}
+    </SectionFocus>
 
     <section class="dx__block" aria-labelledby="on-the-page">
       <SectionHeader
         id="on-the-page"
-        title="On the page"
+        title={`Where it sits on the ${page}`}
+        description={`Every section of the page in order. Choose one to see it on its own.`}
         href={fullPageHref}
         linkLabel="Open in the store viewer"
       />
-      <PageContext
-        shot={shot}
-        currentId={s.id}
-        storeLabel={s.store.display_name}
-        fullPageHref={fullPageHref}
-      />
+      <PageContext shot={shot} currentId={s.id} storeLabel={s.store.display_name} />
     </section>
 
     {more.length > 0 && (
       <section class="dx__block" aria-labelledby="more-like-this">
         <SectionHeader
           id="more-like-this"
-          title={`Similar ${s.type.name.toLowerCase()} sections`}
+          title={`More ${many} like this`}
           href={s.type.href}
-          linkLabel={`All ${s.type.name.toLowerCase()}`}
+          linkLabel={`All ${many}`}
         />
-        <div class="dx__more">
-          {more.map((m, i) => (
-            <CropCard section={m} tag="page" eager={i < 4} />
-          ))}
-        </div>
+        <SectionWall sections={more} label="page" />
       </section>
     )}
   </div>
@@ -197,7 +198,17 @@ const jsonLd = [
     }
   });
 
-  const plate = document.querySelector<HTMLElement>('[data-section-focus]');
+  // Long sections are cut on screen; without a cut there is nothing more to show.
+  document.querySelectorAll<HTMLElement>('.sf--long').forEach((sf) => {
+    const plate = sf.querySelector('.sf__plate');
+    if (plate && plate.scrollHeight <= plate.clientHeight + 1) sf.classList.add('is-open');
+  });
+  document.addEventListener('click', (event) => {
+    const rest = (event.target as HTMLElement).closest('[data-sf-rest]');
+    rest?.closest('.sf')?.classList.add('is-open');
+  });
+
+  const plate = document.querySelector<HTMLElement>('.sf__figure');
   if (plate) {
     let sx = 0;
     let sy = 0;
@@ -224,41 +235,39 @@ const jsonLd = [
 
 <style>
   .dx {
-    padding-top: var(--space-6);
-    padding-bottom: var(--section-y-app);
+    padding-block: var(--space-4) var(--section-y);
   }
   .dx :global(.dx__crumbs) {
-    margin-bottom: var(--space-5);
+    margin-bottom: var(--space-4);
   }
   .dx__block {
-    margin-top: var(--space-12);
-    padding-top: var(--space-8);
+    margin-top: var(--section-y);
+  }
+  .dx__check {
+    order: 4;
+    align-self: start;
+    max-width: 520px;
+    padding-top: var(--space-5);
     border-top: 1px solid var(--line);
   }
-  .dx__more {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-5);
+  .dx__check ul {
+    margin-top: var(--space-2);
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    line-height: 1.75;
   }
-  @media (min-width: 560px) {
-    .dx__more {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
+  .dx__check a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: var(--text-ui);
   }
   @media (min-width: 1024px) {
     .dx {
       padding-top: var(--space-8);
     }
     .dx :global(.dx__crumbs) {
-      margin-bottom: var(--space-6);
-    }
-    .dx__block {
-      margin-top: var(--space-16);
-      padding-top: var(--space-10);
-    }
-    .dx__more {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: var(--space-5);
+      margin-bottom: var(--space-5);
     }
   }
 </style>

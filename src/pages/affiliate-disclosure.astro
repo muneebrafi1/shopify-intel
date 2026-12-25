@@ -5,6 +5,7 @@ import AffiliateCta from '~/components/domain/AffiliateCta.astro';
 import DocShell from '~/components/static/DocShell.astro';
 import AsideCard from '~/components/static/AsideCard.astro';
 import { CONTACT, LEGAL_ENTITY, SITE_NAME } from '~/config/site';
+import { PRO_ENABLED } from '~/config/flags';
 import { LEGAL_UPDATED } from '~/components/static/content';
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
@@ -26,14 +27,14 @@ const jsonLd = [
       {
         '@type': 'ListItem',
         position: 2,
-        name: `Affiliate disclosure · ${SITE_NAME}`,
+        name: 'Affiliate disclosure',
         item: new URL('/affiliate-disclosure', site).href,
       },
     ],
   },
   {
     '@type': 'WebPage',
-    name: `Affiliate disclosure · ${SITE_NAME}`,
+    name: 'Affiliate disclosure',
     url: new URL('/affiliate-disclosure', site).href,
     description: `How ${SITE_NAME} earns money from affiliate links, how every one is labelled, and why partnerships never change what we detect or rank.`,
   },
@@ -48,24 +49,29 @@ const jsonLd = [
 >
   <DocShell
     title="Affiliate disclosure"
-    eyebrow="Trust"
     lede="Some links to apps and themes earn us a commission. Every one is labelled, and none of them changes our data."
     updated={LEGAL_UPDATED}
     toc={toc}
     current="/affiliate-disclosure"
   >
-    <Fragment slot="summary">
-      <ul>
-        <li>Affiliate links say “Affiliate link” right under the button.</li>
-        <li>
-          They pass through <code>/go/…</code>, which counts clicks per day and stores nothing about
-          you.
-        </li>
-        <li>
-          Detections, counts, rankings and comparisons are the same whether an app pays us or not.
-        </li>
-      </ul>
-    </Fragment>
+    <ul slot="summary">
+      <li>
+        <strong>Every one is labelled</strong> Affiliate links say “Affiliate link” right under the
+        button.
+      </li>
+      <li>
+        <strong>You pay the same</strong> The developer pays us a share. It is not added to your
+        price.
+      </li>
+      <li>
+        <strong>Our data doesn’t change</strong> Detections, counts, rankings and comparisons are
+        the same whether an app pays us or not.
+      </li>
+      <li>
+        <strong>We don’t track you</strong> The link passes through <code>/go/…</code>, which counts
+        clicks per day and stores nothing about you.
+      </li>
+    </ul>
 
     <h2 id="money">How we make money</h2>
     <p>
@@ -73,16 +79,18 @@ const jsonLd = [
       links to an app or a theme and then pay for it, the developer may pay us a share. The price
       you pay is the same. Commissions are paid to {LEGAL_ENTITY}, which runs {SITE_NAME}.
     </p>
-    <p>
-      Later we will add <a href="/pro">Pro</a>, a paid plan for designers and agencies. We don’t
-      sell data, and we don’t sell placements in our lists.
-    </p>
+    {PRO_ENABLED && (
+      <p>
+        There is also <a href="/pro">Pro</a>, a paid plan for designers and agencies.
+      </p>
+    )}
+    <p>We don’t sell data, and we don’t sell placements in our lists.</p>
 
     <h2 id="labels">Which links are affiliate</h2>
     <p>
       Affiliate links only appear on outbound buttons to an app listing, a theme page or a
       developer’s site. Each one carries the label right under it, and the link is marked{' '}
-      <code>rel="sponsored"</code> for search engines. Links without a partnership say so too.
+      <code>rel="sponsored"</code> for search engines. A button without that line earns us nothing.
     </p>
     <figure class="label-demo">
       <div class="label-demo__row" inert aria-hidden="true">
@@ -106,8 +114,8 @@ const jsonLd = [
         </div>
       </div>
       <figcaption>
-        Both buttons as they appear on app and theme pages. The line under each one says which kind
-        it is.
+        The two kinds of button on app and theme pages. Only the affiliate one has the line under
+        it.
       </figcaption>
     </figure>
 
@@ -139,7 +147,7 @@ const jsonLd = [
     <p>
       Many of the most-used apps, such as Klaviyo and Judge.me, have no affiliate program with us.
       They appear exactly as they would if they did: same counts, same rank, same screenshots, with
-      an ordinary link to their listing. If an app is on a store, we show it.
+      an ordinary link to their listing. If we see an app on a store, we show it.
     </p>
     <p>
       Partnerships change over time. The label next to each link is always the current truth for
@@ -149,14 +157,15 @@ const jsonLd = [
     <h2 id="questions">Questions</h2>
     <p>
       If something looks like it was influenced by a partnership, tell us at{' '}
-      <a href={`mailto:${CONTACT.hello}`}>{CONTACT.hello}</a>. The{' '}
-      <a href="/methodology">methodology</a> explains how every number is made.
+      <a href={`mailto:${CONTACT.hello}`}>{CONTACT.hello}</a>. The page{' '}
+      <a href="/methodology">how we check stores</a> explains how every number is made.
     </p>
 
     <Fragment slot="aside">
-      <AsideCard title="How numbers are made">
+      <AsideCard title="How the numbers are made">
         <p>
-          Detection, shares and dates, in plain words. <a href="/methodology">Methodology</a>
+          What we look at, what we can’t see and how fresh it is.{' '}
+          <a href="/methodology">How we check stores</a>
         </p>
       </AsideCard>
     </Fragment>
@@ -170,21 +179,15 @@ const jsonLd = [
   .label-demo__row {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 1px;
-    overflow: hidden;
-    padding: 1px;
-    border-radius: var(--radius-card);
-    background: var(--line);
-  }
-  .label-demo__cell {
-    padding: var(--space-5);
-    background: var(--surface-2);
+    gap: var(--space-5) var(--space-8);
+    padding-block: var(--space-5);
+    border-block: 1px solid var(--line);
   }
   .label-demo__kind {
     margin-bottom: var(--space-3);
-    color: var(--ink-3);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
+    color: var(--ink);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-strong);
   }
   .label-demo :global(.btn) {
     text-decoration: none;

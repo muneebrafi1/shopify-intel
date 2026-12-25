@@ -13,13 +13,14 @@
 import { displayThemeName } from '~/lib/format';
 
 export const STORE_SORTS = [
-  { value: 'best', label: 'Best' },
-  { value: 'rank', label: 'Tranco rank' },
+  { value: 'best', label: 'Our order' },
+  { value: 'rank', label: 'Most popular sites' },
   { value: 'apps', label: 'Most apps' },
-  { value: 'recent', label: 'Recently seen' },
-  { value: 'domain', label: 'Domain A–Z' },
+  { value: 'recent', label: 'Last checked' },
+  { value: 'domain', label: 'A to Z' },
 ] as const;
 export type StoreSort = (typeof STORE_SORTS)[number]['value'];
+export const DEFAULT_SORT: StoreSort = 'best';
 
 export const FILTER_KEYS = ['theme', 'app', 'category', 'currency', 'country', 'capture'] as const;
 export type FilterKey = (typeof FILTER_KEYS)[number];
@@ -67,7 +68,7 @@ export function parseStoreQuery(url: URL): StoreQuery {
   const q = clean(sp.get('q'), 100) ?? null;
   const scope: StoreScope = sp.get('scope') === 'all' ? 'all' : 'curated';
   const sortParam = sp.get('sort');
-  const sort = (STORE_SORTS.find((s) => s.value === sortParam)?.value ?? 'best') as StoreSort;
+  const sort = (STORE_SORTS.find((s) => s.value === sortParam)?.value ?? DEFAULT_SORT) as StoreSort;
   const v = sp.get('view');
   const viewParam: StoreView | null = v === 'grid' || v === 'index' ? v : null;
   const view: StoreView = scope === 'all' ? 'index' : (viewParam ?? defaultView(scope));
@@ -77,7 +78,7 @@ export function parseStoreQuery(url: URL): StoreQuery {
   return { filters, q, scope, sort, viewParam, view, cursor, p };
 }
 
-/** Build a /stores URL. Defaults (curated scope, rank sort, the scope's view) are omitted. */
+/** Build a /stores URL. Defaults (curated scope, our order, the scope's view) are omitted. */
 export function storesHref(
   filters: StoreQuery['filters'],
   opts: {
@@ -97,7 +98,7 @@ export function storesHref(
     const value = filters[key];
     if (value) sp.set(key, value);
   }
-  if (opts.sort && opts.sort !== 'rank') sp.set('sort', opts.sort);
+  if (opts.sort && opts.sort !== DEFAULT_SORT) sp.set('sort', opts.sort);
   if (scope === 'curated' && opts.view && opts.view !== defaultView(scope)) {
     sp.set('view', opts.view);
   }
@@ -136,3 +137,35 @@ export const themeName = (t: {
     label: t.label,
     isCustom: t.is_custom,
   });
+
+/**
+ * What we can say about a store's theme. known: we have a page and a price for it. named: only its
+ * name. custom: its own, either marked so by the scan or named after the store ("Graza" on Graza).
+ * none: we could not read it.
+ */
+export type ThemeKind = 'known' | 'named' | 'custom' | 'none';
+const letters = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+export function themeKind(store: {
+  domain: string;
+  display_name: string;
+  theme: Parameters<typeof themeName>[0];
+}): ThemeKind {
+  if (store.theme.theme) return 'known';
+  const name = themeName(store.theme);
+  if (name === 'Theme not detected') return 'none';
+  if (name === 'Custom theme') return 'custom';
+  const own = [store.display_name, store.domain.split('.')[0]!].map(letters);
+  return own.some((n) => n.length >= 4 && letters(name).includes(n)) ? 'custom' : 'named';
+}
+
+/** The theme for a swing tag from the theme info alone: null when we could not tell. */
+export const themeTag = (t: Parameters<typeof themeName>[0]): string | null => {
+  const name = themeName(t);
+  return name === 'Theme not detected' ? null : name;
+};
+
+/** The same for a whole store, which also spots a theme named after the store itself. */
+export const storeThemeTag = (store: Parameters<typeof themeKind>[0]): string | null => {
+  const kind = themeKind(store);
+  return kind === 'none' ? null : kind === 'custom' ? 'Custom theme' : themeName(store.theme);
+};

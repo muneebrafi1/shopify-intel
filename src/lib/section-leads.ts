@@ -19,6 +19,9 @@ export type SectionTypePreview = {
 const typePreviews = (catalog as { typePreviews: Record<string, SectionTypePreview> }).typePreviews;
 const hideIds = new Set((catalog as { hideSectionIds: number[] }).hideSectionIds);
 
+/** Below this many stores a section type page is noindex and stays out of the sitemaps. */
+export const MIN_TYPE_STORES = 5;
+
 export const SECTION_TYPE_PREVIEWS = typePreviews;
 export const HIDDEN_SECTION_IDS = hideIds;
 

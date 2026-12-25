@@ -1,0 +1,65 @@
+---
+/**
+ * What a store (or an industry) runs, as a row of swing tags that link to each theme and app.
+ * On phones the link reaches past the ticket, so it is 44px tall without a 44px yellow block.
+ */
+import Tag from '~/components/ui/Tag.astro';
+
+interface Props {
+  tags: { label: string; value: string; href?: string | undefined; title?: string | undefined }[];
+  class?: string;
+}
+const { tags, class: className } = Astro.props;
+---
+
+<ul class:list={['stags', className]}>
+  {tags.map((t) => {
+    const El = t.href ? 'a' : 'span';
+    return (
+      <li>
+        <El class="stags__link" href={t.href} title={t.title}>
+          <Tag label={t.label}>{t.value}</Tag>
+        </El>
+      </li>
+    );
+  })}
+  <slot />
+</ul>
+
+<style>
+  .stags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .stags > :global(li) {
+    display: flex;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .stags__link {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    min-width: 0;
+  }
+  a.stags__link:hover :global(.tag) {
+    --tag-bg: var(--accent-hover);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  @media (max-width: 1023px) {
+    .stags {
+      gap: 0 var(--space-2);
+    }
+    .stags__link {
+      min-height: 44px;
+    }
+    .stags :global(.tag) {
+      --tag-h: 32px;
+      --tag-cut: 8px;
+      font-size: var(--text-ui);
+    }
+  }
+</style>

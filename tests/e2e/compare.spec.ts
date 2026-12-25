@@ -1,28 +1,33 @@
-import { expect, test } from '@playwright/test';
-import { expectHealthyPage, prepare } from './helpers';
+import { expect, test, type Page } from '@playwright/test';
+import { expectHealthyPage, expectNoHorizontalOverflow, prepare } from './helpers';
 
 /**
  * Comparisons and alternatives. Runs at 390px and 1440px (see playwright.config.ts).
  * Only curated popular pairs have a /compare page (owner decision); every other pair is a 404.
- * Curated pairs used here: judgeme-vs-loox (apps, sections on both), judgeme-vs-yotpo (a Built
- * for Shopify yes/no row), dawn-vs-horizon (themes, curated stores on both), helpdesk-vs-zendesk
- * (apps without a visible section). judgeme-vs-klaviyo is two valid apps but not curated.
+ * Curated pairs used here: judgeme-vs-yotpo (apps with sections on both), dawn-vs-prestige (a free
+ * and a paid theme), dawn-vs-horizon (themes by one maker), helpdesk-vs-zendesk (nothing on the
+ * page to show, one side without a price), attentive-vs-klaviyo (most stores of one run the other),
+ * recharge-vs-route (two different jobs). judgeme-vs-loox is two valid apps but not curated.
  */
 
 const ROUTES = [
   '/compare',
   '/compare?kind=theme',
-  '/compare/judgeme-vs-loox',
-  '/compare/dawn-vs-horizon',
-  '/compare/helpdesk-vs-zendesk',
+  '/compare?group=apps-reviews',
   '/compare/judgeme-vs-yotpo',
+  '/compare/dawn-vs-prestige',
+  '/compare/helpdesk-vs-zendesk',
+  '/compare/attentive-vs-klaviyo',
   '/compare/dawn-vs-horizon?page=product&device=mobile',
   '/alternatives',
   '/alternatives?kind=app',
   '/alternatives?q=klav',
   '/alternatives/klaviyo',
+  '/alternatives/recharge',
   '/alternatives/prestige',
 ];
+
+const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 768;
 
 test.describe('compare and alternatives pages are healthy', () => {
   for (const path of ROUTES) {
@@ -30,234 +35,278 @@ test.describe('compare and alternatives pages are healthy', () => {
       await expectHealthyPage(page, path);
     });
   }
+
+  test('both sides stay readable at 360px', async ({ page }) => {
+    await prepare(page);
+    await page.setViewportSize({ width: 360, height: 740 });
+    for (const path of [
+      '/compare/judgeme-vs-yotpo',
+      '/compare/dawn-vs-prestige',
+      '/compare/free-shipping-bar-vs-wholesale-gorilla',
+    ]) {
+      await page.goto(path);
+      await expectNoHorizontalOverflow(page);
+      const row = page.locator('#differences tbody tr').first();
+      const [a, b] = [row.locator('td').nth(0), row.locator('td').nth(1)];
+      const [boxA, boxB] = [await a.boundingBox(), await b.boundingBox()];
+      expect(boxA!.width, path).toBeGreaterThan(140);
+      expect(boxB!.width, path).toBeGreaterThan(140);
+      expect(Math.abs(boxA!.y - boxB!.y), 'values sit next to each other').toBeLessThan(2);
+    }
+  });
 });
 
 test.describe('compare routing', () => {
   test('a reversed curated pair 301s to the canonical order', async ({ request }) => {
-    const res = await request.get('/compare/loox-vs-judgeme', { maxRedirects: 0 });
+    const res = await request.get('/compare/yotpo-vs-judgeme', { maxRedirects: 0 });
     expect(res.status()).toBe(301);
     expect(new URL(res.headers()['location'] ?? '', 'http://x').pathname).toBe(
-      '/compare/judgeme-vs-loox',
+      '/compare/judgeme-vs-yotpo',
     );
   });
 
-  test('a valid pair that is not curated is a 404', async ({ page, request }) => {
-    await expectHealthyPage(page, '/compare/judgeme-vs-klaviyo', { status: 404 });
-    // The direct URL explains itself like the picker does, with links to both apps.
+  test('a valid pair that is not curated is a 404 that still helps', async ({ page, request }) => {
+    await expectHealthyPage(page, '/compare/judgeme-vs-loox', { status: 404 });
     await expect(page.getByText(/no comparison page for/i)).toBeVisible();
-    await expect(page.locator('main a[href="/apps/klaviyo"]').first()).toBeVisible();
+    await expect(page.locator('main a[href="/apps/loox"]').first()).toBeVisible();
     // Reversed, it is still a 404 (no redirect to a page that doesn't exist).
-    const res = await request.get('/compare/klaviyo-vs-judgeme', { maxRedirects: 0 });
+    const res = await request.get('/compare/loox-vs-judgeme', { maxRedirects: 0 });
     expect(res.status()).toBe(404);
   });
 
-  test('an unknown pair is a 404', async ({ page }) => {
+  test('unknown, mixed and identical pairs are 404s', async ({ page, request }) => {
     await expectHealthyPage(page, '/compare/judgeme-vs-not-an-app', { status: 404 });
+    for (const path of ['/compare/dawn-vs-klaviyo', '/compare/loox-vs-loox'])
+      expect((await request.get(path, { maxRedirects: 0 })).status(), path).toBe(404);
   });
+});
 
-  test('an app and a theme together is a 404', async ({ page }) => {
-    const res = await page.goto('/compare/dawn-vs-klaviyo');
-    expect(res?.status()).toBe(404);
-  });
-
-  test('the same app twice is a 404', async ({ page }) => {
-    const res = await page.goto('/compare/loox-vs-loox');
-    expect(res?.status()).toBe(404);
-  });
-
-  test('the picker redirects a curated pair to its page without JS', async ({ browser }) => {
+test.describe('the picker', () => {
+  test('works without JS, with names or the start of one', async ({ browser }) => {
     const context = await browser.newContext({ javaScriptEnabled: false });
     const page = await context.newPage();
-    await page.goto('/compare?a=loox&b=judgeme');
-    await expect(page).toHaveURL(/\/compare\/judgeme-vs-loox$/);
+    await page.goto('/compare');
+    await page.locator('#picker-a').fill('yotpo');
+    await page.locator('#picker-b').fill('Judge.me');
+    await page.getByRole('button', { name: 'Compare', exact: true }).click();
+    await expect(page).toHaveURL(/\/compare\/judgeme-vs-yotpo$/);
     await expect(page.locator('h1')).toContainText('Judge.me');
     await context.close();
   });
 
-  test('the picker says plainly when a pair has no comparison page', async ({ page }) => {
+  test('a pair without a page gets the facts we hold on both', async ({ page }) => {
     await expectHealthyPage(page, '/compare?a=judgeme&b=klaviyo', { status: 404 });
     const answer = page.getByRole('status');
     await expect(answer).toContainText('There’s no comparison page for Judge.me and Klaviyo');
-    await expect(answer).not.toContainText(/couldn.t find/i);
-    // Both individual pages are offered, plus comparisons that do exist.
-    await expect(answer.locator('a[href="/apps/judgeme"]')).toBeVisible();
-    await expect(answer.locator('a[href="/apps/klaviyo"]')).toBeVisible();
-    await expect(answer.locator('a[href="/compare/judgeme-vs-loox"]')).toBeVisible();
+    await expect(answer.getByRole('table')).toContainText('$15 a month');
+    for (const href of ['/apps/judgeme', '/apps/klaviyo', '/alternatives/judgeme'])
+      await expect(answer.locator(`a[href="${href}"]`)).toBeVisible();
+    await expect(answer.locator('a[href="/compare/judgeme-vs-yotpo"]')).toBeVisible();
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
   });
 
-  test('the picker explains a mixed pick', async ({ page }) => {
+  test('explains a mixed pick and a name it does not know', async ({ page }) => {
     await prepare(page);
-    const res = await page.goto('/compare?a=klaviyo&b=dawn');
-    expect(res?.status()).toBe(400);
+    const mixed = await page.goto('/compare?a=klaviyo&b=dawn');
+    expect(mixed?.status()).toBe(400);
     await expect(page.getByRole('alert')).toContainText('two apps or two themes');
+    await page.goto('/compare?a=klaviyo&b=Not+A+Thing');
+    await expect(page.getByRole('alert')).toContainText('Not A Thing');
   });
 
-  test('picking a theme greys out apps in the other select', async ({ page }) => {
-    await prepare(page);
-    await page.goto('/compare');
-    await expect(page.locator('form[data-picker][data-ready]')).toHaveCount(1);
-    await page.locator('#picker-a').selectOption('dawn');
-    await expect(page.locator('#picker-b option[value="klaviyo"]')).toBeDisabled();
-    await expect(page.locator('#picker-b option[value="horizon"]')).toBeEnabled();
-    await page.locator('#picker-b').selectOption('horizon');
-    await page.getByRole('button', { name: 'Compare' }).click();
-    await expect(page).toHaveURL(/\/compare\/dawn-vs-horizon$/);
-  });
-
-  test('the searchable picker filters, lists curated partners first and submits', async ({
-    page,
-  }) => {
+  test('suggests what each one has been compared with', async ({ page }) => {
     await prepare(page);
     await page.goto('/compare');
     await expect(page.locator('form[data-picker][data-ready]')).toHaveCount(1);
     const first = page.getByRole('combobox', { name: 'Compare' });
     await first.fill('judge');
     const list = page.getByRole('listbox', { name: 'Compare' });
-    await expect(list.getByRole('option', { name: /Judge\.me/ })).toBeVisible();
+    await expect(list.getByRole('option').first()).toContainText('Judge.me');
     await expect(list.getByRole('option', { name: /Klaviyo/ })).toHaveCount(0);
     await first.press('Enter');
-    await expect(page.locator('#picker-a')).toHaveValue('judgeme');
-    // Focus moves on to the other side, which lists Judge.me's curated partners first.
+    await expect(first).toHaveValue('Judge.me');
+    // Focus moves on, and the other side starts with the ones Judge.me has a page with.
     const second = page.getByRole('combobox', { name: 'With' });
     await expect(second).toBeFocused();
     const partners = page.getByRole('listbox', { name: 'With' });
     await expect(partners).toContainText('Compared with Judge.me');
-    await expect(partners.getByRole('option').first()).toContainText(/Loox|Yotpo/);
-    // Themes are not offered next to an app.
-    await expect(partners.getByRole('option', { name: /Dawn/ })).toHaveCount(0);
-    await second.fill('loox');
+    await expect(partners.getByRole('option', { name: /Yotpo Reviews/ })).toBeVisible();
+    await second.fill('dawn');
+    await expect(partners.getByRole('option')).toHaveCount(0);
+    await second.fill('yotpo');
     await second.press('Enter');
-    await expect(page.locator('#picker-b')).toHaveValue('loox');
-    await page.getByRole('button', { name: 'Compare' }).click();
-    await expect(page).toHaveURL(/\/compare\/judgeme-vs-loox$/);
+    await page.getByRole('button', { name: 'Compare', exact: true }).click();
+    await expect(page).toHaveURL(/\/compare\/judgeme-vs-yotpo$/);
   });
 
-  test('every pair on the index has a page', async ({ page, request }) => {
+  test('links straight to the comparisons of the one you picked', async ({ page }) => {
     await prepare(page);
     await page.goto('/compare');
+    await expect(page.locator('form[data-picker][data-ready]')).toHaveCount(1);
+    await page.locator('#picker-a').fill('Dawn');
+    const next = page.locator('[data-picker-next]');
+    await expect(next.locator('a[href="/compare/dawn-vs-prestige"]')).toBeVisible();
+    await page.locator('#picker-a').fill('Loox');
+    await expect(next.locator('a[href="/alternatives/loox"]')).toBeVisible();
+  });
+});
+
+test.describe('the compare index', () => {
+  test('asks questions, and every one has a page', async ({ page, request }) => {
+    await prepare(page);
+    await page.goto('/compare');
+    await expect(page.getByText('Which reviews app should I use?')).toBeAttached();
+    await expect(page.getByRole('link', { name: /Prestige worth \$400/ }).first()).toBeAttached();
     const hrefs = await page
-      .locator('.pcard a[href^="/compare/"]')
-      .evaluateAll((els) => els.map((el) => el.getAttribute('href')!));
-    expect(hrefs.length).toBeGreaterThan(10);
+      .locator('main ul a[href^="/compare/"]')
+      .evaluateAll((els) => [...new Set(els.map((el) => el.getAttribute('href')!))]);
+    expect(hrefs.length).toBeGreaterThan(20);
     for (const href of hrefs.slice(0, 12)) {
       const res = await request.get(href, { maxRedirects: 0 });
       expect(res.status(), href).toBe(200);
     }
   });
+
+  test('phones start with three jobs open, wide screens with all of them', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/compare');
+    const jobs = page.locator('[data-job]');
+    const total = await jobs.count();
+    expect(total).toBeGreaterThan(10);
+    await expect(page.locator('[data-job][open]')).toHaveCount(isPhone(page) ? 3 : total);
+  });
 });
 
-test.describe('compare page behaviour', () => {
-  test('the fact matrix shows ticks and dashes, never a winner', async ({ page }) => {
+test.describe('a comparison', () => {
+  test('answers first: when to pick which, with the numbers', async ({ page }) => {
     await prepare(page);
     await page.goto('/compare/judgeme-vs-yotpo');
-    const table = page.locator('.fm__table');
-    await expect(table.locator('.fm__cell--yes').first()).toBeVisible();
-    await expect(table.locator('.fm__cell--no').first()).toBeVisible();
-    // Built for Shopify: Judge.me yes, Yotpo no.
-    const bfs = table.locator('tr', { has: page.locator('th', { hasText: 'Built for Shopify' }) });
-    await expect(bfs.locator('td').nth(0)).toHaveClass(/fm__cell--yes/);
-    await expect(bfs.locator('td').nth(1)).toHaveClass(/fm__cell--no/);
-    await expect(bfs.locator('td').nth(0)).toContainText('Yes');
-    await expect(table.locator('[class*="winner"]')).toHaveCount(0);
-    // Every row explains itself in one line.
-    await expect(bfs.locator('.fm__help')).toBeVisible();
+    const verdict = page.locator('#verdict');
+    await expect(verdict.getByRole('heading', { name: 'Pick Judge.me if you want' })).toBeVisible();
+    await expect(
+      verdict.getByRole('heading', { name: 'Pick Yotpo Reviews if you want' }),
+    ).toBeVisible();
+    await expect(verdict).toContainText('The better rating', { ignoreCase: true });
+    await expect(verdict).toContainText(/from 50,275 reviews/);
+    // The verdict comes before every table and picture.
+    const top = await verdict.evaluate((el) => el.getBoundingClientRect().top + scrollY);
+    const table = await page
+      .locator('#differences')
+      .evaluate((el) => el.getBoundingClientRect().top + scrollY);
+    expect(top).toBeLessThan(table);
+    expect(top).toBeLessThan(700);
   });
 
-  test('the stage switches device in place and keeps the URL shareable', async ({ page }) => {
+  test('says when stores run both, and when the two do different jobs', async ({ page }) => {
     await prepare(page);
-    await page.goto('/compare/dawn-vs-horizon');
-    const stage = page.locator('#stage');
-    await expect(stage.locator('[data-stage-frame="home:desktop"]')).toBeVisible();
-    // Sections are pinned on the captures.
-    await expect(
-      stage.locator('[data-stage-frame="home:desktop"] .seen__region').first(),
-    ).toBeAttached();
-    const tabs = stage.getByRole('navigation', { name: 'Page type' });
+    await page.goto('/compare/attentive-vs-klaviyo');
+    await expect(page.locator('[data-shape="together"]')).toContainText('may not have to choose');
+    await expect(page.getByText('Nothing we counted puts Attentive ahead')).toBeVisible();
+    await page.goto('/compare/recharge-vs-route');
+    await expect(page.locator('[data-shape="jobs"]')).toContainText('Order tracking');
+  });
+
+  test('lists only rows that differ, and names the better side in words', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/compare/judgeme-vs-yotpo');
+    const rows = page.locator('#differences tbody tr');
+    expect(await rows.count()).toBeGreaterThan(3);
+    for (const row of await rows.all()) {
+      const [a, b] = await row.locator('.pt__value').allTextContents();
+      expect(a?.trim()).not.toBe(b?.trim());
+      expect(await row.locator('.pt__best').count()).toBeLessThanOrEqual(1);
+    }
+    const rating = rows.filter({ hasText: 'App Store rating' });
+    await expect(rating.locator('td').first()).toContainText('Higher');
+    // The same price on both is said once, below, not as a row.
+    await expect(rows.filter({ hasText: 'Cheapest paid plan' })).toHaveCount(0);
+    await expect(page.locator('#differences')).toContainText('start at $15 a month');
+  });
+
+  test('a theme pair opens on the same page of a store on each', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/compare/dawn-vs-prestige');
+    const stage = page.locator('[data-stage]');
+    const home = stage.locator('[data-stage-frame="home"]');
+    await expect(home.locator('img')).toHaveCount(2);
+    const boxes = await Promise.all([0, 1].map((i) => home.locator('.pic').nth(i).boundingBox()));
+    expect(Math.abs(boxes[0]!.y - boxes[1]!.y), 'side by side at every width').toBeLessThan(2);
+    expect(boxes[0]!.y).toBeLessThan(500);
     await stage
-      .getByRole('group', { name: 'Device' })
-      .getByRole('link', { name: 'Mobile' })
+      .getByRole('navigation', { name: 'Page' })
+      .getByRole('link', { name: 'Product', exact: true })
       .click();
-    await expect(stage.locator('[data-stage-frame="home:mobile"]')).toBeVisible();
-    await expect(stage.locator('[data-stage-frame="home:desktop"]')).toBeHidden();
-    await expect(page).toHaveURL(/page=home&device=mobile/);
-    await tabs.getByRole('link', { name: 'Product', exact: true }).click();
-    await expect(stage.locator('[data-stage-frame="product:mobile"]')).toBeVisible();
-    await expect(tabs.getByRole('link', { name: 'Product', exact: true })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
-    await expect(tabs.getByRole('link', { name: 'Home', exact: true })).not.toHaveAttribute(
-      'aria-current',
-      /.*/,
-    );
+    await expect(stage.locator('[data-stage-frame="product"]')).toBeVisible();
+    await expect(home).toBeHidden();
+    await expect(page).toHaveURL(/page=product/);
+    if (isPhone(page)) return;
+    await stage.getByRole('group', { name: 'Device' }).getByRole('link', { name: 'Phone' }).click();
+    await expect(stage).toHaveAttribute('data-device', 'mobile');
+    await expect(page).toHaveURL(/page=product&device=mobile/);
   });
 
   test('the stage view comes from the query string', async ({ page }) => {
     await prepare(page);
     await page.goto('/compare/dawn-vs-horizon?page=product&device=mobile');
-    await expect(page.locator('[data-stage-frame="product:mobile"]')).toBeVisible();
+    await expect(page.locator('[data-stage-frame="product"]')).toBeVisible();
+    await expect(page.locator('[data-stage]')).toHaveAttribute('data-device', 'mobile');
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
       'href',
       /\/compare\/dawn-vs-horizon$/,
     );
   });
 
-  test('app captures carry a pinned section tag', async ({ page }) => {
-    await prepare(page);
-    await page.goto('/compare/judgeme-vs-loox');
-    const frame = page.locator('#stage [data-stage-frame]:not([hidden])');
-    await expect(frame.locator('.seen__tag--crop').first()).toContainText('Judge.me');
-    await expect(frame.locator('.seen__tag--crop').nth(1)).toContainText('Loox');
-  });
-
-  test('the compact bar appears once both products scroll away', async ({ page }) => {
-    await prepare(page);
-    await page.goto('/compare/judgeme-vs-loox');
-    const bar = page.locator('[data-cbar]');
-    await expect(bar).not.toHaveClass(/is-shown/);
-    await page.locator('#facts').scrollIntoViewIfNeeded();
-    await expect(bar).toHaveClass(/is-shown/);
-    const box = await bar.boundingBox();
-    expect(box?.height ?? 0).toBeLessThanOrEqual(52);
-  });
-
   test('on a phone the plans show one side at a time', async ({ page }) => {
-    test.skip((page.viewportSize()?.width ?? 0) >= 768, 'side by side on wide screens');
+    test.skip(!isPhone(page), 'side by side on wide screens');
     await prepare(page);
-    await page.goto('/compare/judgeme-vs-loox');
+    await page.goto('/compare/judgeme-vs-yotpo');
     const plans = page.locator('#pricing');
     await expect(plans.locator('.dip__side--a')).toBeVisible();
     await expect(plans.locator('.dip__side--b')).toBeHidden();
-    await plans.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Loox' }).click();
+    await plans.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Yotpo' }).click();
     await expect(plans.locator('.dip__side--b')).toBeVisible();
     await expect(plans.locator('.dip__side--a')).toBeHidden();
   });
 
-  test('both items are in the JSON-LD item list', async ({ page }) => {
+  test('the title names the pair, and both are in the JSON-LD', async ({ page }) => {
     await prepare(page);
-    await page.goto('/compare/judgeme-vs-loox');
-    const ld = await page.locator('script[type="application/ld+json"]').allTextContents();
-    const list = ld.map((t) => JSON.parse(t)).find((x) => x['@type'] === 'ItemList');
+    await page.goto('/compare/judgeme-vs-yotpo');
+    await expect(page).toHaveTitle(/^Judge\.me vs Yotpo Reviews: price, ratings and real stores/);
+    const ld = (await page.locator('script[type="application/ld+json"]').allTextContents()).map(
+      (t) => JSON.parse(t),
+    );
+    const list = ld.find((x) => x['@type'] === 'ItemList');
     expect(list.itemListElement.map((i: { item: { name: string } }) => i.item.name)).toEqual([
       expect.stringContaining('Judge.me'),
-      expect.stringContaining('Loox'),
+      expect.stringContaining('Yotpo'),
     ]);
-    expect(ld.map((t) => JSON.parse(t)['@type'])).toContain('BreadcrumbList');
+    expect(ld.map((x) => x['@type'])).toContain('BreadcrumbList');
   });
 });
 
 test.describe('alternatives', () => {
-  test('Klaviyo lists Mailchimp or Omnisend, with a compare link to the canonical pair', async ({
-    page,
-  }) => {
+  test('starts with picks per reason, then the closest options', async ({ page }) => {
     await prepare(page);
     await page.goto('/alternatives/klaviyo');
-    await expect(page.locator('h1')).toContainText('Klaviyo');
-    const names = page.locator('.alt__name');
-    await expect(names.filter({ hasText: /Mailchimp|Omnisend/ }).first()).toBeVisible();
-    await expect(page.locator('a[href="/compare/klaviyo-vs-mailchimp"]').first()).toBeVisible();
+    await expect(page.locator('h1')).toHaveText('Klaviyo alternatives');
+    const why = page.getByRole('region', { name: 'Pick by reason' });
+    await expect(why.getByRole('heading', { name: 'To pay less' })).toBeVisible();
+    await expect(why).toContainText('Klaviyo starts at $15 a month after its free plan.');
+    // The closest group holds only apps filed under the same App Store category.
+    const closest = page.locator('#options .alt__name');
+    await expect(closest.filter({ hasText: 'Attentive' })).toBeVisible();
+    await expect(closest.filter({ hasText: 'Mailchimp' })).toBeVisible();
+    await expect(closest.filter({ hasText: 'Alia' })).toHaveCount(0);
+    await expect(page.locator('#related .alt__name').filter({ hasText: 'Alia' })).toBeVisible();
     await expect(page.getByText('not a judgement of quality')).toBeVisible();
+  });
+
+  test('says when the original has no free plan', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/alternatives/recharge');
+    const why = page.getByRole('region', { name: 'Pick by reason' });
+    await expect(why).toContainText('Recharge has no free plan.');
+    await expect(why.getByRole('link', { name: /Appstle/ }).first()).toBeVisible();
   });
 
   test('"Compare" only links curated pairs; others link the app page', async ({
@@ -268,13 +317,12 @@ test.describe('alternatives', () => {
     await page.goto('/alternatives/klaviyo');
     // Omnisend is an alternative but Klaviyo vs Omnisend is not a curated comparison.
     await expect(page.locator('a[href="/compare/klaviyo-vs-omnisend"]')).toHaveCount(0);
-    const omnisend = page.locator('.alt', {
-      has: page.locator('.alt__name', { hasText: 'Omnisend' }),
-    });
-    await expect(omnisend.locator('.alt__action a[href="/apps/omnisend"]')).toBeVisible();
-    // Every compare link on the page resolves to a real comparison.
+    const row = (name: string) =>
+      page.locator('.alt', { has: page.locator('.alt__name', { hasText: name }) });
+    await expect(row('Omnisend').locator('.alt__go')).toHaveAttribute('href', '/apps/omnisend');
+    await expect(row('Attentive').locator('.alt__go')).toHaveText('Compare with Klaviyo');
     const hrefs = await page
-      .locator('a[href^="/compare/"]')
+      .locator('main a[href^="/compare/"]')
       .evaluateAll((els) => [...new Set(els.map((el) => el.getAttribute('href')!))]);
     expect(hrefs.length).toBeGreaterThan(0);
     for (const href of hrefs) {
@@ -294,11 +342,15 @@ test.describe('alternatives', () => {
     await expect(page.locator('#alti-apps')).toHaveCount(0);
   });
 
-  test('the index searches by name', async ({ page }) => {
+  test('a full name goes straight to its page, part of one lists the matches', async ({ page }) => {
     await prepare(page);
+    await page.goto('/alternatives');
+    await page.getByLabel('App or theme').fill('Klaviyo');
+    await page.getByRole('button', { name: 'Find alternatives' }).click();
+    await expect(page).toHaveURL(/\/alternatives\/klaviyo$/);
     await page.goto('/alternatives?q=klav');
-    await expect(page.locator('a[href="/alternatives/klaviyo"]')).toBeVisible();
-    await expect(page.locator('a[href="/alternatives/judgeme"]')).toHaveCount(0);
-    await expect(page.locator('a[href="/alternatives/dawn"]')).toHaveCount(0);
+    await expect(page.locator('main a[href="/alternatives/klaviyo"]')).toBeVisible();
+    await expect(page.locator('main a[href="/alternatives/judgeme"]')).toHaveCount(0);
+    await expect(page.locator('main a[href="/alternatives/dawn"]')).toHaveCount(0);
   });
 });

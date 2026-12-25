@@ -4,20 +4,18 @@
  * `npm run budget:queries` checks the pages).
  */
 import { api } from '~/server/api';
-import type { AppListItem, SectionCard } from '~/server/api/v1/types';
+import type { AppCategory, AppListItem, SectionCard } from '~/server/api/v1/types';
 import type { Device } from '~/lib/taxonomy';
+import { boardSlugs } from './jobs';
 
-/** Every tracked app by slug (usage, rating, icon), in at most two list calls of 100. */
-export async function allApps(): Promise<Map<string, AppListItem>> {
-  const out = new Map<string, AppListItem>();
-  let cursor: string | undefined;
-  for (let i = 0; i < 5; i++) {
-    const r = await api.listApps({ sort: 'usage', limit: 100, cursor });
-    for (const a of r.data.items) out.set(a.slug, a);
-    cursor = r.meta.pagination?.next_cursor ?? undefined;
-    if (!cursor) break;
-  }
-  return out;
+/** The leaders of every job with their price, rating and use, in one list call. */
+export async function boardApps(
+  categories: readonly AppCategory[],
+): Promise<Map<string, AppListItem>> {
+  const slugs = boardSlugs(categories);
+  if (slugs.length === 0) return new Map();
+  const r = await api.listApps({ slugs, limit: 100, facets: false });
+  return new Map(r.data.items.map((a) => [a.slug, a]));
 }
 
 /**

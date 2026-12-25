@@ -26,12 +26,22 @@ import { openNodeDb } from '../../src/server/db/node-sqlite.ts';
 import { createNotifier } from '../../src/server/notify.ts';
 import { loadDataInfo } from '../../src/server/api/v1/context.ts';
 import { APP_CATEGORY_SURFACES } from '../../src/lib/taxonomy.ts';
+import { boardSlugs } from '../../src/components/apps/jobs.ts';
 import {
   buildCoreSitemap,
   buildSectionsSitemap,
   buildSitemapIndex,
 } from '../../src/server/repo/sitemap.ts';
+import { GUIDE_CALLS } from '../../src/components/guides/inputs.ts';
+import { STATIC_CALLS } from '../../src/components/static/live.ts';
 import galleryManifest from '../../data/curation/home-gallery.json' with { type: 'json' };
+import * as home from '../../src/components/home/picks.ts';
+import {
+  INDUSTRY_LEADS,
+  INDUSTRY_PAGE,
+  SIMILAR_POOL,
+  stackInput,
+} from '../../src/components/stores/inputs.ts';
 
 const { values } = parseArgs({
   options: {
@@ -146,6 +156,7 @@ await put('listTeardowns', {});
 await put('listAppCategories', {});
 await put('listAlternatives', {});
 await put('listSectionTypes', {});
+await put('listSectionTypes', { examples: 10 });
 await put('listComparisons', { limit: 200 });
 await put('listComparisons', { kind: 'app', limit: 200 });
 await put('listComparisons', { kind: 'theme', limit: 200 });
@@ -153,6 +164,8 @@ await put('listThemes', { limit: 5 });
 await put('listThemes', { limit: 1 });
 await put('listThemes', { sort: 'usage', limit: 48 });
 await put('listThemes', { limit: 100, sort: 'usage' });
+// /themes and /theme-finder: every theme with its examples, apps and published features.
+await put('listThemes', { evidence: true, limit: 100, facets: false });
 await put('listApps', { limit: 24 });
 await put('listApps', { sort: 'usage', limit: 24 });
 await put('listApps', { sort: 'usage', limit: 60 });
@@ -177,6 +190,18 @@ await put('listStores', {
 });
 await put('listSections', { type: 'header', page_type: 'home', limit: 40, facets: false });
 await walk('listSections', { sort: 'mixed', limit: 24 });
+// Home page: the same inputs src/pages/index.astro builds from data/curation/home-picks.json.
+await put('listStores', home.storesInput);
+for (const pick of home.SECTIONS) await put('listSections', home.sectionInput(pick));
+const allPairs = (await api.listComparisons({ limit: 200 })).data.items;
+await put('listApps', home.compareAppsInput(home.pickPairs(allPairs)));
+// Guides: the exact inputs the pages under src/pages/guides use.
+for (const [method, input] of GUIDE_CALLS) await put(method, input);
+// /stores and the industry pages: the store pictured for each industry, and all side by side.
+await put('listStores', INDUSTRY_LEADS);
+await put('listIndustryStacks', {});
+// About and the developers page.
+for (const [method, input] of STATIC_CALLS) await put(method, input);
 progress('indexes done');
 
 // ---- Stores --------------------------------------------------------------------------
@@ -186,7 +211,9 @@ const stores = cap(
   ),
 );
 for (const [i, s] of stores.entries()) {
-  await put('getStore', { domain: s.domain });
+  const detail = (await put('getStore', { domain: s.domain }))?.data as
+    Parameters<typeof stackInput>[0] | undefined;
+  if (detail) await put('listApps', stackInput(detail));
   if ((i + 1) % 100 === 0) progress(`stores ${i + 1}/${stores.length}`);
 }
 progress(`stores ${stores.length}`);
@@ -198,6 +225,10 @@ const categories = cap(
 );
 for (const c of categories) {
   await put('getInsights', { category: c.slug });
+  await put('listStores', home.industryStoresInput(c.slug));
+  await put('listThemes', { category: c.slug, limit: 100, facets: false });
+  await walk('listStores', { ...INDUSTRY_PAGE, category: c.slug });
+  await put('listStores', { ...SIMILAR_POOL, category: c.slug });
   await walk('listStores', { scope: 'curated', category: c.slug, limit: 48 });
   await walk('listStores', { scope: 'curated', category: c.slug, sort: 'best', limit: 48 });
 }
@@ -218,12 +249,17 @@ const catSlugs = [
     ),
   ),
 ];
+// The job board on /apps and /apps/categories: the leaders of every job, in one call.
+const jobs = await api.listAppCategories({});
+await put('listApps', { slugs: boardSlugs(jobs.data.items), limit: 100, facets: false });
 for (const c of catSlugs) {
+  await put('getAppCategory', { slug: c });
   await put('listApps', { category: c, sort: 'usage', limit: 100 });
   await walk('listApps', { category: c, limit: 24 });
 }
 for (const [i, a] of apps.entries()) {
   await put('getApp', { slug: a.slug, stores_limit: 24 });
+  await put('getAppUsage', { slug: a.slug });
   await put('getAlternatives', { slug: a.slug });
   await put('getAlternatives', { slug: a.slug, kind: 'app' });
   await put('listStores', { app: a.slug, captured: true, limit: 12, facets: false });
@@ -268,6 +304,7 @@ const themes = cap(
   await db.all<{ slug: string }>("SELECT slug FROM themes WHERE status = 'active' ORDER BY slug"),
 );
 for (const t of themes) {
+  await put('listStores', { ...SIMILAR_POOL, theme: t.slug });
   await put('getTheme', { slug: t.slug, stores_limit: 0 });
   await put('getAlternatives', { slug: t.slug });
   await put('getAlternatives', { slug: t.slug, kind: 'theme' });
@@ -325,6 +362,7 @@ const types = cap(
   ),
 );
 for (const t of types) {
+  await put('getSectionType', { type: t.slug });
   await walk('listSections', { type: t.slug, sort: 'mixed', limit: 24 });
   await put('listSections', { type: t.slug, sort: 'mixed', limit: 60 });
   await walk('listSections', { type: t.slug, sort: 'mixed', device: 'mobile', limit: 24 });

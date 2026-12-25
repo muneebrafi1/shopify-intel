@@ -2,8 +2,8 @@
  * Small, pure helpers shared by the apps pages (index, categories, detail). Formatting lives in
  * `~/lib/format`; this file only adds apps-specific wording and URL building.
  */
-import type { AppPlan, AppPricing, SectionCard, UsageStat } from '~/server/api/v1/types';
-import { formatDate, formatPrice } from '~/lib/format';
+import type { SectionCard } from '~/server/api/v1/types';
+import { formatDate } from '~/lib/format';
 
 /**
  * Rank label: 2 → "#2". Ranks come from the API (`usage.rank`, `category_rank`), which uses
@@ -12,47 +12,11 @@ import { formatDate, formatPrice } from '~/lib/format';
 export const rankLabel = (n: number | null | undefined) =>
   typeof n === 'number' && n > 0 ? `#${n}` : '—';
 
-/** Share 0..1 → "23.8%" (one decimal, "<0.1%" for tiny shares). */
-export function sharePct(share: number): string {
+/** Share 0..1 as a short label: "58%", "8.8%", "<0.1%". */
+export function pctShort(share: number): string {
   const pct = share * 100;
   if (pct > 0 && pct < 0.1) return '<0.1%';
-  return `${pct.toFixed(1)}%`;
-}
-
-/**
- * Compact "price from" for dense rows: "Free · $15/mo", "$149/mo", "Free", or null when the
- * listing has not been read.
- */
-export function priceFrom(p: AppPricing): string | null {
-  if (typeof p.from_cents === 'number' && p.from_cents > 0) {
-    const paid = `${formatPrice(p.from_cents)}/mo`;
-    return p.free_plan ? `Free · ${paid}` : paid;
-  }
-  if (p.free_plan) return 'Free';
-  return null;
-}
-
-/**
- * Price range from the listed plans: "Free – $15/mo", "$15 – $99/mo", "From $149/mo", "Free".
- * Falls back to the summary pricing when no plans are listed; null when nothing is known.
- */
-export function priceRange(pricing: AppPricing, plans: readonly AppPlan[] = []): string | null {
-  const monthly = plans
-    .filter((p) => typeof p.price_cents === 'number' && p.price_cents > 0 && p.period === 'month')
-    .map((p) => p.price_cents as number);
-  const free = pricing.free_plan === true || plans.some((p) => p.price_cents === 0);
-  if (monthly.length) {
-    const lo = Math.min(...monthly);
-    const hi = Math.max(...monthly);
-    const paid = lo === hi ? `${formatPrice(lo)}/mo` : `${formatPrice(lo)} – ${formatPrice(hi)}/mo`;
-    return free ? `Free – ${hi === lo ? paid : `${formatPrice(hi)}/mo`}` : paid;
-  }
-  if (typeof pricing.from_cents === 'number' && pricing.from_cents > 0)
-    return free
-      ? `Free – ${formatPrice(pricing.from_cents)}/mo`
-      : `From ${formatPrice(pricing.from_cents)}/mo`;
-  if (free) return 'Free';
-  return null;
+  return `${pct >= 10 || pct === 0 ? Math.round(pct) : pct.toFixed(1)}%`;
 }
 
 /** "Shopify App Store, checked 17 Nov 2026" (rating/price tooltip and source lines). */
@@ -62,9 +26,12 @@ export function appStoreSource(checkedOn: string | null | undefined): string {
     : 'Shopify App Store listing';
 }
 
-/** "221 of 930 scanned stores" */
-export function usageLine(u: UsageStat): string {
-  return `${u.stores.toLocaleString('en-US')} of ${u.denominator.toLocaleString('en-US')} scanned stores`;
+/** "beauty, pets and 3 more" */
+export function listNames(names: readonly string[], max = 4): string {
+  const shown = names.length > max + 1 ? names.slice(0, max) : names;
+  const more = names.length - shown.length;
+  const all = more > 0 ? [...shown, `${more} more`] : [...shown];
+  return all.length < 2 ? (all[0] ?? '') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`;
 }
 
 /** Store viewer URL anchored at a section: /stores/<domain>?page=product&device=mobile#section-504 */

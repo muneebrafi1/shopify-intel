@@ -524,7 +524,7 @@ export async function runSmokeChecks(
     const res = await get('/sitemaps/core.xml');
     const xml = await res.text();
     const loc = xml.match(/<loc>([^<]+)<\/loc>/);
-    const hostOk = !!loc && loc[1].startsWith(origin + '/');
+    const hostOk = !!loc?.[1]?.startsWith(origin + '/');
     const ok = res.status === 200 && hostOk;
     checks.push({
       id: 'smoke:sitemap-origin',

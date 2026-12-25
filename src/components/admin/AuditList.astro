@@ -44,12 +44,12 @@ function summary(row: AuditRow, detail: Record<string, unknown> | null): string 
   for (const [key, value] of Object.entries(detail)) {
     const label = FIELD_LABELS[key] ?? key.replace(/_/g, ' ');
     if (Array.isArray(value) && value.length === 2)
-      parts.push(`${label} ${show(value[0])} → ${show(value[1])}`);
+      parts.push(`${label}: ${show(value[0])} to ${show(value[1])}`);
     else if (['kind', 'scope', 'objects', 'note', 'reference'].includes(key) && value !== null) {
       parts.push(`${label} ${show(value)}`);
     }
   }
-  return parts.slice(0, 3).join(' · ');
+  return parts.slice(0, 3).join(', ');
 }
 
 function target(row: AuditRow): { text: string; href?: string } | null {
@@ -112,8 +112,8 @@ function kind(row: AuditRow, detail: Record<string, unknown> | null): Kind {
             </p>
             <p class="audit__meta">
               {row.actor}
-              {s && <> · {s}</>}
-              {k === 'block' && <span class="audit__flag"> · captures blocked</span>}
+              {s && <>, {s}</>}
+              {k === 'block' && <span class="audit__flag">, captures blocked</span>}
             </p>
           </div>
           <time class="audit__time" datetime={row.created_at} title={fullTime(row.created_at)}>

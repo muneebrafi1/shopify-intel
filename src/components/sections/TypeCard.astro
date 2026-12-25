@@ -1,46 +1,99 @@
 ---
 /**
- * A section type as a small card: a real crop of that type in a well, the name and how many
- * sections the library holds. The whole card is one link to /sections/<type>. Used by the
- * library overview and the "other types in this group" row on a type page.
+ * A section type as a card: a few real examples composed to suit its shape (one wide crop over
+ * two, three tall ones side by side, or a stack of strips), then its name and how many examples
+ * there are. The whole card is one link to /sections/<type>.
  */
 import SectionCrop from '~/components/media/SectionCrop.astro';
 import type { SectionCard } from '~/server/api/v1/types';
+import { STRIP_SCALE, collage, type Collage } from './wall';
+import { fmt } from './library';
 
 interface Props {
   name: string;
   href: string;
   count: number;
-  /** Group name, shown as a small eyebrow. */
-  group?: string;
-  preview: SectionCard | null;
+  examples: readonly SectionCard[];
+  /** A prepared collage (so cards on one page avoid showing the same stores). */
+  pick?: Collage<SectionCard>;
+  /** The card that opens a shelf: twice as wide and tall. */
+  lead?: boolean;
+  /** Twice as wide, one row tall. */
+  broad?: boolean;
+  level?: 3 | 4;
   eager?: boolean;
   class?: string;
 }
-const { name, href, group, preview, eager = false, class: className } = Astro.props;
+const {
+  name,
+  href,
+  count,
+  examples,
+  pick = collage(examples),
+  lead = false,
+  broad = false,
+  level = 3,
+  eager = false,
+  class: className,
+} = Astro.props;
+const { shape, picks, ratio } = pick;
+const H = `h${level}` as 'h3' | 'h4';
+// Text that starts at the left edge is cut on the right.
+const startAligned = ['header', 'breadcrumbs', 'filters', 'buy-box'].includes(
+  picks[0]?.type.slug ?? '',
+);
 ---
 
-<article class:list={['tcard', className]}>
-  {preview ? (
-    <SectionCrop
-      src={preview.crop.src}
-      width={preview.crop.width}
-      height={preview.crop.height}
-      device={preview.device}
-      alt=""
-      eager={eager}
-      class="tcard__crop"
-    />
-  ) : (
-    <span class="tcard__crop tcard__crop--empty" aria-hidden="true" />
-  )}
-  <div class="tcard__body">
-    {group && <p class="tcard__group">{group}</p>}
-    <h3 class="tcard__name">
+<article
+  class:list={[
+    'tcard',
+    `tcard--${shape}`,
+    `tcard--n${picks.length}`,
+    {
+      'tcard--lead': lead,
+      'tcard--broad': broad,
+      'tcard--start': startAligned,
+      'tcard--flat': ratio > 2.6,
+    },
+    className,
+  ]}
+>
+  <div class="tcard__pics" aria-hidden="true">
+    {picks.map((s) =>
+      shape === 'strips' ? (
+        <span class="tcard__strip" style={`--h:${Math.round(s.crop.height * STRIP_SCALE)}px`}>
+          <img
+            src={s.crop.src}
+            alt=""
+            width={s.crop.width}
+            height={s.crop.height}
+            loading={eager ? 'eager' : 'lazy'}
+            decoding="async"
+          />
+        </span>
+      ) : (
+        <SectionCrop
+          src={s.crop.src}
+          width={s.crop.width}
+          height={s.crop.height}
+          device={s.device}
+          alt=""
+          eager={eager}
+          priority={eager && s === picks[0]}
+          class="tcard__crop"
+        />
+      ),
+    )}
+  </div>
+  <div class="tcard__cap">
+    <H class="tcard__name">
       <a href={href} class="stretched-link">
         {name}
       </a>
-    </h3>
+    </H>
+    <p class="tcard__count num">
+      {fmt(count)} {count === 1 ? 'example' : 'examples'}
+    </p>
   </div>
 </article>
 
@@ -49,99 +102,139 @@ const { name, href, group, preview, eager = false, class: className } = Astro.pr
     position: relative;
     display: flex;
     flex-direction: column;
+    gap: 10px;
     min-width: 0;
-    padding: 5px;
-    border-radius: var(--radius-card);
-    background: var(--surface);
-    box-shadow:
-      inset 0 0 0 1px var(--line),
-      var(--shadow-xs),
-      var(--highlight);
-    transition:
-      box-shadow var(--dur-base) var(--ease-out),
-      transform var(--dur-base) var(--ease-out);
   }
-  .tcard:hover {
-    box-shadow:
-      inset 0 0 0 1px var(--line-strong),
-      var(--shadow-md),
-      var(--highlight);
-    transform: translateY(-2px);
+  .tcard__pics {
+    display: grid;
+    flex: 1 1 auto;
+    gap: 6px;
+    aspect-ratio: 4 / 3;
   }
-  .tcard:active {
-    transform: translateY(0);
+  .tcard__pics :global(.tcard__crop) {
+    height: 100%;
+    min-height: 0;
+    aspect-ratio: auto;
   }
-  .tcard:focus-within {
-    box-shadow:
-      inset 0 0 0 1px var(--line-strong),
-      0 0 0 2px var(--ink);
+  /* One wide crop over two. */
+  .tcard--wide .tcard__pics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: minmax(0, 62fr) minmax(0, 38fr);
   }
-  .tcard :global(.tcard__crop) {
-    border-radius: 8px;
+  .tcard--wide .tcard__pics > :global(:first-child) {
+    grid-column: 1 / -1;
   }
-  .tcard :global(.tcard__crop img) {
-    transition: transform var(--dur-slow) var(--ease-out);
+  .tcard--wide.tcard--n2 .tcard__pics {
+    grid-template: repeat(2, minmax(0, 1fr)) / minmax(0, 1fr);
   }
-  .tcard:hover :global(.tcard__crop) {
-    background: var(--surface-3);
+  .tcard--tall .tcard__pics {
+    grid-template: minmax(0, 1fr) / repeat(3, minmax(0, 1fr));
   }
-  .tcard:hover :global(.tcard__crop img) {
-    transform: scale(1.03);
+  .tcard--tall.tcard--n2 .tcard__pics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  @media (prefers-reduced-motion: reduce) {
-    .tcard,
-    .tcard:hover :global(.tcard__crop img) {
-      transition: none;
-      transform: none;
+  .tcard--n1:not(.tcard--strips) .tcard__pics {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  /* Twice as wide: the first crop on the left, the others beside it. */
+  @media (min-width: 768px) {
+    .tcard--broad.tcard--wide .tcard__pics {
+      grid-template: repeat(2, minmax(0, 1fr)) / minmax(0, 64fr) minmax(0, 36fr);
+    }
+    .tcard--broad.tcard--wide.tcard--n3 .tcard__pics > :global(:first-child) {
+      grid-column: 1;
+      grid-row: 1 / -1;
+    }
+    .tcard--broad.tcard--wide.tcard--n2:not(.tcard--flat) .tcard__pics {
+      grid-template: minmax(0, 1fr) / repeat(2, minmax(0, 1fr));
+    }
+    .tcard--broad.tcard--wide.tcard--n2 .tcard__pics > :global(:first-child) {
+      grid-column: auto;
     }
   }
-  .tcard__crop--empty {
-    display: block;
-    aspect-ratio: 4 / 3;
-    background: var(--surface-2);
-    box-shadow: inset 0 0 0 1px var(--line);
+  .tcard--start .tcard__pics :global(.tcard__crop img) {
+    object-position: left top;
   }
-  .tcard__body {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-items: baseline;
-    padding: 10px 6px 6px;
+  /* Bars, at a size where the words can be read. */
+  .tcard--strips .tcard__pics {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    aspect-ratio: auto;
+    gap: 8px;
+    max-height: 250px;
   }
-  .tcard__group {
-    grid-column: 1 / -1;
-    color: var(--ink-3);
-    font-family: var(--font-mono);
-    font-size: var(--text-2xs);
-    letter-spacing: 0.04em;
-    white-space: nowrap;
+  .tcard__strip {
+    position: relative;
+    flex: 0 1 var(--h);
+    min-height: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
+    border-radius: var(--radius-sm);
+    background: var(--capture-bg);
+  }
+  .tcard__strip::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--shot-ring);
+  }
+  .tcard__strip img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+  }
+  .tcard--start .tcard__strip img {
+    object-position: left center;
+  }
+
+  .tcard__cap {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 var(--space-3);
   }
   .tcard__name {
-    min-width: 0;
-    font-size: var(--text-sm);
+    font-size: var(--text-body);
     font-weight: var(--weight-semibold);
-    letter-spacing: -0.005em;
+    letter-spacing: -0.01em;
     line-height: 1.35;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
   }
-  .tcard__name a {
-    color: var(--ink);
+  .tcard__count {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .tcard--lead .tcard__name {
+    font-size: var(--text-h3);
   }
   .tcard__name a:focus-visible {
     outline: none;
   }
-  .tcard__name a:focus-visible::after {
+  .tcard:has(a:focus-visible) {
     outline: 2px solid var(--focus);
-    outline-offset: 2px;
+    outline-offset: 4px;
+    border-radius: var(--radius-well);
   }
-  .tcard__count {
-    color: var(--ink-3);
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
-    white-space: nowrap;
+  @media (hover: hover) and (pointer: fine) {
+    .tcard:hover .tcard__name {
+      text-decoration: underline;
+      text-decoration-thickness: 1.5px;
+      text-underline-offset: 0.18em;
+    }
+    .tcard:hover :global(.tcard__crop::after),
+    .tcard:hover .tcard__strip::after {
+      box-shadow: inset 0 0 0 2px var(--ink);
+    }
+  }
+  @media (max-width: 767px) {
+    .tcard:not(.tcard--lead, .tcard--strips) .tcard__cap {
+      flex-direction: column;
+    }
+    .tcard--strips .tcard__pics {
+      max-height: 210px;
+    }
   }
 </style>

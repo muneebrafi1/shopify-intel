@@ -1,0 +1,292 @@
+---
+/** Home pages of real stores: what comes first, the usual order, and examples per section. */
+import BarChart from '~/components/guides/BarChart.astro';
+import Copy from '~/components/guides/Copy.astro';
+import GuideLayout from '~/components/guides/GuideLayout.astro';
+import PageOutlines from '~/components/guides/PageOutlines.astro';
+import SectionLadder from '~/components/guides/SectionLadder.astro';
+import StoreFigure from '~/components/guides/StoreFigure.astro';
+import { latest } from '~/components/guides/evidence';
+import { FIRST_SCREENS, HOME_ANATOMY, storesInput } from '~/components/guides/inputs';
+import { dateRange, join, pct, plainType, word } from '~/components/guides/text';
+import { formatCount } from '~/lib/format';
+import { ogCaptureSrc } from '~/lib/media';
+import { api } from '~/server/api';
+
+/** What each captured first screen does, for the stores we show at the top. */
+const FIRST: Record<string, string> = {
+  'taylorstitch.com':
+    'Season, one photo, one button. Category photos start on the same screen, so nobody has to read a menu.',
+  'vacation.inc':
+    'The brand is the banner, with a star rating and one button inside it. The line below is a claim you can remember.',
+  'radioflyer.com':
+    'A joke and a photo, then round pictures to shop by age. Parents buy by age, so that comes before products.',
+  'terryhoproducts.com':
+    'A man in a kitchen, holding the gift box. You see what is for sale, how big it is, and that somebody stands behind it.',
+  'graza.com':
+    'Food first, bottle later. The new product gets its own block of colour under the photo.',
+  'artofplay.com':
+    'A gift guide in November, then new arrivals on plain grey so the products can be compared.',
+};
+const [{ data: anatomy, meta }, { data: picks }] = await Promise.all([
+  api.getPageAnatomy(HOME_ANATOMY),
+  api.listStores(storesInput(FIRST_SCREENS)),
+]);
+const { sample } = anatomy;
+const of = (slug: string) => anatomy.sections.find((s) => s.type.slug === slug);
+const share = (slug: string) => of(slug)?.share ?? 0;
+const screens = (px: number) => Math.round((px / anatomy.viewport_height) * 10) / 10;
+const inScreens = (px: number) => {
+  const s = screens(px);
+  return s < 0.9
+    ? 'on the first screen'
+    : s < 1.2
+      ? 'about one screen down'
+      : `about ${s} screens down`;
+};
+const FRAME = new Set(['announcement-bar', 'header', 'breadcrumbs', 'footer']);
+const body = anatomy.sections.filter((s) => !FRAME.has(s.type.slug) && s.pages > 1);
+const products = of('featured-collection');
+const tiles = of('collection-list');
+const second = [...body]
+  .filter((s) => s.type.slug !== 'hero' && s.type.slug !== 'slideshow')
+  .sort((a, b) => b.share - a.share)
+  .slice(0, 3);
+const first = FIRST_SCREENS.flatMap((d) =>
+  picks.items.filter((s) => s.domain === d && s.preview?.page_type === 'home'),
+);
+
+const advice: Record<string, string> = {
+  hero: 'One photo, one line, one button. Say what you sell, not how you feel about it: a new visitor should be able to name your product after three seconds. Put the words where the photo is calm, and check the crop on a phone.',
+  slideshow:
+    'Use one only if you have two or three messages of equal weight. Put the most important one first, because later slides get seen less. If you are using a slideshow to settle an argument about what goes on top, pick a winner and use a banner.',
+  'collection-list':
+    'Four to six tiles, named the way customers talk: "Boots", not "The Heritage Edit". Best for stores with several clear groups of products. With one kind of product, skip it and show the products.',
+  'featured-collection':
+    'Best sellers first, with price, name and colours showing. Four in a row on a computer is plenty. If you use two rows on one page, make them answer different questions, such as best sellers and new in.',
+  'rich-text':
+    'A sentence or two on what makes you different. It works right under the banner, where it can say what the photo cannot. Keep it to something a competitor could not also claim.',
+  'image-with-text':
+    'The place for how it is made, what it is made of, or who makes it. One idea per block, and a link to the full story for the few who want it.',
+  'logo-list':
+    'Press or shops that stock you. Only names your customers know, and only if the coverage was real. Grey logos in one row are enough.',
+  testimonials:
+    'Pick quotes that answer a doubt: does it fit, does it last, is it worth the price. A full name or a photo beats five stars from nobody.',
+  reviews:
+    'A rating and a count from your reviews app, high enough to be seen. It belongs near products. [Reviews apps stores use](/apps/categories/reviews).',
+  video:
+    'Short, silent and looping, showing the product being used. Give it a still first frame so the page does not wait for it.',
+  'ugc-gallery':
+    'Customer photos near the bottom, for people still deciding. Skip it if the feed is mostly your own studio pictures: it adds weight and proves nothing.',
+  'trust-badges':
+    'Three short facts, such as delivery time, returns and guarantee. Facts, not adjectives.',
+  newsletter:
+    'Say what they get and how often. If you offer a discount, offer it once, not in a pop-up, a bar and here.',
+  'blog-posts':
+    'Only if the posts help someone choose or use the product, and the newest is not two years old.',
+  faq: 'Four or five questions you really get by email. Good for a store with one main product, where the home page does the job of a product page.',
+  loyalty: 'Fine for returning customers, wasted on new ones. Keep it low on the page.',
+};
+const ladder = body.filter((s) => s.share >= 0.02 && s.examples.length > 0);
+
+const toc = [
+  ...(first.length ? [{ id: 'first', label: 'First screens to study' }] : []),
+  ...(anatomy.openings.length ? [{ id: 'openings', label: 'What follows the banner' }] : []),
+  { id: 'sections', label: 'Every section, in order' },
+  ...(anatomy.outlines.length > 1 ? [{ id: 'whole', label: 'Whole pages compared' }] : []),
+  { id: 'yours', label: 'How to plan yours' },
+];
+---
+
+<GuideLayout
+  slug="shopify-homepage-examples"
+  toc={toc}
+  sample={`Counted on ${formatCount(sample.pages)} home pages, captured at desktop size ${dateRange(sample.captured_from, sample.captured_to)}.`}
+  dataDate={latest(sample.captured_to, meta.data_as_of)}
+  image={ogCaptureSrc(first[0]?.preview)}
+  actions={[
+    {
+      href: '/sections',
+      label: 'Browse home page sections',
+      text: 'Every banner, product row and category block we have cut out of real pages, by type.',
+    },
+    {
+      href: '/stores',
+      label: 'Stores by industry',
+      text: 'See whole home pages from stores that sell what you sell.',
+    },
+    {
+      href: '/teardowns',
+      label: 'Stores taken apart',
+      text: 'One store at a time, with notes on the page.',
+    },
+  ]}
+>
+  <Copy
+    slot="answer"
+    text={`Nearly every store opens with one big picture. ${pct(share('hero'))} of the home pages we captured have a banner and ${pct(share('slideshow'))} a slideshow. Under it, the most common sections are ${join(second.map((s) => `${plainType(s.type).toLowerCase()}s (${pct(s.share)})`.replace('tiless', 'tiles')))}.
+
+    ${products ? `Products do not wait long. Where there is a product row, the first one starts ${inScreens(products.top_px)}.` : ''} If you copy one thing, copy that: picture, ways in, products, and the story after.`}
+  />
+
+  <BarChart
+    slot="figure"
+    title="Sections on a home page, from top to bottom"
+    rows={body
+      .filter((s) => s.share >= 0.02)
+      .slice(0, 12)
+      .map((s) => ({
+        label: plainType(s.type),
+        value: s.share,
+        display: pct(s.share),
+        href: s.type.href,
+        highlight: s.type.slug === 'featured-collection',
+      }))}
+    max={1}
+    note={
+      sample.whole_page
+        ? 'Share of home pages with at least one. Header, announcement bar and footer left out.'
+        : 'Share of home pages with at least one. Most of these captures stop after the first screens, so sections further down are undercounted.'
+    }
+  />
+
+  {first.length > 0 && (
+    <section id="first">
+      <h2>First screens to study</h2>
+      <Copy text="Six stores that sell different things. Look at how little each one says before it shows you where to go." />
+      <div class="first g-block">
+        {first.map((s) => (
+          <StoreFigure store={s} ratio="1 / 1">
+            {FIRST[s.domain]}
+          </StoreFigure>
+        ))}
+      </div>
+    </section>
+  )}
+
+  {anatomy.openings.length > 0 && (
+    <section id="openings">
+      <h2>What follows the banner</h2>
+      <Copy
+        text={`The first three sections under the header, for the ${anatomy.openings.length} most common openings. No opening is the standard one: the top of this list covers ${pct(anatomy.openings[0]!.share)} of pages. ${
+          tiles && products
+            ? `The choice that matters is whether category tiles or products come first. Tiles suit a store with several kinds of product. A store with one kind should go straight to it.`
+            : ''
+        }`}
+      />
+      <ol class="openings g-block">
+        {anatomy.openings.map((o) => (
+          <li>
+            <span class="openings__n">{`${o.pages} ${o.pages === 1 ? 'page' : 'pages'}`}</span>
+            <ol>
+              {o.types.map((t) => (
+                <li class:list={{ 'is-on': t.slug === 'featured-collection' }}>
+                  <a href={t.href}>{plainType(t)}</a>
+                </li>
+              ))}
+            </ol>
+          </li>
+        ))}
+      </ol>
+    </section>
+  )}
+
+  <section id="sections">
+    <h2>Every section, in the order stores use them</h2>
+    <Copy
+      text={`The percentage is how many home pages have the section. A low number is not a reason to skip it, only a sign that most stores manage without.`}
+    />
+    <div class="g-block">
+      <SectionLadder sections={ladder} advice={advice} pages={sample.pages} pageName="home pages" />
+    </div>
+  </section>
+
+  {anatomy.outlines.length > 1 && (
+    <section id="whole">
+      <h2>Whole pages compared</h2>
+      <Copy
+        text={`The same scale for every store. Look for the yellow: that is where products are. Some stores give them most of the page, some send you to a category first and show none.`}
+      />
+      <PageOutlines
+        pages={anatomy.outlines}
+        mark={['featured-collection', 'product-grid']}
+        caption="Home pages from top to bottom, product rows in yellow"
+      />
+    </section>
+  )}
+
+  <section id="yours">
+    <h2>How to plan yours</h2>
+    <Copy
+      text={`Write down the three questions a new visitor has. For most shops they are: what is this, is it for me, and can I trust it. The banner answers the first, tiles or products the second, reviews and delivery facts the third. Build the page in that order.
+
+      Then cut. ${sample.whole_page ? `The middle home page in our set has ${word(Math.round(anatomy.median_sections))} sections between header and footer and is about ${screens(anatomy.median_height)} screens long.` : 'If you have more than about eight sections between header and footer, the last few are probably there because nobody wanted to say no.'} Each section should do something none of the others does.
+
+      Last, open it on your phone and scroll with your thumb. If you pass two full screens without seeing a product or a way to one, move something.
+
+      These are layouts of known brands, captured during a sale season, so several banners announce discounts. We count what stores put on the page. We do not know which of these pages sells more.`}
+    />
+  </section>
+</GuideLayout>
+
+<style>
+  .first {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-10) var(--space-6);
+  }
+  @media (min-width: 640px) {
+    .first {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 1024px) {
+    .first {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  .openings > li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    padding-block: var(--space-3);
+    border-top: 1px solid var(--line);
+  }
+  .openings > li:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+  .openings__n {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .openings ol {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2px;
+  }
+  .openings ol li {
+    padding: var(--space-3);
+    background: var(--surface-2);
+    color: var(--ink);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+    line-height: 1.25;
+  }
+  .openings ol li.is-on {
+    background: var(--accent);
+    color: var(--accent-fg);
+  }
+  .openings a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  @media (min-width: 768px) {
+    .openings > li {
+      grid-template-columns: 6rem minmax(0, 1fr);
+      align-items: center;
+    }
+    .openings ol li {
+      font-size: var(--text-ui);
+    }
+  }
+</style>

@@ -102,6 +102,12 @@ export function isAvoidedLead(domain: string): boolean {
   return avoid.has(domain);
 }
 
+/** Order of a store on a theme's pages: hand-picked captures, the rest, then sale-led pages. */
+export function leadPlace(slug: string, domain: string): number {
+  const rank = leadRank(slug, domain);
+  return rank === 1000 && avoid.has(domain) ? 2000 : rank;
+}
+
 function applyThemeListItem<T extends ThemeListish>(theme: T): T {
   const slug = theme.slug;
   if (!slug || !leads[slug]?.length) return theme;
@@ -110,39 +116,25 @@ function applyThemeListItem<T extends ThemeListish>(theme: T): T {
 }
 
 function applyCuratedStores<T extends CuratedStore>(slug: string, stores: T[]): T[] {
-  const preferred = leads[slug] ?? [];
-  const leadSet = new Set(preferred.map((s) => s.domain));
-  const filtered = stores.filter((s) => !avoid.has(s.store.domain) || leadSet.has(s.store.domain));
-  return filtered.sort((a, b) => {
-    const ra = leadRank(slug, a.store.domain);
-    const rb = leadRank(slug, b.store.domain);
-    if (ra !== rb) return ra - rb;
-    return 0;
-  });
+  // Sale-led pages last, not gone: a theme with two stores should show both.
+  const place = (s: T) => leadPlace(slug, s.store.domain);
+  return [...stores].sort((a, b) => place(a) - place(b));
 }
 
 type StoreListish = { domain?: string };
 
 function applyThemeStoreGallery<T extends StoreListish>(slug: string, items: T[]): T[] {
-  const preferred = leads[slug] ?? [];
-  const leadSet = new Set(preferred.map((s) => s.domain));
-  return items
-    .filter(
-      (s) =>
-        !s.domain ||
-        !avoid.has(s.domain) ||
-        leadSet.has(s.domain) ||
-        Boolean(s.domain && storePreviews[s.domain]),
-    )
-    .sort((a, b) => {
-      const ra = leadRank(slug, a.domain ?? '');
-      const rb = leadRank(slug, b.domain ?? '');
-      return ra - rb;
-    })
-    .map((s) => applyStorePreview(s));
+  // Hand-picked captures first and sale-led ones last, but every store stays: the counts on the
+  // theme pages are counts of this list.
+  const place = (s: T): number => {
+    const domain = s.domain ?? '';
+    const rank = leadRank(slug, domain);
+    return rank === 1000 && avoid.has(domain) && !storePreviews[domain] ? 2000 : rank;
+  };
+  return [...items].sort((a, b) => place(a) - place(b)).map((s) => applyStorePreview(s));
 }
 
-/** Apply lead captures to listThemes / getTheme, hide/reorder sale-led tiles on a theme's store gallery, and run getStore similar through the same avoid/preview lists. Idempotent. The /stores catalogue order is handled separately in stores-catalog.ts. */
+/** Apply lead captures to listThemes / getTheme, move sale-led tiles to the end of a theme's store list, and run getStore similar through the same avoid/preview lists. Idempotent. The /stores catalogue order is handled separately in stores-catalog.ts. */
 export function applyThemeLeadCuration(method: string, payload: unknown, input?: unknown): unknown {
   if (!payload || typeof payload !== 'object') return payload;
   const root = payload as Record<string, unknown>;

@@ -7,15 +7,17 @@
  * even of two valid apps or themes, is a 404 (`not_curated`). Alternatives still list every
  * alternative but say whether a comparison page exists (`compare_available`).
  */
+import { listingLines, priceModel, topicGap } from '../../lib/listing.ts';
 import { SOURCE_IDS, type Ctx } from '../api/v1/context.ts';
 import { ApiError, notFound } from '../api/v1/errors.ts';
 import { hrefs } from '../api/v1/hrefs.ts';
-import type { AppDetail, AppListItem } from '../api/v1/schemas/apps.ts';
+import type { AppDetail, AppFacts, AppListItem } from '../api/v1/schemas/apps.ts';
 import type {
   Alternatives,
   ComparisonDetail,
   ListAlternativesOutput,
   MatrixRow,
+  PriceModel,
 } from '../api/v1/schemas/compare.ts';
 import type { ThemeDetail } from '../api/v1/schemas/themes.ts';
 import {
@@ -24,10 +26,11 @@ import {
   findApp,
   findApps,
   hydrateApps,
+  parsePlans,
   type AppFactsRow,
 } from './apps.ts';
 import { comparisonLinks, comparisonTitle } from './comparisons.ts';
-import { APP_REF_COLS, appRef, jsonIds } from './refs.ts';
+import { APP_REF_COLS, appRef, jsonIds, parseStringArray, type AppRefRow } from './refs.ts';
 import { storeRefsByIds } from './stores.ts';
 import {
   findTheme,
@@ -210,6 +213,84 @@ function themeMatrix(ctx: Ctx, a: ThemeDetail, b: ThemeDetail): MatrixRow[] {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Who runs which, and what else they run
+// ---------------------------------------------------------------------------------------------
+/** Hand-picked stores running each side, per industry (one pass over the curated stores). */
+async function industrySplit(ctx: Ctx, kind: 'app' | 'theme', a: number, b: number) {
+  const runs =
+    kind === 'app'
+      ? `EXISTS (SELECT 1 FROM store_apps x WHERE x.store_id = s.id AND x.app_id = ? AND x.removed_at IS NULL)`
+      : `(s.current_theme_id IS ? AND s.current_theme_is_custom = 0)`;
+  const rows = await ctx.db.all<{
+    slug: string | null;
+    name: string | null;
+    stores: number;
+    a: number;
+    b: number;
+  }>(
+    `SELECT c.slug, c.name, COUNT(*) AS stores, SUM(${runs}) AS a, SUM(${runs}) AS b
+     FROM stores s LEFT JOIN store_categories c ON c.slug = s.category_slug
+     WHERE s.status = 'active' AND s.is_curated = 1
+     GROUP BY c.slug ORDER BY stores DESC, c.name`,
+    [a, b],
+  );
+  const sum = (key: 'stores' | 'a' | 'b') => rows.reduce((n, r) => n + r[key], 0);
+  return {
+    curated: { stores: sum('stores'), a: sum('a'), b: sum('b') },
+    industries: rows.flatMap((r) =>
+      r.slug && r.name
+        ? [
+            {
+              industry: { slug: r.slug, name: r.name, href: hrefs.storeCategory(r.slug) },
+              stores: r.stores,
+              a: r.a,
+              b: r.b,
+            },
+          ]
+        : [],
+    ),
+  };
+}
+
+/** The apps found most often on either side's stores, weighed by the share of each side. */
+async function sharedStack(ctx: Ctx, kind: 'app' | 'theme', a: number, b: number) {
+  const from =
+    kind === 'app'
+      ? { table: 'app_co_installs', side: 'app_id', other: 'other_app_id', stats: 'app_stats' }
+      : { table: 'theme_app_usage', side: 'theme_id', other: 'app_id', stats: 'theme_stats' };
+  const rows = await ctx.db.all<AppRefRow & { a_stores: number; b_stores: number }>(
+    `SELECT u.a_stores, u.b_stores, ${APP_REF_COLS}
+     FROM (
+       SELECT x.${from.other} AS other_id,
+         SUM(CASE WHEN x.${from.side} = ?1 THEN x.store_count ELSE 0 END) AS a_stores,
+         SUM(CASE WHEN x.${from.side} = ?2 THEN x.store_count ELSE 0 END) AS b_stores,
+         SUM(1.0 * x.store_count / MAX(st.store_count, 1)) AS weight
+       FROM ${from.table} x JOIN ${from.stats} st ON st.${from.side} = x.${from.side}
+       WHERE x.${from.side} IN (?1, ?2)
+       GROUP BY x.${from.other}
+     ) u
+     JOIN apps a ON a.id = u.other_id AND a.status = 'active'
+     LEFT JOIN app_categories ac ON ac.id = a.category_id
+     WHERE ${kind === 'app' ? 'a.id NOT IN (?1, ?2)' : '1'}
+     ORDER BY u.weight DESC, a.slug LIMIT 10`,
+    [a, b],
+  );
+  return rows.map((r) => ({ app: appRef(r), a_stores: r.a_stores, b_stores: r.b_stores }));
+}
+
+const modelOf = (app: AppFacts) =>
+  priceModel({
+    free_plan: app.pricing.free_plan,
+    from_cents: app.pricing.from_cents,
+    plans: app.plans,
+  });
+/** Three feature lines or more: enough to compare the words of two listings. */
+const listingOf = (app: Pick<AppFacts, 'tagline' | 'features' | 'plans'>) => ({
+  lines: listingLines(app),
+  readable: app.features.length >= 3,
+});
+
+// ---------------------------------------------------------------------------------------------
 // Comparison detail
 // ---------------------------------------------------------------------------------------------
 export async function getComparison(ctx: Ctx, pair: string): Promise<ComparisonDetail> {
@@ -231,14 +312,17 @@ export async function getComparison(ctx: Ctx, pair: string): Promise<ComparisonD
     is_canonical: pair === canonical,
     href: hrefs.compare(canonical),
   };
-  const opts = { storesLimit: 12, sectionsLimit: 8 };
+  const opts = { storesLimit: 12, sectionsLimit: 24 };
 
   if (resolved.kind === 'app') {
     // Both details in one set of queries, first side alphabetically first.
     const sides = [resolved.a, resolved.b].sort((x, y) => (x.app_slug < y.app_slug ? -1 : 1));
     const [first, second] = [sides[0]!.app_slug, sides[1]!.app_slug];
-    const [[a, b], shared, related] = await Promise.all([
+    const [ida, idb] = [sides[0]!.id, sides[1]!.id];
+    const [[a, b], split, stack, shared, related] = await Promise.all([
       appDetails(ctx, sides, opts),
+      industrySplit(ctx, 'app', ida, idb),
+      sharedStack(ctx, 'app', ida, idb),
       ctx.db.all<{ store_id: number }>(
         `SELECT x.store_id FROM store_apps x
          JOIN store_apps y ON y.store_id = x.store_id AND y.removed_at IS NULL
@@ -265,14 +349,21 @@ export async function getComparison(ctx: Ctx, pair: string): Promise<ComparisonD
       },
       shared_apps: [],
       matrix: appMatrix(ctx, a, b),
+      price_models: { a: modelOf(a.app), b: modelOf(b.app) },
+      topics: topicGap(listingOf(a.app), listingOf(b.app)),
+      ...split,
+      stack,
       related,
     };
   }
 
   const sides = [resolved.a, resolved.b].sort((x, y) => (x.slug < y.slug ? -1 : 1));
   const [first, second] = [sides[0]!.slug, sides[1]!.slug];
-  const [[a, b], shared, sharedApps, related] = await Promise.all([
+  const [ida, idb] = [sides[0]!.id, sides[1]!.id];
+  const [[a, b], split, stack, shared, sharedApps, related] = await Promise.all([
     themeDetails(ctx, sides, opts),
+    industrySplit(ctx, 'theme', ida, idb),
+    sharedStack(ctx, 'theme', ida, idb),
     // Stores that ran both themes at some point (detection history).
     ctx.db.all<{ store_id: number }>(
       `SELECT DISTINCT x.store_id FROM store_themes x
@@ -312,6 +403,10 @@ export async function getComparison(ctx: Ctx, pair: string): Promise<ComparisonD
       b_stores: r.b_stores,
     })),
     matrix: themeMatrix(ctx, a, b),
+    price_models: null,
+    topics: null,
+    ...split,
+    stack,
     related,
   };
 }
@@ -338,14 +433,16 @@ export async function getAlternatives(
       alternativeApps(ctx, app, 12),
       comparisonLinks(ctx, { kind: 'app', entityId: app.id, limit: 12 }),
     ]);
-    const [shared, curated] = await Promise.all([
+    const [shared, listings, curated] = await Promise.all([
       coInstallCounts(ctx, app.id, alts),
+      listingFacts(ctx, [app.app_slug, ...alts.map((alt) => alt.slug)]),
       curatedPairs(
         ctx,
         'app',
         alts.map((alt) => canonicalPair(app.app_slug, alt.slug)),
       ),
     ]);
+    const own = listings.get(app.app_slug);
     return {
       kind: 'app',
       slug: app.app_slug,
@@ -360,7 +457,15 @@ export async function getAlternatives(
         compare_href: hrefs.compare(canonicalPair(app.app_slug, alt.slug)),
         compare_available: curated.has(canonicalPair(app.app_slug, alt.slug)),
         reasons: ['same-category'],
+        price_model: listings.get(alt.slug)?.price_model ?? null,
+        listed_under: listings.get(alt.slug)?.listed_under ?? null,
+        only_here: onlyHere(listings.get(alt.slug), own),
       })),
+      original: {
+        price_model: own?.price_model ?? null,
+        listed_under: own?.listed_under ?? null,
+        launched_on: app.launched_on,
+      },
       comparisons: links,
     };
   }
@@ -371,11 +476,15 @@ export async function getAlternatives(
     similarThemes(ctx, theme, 12),
     comparisonLinks(ctx, { kind: 'theme', entityId: theme.id, limit: 12 }),
   ]);
-  const curated = await curatedPairs(
-    ctx,
-    'theme',
-    similar.map((x) => canonicalPair(theme.slug, x.theme.slug)),
-  );
+  const [curated, features] = await Promise.all([
+    curatedPairs(
+      ctx,
+      'theme',
+      similar.map((x) => canonicalPair(theme.slug, x.theme.slug)),
+    ),
+    themeFeatures(ctx, [theme.slug, ...similar.map((x) => x.theme.slug)]),
+  ]);
+  const ownFeatures = features.get(theme.slug);
   return {
     kind: 'theme',
     slug: theme.slug,
@@ -390,9 +499,76 @@ export async function getAlternatives(
       compare_href: hrefs.compare(canonicalPair(theme.slug, s.theme.slug)),
       compare_available: curated.has(canonicalPair(theme.slug, s.theme.slug)),
       reasons: s.reasons,
+      price_model: null,
+      listed_under: null,
+      only_here: ownFeatures
+        ? (features.get(s.theme.slug) ?? []).filter((f) => !ownFeatures.includes(f))
+        : [],
     })),
+    original: { price_model: null, listed_under: null, launched_on: null },
     comparisons: links,
   };
+}
+
+interface ListingFacts {
+  price_model: PriceModel;
+  listed_under: string | null;
+  lines: string[];
+  readable: boolean;
+}
+
+/** Price model, App Store category and feature wording of several listings, in one query. */
+async function listingFacts(ctx: Ctx, slugs: readonly string[]): Promise<Map<string, ListingFacts>> {
+  const rows = await ctx.db.all<{
+    slug: string;
+    tagline: string | null;
+    free_plan: number | null;
+    from_price_cents: number | null;
+    plans_json: string | null;
+    features_json: string | null;
+    app_store_category: string | null;
+  }>(
+    `SELECT slug, tagline, free_plan, from_price_cents, plans_json, features_json, app_store_category
+     FROM apps WHERE slug IN (SELECT value FROM json_each(?))`,
+    [jsonIds(slugs)],
+  );
+  return new Map(
+    rows.map((r) => {
+      const plans = parsePlans(r.plans_json);
+      const features = parseStringArray(r.features_json);
+      return [
+        r.slug,
+        {
+          price_model: priceModel({
+            free_plan: r.free_plan === null ? null : r.free_plan === 1,
+            from_cents: r.from_price_cents,
+            plans,
+          }),
+          listed_under: r.app_store_category,
+          ...listingOf({ tagline: r.tagline, features, plans }),
+        },
+      ];
+    }),
+  );
+}
+
+const onlyHere = (alt: ListingFacts | undefined, own: ListingFacts | undefined) =>
+  alt && own ? (topicGap(alt, own)?.a ?? []) : [];
+
+/** Published Theme Store features of several themes, in page order. */
+async function themeFeatures(ctx: Ctx, slugs: readonly string[]): Promise<Map<string, string[]>> {
+  const rows = await ctx.db.all<{ slug: string; item: string }>(
+    `SELECT t.slug, f.item FROM theme_features f JOIN themes t ON t.id = f.theme_id
+     WHERE t.slug IN (SELECT value FROM json_each(?)) ORDER BY t.id, f.position`,
+    [jsonIds(slugs)],
+  );
+  const out = new Map<string, string[]>();
+  for (const r of rows) {
+    const items = out.get(r.slug) ?? [];
+    if (!items.includes(r.item)) items.push(r.item);
+    out.set(r.slug, items);
+  }
+  return out;
 }
 
 async function coInstallCounts(ctx: Ctx, appId: number, alts: AppListItem[]) {
