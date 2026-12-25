@@ -166,7 +166,7 @@ export const GUIDES: Partial<Record<SectionType, SectionGuide>> = {
     heading: 'Logo list examples',
     search: 'Shopify "as seen in" logo list examples',
     intro: 'A row of press, retailer or partner logos that says other people trust you.',
-    job: 'A logo row borrows trust, fast. It works when the visitor recognises at least one name and can tell what the connection is: wrote about you, sells you, or works with you.',
+    job: 'A logo row borrows trust, fast. It works when the visitor recognizes at least one name and can tell what the connection is: wrote about you, sells you, or works with you.',
     tips: [
       {
         title: 'Say why the logos are there',
@@ -174,7 +174,7 @@ export const GUIDES: Partial<Record<SectionType, SectionGuide>> = {
       },
       {
         title: 'Match the visual weight, not the width',
-        body: 'Wide wordmarks and square crests look uneven when they share a height. Adjust each one by eye until none stands out, and set them all in a single colour.',
+        body: 'Wide wordmarks and square crests look uneven when they share a height. Adjust each one by eye until none stands out, and set them all in a single color.',
       },
       {
         title: 'Link to the evidence',
@@ -290,7 +290,7 @@ export const GUIDES: Partial<Record<SectionType, SectionGuide>> = {
     heading: 'Collection filter and sorting examples',
     search: 'Shopify collection filter examples',
     intro: 'The controls that narrow and sort a list of products.',
-    job: 'Filters turn a long list into a short one. They work when the choices match how people decide: size first for clothing, room or colour for furniture, skin type for skincare.',
+    job: 'Filters turn a long list into a short one. They work when the choices match how people decide: size first for clothing, room or color for furniture, skin type for skincare.',
     tips: [
       {
         title: 'Lead with the filter people ask for',
@@ -302,7 +302,7 @@ export const GUIDES: Partial<Record<SectionType, SectionGuide>> = {
       },
       {
         title: 'Say how many products are left',
-        body: 'A count that updates tells people whether to keep narrowing. Hide or grey out options that would lead to nothing.',
+        body: 'A count that updates tells people whether to keep narrowing. Hide or gray out options that would lead to nothing.',
       },
       {
         title: 'On a phone, use a full panel with one clear button',
@@ -329,7 +329,7 @@ export const GUIDES: Partial<Record<SectionType, SectionGuide>> = {
       },
       {
         title: 'Put the facts that decide on the card',
-        body: 'Price always. Then the one or two things people compare in your category: colours, size range, weight, rating. Everything else can wait for the product page.',
+        body: 'Price always. Then the one or two things people compare in your category: colors, size range, weight, rating. Everything else can wait for the product page.',
       },
       {
         title: 'Two columns on a phone, unless detail matters',
@@ -399,7 +399,7 @@ export const GUIDES: Partial<Record<SectionType, SectionGuide>> = {
       },
       {
         title: 'Show the version they chose',
-        body: 'If they looked at the green one, show the green one and link back to it. A different colour makes people doubt it is the same product.',
+        body: 'If they looked at the green one, show the green one and link back to it. A different color makes people doubt it is the same product.',
       },
     ],
     related: ['upsell', 'product-grid', 'buy-box', 'featured-collection'],
@@ -421,7 +421,7 @@ export const GUIDES: Partial<Record<SectionType, SectionGuide>> = {
         body: 'A hand, a person with their height given, a table. Measurements in the text help, but people judge size with their eyes.',
       },
       {
-        title: 'Switch the pictures when the colour changes',
+        title: 'Switch the pictures when the color changes',
         body: 'Choosing blue and still seeing red makes people wonder which one will arrive. Attach images to the variants so the gallery follows the choice.',
       },
       {
@@ -453,7 +453,7 @@ export const GUIDES: Partial<Record<SectionType, SectionGuide>> = {
       },
       {
         title: 'Show options as buttons, not a menu',
-        body: 'Sizes and colours laid out as buttons show the whole range at once. Write the name of the chosen colour next to the swatches, because "Sage" and "Moss" look alike on a screen.',
+        body: 'Sizes and colors laid out as buttons show the whole range at once. Write the name of the chosen color next to the swatches, because "Sage" and "Moss" look alike on a screen.',
       },
       {
         title: 'Keep sold out sizes visible',
@@ -464,7 +464,7 @@ export const GUIDES: Partial<Record<SectionType, SectionGuide>> = {
         body: 'When it will arrive, what shipping costs and how returns work. Those are the last doubts before paying, and a link to a policy page is one step too many.',
       },
       {
-        title: 'One main button, in one strong colour',
+        title: 'One main button, in one strong color',
         body: 'Add to cart should be the heaviest thing in the box. Express buttons, wishlists and pay later messages can sit under it, a size quieter.',
       },
       {
@@ -663,7 +663,7 @@ export const GUIDES: Partial<Record<SectionType, SectionGuide>> = {
       },
       {
         title: 'Do not ask twice',
-        body: 'If a pop-up already asked, let the one in the page be quiet. Two forms with two different discounts teach people to wait for the better one.',
+        body: 'If a popup already asked, let the one in the page be quiet. Two forms with two different discounts teach people to wait for the better one.',
       },
     ],
     related: ['footer', 'announcement-bar', 'loyalty', 'blog-posts'],
@@ -716,8 +716,8 @@ export const GUIDES: Partial<Record<SectionType, SectionGuide>> = {
         body: 'One sentence can be large. Three sentences at that size become a wall. Set longer text at reading size with a comfortable line length.',
       },
       {
-        title: 'Centre short lines only',
-        body: 'Centred text is fine up to two or three lines. Anything longer is easier to read from a straight left edge.',
+        title: 'Center short lines only',
+        body: 'Centered text is fine up to two or three lines. Anything longer is easier to read from a straight left edge.',
       },
       {
         title: 'Give it room',
@@ -852,8 +852,8 @@ export const GUIDES: Partial<Record<SectionType, SectionGuide>> = {
         body: 'If the bar mentions a sale, tapping it should open the sale. If it only informs, avoid underlines and arrows.',
       },
       {
-        title: 'Give it a colour that stands apart and stays readable',
-        body: 'It should differ from the header and still reach a contrast of 4.5 to 1. Small pale text on a brand colour is the usual mistake.',
+        title: 'Give it a color that stands apart and stays readable',
+        body: 'It should differ from the header and still reach a contrast of 4.5 to 1. Small pale text on a brand color is the usual mistake.',
       },
       {
         title: 'Take it down when it is over',
@@ -888,7 +888,7 @@ export const GUIDES: Partial<Record<SectionType, SectionGuide>> = {
       },
       {
         title: 'Keep the small print readable',
-        body: 'Grey on grey at 11 pixels fails people and accessibility rules alike. Use at least 14 pixels for links and enough space to tap them.',
+        body: 'Gray on gray at 11 pixels fails people and accessibility rules alike. Use at least 14 pixels for links and enough space to tap them.',
       },
     ],
     related: ['newsletter', 'header', 'trust-badges', 'faq'],

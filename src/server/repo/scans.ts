@@ -5,7 +5,7 @@
  *
  * Rules:
  *  - Opted-out or tombstoned stores are refused; unknown domains are refused (stores enter the
- *    catalogue through the seed or the admin, never as a side effect of a crawl).
+ *    catalog through the seed or the admin, never as a side effect of a crawl).
  *  - Every accepted scan writes a `scans` row (source, rules version, HTTP status).
  *  - A scan that did not see a Shopify storefront changes nothing else (`not-shopify`).
  *  - Theme: the same theme + version extends the open `store_themes` row; anything else closes

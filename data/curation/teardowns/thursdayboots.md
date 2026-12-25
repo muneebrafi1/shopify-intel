@@ -29,20 +29,20 @@ notes:
     device: desktop
     section_type: logo-list
     title: 'Press logos come near the end'
-    body: 'GQ, Vogue, WSJ and four others in one grey row, after the categories, the reviews and the story. Only a last pair of buttons, men and women again, comes after them.'
+    body: 'GQ, Vogue, WSJ and four others in one gray row, after the categories, the reviews and the story. Only a last pair of buttons, men and women again, comes after them.'
   - n: 5
     page_type: product
     device: desktop
     section_type: hero
-    title: 'Each colour is a photo of the bag'
-    body: 'Nine small product photos replace the usual colour dots, grouped by leather and canvas. The line under the price gives the pay-later amount, and the one under the button gives the last date for returns.'
+    title: 'Each color is a photo of the bag'
+    body: 'Nine small product photos replace the usual color dots, grouped by leather and canvas. The line under the price gives the pay-later amount, and the one under the button gives the last date for returns.'
 ---
 
 ## What you can take from it
 
 1. **Send people to a category when you sell several kinds of thing.** Boots, jackets and bags have different buyers. A row of twelve mixed products would be wrong for most of them.
 2. **Keep the main categories visible.** A second row of plain links costs 48 pixels and saves everyone a click.
-3. **Show variants as product photos when colour is hard to judge.** A name like Old English tells you little, and a brown dot not much more.
+3. **Show variants as product photos when color is hard to judge.** A name like Old English tells you little, and a brown dot not much more.
 
 ## The theme
 
@@ -60,4 +60,4 @@ It also measures a lot. We found nine tracking tags, among them Google Ads, Meta
 ## What we could not see
 
 - Which of the two returns apps is in use.
-- Where the reviews come from. The bag page lists 138 of them, page by page, without an app we recognise.
+- Where the reviews come from. The bag page lists 138 of them, page by page, without an app we recognize.

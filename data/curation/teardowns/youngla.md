@@ -2,7 +2,7 @@
 slug: youngla
 store: youngla.com
 title: 'YoungLA shows sixteen products before it says a word about itself'
-dek: 'One banner, then four rows of products with the sale price and the colours on every card. The page works like a shop floor.'
+dek: 'One banner, then four rows of products with the sale price and the colors on every card. The page works like a shop floor.'
 published_at: '2026-11-17'
 is_sample: false
 notes:
@@ -17,7 +17,7 @@ notes:
     device: desktop
     section_type: featured-collection
     title: 'Sixteen products, straight away'
-    body: 'Two tabs switch the whole grid between men and women, so one block does the work of two. Each card carries the price with the code applied, the old price and the colours.'
+    body: 'Two tabs switch the whole grid between men and women, so one block does the work of two. Each card carries the price with the code applied, the old price and the colors.'
   - n: 3
     page_type: home
     device: desktop

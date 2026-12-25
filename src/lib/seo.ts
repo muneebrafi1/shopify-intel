@@ -57,7 +57,7 @@ export function lowercaseHref(url: URL): string | null {
 
 /**
  * An app on fewer scanned stores than this has an alternatives page that is nearly the same as
- * its neighbours' (we have little to say about the app itself), so it is noindex.
+ * its neighbors' (we have little to say about the app itself), so it is noindex.
  */
 export const MIN_ALTERNATIVES_STORES = 5;
 /** An app category needs this many stores and apps to say something. */
@@ -78,7 +78,7 @@ export interface Crumb {
   href?: string;
 }
 
-/** The publisher, the same node everywhere, so mentions add up to one organisation. */
+/** The publisher, the same node everywhere, so mentions add up to one organization. */
 export function organization(site: URL | string): LdNode {
   const abs = (path: string) => new URL(path, site).href;
   return {

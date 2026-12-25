@@ -1,4 +1,4 @@
-/** App queries: catalogue list, categories, detail, stores running an app. */
+/** App queries: catalog list, categories, detail, stores running an app. */
 import { JOB_NAMES } from '../../lib/jobs.ts';
 import { APP_CATEGORY_SURFACES } from '../../lib/taxonomy.ts';
 import { SOURCE_IDS, type Ctx } from '../api/v1/context.ts';

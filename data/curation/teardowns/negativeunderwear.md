@@ -35,7 +35,7 @@ notes:
     device: desktop
     section_type: buy-box
     title: 'Every choice is on the table'
-    body: "Nine colours, eleven sizes, one piece or a pack of two, all in view without a menu. The button says select size until you do. [Afterpay](/apps/afterpay-messaging) was found in the page's code, but there is no pay-later line by this price."
+    body: "Nine colors, eleven sizes, one piece or a pack of two, all in view without a menu. The button says select size until you do. [Afterpay](/apps/afterpay-messaging) was found in the page's code, but there is no pay-later line by this price."
 ---
 
 ## What you can take from it
@@ -55,7 +55,7 @@ We found twelve apps in our 17 November scan.
 - **Testing.** [Intelligems](/apps/intelligems) is for testing prices and offers.
 - **Creators.** [ShopMy](/apps/shopmy) handles affiliate links from creators. [Fishwife](/teardowns/fishwife) uses it too.
 - **Abroad.** [Global-e](/apps/global-e-crossborder) adapts the store for shoppers in other countries.
-- **Three email tools.** [Klaviyo](/apps/klaviyo), [Alia](/apps/alia) and [AfterShip Email](/apps/automizely-messages) were all found. Alia is for pop-ups, the other two send email.
+- **Three email tools.** [Klaviyo](/apps/klaviyo), [Alia](/apps/alia) and [AfterShip Email](/apps/automizely-messages) were all found. Alia is for popups, the other two send email.
 - **Reviews.** [Okendo](/apps/okendo-reviews) is the reviews app we found. The product page counts more than 2,000 reviews, but only after the ten photos.
 
 ## What we could not see

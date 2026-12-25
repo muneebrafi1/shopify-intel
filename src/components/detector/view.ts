@@ -59,7 +59,7 @@ export interface DetectorAnswer {
   /** The store's name when we know it, else its address. */
   name: string;
   visitUrl: string;
-  source: 'catalogue' | 'live';
+  source: 'catalog' | 'live';
   checkedAt: string;
   /** Our own page about the store. */
   storeHref: string | null;
@@ -156,7 +156,7 @@ async function storesNamed(api: ApiClient, typed: string): Promise<StoreListItem
 }
 
 // ---------------------------------------------------------------------------------------------
-// A store in the catalogue
+// A store in the catalog
 // ---------------------------------------------------------------------------------------------
 async function knownAnswer(api: ApiClient, detail: StoreDetail): Promise<DetectorAnswer> {
   const { store } = detail;
@@ -166,7 +166,7 @@ async function knownAnswer(api: ApiClient, detail: StoreDetail): Promise<Detecto
     domain: store.domain,
     name: store.display_name,
     visitUrl: store.url,
-    source: 'catalogue',
+    source: 'catalog',
     checkedAt: detail.detection.last_seen,
     storeHref: store.href,
     reading,
@@ -189,7 +189,7 @@ function catalogueReading(detail: StoreDetail): ThemeReading | null {
     basis: null,
     renamed: false,
   };
-  if (t.theme) return { kind: 'catalogue', slug: t.theme.slug, name: t.theme.name, ...base };
+  if (t.theme) return { kind: 'catalog', slug: t.theme.slug, name: t.theme.name, ...base };
   if (!t.name && !t.is_custom) return null;
   const name = displayThemeName({ rawName: t.name, isCustom: t.is_custom });
   if (name === 'Custom theme') return { kind: 'custom', slug: null, name: null, ...base };
@@ -365,7 +365,7 @@ async function assemble(api: ApiClient, p: Parts): Promise<DetectorAnswer> {
     source: p.source,
     checkedAt: p.checkedAt,
     storeHref: p.storeHref,
-    canRecheck: p.source === 'catalogue',
+    canRecheck: p.source === 'catalog',
     headline: headlineFor(p.name, r),
     summary: [
       themeSentence(p, theme, total),

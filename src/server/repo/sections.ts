@@ -628,7 +628,7 @@ function weightedMedian(rows: ReadonlyArray<{ value: number; n: number }>): numb
 
 /**
  * What the captures of one type have in common: heights, how many pages have it, its usual place
- * and its neighbours. Three statements on top of the type's own info. Desktop captures only for
+ * and its neighbors. Three statements on top of the type's own info. Desktop captures only for
  * the page facts, so a page is counted once.
  */
 export async function getSectionTypeDetail(
@@ -684,7 +684,7 @@ export async function getSectionTypeDetail(
   const info = infos[0];
   if (!info || info.count === 0) throw notFound(`Section type ${type}`);
 
-  const neighbours = (key: 'above' | 'below') => {
+  const neighbors = (key: 'above' | 'below') => {
     const counts = new Map<string, number>();
     for (const r of places) {
       const slug = r[key];
@@ -713,8 +713,8 @@ export async function getSectionTypeDetail(
       height: { p25: h.p25, p50: h.p50, p75: h.p75 },
     })),
     pages: byPage.sort((a, b) => b.with_section - a.with_section),
-    before: neighbours('above'),
-    after: neighbours('below'),
+    before: neighbors('above'),
+    after: neighbors('below'),
   };
 }
 

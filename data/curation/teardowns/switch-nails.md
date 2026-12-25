@@ -29,7 +29,7 @@ notes:
     device: desktop
     section_type: product-grid
     title: 'Filter by shape first'
-    body: 'A photo, the title and four filters: shape, size, availability and colour. Then three products across, again with a button on every card.'
+    body: 'A photo, the title and four filters: shape, size, availability and color. Then three products across, again with a button on every card.'
 ---
 
 ## What you can take from it
@@ -40,7 +40,7 @@ notes:
 
 ## The theme
 
-The theme is called "Revolution". It is not one we recognise from the Theme Store, so we count it as custom.
+The theme is called "Revolution". It is not one we recognize from the Theme Store, so we count it as custom.
 
 ## What stands out in the apps
 

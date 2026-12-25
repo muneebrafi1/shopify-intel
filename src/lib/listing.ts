@@ -45,7 +45,7 @@ const TOPICS: ReadonlyArray<readonly [label: string, test: RegExp]> = [
   ['WhatsApp', /whats ?app/i],
   ['SMS', /\bsms\b/i],
   ['push notifications', /push notif|mobile push|sms & push|automated push/i],
-  ['pop-ups', /pop-ups and inline|& pop-ups|sales popup/i],
+  ['popups', /pop-ups and inline|& popups|sales popup/i],
   ['email campaigns', /email and sms platform|email marketing|sms & email|bulk email/i],
   ['referrals', /referral/i],
   ['VIP tiers', /\bvip tier/i],

@@ -1,5 +1,5 @@
 /**
- * Refill short similar-stores and more-like-this rails from curated, non-sale neighbours.
+ * Refill short similar-stores and more-like-this rails from curated, non-sale neighbors.
  * Uses already-cached listStores / listSections envelopes (theme galleries, category grids,
  * mixed type lists) so a page-cache HIT can still show a healthy rail after hides.
  */
@@ -28,7 +28,7 @@ function asSimilar(store: StoreListItem, themeSlug?: string | null): SimilarStor
   };
 }
 
-/** Keep existing (detected) neighbours first, then fill from category+theme, category, theme. */
+/** Keep existing (detected) neighbors first, then fill from category+theme, category, theme. */
 export function refillSimilarStores(
   existing: SimilarStore[],
   pools: {

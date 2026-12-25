@@ -170,7 +170,7 @@ function button(ctx: Ctx, x: number, y: number, w: number, h: number, filled = t
 
 /**
  * An "image" well with a soft product silhouette so it reads as photography, not a gray box.
- * `subject` places the silhouette (fractions of the box); defaults to centred.
+ * `subject` places the silhouette (fractions of the box); defaults to centered.
  */
 function image(
   ctx: Ctx,
@@ -338,8 +338,8 @@ const drawers: Record<string, Drawer> = {
               : 'copy-left'
           : pick(ctx.rand, ['copy-left', 'copy-right', 'center', 'split', 'video', 'center']);
     if (style === 'video') {
-      // Dark, full-bleed video hero: a dim scene, centred white copy, a small play control.
-      // Footage reads as the store's own colour, darkened (not a generic charcoal).
+      // Dark, full-bleed video hero: a dim scene, centered white copy, a small play control.
+      // Footage reads as the store's own color, darkened (not a generic charcoal).
       ctx.c.rect(0, y, ctx.W, h, ctx.t.tone2);
       ctx.c.rect(0, y, ctx.W, h, '#000', 0, ' opacity="0.55"');
       const sw = Math.min(ctx.W, h) * (ctx.mobile ? 0.7 : 0.55);
@@ -387,7 +387,7 @@ const drawers: Record<string, Drawer> = {
     }
     const onDark = !!ctx.t.dark;
     if (style === 'center' || ctx.mobile) {
-      // Lifestyle scene: a wide photo with two subjects, copy centred over the clear middle.
+      // Lifestyle scene: a wide photo with two subjects, copy centered over the clear middle.
       image(
         ctx,
         0,

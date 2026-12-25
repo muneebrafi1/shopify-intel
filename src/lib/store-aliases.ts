@@ -1,5 +1,5 @@
 /**
- * Hidden alias domains 301 to the canonical store kept in the catalogue.
+ * Hidden alias domains 301 to the canonical store kept in the catalog.
  */
 import aliasesFile from '../../data/curation/store-aliases.json';
 

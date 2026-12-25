@@ -353,7 +353,7 @@ const FEATURE_WORDS: ReadonlyArray<readonly [feature: string, words: string]> = 
   ['Quick view', 'quick view'],
   ['Countdown timer', 'a countdown timer'],
   ['Stock counter', 'a stock counter'],
-  ['Promo popups', 'promo pop-ups'],
+  ['Promo popups', 'promo popups'],
   ['Product badges', 'product badges'],
   ['Pre-order', 'pre-orders'],
   ['Back-in-stock alert', 'back in stock alerts'],

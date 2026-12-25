@@ -80,7 +80,7 @@ export function pageOf<Row>(
   return { rows: page, nextCursor: last ? encodeCursor(keys.map((k) => k.pick(last))) : null };
 }
 
-/** Offset cursors for small, bounded catalogues (themes, apps). */
+/** Offset cursors for small, bounded catalogs (themes, apps). */
 export function decodeOffset(cursor: string | undefined): number {
   if (!cursor) return 0;
   const [offset] = decodeCursor(cursor, 1);

@@ -67,9 +67,7 @@ export const StoreListItemSchema = named(
     last_seen: z.string(),
     position: int()
       .optional()
-      .describe(
-        '1-based position in the default catalogue order (sort=rank). Use as the N° label.',
-      ),
+      .describe('1-based position in the default catalog order (sort=rank). Use as the N° label.'),
     is_featured: z.boolean().optional(),
   }),
 );

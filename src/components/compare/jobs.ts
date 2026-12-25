@@ -11,7 +11,7 @@ const QUESTIONS: Record<string, string> = {
   'loyalty-and-rewards': 'Which loyalty app should I use?',
   'page-builders-and-sections': 'Which page builder should I use?',
   'payments-and-bnpl': 'Which pay later option should I show?',
-  'popups-and-social-proof': 'Which pop-up or bar should I use?',
+  'popups-and-social-proof': 'Which popup or bar should I use?',
   'privacy-and-security': 'Which cookie banner should I use?',
   'product-options-and-sizing': 'How do I add options or size charts?',
   reviews: 'Which reviews app should I use?',

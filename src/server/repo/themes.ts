@@ -1,4 +1,4 @@
-/** Theme queries: catalogue list, detail, stores on a theme, similar themes. */
+/** Theme queries: catalog list, detail, stores on a theme, similar themes. */
 import type { Ctx } from '../api/v1/context.ts';
 import { notFound } from '../api/v1/errors.ts';
 import { hrefs } from '../api/v1/hrefs.ts';
@@ -614,7 +614,7 @@ async function themeStoresFirstPages(
 }
 
 // ---------------------------------------------------------------------------------------------
-// Similar themes (small catalogue: scored in memory)
+// Similar themes (small catalog: scored in memory)
 // ---------------------------------------------------------------------------------------------
 type SimilarReason = ThemeDetail['similar'][number]['reasons'][number];
 type ScoredTheme = { row: ThemeRow; reasons: SimilarReason[]; score: number };

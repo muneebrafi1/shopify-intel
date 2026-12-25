@@ -17,7 +17,7 @@ notes:
     device: desktop
     section_type: slideshow
     title: 'The sale banner asks for a sign-up'
-    body: 'It announces 30 per cent off for five days, and the button says sign up now. We took this picture on 25 November, in Black Friday week.'
+    body: 'It announces 30 percent off for five days, and the button says sign up now. We took this picture on 25 November, in Black Friday week.'
   - n: 3
     page_type: collection
     device: desktop
@@ -29,7 +29,7 @@ notes:
     device: desktop
     section_type: newsletter
     title: 'An email field you cannot miss'
-    body: "The request for your address is written in very large letters across the page. The block's code names [Klaviyo](/apps/klaviyo). [Alia](/apps/alia) for pop-ups and [Brevo PushOwl](/apps/pushowl) for browser notifications were found as well."
+    body: "The request for your address is written in very large letters across the page. The block's code names [Klaviyo](/apps/klaviyo). [Alia](/apps/alia) for popups and [Brevo PushOwl](/apps/pushowl) for browser notifications were found as well."
   - n: 5
     page_type: home
     device: desktop
@@ -42,7 +42,7 @@ notes:
 
 1. **Write your categories out.** Leggings, tees, shorts, hoodies: one name per line, next to a single photo. It is quick to read and needs no picture for each.
 2. **Serve one audience at a time.** Women get a banner and a list, then men get the same. Nobody has to pick through mixed products.
-3. **Give each messaging tool one job.** Email, pop-ups and push from three apps is fine if each does something the others do not.
+3. **Give each messaging tool one job.** Email, popups and push from three apps is fine if each does something the others do not.
 
 ## The theme
 

@@ -11,7 +11,7 @@ notes:
     device: desktop
     section_type: hero
     title: 'One sale, one button'
-    body: 'The banner says it is the only sale of the year, 20 per cent off everything, and has a single button. A small box in the corner adds a free gift for orders over $65.'
+    body: 'The banner says it is the only sale of the year, 20 percent off everything, and has a single button. A small box in the corner adds a free gift for orders over $65.'
   - n: 2
     page_type: home
     device: desktop
@@ -35,7 +35,7 @@ notes:
 ## What you can take from it
 
 1. **Put the subscription next to the normal price.** One time is $16, by subscription $14.96, with three short reasons under it. On a computer both are in view before you press the button.
-2. **Use pictures for things people cannot smell.** Each of the seven scents is a small photo of the stick in its own colour.
+2. **Use pictures for things people cannot smell.** Each of the seven scents is a small photo of the stick in its own color.
 3. **Offer the match first and the rest later.** Close under the button is a perfume in the same scent. The wider row waits until after the reviews.
 
 ## The theme

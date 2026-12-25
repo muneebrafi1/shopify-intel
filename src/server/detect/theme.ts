@@ -1,5 +1,5 @@
 /**
- * From what a page prints about its theme to a name a visitor recognises.
+ * From what a page prints about its theme to a name a visitor recognizes.
  *
  * Order of trust: the Theme Store number (it cannot be mistyped), then the theme's own name
  * (`schema_name`, kept when a merchant renames their copy). Working titles such as
@@ -16,10 +16,10 @@ export interface KnownTheme {
 
 export interface ThemeReading {
   /**
-   * catalogue: a theme we have a page for. named: a real theme name we have no page for.
+   * catalog: a theme we have a page for. named: a real theme name we have no page for.
    * own: named after the store itself, so built for it. custom: no usable name.
    */
-  kind: 'catalogue' | 'named' | 'own' | 'custom';
+  kind: 'catalog' | 'named' | 'own' | 'custom';
   slug: string | null;
   /** Null for `own` and `custom`. */
   name: string | null;
@@ -82,7 +82,7 @@ export function describeTheme(
     renamed: !!name && label !== '' && !label.startsWith(key(name)),
   };
   const basis = byId || official ? 'store-number' : name ? 'theme-name' : null;
-  if (match) return { kind: 'catalogue', slug: match.slug, name: match.name, basis, ...shared };
+  if (match) return { kind: 'catalog', slug: match.slug, name: match.name, basis, ...shared };
   if (name && id === null && isNamedAfterStore(name, ctx.domain))
     return { kind: 'own', slug: null, name: null, basis: null, ...shared, renamed: false };
   if (name) return { kind: 'named', slug: null, name, basis, ...shared };

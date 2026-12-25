@@ -1,5 +1,5 @@
 /**
- * Hand-picked home/desktop captures per theme, so catalogue tiles are not sale-led first screens.
+ * Hand-picked home/desktop captures per theme, so catalog tiles are not sale-led first screens.
  * Replacing previews is idempotent. Does not change /stores order.
  */
 import catalog from '../../data/curation/theme-leads.json' with { type: 'json' };
@@ -134,7 +134,7 @@ function applyThemeStoreGallery<T extends StoreListish>(slug: string, items: T[]
   return [...items].sort((a, b) => place(a) - place(b)).map((s) => applyStorePreview(s));
 }
 
-/** Apply lead captures to listThemes / getTheme, move sale-led tiles to the end of a theme's store list, and run getStore similar through the same avoid/preview lists. Idempotent. The /stores catalogue order is handled separately in stores-catalog.ts. */
+/** Apply lead captures to listThemes / getTheme, move sale-led tiles to the end of a theme's store list, and run getStore similar through the same avoid/preview lists. Idempotent. The /stores catalog order is handled separately in stores-catalog.ts. */
 export function applyThemeLeadCuration(method: string, payload: unknown, input?: unknown): unknown {
   if (!payload || typeof payload !== 'object') return payload;
   const root = payload as Record<string, unknown>;

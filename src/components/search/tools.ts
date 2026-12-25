@@ -75,7 +75,7 @@ export const TOOLS: readonly Tool[] = [
     title: 'Saved',
     about: 'What you kept in this browser',
     icon: 'bookmark-simple',
-    words: 'bookmarks favourites favorites my list',
+    words: 'bookmarks favorites favorites my list',
   },
   {
     href: '/developers',

@@ -6,7 +6,7 @@ import { expectHealthyPage, prepare } from './helpers';
  * system preference, and layout health in dark at 390px and 1440px.
  */
 
-/** A colour token resolved to rgb() on <html> (the build may minify the hex in the CSS). */
+/** A color token resolved to rgb() on <html> (the build may minify the hex in the CSS). */
 const rootToken = (page: Page, name: string) =>
   page.evaluate((n) => {
     const probe = document.createElement('span');

@@ -1,5 +1,5 @@
 /**
- * /stores catalogue curation: keep Patou, MAAP, and Tracksmith first, then other
+ * /stores catalog curation: keep Patou, MAAP, and Tracksmith first, then other
  * design-led featured stores, and demote sale-led first screens. Reorders the current
  * page only. Idempotent. Does not change themed or filtered lists.
  */
@@ -47,7 +47,7 @@ export function applyStoresCatalogCuration(
   const root = payload as Record<string, unknown>;
   const data = (root.data ?? root) as Record<string, unknown> | undefined;
   if (!data || typeof data !== 'object' || !Array.isArray(data.items)) return payload;
-  // Every browse grid (catalogue, category, app filters) shows the hand-picked non-sale
+  // Every browse grid (catalog, category, app filters) shows the hand-picked non-sale
   // capture for stores whose home is a sale banner. Search results keep the raw preview.
   const q = input && typeof input === 'object' ? (input as ListInput).q : undefined;
   const swapped =
@@ -78,7 +78,7 @@ export function applyStoresCatalogCuration(
   return { ...root, items: next };
 }
 
-/** Featured catalogue first, sale-led last; used to rerank search store hits. */
+/** Featured catalog first, sale-led last; used to rerank search store hits. */
 export function storeSearchRank(domain: string): number {
   if (demote.has(domain)) return 2_000 + (leadRank.get(domain) ?? 0);
   if (leadRank.has(domain)) return leadRank.get(domain)!;

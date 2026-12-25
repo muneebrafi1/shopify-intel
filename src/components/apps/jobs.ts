@@ -290,7 +290,7 @@ export const JOBS: Record<string, Job> = {
     checks: [
       {
         title: 'Check that you still need one',
-        text: 'Shopify has raised the number of variants a product can have, and many newer themes show colour swatches. Look there first.',
+        text: 'Shopify has raised the number of variants a product can have, and many newer themes show color swatches. Look there first.',
       },
       {
         title: 'Ask how paid extras are charged',
@@ -325,7 +325,7 @@ export const JOBS: Record<string, Job> = {
       },
       {
         title: 'Suggest, do not force',
-        text: 'Automatic redirects by location annoy travellers and can hide pages from search engines. A small bar that offers the local version is safer.',
+        text: 'Automatic redirects by location annoy travelers and can hide pages from search engines. A small bar that offers the local version is safer.',
       },
     ],
   },

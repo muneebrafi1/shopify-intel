@@ -194,7 +194,7 @@ export const ListCaptureTargetsOutput = z.object({
 });
 
 // ---------------------------------------------------------------------------------------------
-// Stores, jobs, catalogue, affiliates, teardowns (the existing admin actions)
+// Stores, jobs, catalog, affiliates, teardowns (the existing admin actions)
 // ---------------------------------------------------------------------------------------------
 export const UpdateStoreInput = z.object({
   domain: z.string().min(3).max(253),

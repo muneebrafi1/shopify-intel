@@ -298,7 +298,7 @@ export const PLAN_MATRIX: { group: string; rows: MatrixRow[] }[] = [
 export const LIFETIME = { price: 79, cap: 100 } as const;
 
 // ---------------------------------------------------------------------------------------------
-// Example boards (shown on /account/boards until accounts exist; always labelled "Example")
+// Example boards (shown on /account/boards until accounts exist; always labeled "Example")
 // ---------------------------------------------------------------------------------------------
 export interface ExampleBoard {
   id: string;

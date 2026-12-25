@@ -255,7 +255,7 @@ test.describe('theme detail', () => {
     expect(go.status()).toBe(404);
   });
 
-  test('affiliate CTAs are labelled and sponsored (shared AffiliateCta path)', async ({ page }) => {
+  test('affiliate CTAs are labeled and sponsored (shared AffiliateCta path)', async ({ page }) => {
     // No theme has an affiliate link right now; the design-system page renders the same
     // AffiliateCta the theme page uses with isAffiliate, so the labelling path stays covered.
     await prepare(page);

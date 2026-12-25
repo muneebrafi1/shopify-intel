@@ -10,7 +10,7 @@ export const SAME_THEME = {
     { domain: 'cafebinocle.com', sells: 'A coffee roaster' },
     { domain: 'plusplususa.com', sells: 'A toy maker' },
     { domain: 'patou.com', sells: 'A fashion house' },
-    { domain: 'sophiebillebrahe.com', sells: 'A jeweller' },
+    { domain: 'sophiebillebrahe.com', sells: 'A jeweler' },
   ],
 };
 export const sameThemeInput = { slugs: [SAME_THEME.theme], facets: false };

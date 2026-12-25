@@ -46,7 +46,7 @@ notes:
 
 ## The theme
 
-The theme is called "SimplSo" 1.0.1. It is not one we recognise from the Theme Store, so we count it as custom. [PageFly](/apps/pagefly), a page builder, was found as well, so some sections may be built there and not in the theme.
+The theme is called "SimplSo" 1.0.1. It is not one we recognize from the Theme Store, so we count it as custom. [PageFly](/apps/pagefly), a page builder, was found as well, so some sections may be built there and not in the theme.
 
 ## What stands out in the apps
 

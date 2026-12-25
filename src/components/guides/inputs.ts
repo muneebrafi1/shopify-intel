@@ -16,7 +16,7 @@ export const FREE_THEME_STORES = [
   'drinkfussie.com',
   'givemetap.com',
 ];
-/** One recognisable store per group in the industry guide. */
+/** One recognizable store per group in the industry guide. */
 export const INDUSTRY_FACES = {
   clothes: 'taylorstitch.com',
   beauty: 'ranavat.com',

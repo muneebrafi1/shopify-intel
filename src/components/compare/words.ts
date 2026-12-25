@@ -61,7 +61,7 @@ const JOB_WORDS: Record<string, string> = {
   'Order tracking': 'order tracking',
   'Page builder': 'to build pages',
   'Payment experience': 'other ways to pay',
-  'Pop-ups': 'pop-ups',
+  Popups: 'popups',
   'Pricing optimization': 'to test prices',
   'Product bundles': 'bundles and gifts',
   'Product comparison': 'help choosing a product',

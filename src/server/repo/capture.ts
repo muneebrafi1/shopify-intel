@@ -115,7 +115,7 @@ export interface CaptureTarget {
 /**
  * Stores the capture pipeline may capture: active, not tombstoned, not blocked. `scope`
  * 'curated' (default) = stores with a capture plan; 'all' = every active detected store.
- * Keyset pagination on the catalogue order (`after` = the last list_position seen).
+ * Keyset pagination on the catalog order (`after` = the last list_position seen).
  */
 export async function listCaptureTargets(
   db: Db,

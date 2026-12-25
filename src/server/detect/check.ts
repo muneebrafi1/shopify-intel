@@ -3,7 +3,7 @@
  *
  *   address → owner opted out? → do we know the store? → cached live check → allowance → visit
  *
- * Nothing a visitor checks is written to the catalogue. A live outcome is kept in the edge cache
+ * Nothing a visitor checks is written to the catalog. A live outcome is kept in the edge cache
  * for a few hours (by store address, without anything about the visitor), so a popular store is
  * opened once, not once per visitor.
  */
@@ -28,7 +28,7 @@ export type CheckResult =
   | { kind: 'invalid'; problem: AddressProblem; hint: string | null }
   /** The owner asked us not to show the store. Nothing else is said about it. */
   | { kind: 'opted-out'; domain: string }
-  /** In the catalogue: the page reads it through the API. */
+  /** In the catalog: the page reads it through the API. */
   | { kind: 'known'; domain: string }
   | { kind: 'busy'; domain: string; retryAfter: number }
   | {
@@ -36,7 +36,7 @@ export type CheckResult =
       /** What the visitor asked for (outcome.domain is where it led). */
       asked: string;
       outcome: LiveOutcome;
-      /** The store is in the catalogue under this domain. */
+      /** The store is in the catalog under this domain. */
       known: string | null;
     };
 
@@ -137,7 +137,7 @@ export async function checkStore(
   if (!allowance.allowed) return { kind: 'busy', domain: asked, retryAfter: allowance.retryAfter };
 
   const outcome = await visit(address.host, deps, now);
-  // Known in the edge cache only; never written to the catalogue.
+  // Known in the edge cache only; never written to the catalog.
   if (!(outcome.status === 'failed' && outcome.reason === 'no-visit'))
     await deps.cache?.put(asked, outcome, outcomeTtl(outcome)).catch(() => {});
   return live(outcome);

@@ -68,7 +68,7 @@ export const MAIN_JOBS = [
 
 const jobSlug = (c: { slug: string } | null) => c?.slug ?? '';
 
-/** Tags for a capture: one app per job, the jobs a store owner recognises first. */
+/** Tags for a capture: one app per job, the jobs a store owner recognizes first. */
 const TAG_ORDER = [
   'reviews',
   'email-and-sms',

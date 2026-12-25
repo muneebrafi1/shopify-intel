@@ -299,7 +299,7 @@ test.describe('alternatives', () => {
     await expect(closest.filter({ hasText: 'Mailchimp' })).toBeVisible();
     await expect(closest.filter({ hasText: 'Alia' })).toHaveCount(0);
     await expect(page.locator('#related .alt__name').filter({ hasText: 'Alia' })).toBeVisible();
-    await expect(page.getByText('not a judgement of quality')).toBeVisible();
+    await expect(page.getByText('not a judgment of quality')).toBeVisible();
   });
 
   test('says when the original has no free plan', async ({ page }) => {

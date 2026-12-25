@@ -147,7 +147,7 @@ export const SectionTypeDetailSchema = named(
       .array(z.object({ type: SectionTypeRefSchema, count: int() }))
       .describe('The sections most often right below it (desktop captures).'),
   }),
-  'What our captures show about one section type: height, place on the page and neighbours.',
+  'What our captures show about one section type: height, place on the page and neighbors.',
 );
 
 export const ListSectionTypesOutput = z.object({

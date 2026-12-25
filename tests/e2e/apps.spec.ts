@@ -336,7 +336,7 @@ test.describe('app detail', () => {
     await expect(page.locator('.cta__note')).toHaveCount(0);
   });
 
-  test('appstle affiliate CTA is sponsored and labelled', async ({ page }) => {
+  test('appstle affiliate CTA is sponsored and labeled', async ({ page }) => {
     await prepare(page);
     await page.goto('/apps/appstlesubscriptions');
     const cta = page.locator('.cta a').first();

@@ -1,6 +1,6 @@
 /**
  * Deterministic, muted palettes per store. Used for store marks and for drawing placeholder
- * screenshots, so each pending capture is recognisable without pretending to be a real capture.
+ * screenshots, so each pending capture is recognizable without pretending to be a real capture.
  * Palettes are deliberately earthy and low-chroma: they sit quietly next to real screenshots.
  */
 

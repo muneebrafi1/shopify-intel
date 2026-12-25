@@ -130,7 +130,7 @@ export const CtaSchema = named(
     rel: z.string().describe('Use as the anchor rel attribute.'),
     disclosure: z.string().nullable(),
   }),
-  'Primary call to action. Affiliate links are always labelled.',
+  'Primary call to action. Affiliate links are always labeled.',
 );
 
 export const FacetSchema = named(

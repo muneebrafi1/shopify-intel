@@ -348,7 +348,7 @@ test.describe('accounts (signed out)', () => {
     expect([400, 503]).toContain(res.status());
   });
 
-  test('example boards are labelled as examples', async ({ page }) => {
+  test('example boards are labeled as examples', async ({ page }) => {
     await prepare(page);
     await page.goto('/account/boards/example-buy-boxes');
     await expect(page.locator('main')).toContainText('This is an example board');
