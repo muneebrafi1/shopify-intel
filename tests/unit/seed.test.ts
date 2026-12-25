@@ -5,6 +5,7 @@ import { affiliateRedirect } from '../../src/server/repo/affiliate.ts';
 import { FIXED_NOW, ROOT, seedResult, seededDb, testDeps } from './helpers/db.ts';
 import {
   CURATED,
+  HIDDEN,
   DETECTIONS,
   PLACEHOLDER_SHOTS,
   SCANNED,
@@ -24,7 +25,7 @@ describe('seed builder', () => {
     expect(report.warnings.filter((w) => w.startsWith('MISMATCH'))).toEqual([]);
     expect(report.appStoreCounts.klaviyo).toBe(appStores('klaviyo'));
     expect(report.themeStoreCounts.dawn).toBe(themeStores('dawn'));
-    expect(report.counts.stores).toBe(SCANNED);
+    expect(report.counts.stores).toBe(SCANNED + HIDDEN);
     expect(report.counts.themes).toBe(20);
   });
 

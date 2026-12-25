@@ -27,7 +27,7 @@ const ROUTES = [
   '/apps/appstlesubscriptions',
   '/apps/helpdesk',
   '/apps/rebuy',
-  '/apps/amp-back-in-stock',
+  '/apps/retention-com',
   '/apps/easylocation',
 ];
 
@@ -347,7 +347,7 @@ test.describe('app detail', () => {
 
   test('an app we know little about gets a short, honest page', async ({ page }) => {
     await prepare(page);
-    await page.goto('/apps/amp-back-in-stock');
+    await page.goto('/apps/retention-com');
     await expect(page.locator('.answers')).toContainText('no price on record');
     await expect(page.locator('.answers')).toContainText('no rating on record');
     await expect(page.locator('.plan')).toHaveCount(0);
@@ -365,5 +365,8 @@ test.describe('app detail', () => {
     const res = await request.get('/apps/boldupsell', { maxRedirects: 0 });
     expect(res.status()).toBe(301);
     expect(res.headers()['location']).toMatch(/\/apps\/product-upsell$/);
+    // Two names for one app, joined in data/curation/apps.json.
+    const merged = await request.get('/apps/amp-back-in-stock', { maxRedirects: 0 });
+    expect(merged.headers()['location']).toMatch(/\/apps\/backinstock$/);
   });
 });

@@ -98,6 +98,9 @@ FROM teardowns t WHERE t.slug = ${lit(t.slug)};`,
 
   const source = all("SELECT value FROM meta WHERE key = 'source_label'")[0]?.value;
   out.push(`UPDATE meta SET value = ${lit(source)} WHERE key = 'source_label';`);
+  out.push(
+    `UPDATE meta SET value = (SELECT COUNT(*) FROM stores WHERE status = 'active') WHERE key = 'scanned_total';`,
+  );
   out.push(...[...REBUILD_APP_SQL, ...REBUILD_SEARCH_SQL].map((sql) => `${sql};`));
 
   const version = createHash('sha256').update(out.join('\n')).digest('hex').slice(0, 12);

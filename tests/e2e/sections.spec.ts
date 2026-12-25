@@ -87,15 +87,14 @@ test.describe('sections pages are healthy', () => {
 });
 
 test.describe('search engines', () => {
-  test('type pages are indexed with a count in the title; single examples are not', async ({
-    page,
-  }) => {
+  test('type pages are indexed, single examples are not', async ({ page }) => {
     const { type, href } = await firstSection(page, 5);
-    await expect(page).toHaveTitle(/^Shopify .+: [\d,]+ from real stores/);
-    await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
-    const ld = await page
-      .locator('script[type="application/ld+json"]')
-      .evaluateAll((els) => els.map((el) => JSON.parse(el.textContent ?? '{}')));
+    // The count goes when the title would be too long with it.
+    await expect(page).toHaveTitle(/^Shopify .+ examples/);
+    await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(0);
+    const ld: any[] = JSON.parse(
+      (await page.locator('script[type="application/ld+json"]').textContent())!,
+    )['@graph'];
     expect(ld.some((x) => x['@type'] === 'BreadcrumbList')).toBe(true);
     const list = ld.find((x) => x['@type'] === 'CollectionPage')?.mainEntity;
     expect(list?.itemListElement[0].item['@type']).toBe('ImageObject');

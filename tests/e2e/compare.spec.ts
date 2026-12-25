@@ -146,8 +146,9 @@ test.describe('the picker', () => {
     await page.locator('#picker-a').fill('Dawn');
     const next = page.locator('[data-picker-next]');
     await expect(next.locator('a[href="/compare/dawn-vs-prestige"]')).toBeVisible();
-    await page.locator('#picker-a').fill('Loox');
-    await expect(next.locator('a[href="/alternatives/loox"]')).toBeVisible();
+    // An app without comparisons of its own.
+    await page.locator('#picker-a').fill('Fera');
+    await expect(next.locator('a[href="/alternatives/fera"]')).toBeVisible();
   });
 });
 
@@ -272,11 +273,11 @@ test.describe('a comparison', () => {
     await prepare(page);
     await page.goto('/compare/judgeme-vs-yotpo');
     await expect(page).toHaveTitle(/^Judge\.me vs Yotpo Reviews: price, ratings and real stores/);
-    const ld = (await page.locator('script[type="application/ld+json"]').allTextContents()).map(
-      (t) => JSON.parse(t),
-    );
+    const ld: { '@type': string; itemListElement?: { name: string }[] }[] = JSON.parse(
+      (await page.locator('script[type="application/ld+json"]').textContent())!,
+    )['@graph'];
     const list = ld.find((x) => x['@type'] === 'ItemList');
-    expect(list.itemListElement.map((i: { item: { name: string } }) => i.item.name)).toEqual([
+    expect(list?.itemListElement?.map((i) => i.name)).toEqual([
       expect.stringContaining('Judge.me'),
       expect.stringContaining('Yotpo'),
     ]);

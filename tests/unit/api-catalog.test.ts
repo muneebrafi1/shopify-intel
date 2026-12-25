@@ -14,7 +14,7 @@ describe('meta', () => {
     expect(data.counts.stores_curated).toBe(CURATED);
     expect(data.counts.stores_captured).toBe(0);
     expect(data.counts.screenshots_placeholder).toBe(PLACEHOLDER_SHOTS);
-    expect(data.source.label).toContain('930 Shopify stores');
+    expect(data.source.label).toContain('scan of Shopify stores');
     expect(meta.api_version).toBe('v1');
     expect(meta.sources[data.source.id]?.as_of).toBe('2026-11-17');
   });

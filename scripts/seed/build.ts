@@ -164,7 +164,11 @@ export function buildSeed(
     if (!domain) throw new Error(`Invalid domain in detections: ${d.domain}`);
     return { ...d, domain };
   });
-  const scannedTotal = detections.length;
+  // One store scanned under two addresses counts once: the second address is hidden and redirects.
+  const scannedDomains = new Set(detections.map((d) => d.domain));
+  const isAlias = (domain: string): boolean =>
+    scannedDomains.has(inputs.storeAliases[domain] ?? '');
+  const scannedTotal = detections.filter((d) => !isAlias(d.domain)).length;
 
   // ------------------------------------------------------------------------------------------
   // Meta
@@ -528,7 +532,8 @@ export function buildSeed(
     const theme = rawTheme ? themeByName.get(rawTheme.toLowerCase()) : undefined;
     storeThemeId.set(id, theme?.id ?? null);
     const inBase = baseDomains.has(d.domain);
-    if (theme) themeStoreCounts[theme.slug] = (themeStoreCounts[theme.slug] ?? 0) + 1;
+    const listed = !isAlias(d.domain);
+    if (theme && listed) themeStoreCounts[theme.slug] = (themeStoreCounts[theme.slug] ?? 0) + 1;
     if (theme && inBase) baseThemeCounts[theme.slug] = (baseThemeCounts[theme.slug] ?? 0) + 1;
 
     storeRows.push({
@@ -541,7 +546,7 @@ export function buildSeed(
       category_slug: edit?.category ? slugify(edit.category) : null,
       tranco_rank: curated?.tranco_rank ?? null,
       is_curated: curated ? 1 : 0,
-      status: 'active',
+      status: listed ? 'active' : 'hidden',
       opted_out_at: null,
       first_seen: seen,
       last_seen: seen,
@@ -576,7 +581,7 @@ export function buildSeed(
       }
       if (resolved.has(app.id)) continue; // alias + canonical both detected
       resolved.set(app.id, app);
-      appStoreCounts[app.slug] = (appStoreCounts[app.slug] ?? 0) + 1;
+      if (listed) appStoreCounts[app.slug] = (appStoreCounts[app.slug] ?? 0) + 1;
       if (inBase) baseAppCounts[app.slug] = (baseAppCounts[app.slug] ?? 0) + 1;
       storeAppRows.push({
         store_id: id,
@@ -654,7 +659,7 @@ export function buildSeed(
   for (const curated of curatedStores) {
     const domain = normalizeDomain(curated.domain) ?? curated.domain;
     const storeId = storeIdByDomain.get(domain);
-    if (!storeId) continue;
+    if (!storeId || isAlias(domain)) continue;
     const layoutApps: LayoutApp[] = (storeApps.get(storeId) ?? []).map((a) => ({
       slug: a.slug,
       category: a.categoryName,

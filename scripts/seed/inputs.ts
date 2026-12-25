@@ -210,6 +210,8 @@ export interface SeedInputs {
   storeCuration: StoreCurationInput;
   appCuration: AppCurationInput;
   comparisonCuration: ComparisonCurationInput;
+  /** A store's second address → the one we keep (data/curation/store-aliases.json). */
+  storeAliases: Record<string, string>;
   overrides: OverridesInput;
   themeStore: ThemeStoreInput;
   teardowns: TeardownFile[];
@@ -264,6 +266,10 @@ export function loadSeedInputs(root: string): SeedInputs {
     categories: json('data/seed/categories.json', z.array(z.string())),
     storeCuration: json('data/curation/stores.json', StoreCurationInput),
     appCuration: json('data/curation/apps.json', AppCurationInput),
+    storeAliases: json(
+      'data/curation/store-aliases.json',
+      z.object({ _note: z.string(), aliases: z.record(z.string(), z.string()) }),
+    ).aliases,
     comparisonCuration: json('data/curation/comparisons.json', ComparisonCurationInput),
     overrides: existsSync(join(root, 'data/curation/overrides.json'))
       ? json('data/curation/overrides.json', OverridesInput)
