@@ -25,6 +25,13 @@ export type {
   ThemeRef,
   UsageStat,
 } from './schemas/common.ts';
+export type {
+  Industry,
+  InsightApp,
+  InsightJob,
+  Insights,
+  InsightTheme,
+} from './schemas/insights.ts';
 export type { Envelope, ErrorCode, ErrorResponse, ResponseMeta } from './schemas/envelope.ts';
 export type {
   ListStoresInput,

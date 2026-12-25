@@ -243,4 +243,4 @@ else in the namespace (404s, 405s and the OpenAPI document included).
 
 ## MCP server
 
-See `docs/MCP.md`: `POST /mcp` wraps the 22 read-only `GET` endpoints as MCP tools with D1-backed per-IP rate limiting.
+See `docs/MCP.md`: `POST /mcp` wraps the 23 read-only `GET` endpoints as MCP tools with D1-backed per-IP rate limiting.

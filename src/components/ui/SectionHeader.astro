@@ -1,14 +1,13 @@
 ---
 /**
- * Heading for a block within a page: eyebrow, (two-tone) title, description, "view all" link.
+ * Heading for a block within a page: title, a sentence that says why it is useful, and an
+ * optional link whose label names where it goes ("All themes", not "View all").
  *
- *   <SectionHeader eyebrow="Themes" title="The most-used themes."
- *     titleMuted="Counted across 930 scanned stores." href="/themes" linkLabel="All themes" />
+ *   <SectionHeader title="The themes real stores pick"
+ *     description="Counted across every store we scanned." href="/themes" linkLabel="All themes" />
  *
- * size: md (h2 scale, app pages) or lg (display-md, marketing sections on home/Pro).
- * Default slot: extra controls next to the link (e.g. a Segmented).
- * v1 props kept: `label` (= eyebrow), `count` (mono number after the title), `rule` (hairline
- * above), `level` (h2/h3), `id`.
+ * size: md (h2) or lg (display-md, home and guides). Default slot: controls next to the link.
+ * `label`, `eyebrow`: a plain line above the title; only when it adds a fact.
  */
 interface Props {
   title: string;
@@ -64,6 +63,7 @@ const kicker = eyebrow ?? label;
         <span class="sh__count num">{count.toLocaleString('en-US')}</span>
       )}
     </H>
+    {description && <p class="sh__desc">{description}</p>}
   </div>
   {(href || Astro.slots.has('default')) && (
     <div class="sh__actions">
@@ -71,16 +71,6 @@ const kicker = eyebrow ?? label;
       {href && (
         <a class="sh__link" href={href}>
           {linkLabel}
-          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-            <path
-              d="M3 8h9.5M8.5 4l4 4-4 4"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            ></path>
-          </svg>
         </a>
       )}
     </div>
@@ -100,7 +90,7 @@ const kicker = eyebrow ?? label;
   }
   @media (min-width: 1024px) {
     .sh--lg {
-      margin-bottom: var(--space-12);
+      margin-bottom: var(--space-10);
     }
   }
   .sh--rule {
@@ -115,14 +105,13 @@ const kicker = eyebrow ?? label;
     margin-bottom: var(--space-3);
   }
   h3.sh__title {
-    font-size: var(--text-h3);
-    letter-spacing: -0.015em;
+    font-size: 1.5rem;
   }
   .sh__count {
     margin-left: 0.4em;
-    font-family: var(--font-mono);
-    font-size: max(0.45em, 12px);
-    font-weight: 450;
+    font-size: max(0.5em, 14px);
+    font-stretch: 100%;
+    font-weight: var(--weight-medium);
     letter-spacing: 0;
     color: var(--ink-3);
     vertical-align: 0.3em;
@@ -132,7 +121,7 @@ const kicker = eyebrow ?? label;
     color: var(--ink-3);
     font-size: var(--text-body);
     line-height: 1.55;
-    max-width: 600px;
+    max-width: 62ch;
   }
   .sh--lg .sh__desc {
     margin-top: var(--space-3);
@@ -148,22 +137,19 @@ const kicker = eyebrow ?? label;
   .sh__link {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
     min-height: 32px;
-    color: var(--ink-2);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
+    color: var(--ink);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-strong);
     white-space: nowrap;
-    transition: color var(--dur-fast) var(--ease-out);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.25em;
   }
   .sh__link:hover {
-    color: var(--ink);
-  }
-  .sh__link svg {
-    transition: transform var(--dur-base) var(--ease-out);
-  }
-  .sh__link:hover svg {
-    transform: translateX(2px);
+    text-decoration-color: currentColor;
+    text-decoration-thickness: 2px;
   }
   .sh--center {
     flex-direction: column;

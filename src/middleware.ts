@@ -59,15 +59,16 @@ async function route(context: Ctx, next: Next): Promise<Response> {
 /** Repeat public GETs from caches.default so SSR does not 500 under modest concurrency. */
 async function cachedPublic(context: Ctx, next: Next): Promise<Response> {
   const request = context.request;
-  if (request.method !== 'GET') return next();
+  // Dev renders fresh every time, so edits show up on reload.
+  if (import.meta.env.DEV || request.method !== 'GET') return next();
   const cookie = request.headers.get('Cookie') ?? '';
   if (/(?:^|;\s*)(?:session|__session|sid|auth|cf_auth)=/i.test(cookie)) return next();
 
-  // Version the cache key so a new deploy is not stuck behind the previous HTML.
-  const key = new Request(request.url, {
-    method: 'GET',
-    headers: { 'X-Vitrine-Build': String(import.meta.env.VITRINE_BUILD ?? '0') },
-  });
+  // Version the cache key so a new deploy is not stuck behind the previous HTML. The version has
+  // to be in the URL: the Cache API matches on the URL and ignores custom request headers.
+  const keyUrl = new URL(request.url);
+  keyUrl.searchParams.set('__build', String(import.meta.env.VITRINE_BUILD ?? '0'));
+  const key = new Request(keyUrl, { method: 'GET' });
   try {
     const hit = await caches.default.match(key);
     if (hit) {

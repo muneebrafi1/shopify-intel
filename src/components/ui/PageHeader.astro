@@ -1,34 +1,33 @@
 ---
 /**
- * Top of an index, detail or marketing page: eyebrow, title, description, count, actions.
+ * Top of an index, detail or guide page: title, one or two sentences that say what the page is
+ * for, optional meta and actions.
  *
- *   <PageHeader eyebrow="Index" title="Themes" count={20}
- *     description="Every theme we track, shown on the stores that run it.">
+ *   <PageHeader title="Themes"
+ *     description="The twenty themes our stores use most, shown on the stores that run them.">
  *     <Breadcrumbs slot="top" items={…} />
- *     <Button slot="actions" …>Compare</Button>
+ *     <Button slot="actions" …>Compare two themes</Button>
  *   </PageHeader>
  *
- * size: md → display-md (index + detail pages), lg → display-lg (marketing: Pro, About).
- * align: start (default) or center (only the home hero and the pricing header are centred).
- * `titleMuted` renders a two-tone title: "<title> <muted continuation>".
+ * Always pass a description: it is what tells a first-time visitor (and a search engine) what
+ * they are looking at. size: md (index, detail) or lg (guides, About).
+ * `eyebrow` shows a plain line above the title; use it only when it adds a fact, never as decoration.
  * Slots: top (breadcrumbs), mark (icon left of the title), meta (under the description),
- * actions (right ≥1024), default (below).
- * v1 props kept: `lede` (= description), `serif` (ignored: no serif in v2).
+ * actions (right ≥1024), default (below). `titleMuted`, `lede`, `serif`: accepted from v1/v2.
  */
 interface Props {
   title: string;
-  /** Muted continuation for a two-tone title. */
+  /** Continuation of the title (same colour since v3). */
   titleMuted?: string;
   description?: string;
   /** v1 name for `description`. */
   lede?: string;
-  /** Mono eyebrow above the title, e.g. "Index" or "Theme · Maestrooo". */
   eyebrow?: string;
-  /** Total shown after the title in mono, e.g. 930. */
+  /** Total shown after the title, e.g. 930. */
   count?: number | string;
   size?: 'md' | 'lg';
   align?: 'start' | 'center';
-  /** @deprecated v1 serif title; ignored. */
+  /** @deprecated ignored. */
   serif?: boolean;
   class?: string;
 }
@@ -72,6 +71,7 @@ const shownCount = typeof count === 'number' ? count.toLocaleString('en-US') : c
           </>
         )}
       </h1>
+      {desc && <p class="ph__desc lead">{desc}</p>}
       <slot name="meta" />
     </div>
     {Astro.slots.has('actions') && (
@@ -85,21 +85,21 @@ const shownCount = typeof count === 'number' ? count.toLocaleString('en-US') : c
 
 <style>
   .ph {
-    padding-block: var(--space-6) var(--space-5);
+    padding-block: var(--space-6) var(--space-6);
   }
   .ph--lg {
-    padding-block: var(--space-12) var(--space-8);
+    padding-block: var(--space-8) var(--space-8);
   }
   @media (min-width: 1024px) {
     .ph {
-      padding-block: var(--space-12) var(--space-8);
+      padding-block: var(--space-10) var(--space-8);
     }
     .ph--lg {
-      padding-block: var(--space-20) var(--space-12);
+      padding-block: var(--space-14) var(--space-10);
     }
   }
   .ph :global(nav[aria-label='Breadcrumb']) {
-    margin-bottom: var(--space-5);
+    margin-bottom: var(--space-4);
   }
   .ph__row {
     display: flex;
@@ -121,7 +121,7 @@ const shownCount = typeof count === 'number' ? count.toLocaleString('en-US') : c
   }
   .ph__text {
     min-width: 0;
-    max-width: 760px;
+    max-width: 820px;
   }
   @media (min-width: 1024px) {
     /* Mark sits right next to the title; actions stay pinned right. */
@@ -140,16 +140,16 @@ const shownCount = typeof count === 'number' ? count.toLocaleString('en-US') : c
   .ph__count {
     display: inline-block;
     margin-left: 0.35em;
-    font-family: var(--font-mono);
-    font-size: max(0.4em, 13px);
-    font-weight: 450;
+    font-size: max(0.42em, 15px);
+    font-stretch: 100%;
+    font-weight: var(--weight-medium);
     letter-spacing: 0;
     color: var(--ink-3);
-    vertical-align: 0.4em;
+    vertical-align: 0.35em;
   }
   .ph__desc {
     margin-top: var(--space-3);
-    max-width: 600px;
+    max-width: 62ch;
   }
   .ph--lg .ph__desc {
     margin-top: var(--space-4);

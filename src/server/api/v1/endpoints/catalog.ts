@@ -7,6 +7,7 @@ import {
   listAppCategories,
   listApps,
 } from '../../../repo/apps.ts';
+import { getInsights } from '../../../repo/insights.ts';
 import { getStoreDetail, listStores } from '../../../repo/stores.ts';
 import { findTheme, getThemeDetail, listThemes, themeStores } from '../../../repo/themes.ts';
 import { appRef, themeRef } from '../../../repo/refs.ts';
@@ -23,6 +24,7 @@ import {
   ListAppsOutput,
 } from '../schemas/apps.ts';
 import { AppRefSchema, ThemeRefSchema } from '../schemas/common.ts';
+import { GetInsightsInput, InsightsSchema } from '../schemas/insights.ts';
 import {
   GetStoreInput,
   ListStoresInput,
@@ -186,4 +188,18 @@ export const listAppStoresEndpoint = defineEndpoint({
       pagination: { limit: input.limit, next_cursor: page.next_cursor, total: page.total },
     };
   },
+});
+
+export const getInsightsEndpoint = defineEndpoint({
+  id: 'getInsights',
+  method: 'GET',
+  path: '/insights',
+  summary: 'What stores in an industry run',
+  description:
+    'Themes and apps per job (reviews, email, upsell…) among the hand-picked stores, overall or for one industry (category=jewelry), each next to the overall share. Also lists every industry. Shares describe our sample, not all of Shopify.',
+  tags: ['Stores'],
+  cache: 'public',
+  input: GetInsightsInput,
+  output: InsightsSchema,
+  handler: async (input, ctx) => ({ data: await getInsights(ctx, input) }),
 });

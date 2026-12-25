@@ -354,7 +354,7 @@ export async function runSmokeChecks(
     });
     const json = (await res.json()) as { result?: { tools?: unknown[] } };
     const count = json.result?.tools?.length ?? 0;
-    const ok = res.status === 200 && count === 22;
+    const ok = res.status === 200 && count === 23;
     checks.push({
       id: 'smoke:mcp',
       status: ok ? 'ok' : 'fail',

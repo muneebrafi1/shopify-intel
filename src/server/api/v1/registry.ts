@@ -15,6 +15,7 @@ const rest = {
   search: site.searchEndpoint,
   listStores: catalog.listStoresEndpoint,
   getStore: catalog.getStoreEndpoint,
+  getInsights: catalog.getInsightsEndpoint,
   listThemes: catalog.listThemesEndpoint,
   getTheme: catalog.getThemeEndpoint,
   listThemeStores: catalog.listThemeStoresEndpoint,

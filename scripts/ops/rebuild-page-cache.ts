@@ -141,6 +141,7 @@ progress(`snapshot data_version=${version} origin=${origin}`);
 // ---- Meta & indexes ------------------------------------------------------------------
 await put('getMeta', {});
 await put('index', {});
+await put('getInsights', {});
 await put('listTeardowns', {});
 await put('listAppCategories', {});
 await put('listAlternatives', {});
@@ -196,6 +197,7 @@ const categories = cap(
   ),
 );
 for (const c of categories) {
+  await put('getInsights', { category: c.slug });
   await walk('listStores', { scope: 'curated', category: c.slug, limit: 48 });
   await walk('listStores', { scope: 'curated', category: c.slug, sort: 'best', limit: 48 });
 }

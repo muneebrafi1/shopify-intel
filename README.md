@@ -12,9 +12,10 @@ actually looks in the wild before you buy it.
 - Rules for AI agents: [CLAUDE.md](CLAUDE.md) / [AGENTS.md](AGENTS.md)
 - Seed data: [data/seed/](data/seed/README.md)
 
-- Visual direction: [docs/design/direction.md](docs/design/direction.md) · design system:
-  [docs/DESIGN.md](docs/DESIGN.md) · API: [docs/API.md](docs/API.md) · handoff:
-  [docs/HANDOFF.md](docs/HANDOFF.md)
+- What each page is for: [docs/PRODUCT.md](docs/PRODUCT.md)
+- Design rules: [docs/DESIGN.md](docs/DESIGN.md)
+- API: [docs/API.md](docs/API.md)
+- Handoff: [docs/HANDOFF.md](docs/HANDOFF.md)
 
 ## Quick start
 

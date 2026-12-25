@@ -6,11 +6,12 @@
  * Options:
  *   --base    server origin (default http://127.0.0.1:4321)
  *   --out     output folder (default .data/screenshots)
- *   --widths  comma-separated viewport widths (default 390,1440)
+ *   --widths  comma-separated viewport widths (default 390,1440; also check 768 and 1024)
  *   --theme   light | dark | system (default: none stored, i.e. the light default). Stores the
  *             choice in localStorage['theme'] before any page script runs, exactly like the
  *             header toggle does, and emulates the matching prefers-color-scheme.
- * Third-party images are stubbed so captures are deterministic.
+ * Third-party images are stubbed so captures are deterministic. Prints OVERFLOW next to any
+ * route whose content is wider than the viewport.
  * Output: <out>/<slug>--<width>.jpg, or <slug>--<width>--<theme>.jpg when --theme is given.
  */
 import { mkdirSync } from 'node:fs';
@@ -63,6 +64,8 @@ for (const width of widths) {
   );
   for (const route of routes) {
     const res = await page.goto(base + route, { waitUntil: 'networkidle' });
+    // Off-screen tiles skip rendering (content-visibility); draw them for a full-page picture.
+    await page.addStyleTag({ content: '*{content-visibility:visible!important}' });
     await page.evaluate(async () => {
       for (let y = 0; y < document.body.scrollHeight; y += 600) {
         window.scrollTo(0, y);
@@ -75,7 +78,12 @@ for (const width of widths) {
     const suffix = theme ? `--${theme}` : '';
     const file = join(out, `${slug(route)}--${width}${suffix}.jpg`);
     await page.screenshot({ path: file, fullPage: true, type: 'jpeg', quality: 78 });
-    console.log(`${res?.status()} ${width} ${route}${theme ? ` (${theme})` : ''} → ${file}`);
+    const extra = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    console.log(
+      `${res?.status()} ${width} ${route}${theme ? ` (${theme})` : ''} → ${file}${extra > 0 ? ` OVERFLOW +${extra}px` : ''}`,
+    );
   }
   await page.close();
 }

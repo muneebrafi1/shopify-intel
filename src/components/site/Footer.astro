@@ -1,10 +1,9 @@
 ---
 /**
- * Global footer (direction.md → Footer): --bg-subtle with a top hairline. Logo, one-line
- * description and the System/Light/Dark switch; five link columns with mono heads; a bottom
- * row with the legal entity, the data date and the Shopify disclaimer.
+ * Global footer: what the site is in one sentence, the two tools, then link columns whose
+ * labels say what is behind them. Bottom row: legal entity and the Shopify disclaimer.
  */
-import { LEGAL_ENTITY } from '~/config/site';
+import { LEGAL_ENTITY, TOOLS_NAV } from '~/config/site';
 import { PRO_ENABLED } from '~/config/flags';
 import Logo from './Logo.astro';
 import ThemeSwitch from '~/components/ui/ThemeSwitch.astro';
@@ -17,44 +16,40 @@ const { wide = false } = Astro.props;
 
 const COLUMNS = [
   {
-    title: 'Explore',
+    title: 'Browse',
     links: [
       { href: '/stores', label: 'Stores' },
       { href: '/themes', label: 'Themes' },
       { href: '/apps', label: 'Apps' },
-      { href: '/sections', label: 'Sections' },
-      { href: '/teardowns', label: 'Teardowns' },
-      { href: '/search', label: 'Search' },
+      { href: '/apps/categories', label: 'App categories' },
+      { href: '/sections', label: 'Page sections' },
       { href: '/saved', label: 'Saved' },
     ],
   },
   {
-    title: 'Compare',
+    title: 'Decide',
     links: [
-      { href: '/compare', label: 'Compare' },
-      { href: '/alternatives', label: 'Alternatives' },
-      { href: '/apps/categories', label: 'App categories' },
+      ...TOOLS_NAV.map(({ href, label }) => ({ href, label })),
+      { href: '/compare', label: 'Compare apps and themes' },
+      { href: '/alternatives', label: 'App alternatives' },
     ],
   },
   {
-    title: 'Product',
+    title: 'Learn',
     links: [
+      { href: '/guides', label: 'Guides' },
+      { href: '/teardowns', label: 'Store teardowns' },
+      { href: '/methodology', label: 'How we check stores' },
+      { href: '/developers', label: 'API and MCP server' },
       ...(PRO_ENABLED ? [{ href: '/pro', label: 'Pro' }] : []),
-      { href: '/developers', label: 'Developers' },
-      { href: '/methodology', label: 'Methodology' },
     ],
   },
   {
-    title: 'Company',
+    title: 'About',
     links: [
       { href: '/about', label: 'About' },
       { href: '/affiliate-disclosure', label: 'Affiliate disclosure' },
-      { href: '/opt-out', label: 'Remove a store' },
-    ],
-  },
-  {
-    title: 'Legal',
-    links: [
+      { href: '/opt-out', label: 'Remove my store' },
       { href: '/privacy', label: 'Privacy' },
       { href: '/terms', label: 'Terms' },
     ],
@@ -69,6 +64,9 @@ const year = new Date().getFullYear();
       <a href="/" aria-label="Home" class="footer__logo">
         <Logo />
       </a>
+      <p class="footer__line">
+        Real Shopify stores, page by page, with the theme and apps behind each one.
+      </p>
       <ThemeSwitch class="footer__theme" />
     </div>
     {COLUMNS.map((col) => (
@@ -94,11 +92,11 @@ const year = new Date().getFullYear();
 
 <style>
   .footer {
-    margin-top: var(--space-10);
+    margin-top: var(--space-16);
     border-top: 1px solid var(--line);
     background: var(--bg-subtle);
     color: var(--ink-2);
-    font-size: var(--text-sm);
+    font-size: var(--text-ui);
   }
   @media (max-width: 1023px) {
     .footer {
@@ -120,11 +118,6 @@ const year = new Date().getFullYear();
     gap: var(--space-8) var(--space-6);
     padding-block: var(--space-8);
   }
-  @media (max-width: 639px) {
-    .footer__grid {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
   .footer__brand {
     grid-column: 1 / -1;
     display: flex;
@@ -142,14 +135,15 @@ const year = new Date().getFullYear();
   .footer__brand :global(.footer__theme) {
     margin-top: var(--space-1);
   }
+  .footer__line {
+    color: var(--ink-2);
+    text-wrap: pretty;
+  }
   .footer__title {
-    margin-bottom: var(--space-3);
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
-    font-weight: 450;
-    letter-spacing: var(--tracking-eyebrow);
-    text-transform: uppercase;
-    color: var(--ink-3);
+    margin-bottom: var(--space-2);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-semibold);
+    color: var(--ink);
   }
   .footer__col li + li {
     margin-top: 2px;
@@ -165,9 +159,11 @@ const year = new Date().getFullYear();
   .footer__col a:hover,
   .footer__col a:active {
     color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
   .footer__col a:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
     border-radius: 2px;
     color: var(--ink);
@@ -179,9 +175,8 @@ const year = new Date().getFullYear();
     padding-block: var(--space-5) var(--space-8);
     border-top: 1px solid var(--line);
     color: var(--ink-3);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     line-height: 1.5;
-    letter-spacing: 0.01em;
   }
   /* The hairline spans the content width, not the gutters. */
   .footer__legal {
@@ -191,7 +186,7 @@ const year = new Date().getFullYear();
   }
   @media (min-width: 768px) {
     .footer__grid {
-      grid-template-columns: minmax(0, 1.6fr) repeat(5, minmax(0, 1fr));
+      grid-template-columns: minmax(0, 1.7fr) repeat(4, minmax(0, 1fr));
       padding-block: var(--space-12) var(--space-10);
     }
     .footer__brand {
@@ -209,7 +204,7 @@ const year = new Date().getFullYear();
   }
   @media (min-width: 768px) and (max-width: 1023px) {
     .footer__grid {
-      grid-template-columns: repeat(5, minmax(0, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
     }
     .footer__brand {
       grid-column: 1 / -1;

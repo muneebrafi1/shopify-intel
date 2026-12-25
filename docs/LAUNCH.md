@@ -185,7 +185,7 @@ npm run ops:smoke -- https://<your-deployed-origin>
 
 It verifies `/`, `/robots.txt`, `/sitemap.xml`, `/sitemaps/core.xml`, `/sitemaps/sections.xml`,
 `/og-default.png`, `/api/v1/meta`, public API v1 (`/api/v1`, OpenAPI, a stores/theme/search
-sample), `POST /mcp` (`tools/list` = 22 tools and a `tools/call getMeta`), `/pro` (`FAQPage`
+sample), `POST /mcp` (`tools/list` = 23 tools and a `tools/call getMeta`), `/pro` (`FAQPage`
 JSON-LD when Pro is on, or `302 /` when `PRO_ENABLED` is off), `/teardowns`, sitemap locs
 matching the origin, robots.txt vs `X-Robots-Tag` (preview lock or production indexability),
 and that `/admin` + `/account` redirect closed (`302`, `no-store`, `noindex`).

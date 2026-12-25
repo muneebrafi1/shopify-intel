@@ -1,0 +1,141 @@
+---
+/**
+ * The swing tag: a yellow price ticket with clipped corners and a punched hole. It is the one
+ * bold mark in the design, and it always says what a store runs: its theme, an app, a section.
+ *
+ *   <Tag label="Theme" href="/themes/prestige">Prestige</Tag>
+ *   <Tag label="Reviews" icon={app.icon_url} href="/apps/okendo">Okendo</Tag>
+ *   <Tag tone="plain" size="sm">Free</Tag>
+ *
+ * tone: yellow (default) | ink (black ticket) | plain (white ticket with an outline).
+ * Don't use it for status, counts, filters or decoration: that is Badge and Chip.
+ */
+interface Props {
+  /** The job this thing does, set in regular weight before the value: "Theme", "Reviews". */
+  label?: string;
+  href?: string;
+  tone?: 'yellow' | 'ink' | 'plain';
+  size?: 'sm' | 'md' | 'lg';
+  title?: string;
+  class?: string;
+  style?: string;
+  [key: `data-${string}`]: string | undefined;
+}
+const { label, href, tone = 'yellow', size = 'md', title, class: className, ...rest } = Astro.props;
+const El = href ? 'a' : 'span';
+---
+
+<El
+  href={href}
+  class:list={['tag', `tag--${tone}`, `tag--${size}`, className]}
+  title={title}
+  {...rest}
+>
+  {label && <span class="tag__label">{label}</span>}
+  <span class="tag__value">
+    <slot />
+  </span>
+</El>
+
+<style>
+  .tag {
+    --tag-h: 28px;
+    --tag-cut: 7px;
+    --tag-bg: var(--accent);
+    --tag-fg: var(--accent-fg);
+    --tag-hole: rgb(0 0 0 / 0.85);
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+    height: var(--tag-h);
+    padding: 0 10px 0 21px;
+    clip-path: polygon(
+      var(--tag-cut) 0,
+      100% 0,
+      100% 100%,
+      var(--tag-cut) 100%,
+      0 calc(100% - var(--tag-cut)),
+      0 var(--tag-cut)
+    );
+    background: var(--tag-bg);
+    color: var(--tag-fg);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    line-height: 1;
+    letter-spacing: -0.005em;
+    white-space: nowrap;
+  }
+  .tag::before {
+    content: '';
+    position: absolute;
+    left: 9px;
+    top: 50%;
+    width: 5px;
+    height: 5px;
+    margin-top: -2.5px;
+    border-radius: 50%;
+    background: var(--tag-hole);
+  }
+  .tag__label {
+    flex: none;
+    font-weight: var(--weight-regular);
+  }
+  .tag__value {
+    overflow: hidden;
+    line-height: 1.35;
+    text-overflow: ellipsis;
+  }
+  .tag--sm {
+    --tag-h: 23px;
+    --tag-cut: 6px;
+    padding: 0 8px 0 17px;
+    font-size: var(--text-2xs);
+  }
+  .tag--sm::before {
+    left: 7px;
+    width: 4px;
+    height: 4px;
+    margin-top: -2px;
+  }
+  .tag--lg {
+    --tag-h: 36px;
+    --tag-cut: 9px;
+    padding: 0 14px 0 27px;
+    font-size: var(--text-body);
+  }
+  .tag--lg::before {
+    left: 11px;
+    width: 6px;
+    height: 6px;
+    margin-top: -3px;
+  }
+  .tag--ink {
+    --tag-bg: var(--btn-bg);
+    --tag-fg: var(--btn-fg);
+    --tag-hole: var(--btn-fg);
+  }
+  .tag--plain {
+    --tag-bg: var(--surface-2);
+    --tag-fg: var(--ink);
+    --tag-hole: var(--ink-3);
+  }
+  a.tag:hover {
+    --tag-bg: var(--accent-hover);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  a.tag--ink:hover {
+    --tag-bg: var(--btn-bg-hover);
+  }
+  a.tag--plain:hover {
+    --tag-bg: var(--surface-3);
+  }
+  /* The clip would cut an outer ring, so focus is drawn inside. */
+  .tag:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: -3px;
+  }
+</style>

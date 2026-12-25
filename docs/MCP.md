@@ -6,7 +6,7 @@ Read-only [Model Context Protocol](https://modelcontextprotocol.io) server over 
 ## What it exposes
 
 - **Tools (`src/server/mcp/tools.ts`)**: every public `GET` endpoint in `endpointList` except
-  `index` (22 read-only tools: `getMeta`, `search`, `listStores`, `getStore`, `listThemes`,
+  `index` (23 read-only tools: `getMeta`, `search`, `listStores`, `getStore`, `getInsights`, `listThemes`,
   `getTheme`, `listThemeStores`, `listApps`, `listAppCategories`, `getApp`, `listAppStores`,
   `listSections`, `listSectionsByApps`, `listSectionTypes`, `getSection`, `getScreenshot`,
   `listTeardowns`, `getTeardown`, `getComparison`, `listComparisons`, `getAlternatives`,

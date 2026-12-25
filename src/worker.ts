@@ -15,6 +15,8 @@ const SKIP =
 const cacheableRequest = (request: Request): boolean => {
   if (request.method !== 'GET') return false;
   const url = new URL(request.url);
+  // Dev renders pages fresh every time, so edits show up on reload.
+  if (import.meta.env.DEV && !url.pathname.startsWith('/media/')) return false;
   if (SKIP.test(url.pathname)) return false;
   if (request.headers.has('Authorization')) return false;
   const cookie = request.headers.get('Cookie') ?? '';
@@ -30,7 +32,17 @@ const cacheableResponse = (res: Response): boolean => {
   return /(?:s-maxage|max-age)=[1-9]\d*/i.test(cc);
 };
 
-const cacheKey = (request: Request): Request => new Request(request.url, { method: 'GET' });
+/**
+ * Pages and JSON are keyed by build as well as URL, so a deploy never serves the previous
+ * version's HTML. Captures under /media have unique names and keep their plain key.
+ */
+const cacheKey = (request: Request): Request => {
+  const url = new URL(request.url);
+  if (!url.pathname.startsWith('/media/')) {
+    url.searchParams.set('__build', String(import.meta.env.VITRINE_BUILD ?? '0'));
+  }
+  return new Request(url, { method: 'GET' });
+};
 
 export default {
   async fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext): Promise<Response> {

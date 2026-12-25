@@ -101,9 +101,7 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
 >
   {rail && (
     <aside class="fp__rail" aria-label="Sections on this page">
-      <p class="fp__rail-title">
-        Sections
-      </p>
+      <p class="fp__rail-title">Sections</p>
       <ol class="fp__list">
         {ordered.map((s, i) => (
           <li>
@@ -172,7 +170,9 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
     <dialog class="fp-lb" data-fp-lb aria-label="Screenshot">
       <div class="fp-lb__bar">
         <p class="fp-lb__which">
-          <span class="num" data-fp-lb-n>01</span>
+          <span class="num" data-fp-lb-n>
+            01
+          </span>
           <span data-fp-lb-name></span>
         </p>
         <div class="fp-lb__tools">
@@ -379,8 +379,12 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
     root.querySelector('[data-fp-close]')?.addEventListener('click', () => lb?.close());
     root.querySelector('[data-fp-zoom-in]')?.addEventListener('click', () => setZoom(zoom + 0.75));
     root.querySelector('[data-fp-zoom-out]')?.addEventListener('click', () => setZoom(zoom - 0.75));
-    root.querySelectorAll('[data-fp-prev]').forEach((el) => el.addEventListener('click', () => go(-1)));
-    root.querySelectorAll('[data-fp-next]').forEach((el) => el.addEventListener('click', () => go(1)));
+    root
+      .querySelectorAll('[data-fp-prev]')
+      .forEach((el) => el.addEventListener('click', () => go(-1)));
+    root
+      .querySelectorAll('[data-fp-next]')
+      .forEach((el) => el.addEventListener('click', () => go(1)));
     lb?.addEventListener('click', (event) => {
       if (event.target === lb) lb.close();
     });
@@ -574,7 +578,6 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
       font-family: var(--font-mono);
       font-size: var(--text-xs);
       letter-spacing: var(--tracking-eyebrow);
-      text-transform: uppercase;
     }
     .fp__list {
       flex-direction: column;
@@ -654,7 +657,7 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
     box-shadow: none;
   }
   .fp__canvas {
-    --tag-line: rgb(18 18 17 / 0.24);
+    --tag-line: rgb(0 0 0 / 0.2);
     position: relative;
     width: 100%;
     max-width: 1040px;
@@ -702,55 +705,58 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
   }
   .fp__region.is-hover::before,
   .fp__region:target::before {
-    border: 1.5px solid var(--accent);
+    border: 1.5px solid var(--ink);
     background: var(--accent-wash);
   }
+  /* Section names pinned on the page as yellow swing tags (see ui/Tag.astro). */
   .fp__tag {
     position: absolute;
-    left: 9px;
-    top: 9px;
+    left: 0;
+    top: 8px;
     z-index: 1;
     display: inline-flex;
     align-items: center;
     gap: 5px;
     max-width: calc(100% - 18px);
-    height: 20px;
-    padding: 0 7px;
-    border-radius: var(--radius-pill);
-    background: var(--btn-bg);
-    color: var(--btn-fg);
-    font-family: var(--font-mono);
+    height: 24px;
+    padding: 0 9px 0 10px;
+    clip-path: polygon(
+      0 0,
+      calc(100% - 6px) 0,
+      100% 6px,
+      100% calc(100% - 6px),
+      calc(100% - 6px) 100%,
+      0 100%
+    );
+    background: var(--accent);
+    color: var(--accent-fg);
     font-size: var(--text-2xs);
+    font-weight: var(--weight-semibold);
     line-height: 1;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.18);
     pointer-events: none;
-    transition:
-      opacity var(--dur-fast) var(--ease-out),
-      transform var(--dur-fast) var(--ease-out),
-      background-color var(--dur-fast) var(--ease-out);
+    transition: opacity var(--dur-fast) var(--ease-out);
   }
   .fp__tag-n,
   .fp__tag-app {
-    color: var(--btn-fg-2);
+    color: inherit;
+    font-weight: var(--weight-regular);
   }
   .fp--tags-hover .fp__tag,
   .fp__region--small .fp__tag {
     opacity: 0;
-    transform: translateY(-2px);
   }
   .fp__region.is-hover .fp__tag,
   .fp__region:target .fp__tag {
     opacity: 1;
-    transform: none;
-    background: var(--accent-btn);
-    color: var(--accent-fg);
+    background: var(--btn-bg);
+    color: var(--btn-fg);
   }
   .fp__region.is-hover :is(.fp__tag-n, .fp__tag-app),
   .fp__region:target :is(.fp__tag-n, .fp__tag-app) {
-    color: var(--accent-fg);
+    color: inherit;
   }
   /* Captures drawn small (a phone page in a card or hero window): compact tags. */
   .fp__canvas {
@@ -758,21 +764,19 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
   }
   @container (max-width: 280px) {
     .fp__tag {
-      left: 5px;
-      top: 5px;
-      height: 16px;
-      padding: 0 5px;
-      font-size: 9px;
+      top: 4px;
+      height: 18px;
+      padding: 0 7px 0 6px;
+      font-size: 10px;
     }
   }
   /* Narrow captures (a desktop page at 390px): smaller tags. */
   @media (max-width: 639px) {
     .fp--desktop .fp__tag {
-      left: 6px;
-      top: 6px;
-      height: 16px;
-      padding: 0 5px;
-      font-size: 9px;
+      top: 4px;
+      height: 18px;
+      padding: 0 7px 0 6px;
+      font-size: 10px;
     }
     .fp--desktop .fp__region::before {
       inset: 2px;
@@ -796,7 +800,9 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
     border: 0;
     border-radius: var(--radius-control);
     background: color-mix(in srgb, var(--bg) 86%, transparent);
-    box-shadow: inset 0 0 0 1px var(--line), var(--shadow-xs);
+    box-shadow:
+      inset 0 0 0 1px var(--line),
+      var(--shadow-xs);
     color: var(--ink);
     cursor: pointer;
     backdrop-filter: blur(8px);
@@ -814,7 +820,7 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
     background: var(--surface);
   }
   .fp__expand:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
   .fp__canvas--openable {
@@ -909,7 +915,7 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
   }
   .fp-lb__btn:focus-visible,
   .fp-lb__step:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
   .fp-lb__stage {

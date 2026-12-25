@@ -26,8 +26,18 @@ export const PRIMARY_NAV = [
   { href: '/themes', label: 'Themes' },
   { href: '/apps', label: 'Apps' },
   { href: '/sections', label: 'Sections' },
-  { href: '/teardowns', label: 'Teardowns' },
   { href: '/compare', label: 'Compare' },
+  { href: '/guides', label: 'Guides' },
+] as const;
+
+/** Tools: the pages that answer one question for the visitor. */
+export const TOOLS_NAV = [
+  {
+    href: '/theme-detector',
+    label: 'Theme detector',
+    hint: 'Which theme and apps does a store run?',
+  },
+  { href: '/theme-finder', label: 'Theme finder', hint: 'Which theme fits what you sell?' },
 ] as const;
 
 export const API_VERSION = 'v1';

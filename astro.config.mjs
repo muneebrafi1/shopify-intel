@@ -18,6 +18,13 @@ export default defineConfig({
   devToolbar: { enabled: false },
   prefetch: { prefetchAll: false, defaultStrategy: 'hover' },
   vite: {
+    // Cache keys carry the build id, so each deploy starts with fresh pages (src/middleware.ts,
+    // src/server/page-cache.ts). Set VITRINE_BUILD to pin it, e.g. to a commit hash.
+    define: {
+      'import.meta.env.VITRINE_BUILD': JSON.stringify(
+        process.env.VITRINE_BUILD ?? Date.now().toString(36),
+      ),
+    },
     resolve: { alias: { '~': new URL('./src', import.meta.url).pathname } },
   },
 });

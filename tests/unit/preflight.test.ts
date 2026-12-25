@@ -74,7 +74,7 @@ describe('launch preflight', () => {
             result: { content: [{ type: 'text', text: '{"counts":{"stores_curated":50}}' }] },
           });
         }
-        return Response.json({ result: { tools: Array.from({ length: 22 }, (_, i) => ({ i })) } });
+        return Response.json({ result: { tools: Array.from({ length: 23 }, (_, i) => ({ i })) } });
       }
       if (path === '/api/v1') {
         return Response.json({ data: { openapi: '/api/v1/openapi.json', endpoints: ['getMeta'] } });

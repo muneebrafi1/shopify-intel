@@ -92,6 +92,6 @@ test.describe('MCP server (/mcp)', () => {
     const mcp = page.locator('#mcp').locator('..');
     await expect(mcp).toContainText('Read-only');
     await expect(mcp).toContainText('/mcp');
-    await expect(mcp.locator('.tools__row')).toHaveCount(22);
+    await expect(mcp.locator('.tools__row')).toHaveCount(23);
   });
 });
