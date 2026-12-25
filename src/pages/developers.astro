@@ -16,6 +16,7 @@ import { MCP_RATE_LIMIT } from '~/server/mcp/rate-limit';
 import { mcpToolMeta } from '~/server/mcp/tools';
 import { RATE_LIMITS } from '~/server/repo/removal';
 import { CONTACT, SITE_NAME, SITE_URL } from '~/config/site';
+import { organization } from '~/lib/seo';
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 
@@ -148,8 +149,9 @@ const NAV = [
 ];
 
 const TITLE = 'Use our store data in your own tools';
-const DESCRIPTION = `A free JSON API and MCP server with the themes and apps of real Shopify stores, app facts and page captures. No key, no sign-up. Works with Claude, ChatGPT and Cursor.`;
+const DESCRIPTION = `A free JSON API and MCP server: the themes and apps of real Shopify stores, app facts and page captures. No key. Works with Claude and ChatGPT.`;
 const site = Astro.site ?? Astro.url;
+const dataDay = storeAnswer?.meta.data_as_of;
 const jsonLd = [
   {
     '@type': 'WebAPI',
@@ -158,19 +160,23 @@ const jsonLd = [
     url: new URL('/developers', site).href,
     documentation: new URL('/developers', site).href,
     termsOfService: new URL('/terms#api', site).href,
-    provider: { '@type': 'Organization', name: SITE_NAME, url: new URL('/', site).href },
+    provider: organization(site),
   },
   {
-    '@type': 'BreadcrumbList',
-    itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Home', item: new URL('/', site).href },
-      {
-        '@type': 'ListItem',
-        position: 2,
-        name: 'API and MCP server',
-        item: new URL('/developers', site).href,
-      },
-    ],
+    '@type': 'Dataset',
+    name: 'Themes and apps of real Shopify stores',
+    description: `The theme and apps found on each Shopify store we scan${insights ? `, ${insights.sample.stores.toLocaleString('en-US')} of them picked by hand` : ''}, read from their public pages, with app facts from the Shopify App Store. The sample leans to well-known brands and is not all of Shopify. Served by a free JSON API.`,
+    url: new URL('/developers', site).href,
+    creator: organization(site),
+    license: new URL('/terms', site).href,
+    isAccessibleForFree: true,
+    ...(dataDay ? { dateModified: dataDay } : {}),
+    measurementTechnique: new URL('/methodology', site).href,
+    distribution: {
+      '@type': 'DataDownload',
+      encodingFormat: 'application/json',
+      contentUrl: new URL('/api/v1/stores', site).href,
+    },
   },
 ];
 ---
@@ -178,8 +184,9 @@ const jsonLd = [
 <BaseLayout
   title="Shopify store data API and MCP server"
   description={DESCRIPTION}
-  jsonLd={jsonLd}
   canonical="/developers"
+  crumbs={[{ label: 'API and MCP server' }]}
+  jsonLd={jsonLd}
 >
   <div class="dev container">
     <header class="dev__head">

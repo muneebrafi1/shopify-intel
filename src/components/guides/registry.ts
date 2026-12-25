@@ -55,9 +55,9 @@ const list = [
   {
     slug: 'shopify-app-stack-by-industry',
     title: 'How the app stack changes with what you sell',
-    seoTitle: 'Shopify app stack by industry: fashion, beauty, food, pets and more',
+    seoTitle: 'Shopify app stack by industry: 14 kinds of store compared',
     description:
-      'Which jobs stores in 14 industries use Shopify apps for, side by side: subscriptions in food, returns in activewear, wishlists in jewelry, with the apps they picked.',
+      'What stores in 14 industries use Shopify apps for, side by side: subscriptions in food, returns in activewear, wishlists in jewelry, and which apps.',
     summary: 'Fourteen industries side by side: where they agree and where they split.',
     kind: 'evidence',
     published: '2026-12-26',
@@ -71,7 +71,7 @@ const list = [
   {
     slug: 'free-vs-paid-shopify-themes',
     title: 'Free or paid theme: what stores on both sides show',
-    seoTitle: 'Free vs paid Shopify themes: who runs each and what paying gets you',
+    seoTitle: 'Free vs paid Shopify themes: who runs each, what you get',
     description:
       'Well-known stores that run a free Shopify theme, what the paid ones cost, the features only paid themes list, and when paying makes sense.',
     summary: 'Well-known stores on free themes, and the features you only get by paying.',
@@ -89,7 +89,7 @@ const list = [
     title: 'How to choose a theme for your store',
     seoTitle: 'How to choose a Shopify theme, step by step',
     description:
-      'A working order for choosing a Shopify theme: start from your products, look at stores that sell the same, check features against app costs, and test before you pay.',
+      'How to choose a Shopify theme: start from your products, look at stores that sell the same, weigh features against app costs, and test before you pay.',
     summary: 'A working order, from your products to a test you can run before paying.',
     kind: 'choosing',
     published: '2026-12-26',

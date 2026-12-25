@@ -6,7 +6,9 @@
 #   CLOUDFLARE_ACCOUNT_ID  shown on the Cloudflare dashboard's Workers page
 #   PREVIEW_D1_ID          the database id of the D1 database "vitrine-preview"
 #
-# It deploys to the existing preview Worker, D1 and R2 bucket and never creates new ones.
+# It deploys to the existing preview Worker, D1 and R2 bucket and never creates new ones. Store
+# scans and captures in the live database are kept; names, comparisons and teardowns come from the
+# repo (scripts/ops/content-sql.ts).
 name: Deploy preview
 
 on:
@@ -27,7 +29,7 @@ env:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     environment: preview
     steps:
       - uses: actions/checkout@v4
@@ -36,12 +38,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Unit tests
+        run: npm test
       - name: Point the config at the preview resources
         env:
           PREVIEW_D1_ID: ${{ secrets.PREVIEW_D1_ID }}
         run: node scripts/ops/preview-config.mjs
-      - name: Unit tests
-        run: npm test
       - name: Build
         env:
           PUBLIC_NOINDEX: '1'
@@ -53,10 +55,36 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx wrangler d1 migrations apply DB --remote
+      - name: Update names, comparisons, teardowns and the search index
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node scripts/ops/content-sql.ts
+          npx wrangler d1 execute DB --remote --yes --file=.data/content.sql
       - name: Deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx wrangler deploy
+      # Pages use precomputed answers when they exist. Without the list they read the database, so
+      # they are right from here on, even if the last step fails.
+      - name: Drop the old precomputed pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler r2 object delete vitrine-preview-media/page-cache/manifest.json --remote
       - name: Smoke test the live preview
         run: npm run ops:smoke -- "$PREVIEW_URL"
+      # Pages work without this; with it they answer faster and cost less.
+      - name: Rebuild the precomputed pages
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # The export prints a download link that works for an hour: keep it out of the log.
+          WRANGLER_LOG: warn
+        run: |
+          npx wrangler d1 export DB --remote -y --compatibility sqlite3_cli_only --output "$RUNNER_TEMP/live.sql"
+          sqlite3 "$RUNNER_TEMP/live.sqlite" < "$RUNNER_TEMP/live.sql"
+          npm run ops:page-cache -- --local-file "$RUNNER_TEMP/live.sqlite" --out-dir "$RUNNER_TEMP/page-cache" --origin "$PREVIEW_URL" --skip-sections --upload

@@ -20,6 +20,8 @@ import { INDUSTRY_LEADS } from '~/components/stores/inputs';
 import { api, isApiError } from '~/server/api';
 import type { Facet, ListStoresOutput, PageInfo } from '~/server/api/v1/types';
 import { formatCount, pluralize } from '~/lib/format';
+import { itemList } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
 import {
   DEFAULT_SORT,
   STORE_SORTS,
@@ -196,46 +198,19 @@ const lead =
       : `${formatCount(picked)} stores we picked by hand, each with its theme, its apps and photos of its pages. Start with what you sell.`;
 
 // ---- SEO ----------------------------------------------------------------------------------
-const singleParam =
-  filterCount === 1 && !q.cursor && !q.q
-    ? (['theme', 'app', 'category'] as const).find((k) => q.filters[k])
-    : undefined;
-const canonical =
-  singleParam === 'category' && q.scope === 'curated'
-    ? `/stores/category/${encodeURIComponent(q.filters.category!)}`
-    : singleParam === 'theme' && q.scope === 'curated'
-      ? `/themes/${encodeURIComponent(q.filters.theme!)}/stores`
-      : singleParam
-        ? `/stores?${singleParam}=${encodeURIComponent(q.filters[singleParam]!)}`
-        : '/stores';
-const noindex =
-  filterCount >= 2 ||
-  q.p > 1 ||
-  !!q.cursor ||
-  !!q.q ||
-  q.scope === 'all' ||
-  q.viewParam !== null ||
-  q.filters.capture !== undefined;
-const site = Astro.site ?? Astro.url;
-const jsonLd = [
-  {
-    '@type': 'ItemList',
-    name: hasFilters ? cap(shownAs('Shopify stores')) : 'Shopify stores with their theme and apps',
-    numberOfItems: total,
-    itemListElement: items.slice(0, 30).map((s, i) => ({
-      '@type': 'ListItem',
-      position: offset + i + 1,
-      name: s.display_name,
-      url: new URL(s.href, site).href,
-    })),
-  },
-];
+// Filtered and paged lists are views of this page: noindex, with this canonical (BaseLayout).
+const jsonLd = itemList(
+  Astro.site ?? Astro.url,
+  hasFilters ? cap(shownAs('Shopify stores')) : 'Shopify stores with their theme and apps',
+  items.slice(0, 30).map((s) => ({ name: s.display_name, href: s.href })),
+  { total, offset },
+);
 const title = hasFilters
   ? cap(shownAs('Shopify stores'))
-  : 'Shopify store examples by industry, with their themes and apps';
+  : 'Shopify store examples by industry, themes and apps included';
 const description = hasFilters
   ? `${formatCount(total)} ${shownAs(total === 1 ? 'Shopify store' : 'Shopify stores')}, with the theme and apps we found on each.`
-  : `${formatCount(picked)} hand-picked Shopify stores, sorted by what they sell. See the theme, the apps and the full pages of each one.`;
+  : `${formatCount(picked)} hand-picked Shopify stores, sorted by what they sell. Open one to see its theme, its apps and its pages on desktop and phone.`;
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 ---
@@ -243,9 +218,10 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 <BaseLayout
   title={title}
   description={description}
-  canonical={canonical}
-  noindex={noindex}
+  canonical="/stores"
+  crumbs={[{ label: 'Stores' }]}
   jsonLd={jsonLd}
+  ogImage={shareOgSrc('page', 'stores')}
   wide
 >
   <div class="container stores" data-scope={q.scope}>

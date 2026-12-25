@@ -25,7 +25,8 @@ branch, snapshots, and leftovers). The steps below are for the production cut af
 
    ```bash
    node scripts/build-og.mjs          # public/og-default.png
-   npm run ops:og-images -- --upload  # typographic catalog cards (og/home.jpg, store/theme/app cards)
+   npm run ops:og-images -- --public  # public/og/ (home, tools, guides, industries, section types)
+   npm run ops:og-images -- --bucket <media bucket> --upload  # store, theme, app and compare cards
    ```
 
    `/site.webmanifest` is served from `src/pages/site.webmanifest.ts` and already uses `SITE_NAME`.
@@ -59,7 +60,7 @@ Renaming is a config change, not a code hunt. Do these, in order:
 - [ ] Choose `SITE_NAME` and `SITE_DOMAIN` (no "Shopify" in either).
 - [ ] Edit only `src/config/site.ts` (`SITE_NAME`, `SITE_TAGLINE`, `SITE_DOMAIN`, `LEGAL_ENTITY`, `CONTACT` if needed).
 - [ ] `node scripts/build-og.mjs`
-- [ ] `npm run ops:og-images -- --upload` (after the name change, so card footers pick up `SITE_NAME`)
+- [ ] `npm run ops:og-images -- --public`, then with `--bucket <media bucket> --upload` (after the name change, so card footers pick up `SITE_NAME`)
 - [ ] Set `PUBLIC_SITE_URL` for preview deploys; unset it for production on the custom domain.
 - [ ] Leave `PUBLIC_NOINDEX=1` on the preview Worker; omit it on production.
 - [ ] Attach the custom domain / Access policy in Cloudflare; do not mint a second D1 or R2.
@@ -185,14 +186,15 @@ npm run ops:smoke -- https://<your-deployed-origin>
 
 It verifies `/`, `/robots.txt`, `/sitemap.xml`, `/sitemaps/core.xml`, `/sitemaps/sections.xml`,
 `/og-default.png`, `/api/v1/meta`, public API v1 (`/api/v1`, OpenAPI, a stores/theme/search
-sample), `POST /mcp` (`tools/list` = 23 tools and a `tools/call getMeta`), `/pro` (`FAQPage`
+sample), `POST /mcp` (`tools/list` = 28 tools and a `tools/call getMeta`), `/pro` (`FAQPage`
 JSON-LD when Pro is on, or `302 /` when `PRO_ENABLED` is off), `/teardowns`, sitemap locs
 matching the origin, robots.txt vs `X-Robots-Tag` (preview lock or production indexability),
 and that `/admin` + `/account` redirect closed (`302`, `no-store`, `noindex`).
 
 Then:
 
-1. Submit `https://<your-domain>/sitemap.xml` in Google Search Console.
+1. Submit `https://<your-domain>/sitemap.xml` in Google Search Console (all search steps:
+   `docs/SEO.md`).
 2. Optionally upload verified `.data/captures/` assets to the R2 `MEDIA` bucket, set
    `SHOW_CAPTURE_PREVIEW_NOTICE = false` in `src/config/site.ts`, and redeploy.
 3. Optionally enable the daily retention purge (`POST /api/v1/admin/maintenance/purge-removal-records`

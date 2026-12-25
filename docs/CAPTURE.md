@@ -108,26 +108,29 @@ npm run ops:page-cache -- \
   --upload
 ```
 
-This writes `page-cache/<data_version>/<method>/<key>.json` (and `page-cache/manifest.json`)
+This writes `page-cache/v<schema>-<data_version>/<method>/<key>.json` (and `page-cache/manifest.json`)
 into the existing `vitrine-preview-media` bucket. Astro pages read those objects first (with a
-Cache API layer) and fall back to D1 only on a miss. `/api/v1` and MCP keep using live D1.
+Cache API layer) and fall back to D1 only on a miss. `<schema>` is `PAGE_CACHE_SCHEMA` in
+`src/server/page-cache.ts`: it goes up when a response changes shape, so files written for the old
+shape are skipped until this command has run again. `/api/v1` and MCP keep using live D1.
 
 `--skip-sections` skips the ~38k section-detail and current-screenshot payloads when you only
 need to refresh the rest. Re-run the full command before a crawl-facing deploy.
 
 ## 9. Share images (after captures, with every batch)
 
-Catalog pages use typographic Open Graph / Twitter images (1200×630) stored in the media bucket
-under `og/`. Generate them from the local snapshot and captures after ingest, then upload:
+Social cards (1200×630) come from `scripts/og/build-share-images.mjs`. Cards without a photo (home,
+index pages, tools, guides, teardowns, industries, section types) are files in `public/og/`; store,
+theme, app and comparison cards go to the media bucket under `og/v3/`:
 
 ```bash
+npm run ops:og-images -- --public              # after a change of brand, titles or guides; commit
 npm run ops:og-images -- \
   --local-file /path/to/snapshot.sqlite \
   --out-dir /tmp/og-share \
-  --upload
+  --bucket <media bucket> --upload             # after captures, with every batch; commit the list
 ```
 
-This writes `og/home.jpg`, `og/store/<domain>.jpg`, `og/app/<slug>.jpg`, `og/theme/<slug>.jpg`,
-`og/gallery/<slug>.jpg`, `og/compare/<pair>.jpg` and `og/compare.jpg`, and refreshes
-`public/og-default.png`. Pages read `/media/og/...`. Run this in the same batch as
+A successful upload adds the cards to `data/curation/share-cards.json`. Pages use a card only when
+it is in that list and show `/og-default.png` otherwise, so commit the file and run this before
 `ops:page-cache`, before deploy.

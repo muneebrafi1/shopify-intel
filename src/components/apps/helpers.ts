@@ -80,19 +80,6 @@ export function intParam(value: string | null, fallback = 1, max = 10_000): numb
   return Number.isFinite(n) && n >= 1 ? Math.min(n, max) : fallback;
 }
 
-/** BreadcrumbList JSON-LD from crumbs with site paths. */
-export function breadcrumbLd(base: URL | string, items: Array<{ label: string; href: string }>) {
-  return {
-    '@type': 'BreadcrumbList',
-    itemListElement: items.map((item, i) => ({
-      '@type': 'ListItem',
-      position: i + 1,
-      name: item.label,
-      item: new URL(item.href, base).href,
-    })),
-  };
-}
-
 /**
  * Collects `size` rows starting at `offset` from a cursor-paginated list, fetching at most 100 per
  * call. Lists only expose opaque cursors, so deep pages walk forward from the start.

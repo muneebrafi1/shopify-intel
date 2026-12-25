@@ -112,11 +112,17 @@ describe('removal requests', () => {
 
     const result = await approveRemoval(ctx(), id, { note: 'Verified by email', confirmed: true });
     expect(result).toEqual({ ok: true, flash: 'removal_done', n: 3 });
-    expect(deleted.sort()).toEqual([
-      `crops/${store.domain}/0.webp`,
-      `shots/${store.domain}/0.webp`,
-      `shots/${store.domain}/1.webp`,
-    ]);
+    // Captures and crops, the copies beside them, the share card, and the precomputed pages.
+    expect(deleted).toEqual(
+      expect.arrayContaining([
+        `crops/${store.domain}/0.webp`,
+        ...[0, 1].flatMap((i) =>
+          ['webp', 'top.webp', 'og.jpg'].map((ext) => `shots/${store.domain}/${i}.${ext}`),
+        ),
+        expect.stringMatching(new RegExp(`^og/v\\d+/store/${store.domain}\\.jpg$`)),
+        'page-cache/manifest.json',
+      ]),
+    );
 
     const s = await db.first<{ status: string; opted_out_at: string | null }>(
       'SELECT status, opted_out_at FROM stores WHERE id = ?',
@@ -224,7 +230,7 @@ describe('removal requests', () => {
       flash: 'removal_done',
       n: 0,
     });
-    expect(deleted).toEqual([]);
+    expect(deleted).toEqual(['page-cache/manifest.json']);
     expect(
       await db.first('SELECT domain FROM store_tombstones WHERE domain = ?', [
         'not-in-library.example',

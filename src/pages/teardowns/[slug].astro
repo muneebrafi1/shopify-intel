@@ -17,10 +17,12 @@ import { renderMarkdown } from '~/components/teardowns/markdown';
 import { guideBySlug, guideHref } from '~/components/guides/registry';
 import { jobName } from '~/components/guides/text';
 import { api, orNotFound } from '~/server/api';
-import { SITE_NAME } from '~/config/site';
 import { formatDate } from '~/lib/format';
-import { ogCaptureSrc } from '~/lib/media';
+import { describe, fitting, lowercaseHref, organization } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
 
+const lower = lowercaseHref(Astro.url);
+if (lower) return Astro.redirect(lower, 301);
 const slug = Astro.params.slug ?? '';
 const res = slug ? await orNotFound(api.getTeardown({ slug })) : null;
 if (!res) return Astro.rewrite('/404');
@@ -50,7 +52,7 @@ const article = renderMarkdown(after ? `${before}\n${cut < 0 ? '' : after.slice(
 const pages = spotPages(notes, detail);
 const drawn = pages.some((p) => p.shot.is_placeholder);
 const cover = teardown.cover;
-const ogImage = ogCaptureSrc(cover);
+const photo = cover && !cover.is_placeholder ? cover.image.src : null;
 const theme = store.theme.theme;
 const checked = formatDate(detail.detection.last_seen);
 const captured = pages.map((p) => p.shot.captured_at).find(Boolean) ?? cover?.captured_at;
@@ -67,53 +69,49 @@ const modified = [teardown.published_at, captured, detail.detection.last_seen]
   .flatMap((d) => (d ? [d.slice(0, 10)] : []))
   .sort()
   .pop();
-const jsonLd = [
-  {
-    '@context': 'https://schema.org',
-    '@type': 'BreadcrumbList',
-    itemListElement: [
-      {
-        '@type': 'ListItem',
-        position: 1,
-        name: 'Teardowns',
-        item: new URL('/teardowns', site).href,
-      },
-      { '@type': 'ListItem', position: 2, name: teardown.title, item: pageUrl },
-    ],
-  },
-  {
-    '@context': 'https://schema.org',
-    '@type': 'Article',
-    headline: teardown.title,
-    ...(teardown.dek ? { description: teardown.dek } : {}),
-    ...(teardown.published_at
-      ? { datePublished: teardown.published_at, dateModified: modified ?? teardown.published_at }
-      : {}),
-    author: { '@type': 'Organization', name: SITE_NAME, url: new URL('/about', site).href },
-    publisher: { '@type': 'Organization', name: SITE_NAME, url: new URL('/', site).href },
-    mainEntityOfPage: pageUrl,
-    image: new URL(ogImage ?? '/og-default.png', site).href,
-    about: { '@type': 'OnlineStore', name, url: store.url },
-  },
-];
+const crumbs = [{ label: 'Teardowns', href: '/teardowns' }, { label: name }];
+const card = shareOgSrc('teardown', teardown.slug);
+const jsonLd = {
+  '@type': 'Article',
+  headline: teardown.title,
+  ...(teardown.dek ? { description: teardown.dek } : {}),
+  ...(teardown.published_at
+    ? { datePublished: teardown.published_at, dateModified: modified ?? teardown.published_at }
+    : {}),
+  author: { ...organization(site), url: new URL('/about', site).href },
+  publisher: organization(site),
+  mainEntityOfPage: pageUrl,
+  image: [card ?? '/og-default.png', ...(photo ? [photo] : [])].map(
+    (src) => new URL(src, site).href,
+  ),
+  about: { '@type': 'OnlineStore', name, url: store.url },
+};
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 ---
 
 <BaseLayout
-  title={teardown.title}
-  description={
-    teardown.dek ??
-    `How ${name} builds its pages: the theme, the apps and what you can use in your own store.`
-  }
+  title={fitting(
+    60,
+    `${teardown.title}: Shopify teardown`,
+    teardown.title,
+    `${name} Shopify store teardown: theme, apps and pages`,
+    `${name}: Shopify store teardown`,
+  )}
+  description={describe(teardown.dek ?? `How ${name} builds its pages.`, [
+    `A teardown of ${name}’s Shopify store: its theme, its apps and what you can use in yours.`,
+    `A teardown of ${name}’s Shopify store: its theme, its apps and its pages.`,
+    `A teardown of ${name}’s Shopify store, page by page.`,
+    `${name}’s Shopify store, page by page.`,
+  ])}
   canonical={teardown.href}
   ogType="article"
-  ogImage={ogImage}
-  ogImageAlt={ogImage ? `${name} home page` : undefined}
+  ogImage={card}
+  crumbs={crumbs}
   jsonLd={jsonLd}
 >
   <article class="td">
     <header class="container td__head">
-      <Breadcrumbs items={[{ label: 'Teardowns', href: '/teardowns' }, { label: name }]} />
+      <Breadcrumbs items={crumbs} />
       <div class="td__top">
         <div class="td__intro">
           <h1 class="display-lg">{teardown.title}</h1>

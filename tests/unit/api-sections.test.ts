@@ -131,8 +131,8 @@ describe('teardowns', () => {
     for (const note of data.notes) {
       if (note.section) expect(note.section.type.slug).toBe(note.section_type.slug);
     }
-    expect(data.notes.find((n) => n.section_type.slug === 'reviews')?.section?.app?.slug).toBe(
-      'loox',
-    );
+    // A note about a part an app draws carries that app.
+    const drawn = await api.getTeardown({ slug: 'saltandstone' });
+    expect(drawn.data.notes.some((n) => n.section?.app)).toBe(true);
   });
 });

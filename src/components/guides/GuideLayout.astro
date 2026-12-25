@@ -8,8 +8,9 @@
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
 import Button from '~/components/ui/Button.astro';
-import { SITE_NAME } from '~/config/site';
 import { formatDate } from '~/lib/format';
+import { organization } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
 import { guideBySlug, guideHref } from './registry';
 
 interface Action {
@@ -24,7 +25,7 @@ interface Props {
   sample: string;
   /** Date of the newest data used on the page (YYYY-MM-DD). */
   dataDate?: string;
-  /** Social image: a real capture when the page shows one. */
+  /** A real capture the page shows, as a second picture of the article. */
   image?: string;
   actions: [Action, ...Action[]];
 }
@@ -35,29 +36,21 @@ const [main, ...others] = actions;
 
 const site = Astro.site ?? Astro.url;
 const url = new URL(guideHref(slug), site).href;
-const org = { '@type': 'Organization', name: SITE_NAME, url: new URL('/', site).href };
-const jsonLd = [
-  {
-    '@context': 'https://schema.org',
-    '@type': 'Article',
-    headline: guide.seoTitle,
-    description: guide.description,
-    datePublished: guide.published,
-    dateModified: updated,
-    author: { '@type': 'Organization', name: SITE_NAME, url: new URL('/about', site).href },
-    publisher: org,
-    mainEntityOfPage: url,
-    image: new URL(image ?? '/og-default.png', site).href,
-  },
-  {
-    '@context': 'https://schema.org',
-    '@type': 'BreadcrumbList',
-    itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Guides', item: new URL('/guides', site).href },
-      { '@type': 'ListItem', position: 2, name: guide.title, item: url },
-    ],
-  },
-];
+const card = shareOgSrc('guide', slug);
+const crumbs = [{ label: 'Guides', href: '/guides' }, { label: guide.title }];
+const jsonLd = {
+  '@type': 'Article',
+  headline: guide.seoTitle,
+  description: guide.description,
+  datePublished: guide.published,
+  dateModified: updated,
+  author: { ...organization(site), url: new URL('/about', site).href },
+  publisher: organization(site),
+  mainEntityOfPage: url,
+  image: [card ?? '/og-default.png', ...(image ? [image] : [])].map(
+    (src) => new URL(src, site).href,
+  ),
+};
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 ---
 
@@ -66,14 +59,15 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   description={guide.description}
   canonical={guideHref(slug)}
   ogType="article"
-  ogImage={image}
+  ogImage={card}
+  crumbs={crumbs}
   jsonLd={jsonLd}
 >
   <article class="guide">
     <header
       class:list={['container', 'guide__head', { 'guide__head--solo': !Astro.slots.has('figure') }]}
     >
-      <Breadcrumbs items={[{ label: 'Guides', href: '/guides' }, { label: guide.title }]} />
+      <Breadcrumbs items={crumbs} />
       <div class="guide__top">
         <div class="guide__intro">
           <h1 class="display-lg">{guide.title}</h1>

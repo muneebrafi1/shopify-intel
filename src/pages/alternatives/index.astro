@@ -14,6 +14,8 @@ import EmptyState from '~/components/ui/EmptyState.astro';
 import AppIcon from '~/components/ui/AppIcon.astro';
 import { api } from '~/server/api';
 import { formatPrice } from '~/lib/format';
+import { itemList } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
 import { thumbUrl } from '~/lib/media';
 import { sayName } from '~/components/compare/words';
 
@@ -93,27 +95,14 @@ const names = [
 ];
 const filtered = !!kind || !!category || !!q;
 
-const abs = (p: string) => new URL(p, Astro.site ?? Astro.url).href;
-const jsonLd = [
-  {
-    '@type': 'BreadcrumbList',
-    itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Home', item: abs('/') },
-      { '@type': 'ListItem', position: 2, name: 'Alternatives', item: abs('/alternatives') },
-    ],
-  },
-  {
-    '@type': 'ItemList',
-    name: 'Alternatives to Shopify apps and themes',
-    numberOfItems: data.apps.length + data.themes.length,
-    itemListElement: data.apps.slice(0, 50).map((a, i) => ({
-      '@type': 'ListItem',
-      position: i + 1,
-      name: `${sayName(a.app.short_name)} alternatives`,
-      url: abs(a.href),
-    })),
-  },
-];
+const jsonLd = itemList(
+  Astro.site ?? Astro.url,
+  'Alternatives to Shopify apps and themes',
+  data.apps
+    .slice(0, 40)
+    .map((a) => ({ name: `${sayName(a.app.short_name)} alternatives`, href: a.href })),
+  { total: data.apps.length + data.themes.length },
+);
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 ---
 
@@ -121,8 +110,9 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   title="Alternatives to Shopify apps and themes, by job"
   description={`What else does the job? Alternatives to ${data.apps.length} Shopify apps and ${data.themes.length} themes, with what each costs, how it is rated and how many stores run it.`}
   canonical="/alternatives"
-  noindex={filtered}
+  crumbs={[{ label: 'Alternatives' }]}
   jsonLd={jsonLd}
+  ogImage={shareOgSrc('page', 'alternatives')}
 >
   <div class="container alti">
     <PageHeader

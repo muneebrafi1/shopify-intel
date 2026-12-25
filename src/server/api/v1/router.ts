@@ -11,6 +11,7 @@
  */
 import { z } from 'zod';
 import { SITE_URL } from '../../../config/site.ts';
+import { cyrb64 } from '../../../lib/hash.ts';
 import { absolutizeMedia } from '../../media/urls.ts';
 import type { Ctx, Principal } from './context.ts';
 import type { EndpointDef } from './define.ts';
@@ -282,31 +283,21 @@ export function createApiHandler(
                 ...coerceFields(route.def.input, pathValues),
               };
 
-        let etag: string | null = null;
-        if (publicRoute) {
-          const data = await rt.dataInfo(deps.db, Date.now());
-          etag = `W/"${API_REVISION}-${data.dataVersion}"`;
-          if (request.headers.get('if-none-match') === etag) {
-            return respond(null, 304, { ETag: etag, 'Cache-Control': PUBLIC_CACHE, ...CORS });
-          }
-        }
-
         const result = await execute(rt, route.def, input, { ip: clientIp(request), principal });
+        const body = absolutizeMedia(result.envelope, url.origin);
         const headers: Record<string, string> = { ...result.headers };
-        if (publicRoute && etag) {
+        if (publicRoute) {
+          // From the answer itself, so a removed store is a 404 and never "not modified".
+          const etag = `W/"${API_REVISION}-${cyrb64(JSON.stringify(body))}"`;
           Object.assign(headers, CORS, { 'Cache-Control': PUBLIC_CACHE, ETag: etag });
+          if (request.headers.get('if-none-match') === etag) return respond(null, 304, headers);
         } else {
           headers['Cache-Control'] = 'no-store';
         }
         if (result.envelope.meta.canonical) {
           headers.Link = `<${SITE_URL}${result.envelope.meta.canonical}>; rel="canonical"`;
         }
-        return respond(
-          absolutizeMedia(result.envelope, url.origin),
-          result.status,
-          headers,
-          isHead,
-        );
+        return respond(body, result.status, headers, isHead);
       } catch (err) {
         return errorResponse(err, publicRoute);
       }

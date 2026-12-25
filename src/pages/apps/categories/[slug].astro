@@ -8,6 +8,7 @@
  * URL state: ?device=mobile for the captures.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
+import GuideLinks from '~/components/guides/GuideLinks.astro';
 import PageHeader from '~/components/ui/PageHeader.astro';
 import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
 import AppIcon from '~/components/ui/AppIcon.astro';
@@ -21,11 +22,19 @@ import { api } from '~/server/api';
 import type { SectionCard as SectionCardData } from '~/server/api/v1/types';
 import type { Device } from '~/lib/taxonomy';
 import { formatDate } from '~/lib/format';
+import {
+  MIN_CATEGORY_APPS,
+  MIN_CATEGORY_STORES,
+  MOVED_APP_CATEGORIES,
+  describe,
+  fitting,
+  itemList,
+  lowercaseHref,
+} from '~/lib/seo';
 import { GOALS, jobFor, sentenceCase } from '~/components/apps/jobs';
 import { pickAnswers } from '~/components/apps/picks';
 import {
   appStoreSource,
-  breadcrumbLd,
   listNames,
   pageName,
   pctShort,
@@ -33,13 +42,11 @@ import {
   urlWith,
 } from '~/components/apps/helpers';
 
+const lower = lowercaseHref(Astro.url);
+if (lower) return Astro.redirect(lower, 301);
 const slug = Astro.params.slug ?? '';
-// Folded into a bigger job (data/curation/apps.json, merge_categories).
-const MOVED: Record<string, string> = {
-  'social-and-video': 'video-and-ugc',
-  'gifts-other': 'upsell-and-bundles',
-};
-if (MOVED[slug]) return Astro.redirect(`/apps/categories/${MOVED[slug]}`, 301);
+const moved = MOVED_APP_CATEGORIES[slug];
+if (moved) return Astro.redirect(`/apps/categories/${moved}`, 301);
 const { data: catData } = await api.listAppCategories({});
 const cat = catData.items.find((c) => c.slug === slug);
 if (!cat) return Astro.rewrite('/404');
@@ -60,7 +67,7 @@ const scanned = detail.denominator;
 const leader = apps.find((a) => a.usage.stores > 0);
 const second = apps.filter((a) => a.usage.stores > 0)[1];
 const picks = pickAnswers(apps);
-const enough = stores >= 5 && apps.length >= 3;
+const enough = stores >= MIN_CATEGORY_STORES && apps.length >= MIN_CATEGORY_APPS;
 
 // Table: the leaders, with the long tail folded away.
 const SHOWN = 10;
@@ -164,27 +171,25 @@ const lead = [
   .filter(Boolean)
   .join(' ');
 const title = enough
-  ? `${cat.name} apps for Shopify: what ${n(stores)} stores chose`
-  : `${cat.name} apps for Shopify`;
+  ? fitting(
+      60,
+      `Shopify ${job.plural}: what ${n(stores)} stores chose`,
+      `Shopify ${job.plural}, by use`,
+    )
+  : `Shopify ${job.plural}`;
 const description =
   leader && enough
-    ? `${leader.short_name} is the most used of ${apps.length} ${job.plural} on the ${n(stores)} Shopify stores we found running one. Compare share, rating, free plan and price.`
+    ? describe(
+        `${leader.short_name} is the most used of ${apps.length} ${job.plural} on the ${n(stores)} Shopify stores we found running one.`,
+        ['Compare share, rating, free plan and price.', 'Compare share, rating and price.'],
+      )
     : `${apps.length} ${job.plural} for Shopify with App Store ratings and prices.`;
-const base = Astro.site ?? url;
-const jsonLd = [
-  {
-    '@type': 'ItemList',
-    name: `${plural} for Shopify, by use`,
-    numberOfItems: apps.length,
-    itemListElement: apps.slice(0, 30).map((a, i) => ({
-      '@type': 'ListItem',
-      position: i + 1,
-      url: new URL(a.href, base).href,
-      name: a.short_name,
-    })),
-  },
-  breadcrumbLd(base, crumbs),
-];
+const jsonLd = itemList(
+  Astro.site ?? url,
+  `${plural} for Shopify, by use`,
+  apps.slice(0, 30).map((a) => ({ name: a.short_name, href: a.href })),
+  { total: apps.length },
+);
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 ---
@@ -193,7 +198,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   title={title}
   description={description}
   canonical={cat.href}
-  noindex={[...url.searchParams.keys()].length > 0 || !enough}
+  noindex={!enough}
+  crumbs={crumbs}
   jsonLd={jsonLd}
 >
   <div class="container cat">
@@ -425,6 +431,15 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         </ul>
       </section>
     )}
+
+    <GuideLinks
+      title="Guides to choosing apps"
+      slugs={[
+        'most-used-shopify-apps',
+        'shopify-app-stack-by-industry',
+        'shopify-product-page-examples',
+      ]}
+    />
   </div>
 </BaseLayout>
 

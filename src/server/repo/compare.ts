@@ -2,8 +2,8 @@
  * Comparisons and alternatives.
  *
  * Owner decision (draft): /compare pages exist only for the curated popular pairs in the
- * `comparisons` table (top apps per category, top themes, same-vendor themes; built by the seed
- * and the future ingest), so the site never renders thin long-tail pair pages. Any other pair,
+ * `comparisons` table (top apps per category, the pairs in data/curation/comparisons.json, top
+ * themes, same-vendor themes; built by the seed), so the site never renders thin long-tail pair pages. Any other pair,
  * even of two valid apps or themes, is a 404 (`not_curated`). Alternatives still list every
  * alternative but say whether a comparison page exists (`compare_available`).
  */

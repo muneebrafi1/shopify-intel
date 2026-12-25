@@ -3,20 +3,22 @@
  * read precomputed JSON from R2 (and Cache API) instead of live D1. /api/v1 and MCP keep using
  * live D1. A miss falls back to the live query.
  *
- * Objects live at page-cache/v<schema>-<version>/<method>/<key>.json. version is the catalog data_version
- * written by scripts/ops/rebuild-page-cache.ts into page-cache/manifest.json.
+ * Objects live at page-cache/v<schema>-<version>/<method>/<key>.json. version comes from
+ * page-cache/manifest.json and is new for every run of scripts/ops/rebuild-page-cache.ts, so a
+ * payload that is no longer built (a removed store) is never read again.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 import type { MediaStore } from './admin/actions.ts';
 import type { ApiClient } from './api/v1/client.ts';
 import type { CallOptions } from './api/v1/client.ts';
+import { cyrb64 } from '../lib/hash.ts';
 import { applyThemeLeadCuration } from '../lib/theme-leads.ts';
 import { applyStoresCatalogCuration } from '../lib/stores-catalog.ts';
 import { applyStoreDisplayNames } from '../lib/format.ts';
 import { applySectionLeadCuration } from '../lib/section-leads.ts';
 
-const MANIFEST_KEY = 'page-cache/manifest.json';
+export const MANIFEST_KEY = 'page-cache/manifest.json';
 /**
  * Bump when a response shape changes. Objects written for an older shape are then ignored and
  * pages read live D1 until `npm run ops:page-cache` has run again, instead of crashing on a
@@ -96,21 +98,6 @@ export function safeCacheKey(key: string): string {
   return `h_${cyrb64(key)}_${key.length}`;
 }
 
-function cyrb64(str: string, seed = 0): string {
-  let h1 = 0xdeadbeef ^ seed;
-  let h2 = 0x41c6ce57 ^ seed;
-  for (let i = 0; i < str.length; i++) {
-    const ch = str.charCodeAt(i);
-    h1 = Math.imul(h1 ^ ch, 2654435761);
-    h2 = Math.imul(h2 ^ ch, 1597334677);
-  }
-  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507);
-  h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507);
-  h2 ^= Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-  return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
-}
-
 export function r2ObjectKey(version: string, type: string, key: string): string {
   return `page-cache/v${PAGE_CACHE_SCHEMA}-${version}/${type}/${safeCacheKey(key)}.json`;
 }
@@ -140,6 +127,22 @@ async function readManifest(store: MediaStore | null): Promise<PageCacheManifest
     manifestMemo = null;
   });
   return value;
+}
+
+/**
+ * Makes pages read the database again: without a manifest no precomputed payload is used. Called
+ * after every admin change to public data (a removed store must not live on in old files) and by
+ * the deploy workflow. `npm run ops:page-cache` writes a fresh set. Other isolates and edge copies
+ * of the manifest follow within two minutes, whole pages within ten.
+ */
+export async function dropPageCache(store: MediaStore | null | undefined): Promise<void> {
+  await store?.delete(MANIFEST_KEY);
+  manifestMemo = null;
+  try {
+    await caches.default.delete(`${CACHE_ORIGIN}/manifest`);
+  } catch {
+    // caches.default is missing in tests / some dev runtimes.
+  }
 }
 
 async function cacheGet<T>(url: string): Promise<T | null> {

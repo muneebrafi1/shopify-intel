@@ -7,7 +7,7 @@ import { expectHealthyPage, expectNoHorizontalOverflow, prepare } from './helper
  * Curated pairs used here: judgeme-vs-yotpo (apps with sections on both), dawn-vs-prestige (a free
  * and a paid theme), dawn-vs-horizon (themes by one maker), helpdesk-vs-zendesk (nothing on the
  * page to show, one side without a price), attentive-vs-klaviyo (most stores of one run the other),
- * orbe-vs-weglot (two different jobs). judgeme-vs-loox is two valid apps but not curated.
+ * orbe-vs-weglot (two different jobs). junip-vs-loox is two valid apps but not curated.
  */
 
 const ROUTES = [
@@ -42,7 +42,7 @@ test.describe('compare and alternatives pages are healthy', () => {
     for (const path of [
       '/compare/judgeme-vs-yotpo',
       '/compare/dawn-vs-prestige',
-      '/compare/free-shipping-bar-vs-order-limits-minmaxify',
+      '/compare/essential-announcement-bar-vs-essential-countdown-timer',
     ]) {
       await page.goto(path);
       await expectNoHorizontalOverflow(page);
@@ -66,11 +66,11 @@ test.describe('compare routing', () => {
   });
 
   test('a valid pair that is not curated is a 404 that still helps', async ({ page, request }) => {
-    await expectHealthyPage(page, '/compare/judgeme-vs-loox', { status: 404 });
+    await expectHealthyPage(page, '/compare/junip-vs-loox', { status: 404 });
     await expect(page.getByText(/no comparison page for/i)).toBeVisible();
     await expect(page.locator('main a[href="/apps/loox"]').first()).toBeVisible();
     // Reversed, it is still a 404 (no redirect to a page that doesn't exist).
-    const res = await request.get('/compare/loox-vs-judgeme', { maxRedirects: 0 });
+    const res = await request.get('/compare/loox-vs-junip', { maxRedirects: 0 });
     expect(res.status()).toBe(404);
   });
 
@@ -315,11 +315,14 @@ test.describe('alternatives', () => {
   }) => {
     await prepare(page);
     await page.goto('/alternatives/klaviyo');
-    // Omnisend is an alternative but Klaviyo vs Omnisend is not a curated comparison.
-    await expect(page.locator('a[href="/compare/klaviyo-vs-omnisend"]')).toHaveCount(0);
+    // AfterShip Email is an alternative, but it has no comparison page with Klaviyo.
+    await expect(page.locator('a[href="/compare/automizely-messages-vs-klaviyo"]')).toHaveCount(0);
     const row = (name: string) =>
       page.locator('.alt', { has: page.locator('.alt__name', { hasText: name }) });
-    await expect(row('Omnisend').locator('.alt__go')).toHaveAttribute('href', '/apps/omnisend');
+    await expect(row('AfterShip Email').locator('.alt__go')).toHaveAttribute(
+      'href',
+      '/apps/automizely-messages',
+    );
     await expect(row('Attentive').locator('.alt__go')).toHaveText('Compare with Klaviyo');
     const hrefs = await page
       .locator('main a[href^="/compare/"]')

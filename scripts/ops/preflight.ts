@@ -11,6 +11,9 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+/** Read-only tools the live /mcp must list (tests/unit/preflight.test.ts keeps it honest). */
+export const MCP_TOOL_COUNT = 28;
+
 export type CheckStatus = 'ok' | 'warn' | 'fail';
 
 export interface PreflightItem {
@@ -354,7 +357,7 @@ export async function runSmokeChecks(
     });
     const json = (await res.json()) as { result?: { tools?: unknown[] } };
     const count = json.result?.tools?.length ?? 0;
-    const ok = res.status === 200 && count === 23;
+    const ok = res.status === 200 && count === MCP_TOOL_COUNT;
     checks.push({
       id: 'smoke:mcp',
       status: ok ? 'ok' : 'fail',

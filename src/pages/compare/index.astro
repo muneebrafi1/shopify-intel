@@ -22,6 +22,7 @@ import { api, isApiError } from '~/server/api';
 import type { AppListItem, ComparisonLink, ThemeListItem } from '~/server/api/v1/types';
 import { formatCount } from '~/lib/format';
 import { thumbUrl } from '~/lib/media';
+import { itemList } from '~/lib/seo';
 import { shareOgSrc } from '~/lib/share-og';
 import { jobQuestion } from '~/components/compare/jobs';
 import { appPair, pairNames, themePair } from '~/components/compare/pair-line';
@@ -245,27 +246,12 @@ function appOption(a: AppListItem): PickerOption {
 }
 
 // ---- SEO --------------------------------------------------------------------------------------
-const abs = (p: string) => new URL(p, Astro.site ?? Astro.url).href;
-const jsonLd = [
-  {
-    '@type': 'BreadcrumbList',
-    itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Home', item: abs('/') },
-      { '@type': 'ListItem', position: 2, name: 'Compare', item: abs('/compare') },
-    ],
-  },
-  {
-    '@type': 'ItemList',
-    name: 'Comparisons of Shopify apps and themes',
-    numberOfItems: links.length,
-    itemListElement: links.slice(0, 100).map((c, i) => ({
-      '@type': 'ListItem',
-      position: i + 1,
-      name: c.title,
-      url: abs(c.href),
-    })),
-  },
-];
+const jsonLd = itemList(
+  Astro.site ?? Astro.url,
+  'Comparisons of Shopify apps and themes',
+  links.slice(0, 40).map((c) => ({ name: c.title, href: c.href })),
+  { total: links.length },
+);
 const asked = params.has('a') || params.has('b');
 Astro.response.headers.set(
   'Cache-Control',
@@ -277,10 +263,9 @@ Astro.response.headers.set(
   title="Compare Shopify apps and themes: which one to pick"
   description={`${links.length} comparisons of Shopify apps and themes on price, ratings and real stores. Pick two, and see which one fits you and why.`}
   canonical="/compare"
-  noindex={!!kind || !!groupParam || asked}
+  crumbs={[{ label: 'Compare' }]}
   jsonLd={jsonLd}
-  ogImage={shareOgSrc('compare')}
-  ogImageAlt="Compare apps and themes on real stores"
+  ogImage={shareOgSrc('page', 'compare')}
 >
   <div class="container cmpi">
     <PageHeader

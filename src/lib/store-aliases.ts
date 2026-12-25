@@ -6,7 +6,11 @@ import aliasesFile from '../../data/curation/store-aliases.json';
 const aliases = (aliasesFile as { aliases: Record<string, string> }).aliases;
 
 export function normalizeStoreDomain(domain: string): string {
-  return domain.trim().toLowerCase().replace(/^www\./, '').replace(/\.+$/, '');
+  return domain
+    .trim()
+    .toLowerCase()
+    .replace(/^www\./, '')
+    .replace(/\.+$/, '');
 }
 
 /** Canonical domain if `domain` is a hidden alias; otherwise null. */

@@ -6,15 +6,17 @@
  * plain links.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
+import GuideLinks from '~/components/guides/GuideLinks.astro';
 import PageHeader from '~/components/ui/PageHeader.astro';
 import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
 import SectionHeader from '~/components/ui/SectionHeader.astro';
 import JobBoard from '~/components/apps/JobBoard.astro';
 import { api } from '~/server/api';
 import { formatDate, pluralize } from '~/lib/format';
+import { MIN_CATEGORY_APPS, MIN_CATEGORY_STORES, itemList } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
 import { boardApps } from '~/components/apps/data';
 import { GOALS } from '~/components/apps/jobs';
-import { breadcrumbLd } from '~/components/apps/helpers';
 
 const [{ data: cats }, { data: siteMeta }] = await Promise.all([
   api.listAppCategories({}),
@@ -24,7 +26,8 @@ const apps = await boardApps(cats.items);
 const scanned = siteMeta.counts.stores_scanned.toLocaleString('en-US');
 
 const bySlug = new Map(cats.items.map((c) => [c.slug, c]));
-const enough = (c: (typeof cats.items)[number]) => c.app_count >= 3 && c.store_count >= 5;
+const enough = (c: (typeof cats.items)[number]) =>
+  c.app_count >= MIN_CATEGORY_APPS && c.store_count >= MIN_CATEGORY_STORES;
 const goals = GOALS.map((g) => ({
   ...g,
   cats: g.jobs
@@ -39,22 +42,12 @@ const crumbs = [
   { label: 'Apps', href: '/apps' },
   { label: 'All jobs', href: '/apps/categories' },
 ];
-const base = Astro.site ?? Astro.url;
 const ordered = goals.flatMap((g) => g.cats);
-const jsonLd = [
-  {
-    '@type': 'ItemList',
-    name: 'Shopify app categories',
-    numberOfItems: ordered.length,
-    itemListElement: ordered.map((c, i) => ({
-      '@type': 'ListItem',
-      position: i + 1,
-      url: new URL(c.href, base).href,
-      name: c.name,
-    })),
-  },
-  breadcrumbLd(base, crumbs),
-];
+const jsonLd = itemList(
+  Astro.site ?? Astro.url,
+  'Shopify app categories',
+  ordered.map((c) => ({ name: c.name, href: c.href })),
+);
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 ---
 
@@ -62,8 +55,9 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   title="Shopify app categories: what stores run for each job"
   description={`Email, reviews, upsells, returns and ${ordered.length - 4} more jobs: what each kind of Shopify app does, how many of ${scanned} stores run one, and the three most used.`}
   canonical="/apps/categories"
-  noindex={[...Astro.url.searchParams.keys()].length > 0}
+  crumbs={crumbs}
   jsonLd={jsonLd}
+  ogImage={shareOgSrc('page', 'apps')}
 >
   <div class="container cats">
     <PageHeader
@@ -119,6 +113,15 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         </ul>
       </section>
     )}
+
+    <GuideLinks
+      title="Guides to choosing apps"
+      slugs={[
+        'most-used-shopify-apps',
+        'shopify-app-stack-by-industry',
+        'shopify-product-page-examples',
+      ]}
+    />
   </div>
 </BaseLayout>
 

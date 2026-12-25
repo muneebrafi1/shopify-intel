@@ -8,6 +8,7 @@
  * ranks (`usage.rank`; `category_rank` while a category is selected), never the row index.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
+import GuideLinks from '~/components/guides/GuideLinks.astro';
 import PageHeader from '~/components/ui/PageHeader.astro';
 import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
 import BrowseBar, { type FilterGroup } from '~/components/ui/BrowseBar.astro';
@@ -25,6 +26,8 @@ import type { AppListItem } from '~/server/api/v1/types';
 import { boardApps, sectionPerApp } from '~/components/apps/data';
 import { MAIN_JOBS, jobFor, sentenceCase } from '~/components/apps/jobs';
 import { formatDate, pluralize } from '~/lib/format';
+import { itemList } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
 import {
   appStoreSource,
   intParam,
@@ -221,20 +224,14 @@ const title = categoryLabel
   : `Shopify apps by job, ranked by use on ${scanned} stores`;
 const description = categoryLabel
   ? `${categoryLabel} apps for Shopify, with App Store ratings, prices and the share of stores that run each one.`
-  : `What ${scanned} real stores run for email, reviews, upsells and more: the leading Shopify app for each job, with its price, App Store rating and share of stores.`;
+  : `What ${scanned} real stores run for email, reviews, upsells and more: the leading Shopify app for each job, its price, rating and share of stores.`;
 
-const base = Astro.site ?? url;
-const jsonLd = {
-  '@type': 'ItemList',
-  name: hasParams ? heading : 'Shopify apps ranked by use',
-  numberOfItems: total,
-  itemListElement: items.slice(0, 30).map((a, i) => ({
-    '@type': 'ListItem',
-    position: (page - 1) * PAGE_SIZE + i + 1,
-    url: new URL(a.href, base).href,
-    name: a.short_name,
-  })),
-};
+const jsonLd = itemList(
+  Astro.site ?? url,
+  hasParams ? heading : 'Shopify apps ranked by use',
+  items.slice(0, 30).map((a) => ({ name: a.short_name, href: a.href })),
+  { total, offset: (page - 1) * PAGE_SIZE },
+);
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 ---
@@ -243,8 +240,9 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   title={title}
   description={description}
   canonical="/apps"
-  noindex={hasParams}
+  crumbs={[{ label: 'Apps' }]}
   jsonLd={jsonLd}
+  ogImage={shareOgSrc('page', 'apps')}
 >
   <div class="container apps">
     <PageHeader title={heading} description={intro}>
@@ -425,6 +423,17 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         hrefFor={(n) => urlWith(url, { p: n > 1 ? String(n) : null })}
       />
     </section>
+
+    {!hasParams && (
+      <GuideLinks
+        title="Guides to choosing apps"
+        slugs={[
+          'most-used-shopify-apps',
+          'shopify-app-stack-by-industry',
+          'shopify-product-page-examples',
+        ]}
+      />
+    )}
   </div>
 </BaseLayout>
 

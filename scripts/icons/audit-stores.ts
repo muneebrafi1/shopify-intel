@@ -11,22 +11,13 @@
  *   node scripts/icons/audit-stores.ts          # rewrite the list
  *   node scripts/icons/audit-stores.ts --print  # only show it
  *
- * To force a logo on after checking it by eye, add the domain to VERIFIED below.
+ * To force a logo on after checking it by eye, add the domain to `verified` in icons.json.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const ROOT = new URL('../..', import.meta.url).pathname;
 const MANIFEST = join(ROOT, 'data/curation/icons.json');
-/** Checked by hand (see docs/HANDOFF.md). */
-const VERIFIED = new Set([
-  'kinto-usa.com',
-  'goodhoodstore.com',
-  'percivalclo.com',
-  'cultiver.com',
-  'margarethowell.co.uk',
-]);
-
 const FAVICON =
   /fav|apple-touch|android-chrome|site.?icon|touch.?icon|web-app-manifest|flavicon|(^|[_-])ico(n|\b)/i;
 /** Words that say what a logo file looks like, not whose it is. */
@@ -34,7 +25,6 @@ const GENERIC =
   /logo(type|tipo|mark|text)?|wordmark|horizontal|vertical|primary|secondary|main|header|footer|nav|menu|bar|top|site|web|store|shop|brand|full|color|colour|black|white|blk|wht|dark|light|navy|brown|green|blue|red|gold|grey|gray|transparent|no|background|bg|rgb|cmyk|retina|small|medium|large|big|new|final|copy|square|circle|round|icon|mark|svg|png|jpe?g|webp|gif|asset|artboard|untitled|design|seo|organization|holiday|christmas|checkout|email|social|image|img|en|us|uk|usa|ltd|inc|x|px|v|crop|center|scaled|clean|current|stroke|outline|smaller|2x|3x/gi;
 
 export function isOwnLogo(domain: string, name: string | null, from: string): boolean {
-  if (VERIFIED.has(domain)) return true;
   let url: URL;
   try {
     url = new URL(from);
@@ -76,8 +66,11 @@ export function isOwnLogo(domain: string, name: string | null, from: string): bo
 
 const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8')) as {
   stores: Record<string, { from: string }>;
+  /** Checked by eye: the logo is the store's own, whatever its file is called. */
+  verified?: string[];
   unverified?: string[];
 };
+const verified = new Set(manifest.verified ?? []);
 const raw = JSON.parse(readFileSync(join(ROOT, 'data/curation/stores.json'), 'utf8')) as
   { domain: string; name?: string }[] | { stores: { domain: string; name?: string }[] };
 const names = new Map(
@@ -85,7 +78,9 @@ const names = new Map(
 );
 
 const unverified = Object.entries(manifest.stores)
-  .filter(([domain, v]) => !isOwnLogo(domain, names.get(domain) ?? null, v.from))
+  .filter(
+    ([domain, v]) => !verified.has(domain) && !isOwnLogo(domain, names.get(domain) ?? null, v.from),
+  )
   .map(([domain]) => domain)
   .sort();
 console.log(`${unverified.length} of ${Object.keys(manifest.stores).length} store logos hidden`);

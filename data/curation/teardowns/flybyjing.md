@@ -1,8 +1,8 @@
 ---
 slug: flybyjing
 store: flybyjing.com
-title: 'Fly By Jing uses its home page as a poster and sells one click later'
-dek: 'One tall picture and a footer. The products wait on the collection page, sorted into four rows.'
+title: 'Fly By Jing runs its Black Friday home page as a shop'
+dek: 'Twenty-one products with a price and a button each, and two rows of filters. On the collection page every sauce has a second price, for members.'
 published_at: '2026-11-26'
 is_sample: false
 notes:
@@ -10,27 +10,33 @@ notes:
     page_type: home
     device: desktop
     section_type: hero
-    title: 'Nearly the whole page is this picture'
-    body: 'Between the header and the footer there is one tall hero and nothing else. No product rows, no reviews, no story.'
+    title: 'You can shop without leaving the home page'
+    body: 'Under the banner come one gift set, the six biggest deals and then the whole sale. You filter it by type or by the size of the discount. Most cards have an add to cart button, and the ones with options say choose.'
   - n: 2
     page_type: collection
     device: desktop
     section_type: featured-collection
-    title: 'Four short rows instead of one long grid'
-    body: 'The collection page groups products by line, one row each, and ends with a row of logos. You can see the whole range without scrolling through a wall of jars.'
+    title: 'Sorted by kind, with a price for members'
+    body: 'Sauces, noodles, gift sets and merch each have their own heading, and a bar at the top links to all four. The black strip at the foot of a card gives the member price.'
   - n: 3
     page_type: product
     device: desktop
+    section_type: buy-box
+    title: 'Buy once, or join and pay less'
+    body: "Two lines above the button: $84 as a single purchase, $79.80 with a membership. [Inveterate](/apps/inveterate) is the membership app we found in the page's code."
+  - n: 4
+    page_type: product
+    device: desktop
     section_type: upsell
-    title: 'What goes with it, then the end'
-    body: 'After the photos and the buy box comes a row of related products, then the footer. [Rebuy](/apps/rebuy) is the upsell app on the store.'
+    title: 'Four things to add, then the reviews'
+    body: "The row of related products carries the member price too. Below it the page counts 3,431 reviews, and the ones on show each name the product they are about. [Rebuy](/apps/rebuy) was found in the code. We can't tell whether it picks these four."
 ---
 
 ## What you can take from it
 
-1. **Group a range the way you would shelve it.** Four rows with a name each are easier to shop than forty products in a grid.
-2. **A poster needs a brand behind it.** This home page asks you to click before it shows a price. That suits people who already came for the sauce. If most of your visitors are new, show a product.
-3. **Stop when you are done.** The product page has three blocks. For a jar of sauce that is enough.
+1. **In a sale, let people filter by discount.** Someone who came for the 50 per cent finds it in one click.
+2. **Show the member price on the card.** A programme that lives on its own page is easy to miss. Here you see what you would save on almost every product.
+3. **Give a set the reviews of what is in it.** A gift box rarely has many of its own. Say which product each review is about, as this store does, so it stays honest.
 
 ## The theme
 
@@ -38,10 +44,11 @@ Fly By Jing runs [Shapes](/themes/shapes) 3.0.4, a $420 theme by Switch.
 
 ## What stands out in the apps
 
-Seven apps. The unusual one is [Inveterate](/apps/inveterate), which adds a paid membership; it was on 2 of the 930 stores in our 17 November scan. The rest are familiar: [Klaviyo](/apps/klaviyo), [Gorgias](/apps/helpdesk), [Okendo](/apps/okendo-reviews), [Rebuy](/apps/rebuy), [AMP Back in Stock](/apps/amp-back-in-stock) and [Osano](/apps/osano-cmp) for cookie consent.
+We found seven apps in our 17 November scan. The unusual one is Inveterate; only 2 of the 930 stores in that scan had it. The rest are familiar: [Klaviyo](/apps/klaviyo), [Gorgias](/apps/helpdesk), [Okendo](/apps/okendo-reviews), Rebuy, [Amp Back in Stock](/apps/backinstock) and [Osano](/apps/osano-cmp) for cookie consent.
 
 [Salt & Stone](/teardowns/saltandstone) runs five of the same seven.
 
 ## What we could not see
 
-- Where the membership is offered: on the product page, in the cart or in the account area.
+- The home page outside the sale. Our capture is from 25 November.
+- The email form. The yellow block at the bottom was there, the field was not.

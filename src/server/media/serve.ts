@@ -12,10 +12,13 @@ const notFound = () =>
     headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=60' },
   });
 
+/** The bucket also holds crawl rules and precomputed pages: only pictures are public. */
+const PICTURE = /\.(webp|jpe?g|png|gif|svg|avif|ico)$/i;
+
 /** True for keys we will look up in R2. */
 export function isServableKey(key: string): boolean {
   return (
-    key.length > 0 &&
+    PICTURE.test(key) &&
     key.length <= 512 &&
     !key.startsWith('placeholder/') &&
     !key.startsWith('/') &&

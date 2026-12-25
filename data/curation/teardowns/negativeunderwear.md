@@ -1,8 +1,8 @@
 ---
 slug: negativeunderwear
 store: negativeunderwear.com
-title: 'Negative Underwear runs twelve apps on a theme that costs nothing'
-dek: 'A free theme, a very plain page, and money spent on testing, creators and selling abroad instead.'
+title: 'Negative Underwear keeps it plain on a theme that costs nothing'
+dek: 'One photo, two words, four categories written out. The theme is free; the apps are for testing, creators and selling abroad.'
 published_at: '2026-11-26'
 is_sample: false
 notes:
@@ -23,20 +23,26 @@ notes:
     device: desktop
     section_type: collection-list
     title: 'Categories as big plain text'
-    body: 'Bras, underwear, lounge, sleep. No pictures, only large words to click. It costs nothing to load and is hard to miss on a phone.'
+    body: 'Bras, underwear, lounge, sleep. No pictures, only large words to click. Two rows of products follow further down, so the choice comes first.'
   - n: 4
     page_type: product
     device: desktop
+    section_type: product-gallery
+    title: 'See it on two bodies'
+    body: 'The first photo lets you choose between two models, each with the size she wears. Ten photos run down the page, six of one model and four of the other.'
+  - n: 5
+    page_type: product
+    device: desktop
     section_type: buy-box
-    title: 'Pay later, next to the price'
-    body: '[Afterpay](/apps/afterpay-messaging) was detected, and its message belongs in the buy box. Reviews and loyalty come from [Okendo](/apps/okendo-reviews).'
+    title: 'Every choice is on the table'
+    body: "Nine colours, eleven sizes, one piece or a pack of two, all in view without a menu. The button says select size until you do. [Afterpay](/apps/afterpay-messaging) was found in the page's code, but there is no pay-later line by this price."
 ---
 
 ## What you can take from it
 
-1. **A free theme can carry a serious brand.** Big photos, large type and empty space do the work here. All of that is available on any theme.
+1. **A free theme can carry a serious brand.** Big photos, large type and empty space do the work here. You can have all of that on any theme.
 2. **Try categories as text.** If your category photos are weak or all look alike, large words are faster and clearer.
-3. **Spend where it can be measured.** The store saved on the theme and runs an app that tests prices and offers.
+3. **Show more than one body.** If fit decides the sale, photograph the piece in two sizes and let people switch. It says more than a size guide.
 
 ## The theme
 
@@ -44,10 +50,13 @@ The store runs [Dawn](/themes/dawn) 10.0.0, the free theme made by Shopify. We c
 
 ## What stands out in the apps
 
-- **Testing.** [Intelligems](/apps/intelligems) runs price and offer tests.
+We found twelve apps in our 17 November scan.
+
+- **Testing.** [Intelligems](/apps/intelligems) is for testing prices and offers.
 - **Creators.** [ShopMy](/apps/shopmy) handles affiliate links from creators. [Fishwife](/teardowns/fishwife) uses it too.
 - **Abroad.** [Global-e](/apps/global-e-crossborder) adapts the store for shoppers in other countries.
-- **Three email tools.** [Klaviyo](/apps/klaviyo), [Alia](/apps/alia) and [AfterShip Email](/apps/automizely-messages) were all detected. Klaviyo sends the campaigns, Alia is for pop-ups.
+- **Three email tools.** [Klaviyo](/apps/klaviyo), [Alia](/apps/alia) and [AfterShip Email](/apps/automizely-messages) were all found. Alia is for pop-ups, the other two send email.
+- **Reviews.** [Okendo](/apps/okendo-reviews) is the reviews app we found. The product page counts more than 2,000 reviews, but only after the ten photos.
 
 ## What we could not see
 

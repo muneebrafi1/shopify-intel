@@ -16,8 +16,8 @@ import SectionWall from '~/components/sections/SectionWall.astro';
 import { GUIDES } from '~/components/sections/guides';
 import { pageLabel } from '~/components/sections/library';
 import { api, orNotFound } from '~/server/api';
-import { isPlaceholderSrc } from '~/lib/media';
 import { MORE_TARGET, refillMoreLikeThis } from '~/lib/related-rails';
+import { shareOgSrc } from '~/lib/share-og';
 
 const { type, id } = Astro.params;
 if (!id || !/^[1-9]\d{0,9}$/.test(id)) return Astro.rewrite('/404');
@@ -59,23 +59,8 @@ const title = `${s.type.name} on ${s.store.display_name}, ${page} (${device})`;
 const description = `The ${lower} on the ${page} of ${s.store.display_name}, captured on ${s.device === 'mobile' ? 'a phone' : 'desktop'}${
   s.theme ? `. Theme: ${s.theme.name}` : ''
 }${s.app ? `. App: ${s.app.short_name}` : ''}.`;
-const ogImage =
-  !shot.is_placeholder &&
-  !s.crop.is_placeholder &&
-  !isPlaceholderSrc(s.crop.src) &&
-  /\.(webp|png|jpe?g)$/i.test(s.crop.src.split('?')[0] ?? s.crop.src)
-    ? s.crop.src
-    : undefined;
 const abs = (path: string) => new URL(path, Astro.site ?? Astro.url).href;
 const jsonLd = [
-  {
-    '@type': 'BreadcrumbList',
-    itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Sections', item: abs('/sections') },
-      { '@type': 'ListItem', position: 2, name: s.type.name, item: abs(s.type.href) },
-      { '@type': 'ListItem', position: 3, name: s.store.display_name, item: abs(s.href) },
-    ],
-  },
   {
     '@type': 'ImageObject',
     name: title,
@@ -94,9 +79,13 @@ const jsonLd = [
   description={description}
   canonical={s.href}
   noindex
-  ogImage={ogImage}
-  ogImageAlt={ogImage ? title : undefined}
+  crumbs={[
+    { label: 'Sections', href: '/sections' },
+    { label: s.type.name, href: s.type.href },
+    { label: s.store.display_name },
+  ]}
   jsonLd={jsonLd}
+  ogImage={shareOgSrc('section', s.type.slug)}
   wide
 >
   <Fragment slot="head">

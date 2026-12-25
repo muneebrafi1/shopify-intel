@@ -261,9 +261,9 @@ test.describe('app detail', () => {
     await expect(page.locator('a[href^="/compare/"]').first()).toBeVisible();
     await expect(page.locator('.sources')).toContainText('checked 17 Nov 2026');
     // JSON-LD: listing facts and prices, never the App Store's rating as our own.
-    const ld = await page.locator('script[type="application/ld+json"]').allTextContents();
-    const types = ld.map((t) => JSON.parse(t));
-    const app = types.find((o) => o['@type'] === 'SoftwareApplication');
+    const ld = await page.locator('script[type="application/ld+json"]').textContent();
+    const types: { '@type': string; [key: string]: any }[] = JSON.parse(ld!)['@graph'];
+    const app = types.find((o) => o['@type'] === 'SoftwareApplication')!;
     expect(app.offers.length).toBe(2);
     expect(app.aggregateRating).toBeUndefined();
     expect(types.some((o) => o['@type'] === 'BreadcrumbList')).toBe(true);
@@ -353,8 +353,10 @@ test.describe('app detail', () => {
     await expect(page.locator('.plan')).toHaveCount(0);
     await expect(page.locator('.names__link').first()).toBeVisible();
     await expect(page.locator('.sources')).toContainText(/App Store listing/);
-    const ld = await page.locator('script[type="application/ld+json"]').allTextContents();
-    const app = ld.map((t) => JSON.parse(t)).find((o) => o['@type'] === 'SoftwareApplication');
+    const ld = await page.locator('script[type="application/ld+json"]').textContent();
+    const app = JSON.parse(ld!)['@graph'].find(
+      (o: { '@type': string }) => o['@type'] === 'SoftwareApplication',
+    );
     expect(app.aggregateRating).toBeUndefined();
     expect(app.offers).toBeUndefined();
   });

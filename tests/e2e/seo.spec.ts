@@ -1,102 +1,161 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { expectHealthyPage } from './helpers';
 
-/** XML sitemaps, OG/Twitter tags, canonicals, JSON-LD and noindex rules. */
+/**
+ * Sitemaps, robots.txt, llms.txt, head tags, structured data and noindex rules. The wider check
+ * over many pages is scripts/ops/seo-audit.mjs (docs/SEO.md).
+ */
+
+const SITEMAPS = ['core', 'stores', 'themes', 'apps', 'compare', 'sections'];
+
+type LdNode = { '@type': string; [key: string]: unknown };
+/** The nodes of the page's one JSON-LD graph. */
+async function graph(page: Page): Promise<LdNode[]> {
+  const scripts = await page.locator('script[type="application/ld+json"]').allTextContents();
+  expect(scripts).toHaveLength(1);
+  const data = JSON.parse(scripts[0]!) as { '@context': string; '@graph': LdNode[] };
+  expect(data['@context']).toBe('https://schema.org');
+  return data['@graph'];
+}
 
 test.describe('seo', () => {
-  test('robots.txt and XML sitemaps are valid and exclude private/noindex routes', async ({
+  test('sitemaps are valid, listed in robots.txt and free of private pages', async ({
     request,
   }) => {
-    const robots = await request.get('/robots.txt');
-    expect(robots.status()).toBe(200);
-    expect(await robots.text()).toContain('Sitemap:');
+    const robots = await (await request.get('/robots.txt')).text();
+    expect(robots).toMatch(/^Sitemap: https?:\/\/\S+\/sitemap\.xml$/m);
+    for (const path of ['/admin', '/account', '/api/', '/go/'])
+      expect(robots).toContain(`Disallow: ${path}\n`);
+    expect(robots).toContain('User-agent: GPTBot');
 
     const index = await request.get('/sitemap.xml');
-    expect(index.status()).toBe(200);
     expect(index.headers()['content-type']).toContain('application/xml');
     const indexXml = await index.text();
     expect(indexXml).toContain('<sitemapindex');
-    expect(indexXml).toContain('/sitemaps/core.xml');
-    expect(indexXml).toContain('/sitemaps/sections.xml');
 
-    const core = await request.get('/sitemaps/core.xml');
-    expect(core.status()).toBe(200);
-    expect(core.headers()['content-type']).toContain('application/xml');
-    const coreXml = await core.text();
-    expect(coreXml).toContain('<urlset');
-    expect(coreXml).toContain('/stores/youngla.com');
-    expect(coreXml).toContain('/teardowns/lskd');
-    expect(coreXml).toContain('/teardowns/thursdayboots');
-    expect(coreXml).toContain('/teardowns/negativeunderwear');
-    expect(coreXml).toContain('/pro</loc>');
-    expect(coreXml).not.toContain('/admin</loc>');
-    expect(coreXml).not.toContain('/account</loc>');
-    expect(coreXml).not.toContain('/search</loc>');
-
-    const sections = await request.get('/sitemaps/sections.xml');
-    expect(sections.status()).toBe(200);
-    expect(sections.headers()['content-type']).toContain('application/xml');
-    const sectionsXml = await sections.text();
-    expect(sectionsXml).toContain('<urlset');
-    // Section type pages with their pictures; single examples are noindex and stay out.
-    expect(sectionsXml).not.toMatch(/\/sections\/[a-z-]+\/\d+<\/loc>/);
-
-    const ogImg = await request.get('/og-default.png');
-    expect(ogImg.status()).toBe(200);
-    expect(ogImg.headers()['content-type']).toContain('image/png');
+    const seen = new Set<string>();
+    for (const name of SITEMAPS) {
+      expect(indexXml).toContain(`/sitemaps/${name}.xml</loc>`);
+      const res = await request.get(`/sitemaps/${name}.xml`);
+      expect(res.status()).toBe(200);
+      expect(res.headers()['content-type']).toContain('application/xml');
+      const xml = await res.text();
+      expect(xml).toContain('<urlset');
+      for (const [, loc] of xml.matchAll(/<loc>([^<]+)<\/loc>/g)) {
+        const url = new URL(loc!);
+        expect(seen.has(url.pathname), `${url.pathname} is listed twice`).toBe(false);
+        seen.add(url.pathname);
+        expect(url.search).toBe('');
+      }
+    }
+    for (const path of ['/', '/stores/category', '/stores/youngla.com', '/teardowns/lskd'])
+      expect(seen).toContain(path);
+    expect([...seen].filter((p) => /^\/(admin|account|search|saved|sign-in)/.test(p))).toEqual([]);
+    // Section type pages only: single examples are noindex.
+    expect([...seen].filter((p) => /^\/sections\/[a-z-]+\/\d+$/.test(p))).toEqual([]);
+    expect((await request.get('/sitemaps/nope.xml')).status()).toBe(404);
   });
 
-  for (const [path, canonicalSuffix] of [
-    ['/', '/'],
-    ['/pro?billing=yearly', '/pro'],
-    ['/teardowns/lskd', '/teardowns/lskd'],
-    ['/stores/youngla.com?page=home&device=desktop', '/stores/youngla.com'],
-    ['/privacy', '/privacy'],
-    ['/terms', '/terms'],
-    ['/affiliate-disclosure', '/affiliate-disclosure'],
-    ['/opt-out', '/opt-out'],
-  ] as const) {
-    test(`meta, canonical and non-SVG OG image on ${path}`, async ({ page }) => {
+  test('llms.txt describes the site in plain text', async ({ request }) => {
+    const res = await request.get('/llms.txt');
+    expect(res.status()).toBe(200);
+    expect(res.headers()['content-type']).toContain('text/plain');
+    const text = await res.text();
+    expect(text).toMatch(/^# \S/);
+    for (const path of ['/methodology', '/theme-detector', '/developers', '/mcp', '/terms'])
+      expect(text).toContain(path);
+    expect(text).not.toMatch(/undefined|NaN|\[object/);
+  });
+
+  for (const path of [
+    '/',
+    '/stores/youngla.com',
+    '/stores/category/apparel',
+    '/themes/dawn',
+    '/apps/klaviyo',
+    '/teardowns/lskd',
+    '/guides/most-used-shopify-themes',
+    '/theme-detector',
+    '/privacy',
+    '/opt-out',
+  ]) {
+    test(`head tags and a social image that loads on ${path}`, async ({ page, request }) => {
       await expectHealthyPage(page, path);
       const canonical = await page.locator('link[rel="canonical"]').getAttribute('href');
-      expect(canonical).toMatch(
-        new RegExp(`${canonicalSuffix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`),
-      );
+      expect(new URL(canonical!).pathname).toBe(path);
+      await expect(page.locator('meta[name="robots"]')).not.toHaveAttribute('content', /noindex/);
+      expect((await page.title()).length).toBeLessThanOrEqual(70);
+      const description = await page.locator('meta[name="description"]').getAttribute('content');
+      expect(description!.length).toBeGreaterThan(100);
+      expect(description!.length).toBeLessThanOrEqual(160);
 
-      const ogImage = await page.locator('meta[property="og:image"]').getAttribute('content');
-      expect(ogImage).toBeTruthy();
-      expect(ogImage).not.toMatch(/\.svg(\?|$)/i);
-
-      await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute(
-        'content',
-        'summary_large_image',
-      );
-      await expect(page.locator('meta[name="twitter:image"]')).toHaveAttribute('content', ogImage!);
+      const image = await page.locator('meta[property="og:image"]').getAttribute('content');
+      await expect(page.locator('meta[name="twitter:image"]')).toHaveAttribute('content', image!);
       await expect(page.locator('meta[property="og:image:alt"]')).toHaveAttribute('content', /.+/);
+      const res = await request.get(new URL(image!).pathname);
+      expect(res.status()).toBe(200);
+      expect(res.headers()['content-type']).toMatch(/^image\/(png|jpeg)/);
     });
   }
 
-  test('structured data covers Pro FAQ/Offers and legal WebPage schemas', async ({ page }) => {
-    await expectHealthyPage(page, '/pro');
-    const proLd = (await page.locator('script[type="application/ld+json"]').allTextContents()).join(
-      '',
+  test('structured data matches what the page is', async ({ page }) => {
+    const types = async (path: string) => {
+      await page.goto(path);
+      return (await graph(page)).map((n) => n['@type']);
+    };
+    expect(await types('/')).toEqual(expect.arrayContaining(['Organization', 'WebSite']));
+    expect(await types('/stores')).toEqual(['BreadcrumbList', 'ItemList']);
+    expect(await types('/apps/klaviyo')).toEqual(
+      expect.arrayContaining(['BreadcrumbList', 'SoftwareApplication']),
     );
-    expect(proLd).toContain('"FAQPage"');
-    expect(proLd).toContain('"SoftwareApplication"');
-    expect(proLd).toContain('"BreadcrumbList"');
+    expect(await types('/teardowns/lskd')).toEqual(['BreadcrumbList', 'Article']);
+    expect(await types('/theme-detector')).toEqual(
+      expect.arrayContaining(['BreadcrumbList', 'WebApplication', 'FAQPage']),
+    );
+    expect(await types('/privacy')).toEqual(['BreadcrumbList', 'WebPage']);
 
-    for (const legal of ['/privacy', '/terms', '/affiliate-disclosure', '/opt-out']) {
-      await page.goto(legal);
-      const ld = (await page.locator('script[type="application/ld+json"]').allTextContents()).join(
-        '',
-      );
-      expect(ld).toContain('"WebPage"');
-      expect(ld).toContain('"BreadcrumbList"');
-    }
+    // Breadcrumbs say what the page shows, after "Home".
+    await page.goto('/themes/dawn/stores');
+    const list = (await graph(page)).find((n) => n['@type'] === 'BreadcrumbList')!;
+    const names = (list.itemListElement as { name: string }[]).map((i) => i.name);
+    const shown = await page.locator('nav[aria-label="Breadcrumb"] li').allInnerTexts();
+    expect(names).toEqual(shown.map((t) => t.replace(/^\s*\/\s*/, '').trim()));
   });
 
-  test('filtered search is noindex and omits default OG card', async ({ page }) => {
-    await expectHealthyPage(page, '/search?q=dawn');
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+  test('filtered and paged views are noindex and point at the plain page', async ({ page }) => {
+    for (const [path, canonical] of [
+      ['/stores?category=apparel', '/stores'],
+      ['/themes?price=free', '/themes'],
+      ['/stores/youngla.com?page=home&device=mobile', '/stores/youngla.com'],
+      ['/apps/klaviyo?device=mobile', '/apps/klaviyo'],
+      ['/search?q=dawn', '/search'],
+    ] as const) {
+      await page.goto(path);
+      await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+        'content',
+        'noindex, follow',
+      );
+      const href = await page.locator('link[rel="canonical"]').getAttribute('href');
+      const url = new URL(href!);
+      expect(url.pathname + url.search).toBe(canonical);
+    }
+    // A link that only says where the visitor came from is the same page.
+    await page.goto('/apps/klaviyo?utm_source=newsletter');
+    await expect(page.locator('meta[name="robots"]')).not.toHaveAttribute('content', /noindex/);
+  });
+
+  test('odd addresses redirect once and unknown ones are 404', async ({ request }) => {
+    for (const [path, target] of [
+      ['/stores/www.YoungLA.com', '/stores/youngla.com'],
+      ['/apps/Klaviyo', '/apps/klaviyo'],
+      ['/stores/category/Apparel', '/stores/category/apparel'],
+      ['/alternatives/Klaviyo', '/alternatives/klaviyo'],
+    ]) {
+      const res = await request.get(path!, { maxRedirects: 0 });
+      expect(res.status()).toBe(301);
+      expect(new URL(res.headers()['location']!, 'http://x').pathname).toBe(target);
+    }
+    for (const path of ['/stores/not-a-listed-store.com', '/apps/nope', '/guides/nope'])
+      expect((await request.get(path)).status()).toBe(404);
   });
 });

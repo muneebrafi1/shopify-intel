@@ -128,12 +128,22 @@ export type StoreCurationInput = z.infer<typeof StoreCurationInput>;
 export const AppCurationInput = z.object({
   _note: z.string(),
   short_names: z.record(z.string(), z.string().min(2)),
+  /** Detection slug → slug of the app it really is, when one product was found under two names. */
+  same_app: z.record(z.string(), z.string().min(2)).default({}),
   /** Category names folded into another one: { "Social & Video": "Video & UGC" }. */
   merge_categories: z.record(z.string(), z.string().min(2)).default({}),
   /** App slug → the job it really does, when the export filed it under the wrong one. */
   categories: z.record(z.string(), z.string().min(2)).default({}),
 });
 export type AppCurationInput = z.infer<typeof AppCurationInput>;
+
+/** data/curation/comparisons.json: app pairs people really weigh up, and pairs not worth a page. */
+export const ComparisonCurationInput = z.object({
+  _note: z.string(),
+  pairs: z.array(z.tuple([z.string().min(1), z.string().min(1)])),
+  skip: z.array(z.tuple([z.string().min(1), z.string().min(1)])),
+});
+export type ComparisonCurationInput = z.infer<typeof ComparisonCurationInput>;
 
 /**
  * data/curation/overrides.json: corrections applied on top of the raw exports (which are
@@ -199,6 +209,7 @@ export interface SeedInputs {
   categories: string[];
   storeCuration: StoreCurationInput;
   appCuration: AppCurationInput;
+  comparisonCuration: ComparisonCurationInput;
   overrides: OverridesInput;
   themeStore: ThemeStoreInput;
   teardowns: TeardownFile[];
@@ -253,6 +264,7 @@ export function loadSeedInputs(root: string): SeedInputs {
     categories: json('data/seed/categories.json', z.array(z.string())),
     storeCuration: json('data/curation/stores.json', StoreCurationInput),
     appCuration: json('data/curation/apps.json', AppCurationInput),
+    comparisonCuration: json('data/curation/comparisons.json', ComparisonCurationInput),
     overrides: existsSync(join(root, 'data/curation/overrides.json'))
       ? json('data/curation/overrides.json', OverridesInput)
       : NO_OVERRIDES,

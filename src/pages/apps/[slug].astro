@@ -11,6 +11,8 @@
  * URL state: ?device=mobile (captures), ?p=<n> (stores).
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
+import GuideLinks from '~/components/guides/GuideLinks.astro';
+import { describe, itemList, lowercaseHref } from '~/lib/seo';
 import { shareOgSrc } from '~/lib/share-og';
 import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
 import AppIcon from '~/components/ui/AppIcon.astro';
@@ -42,7 +44,6 @@ import { jobFor, sentenceCase } from '~/components/apps/jobs';
 import { cleanFeatures, priceAnswer, priceShort } from '~/components/apps/picks';
 import {
   appStoreSource,
-  breadcrumbLd,
   intParam,
   listNames,
   pageName,
@@ -53,8 +54,10 @@ import {
 } from '~/components/apps/helpers';
 
 const STORES_PAGE = 24;
+const lowercase = lowercaseHref(Astro.url);
+if (lowercase) return Astro.redirect(lowercase, 301);
 const slug = Astro.params.slug ?? '';
-if (!/^[a-z0-9][a-z0-9._-]*$/i.test(slug)) return Astro.rewrite('/404');
+if (!/^[a-z0-9][a-z0-9._-]*$/.test(slug)) return Astro.rewrite('/404');
 
 const res = await orNotFound(api.getApp({ slug, stores_limit: STORES_PAGE }));
 if (!res) return Astro.rewrite('/404');
@@ -214,8 +217,11 @@ const pagesLine = usage?.pages.length
         .map((p) => `the ${p.name.toLowerCase()} page of ${pluralize(p.stores, 'store')}`),
     )}.`
   : 'The part of the page it draws is outlined.';
-const allSections = surface
-  ? `${surface.href}?app=${encodeURIComponent(app.slug)}`
+/** The page for that kind of section exists once we have photographed one. */
+const surfacePage =
+  surface && all.some((s) => s.type.slug === surface.slug && !s.is_placeholder) ? surface : null;
+const allSections = surfacePage
+  ? `${surfacePage.href}?app=${encodeURIComponent(app.slug)}`
   : `/sections?app=${encodeURIComponent(app.slug)}`;
 const cards = fullRows(shotStores.filter((s) => s.domain !== leadStore?.domain).slice(0, 6));
 
@@ -308,15 +314,18 @@ const title =
     `${name}: price, rating and the stores that use it`,
     `${name}: price, rating and stores`,
   ].find((t) => t.length <= 60) ?? `${name}: price and rating`;
-const description = [
+const description = describe(
   `${name} is ${job ? job.one : 'an app'} for Shopify${hasRating ? `, rated ${app.rating!.toFixed(1)} from ${n(app.reviews ?? 0)} App Store reviews` : ''}.`,
-  price ? `${priceShort(app.pricing)}.` : null,
-  app.usage.stores > 0
-    ? `See the ${pluralize(app.usage.stores, 'store')} we found running it${alts.length ? ', and the closest alternatives' : ''}.`
-    : null,
-]
-  .filter(Boolean)
-  .join(' ');
+  price && `${priceShort(app.pricing)}.`,
+  app.usage.stores > 0 && [
+    `See the ${pluralize(app.usage.stores, 'store')} we found running it${alts.length ? ', and the closest alternatives' : ''}.`,
+    `See the ${pluralize(app.usage.stores, 'store')} we found running it.`,
+  ],
+  [
+    'What it does, what it costs and which apps do the same job.',
+    'What it does and what it costs.',
+  ],
+);
 
 const base = Astro.site ?? url;
 const offers = app.plans
@@ -345,20 +354,14 @@ const softwareLd: Record<string, unknown> = {
   sameAs: app.app_store_url ?? undefined,
   ...(offers.length ? { offers } : {}),
 };
-const storesLd = {
-  '@type': 'ItemList',
-  name: `Stores running ${name}`,
-  numberOfItems: storesTotal,
-  itemListElement: storeRows.slice(0, 20).map((row, i) => ({
-    '@type': 'ListItem',
-    position: (storesPage - 1) * STORES_PAGE + i + 1,
-    name: row.store.display_name,
-    url: new URL(row.store.href, base).href,
-  })),
-};
-const jsonLd = [softwareLd, breadcrumbLd(base, crumbs), ...(storesTotal > 0 ? [storesLd] : [])];
+const storesLd = itemList(
+  base,
+  `Stores running ${name}`,
+  storeRows.slice(0, 20).map((row) => ({ name: row.store.display_name, href: row.store.href })),
+  { total: storesTotal, offset: (storesPage - 1) * STORES_PAGE },
+);
+const jsonLd = [softwareLd, ...(storesTotal > 0 ? [storesLd] : [])];
 
-const params = [...url.searchParams.keys()];
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 ---
 
@@ -366,7 +369,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   title={title}
   description={description}
   canonical={app.href}
-  noindex={params.length > 0 || app.usage.stores === 0}
+  noindex={app.usage.stores === 0}
+  crumbs={crumbs}
   ogImage={shareOgSrc('app', slug)}
   ogImageAlt={`${name} on real stores`}
   jsonLd={jsonLd}
@@ -534,7 +538,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         {detail.seen_on.section_total > places.length + 1 && (
           <p class="block__foot">
             <a href={allSections} class="link">
-              More {surface ? `${surface.name.toLowerCase()} ` : ''}sections by {name}
+              More {surfacePage ? `${surfacePage.name.toLowerCase()} ` : ''}sections by {name}
             </a>
           </p>
         )}
@@ -710,6 +714,15 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         </div>
       </div>
     </section>
+
+    <GuideLinks
+      title="Guides to choosing apps"
+      slugs={[
+        'most-used-shopify-apps',
+        'shopify-app-stack-by-industry',
+        'shopify-product-page-examples',
+      ]}
+    />
   </div>
 </BaseLayout>
 

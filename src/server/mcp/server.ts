@@ -165,7 +165,9 @@ export function createMcpHandler(
         try {
           const result = await execute(rt, def, args, { ip });
           return rpcOk(id, {
-            content: [{ type: 'text', text: JSON.stringify(absolutizeMedia(result.envelope, SITE_URL)) }],
+            content: [
+              { type: 'text', text: JSON.stringify(absolutizeMedia(result.envelope, SITE_URL)) },
+            ],
           });
         } catch (err) {
           if (isApiError(err)) {

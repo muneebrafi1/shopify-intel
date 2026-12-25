@@ -49,7 +49,7 @@ const BUILDER_VERSION = '1';
 export const SEED_CONSTANTS = {
   dataAsOf: '2026-11-17',
   sourceId: 'storepeek-scan-2026-11-17',
-  sourceLabel: 'StorePeek scan of 930 Shopify stores, 17 Nov 2026 (pre-v7 rules)',
+  sourceLabel: 'StorePeek scan of Shopify stores, 17 Nov 2026',
   rulesVersion: 'pre-v7',
   appStoreSourceLabel: 'Shopify App Store listing',
 } as const;
@@ -260,6 +260,15 @@ export function buildSeed(
       aliasOf.set(r.slug, canonical.slug);
       warn(`app alias: '${r.slug}' merged into '${canonical.slug}' (same listing)`);
     }
+  }
+
+  // The same product found under a second name (data/curation/apps.json, same_app). The export
+  // counted the two apart, so its numbers for the pair are not checked against ours below.
+  const joined = new Set(Object.entries(inputs.appCuration.same_app).flat());
+  for (const [slug, canonical] of Object.entries(inputs.appCuration.same_app)) {
+    if (!allAppInputs.some((a) => a.slug === canonical))
+      throw new Error(`apps curation: same_app points '${slug}' at unknown app '${canonical}'`);
+    aliasOf.set(slug, canonical);
   }
 
   const apps: AppRecord[] = [];
@@ -606,7 +615,7 @@ export function buildSeed(
   // Cross-check our counts against the export's precomputed numbers.
   for (const a of allAppInputs) {
     const canonical = aliasOf.get(a.slug) ?? a.slug;
-    if (canonical !== a.slug) continue;
+    if (canonical !== a.slug || joined.has(a.slug)) continue;
     const ours = baseAppCounts[a.slug] ?? 0;
     if (ours !== a.scan.stores) {
       warn(`MISMATCH app ${a.slug}: detections=${ours} export=${a.scan.stores}`);
@@ -626,9 +635,9 @@ export function buildSeed(
   }
   const baseIds = new Set([...baseDomains].map((d) => storeIdByDomain.get(d)));
   checkCoInstalls(
-    inputs.apps.filter((a) => !unmatched.has(a.slug)),
+    inputs.apps.filter((a) => !unmatched.has(a.slug) && !joined.has(a.slug)),
     new Map([...storeApps].filter(([id]) => baseIds.has(id))),
-    (slug) => resolveApp(slug) !== undefined,
+    (slug) => resolveApp(slug) !== undefined && !joined.has(slug),
     warn,
   );
 
@@ -787,6 +796,8 @@ export function buildSeed(
   // ------------------------------------------------------------------------------------------
   const comparisonRows: Row[] = [];
   const seenPairs = new Set<string>();
+  const { pairs: editorialPairs, skip } = inputs.comparisonCuration;
+  const skipPairs = new Set(skip.map((pair) => [...pair].sort().join('-vs-')));
   const addPair = (
     kind: 'app' | 'theme',
     a: { id: number; slug: string },
@@ -795,7 +806,7 @@ export function buildSeed(
   ) => {
     const [x, y] = a.slug < b.slug ? [a, b] : [b, a];
     const slug = `${x.slug}-vs-${y.slug}`;
-    if (seenPairs.has(slug)) return;
+    if (seenPairs.has(slug) || skipPairs.has(slug)) return;
     seenPairs.add(slug);
     comparisonRows.push({
       id: comparisonRows.length + 1,
@@ -822,6 +833,11 @@ export function buildSeed(
         if (a && b) addPair('app', a, b, 'category-top');
       }
     }
+  }
+  for (const [left, right] of editorialPairs) {
+    const [a, b] = [appBySlug.get(left), appBySlug.get(right)];
+    if (a && b) addPair('app', a, b, 'editorial');
+    else warn(`comparisons curation: unknown app in '${left}' and '${right}'`);
   }
   const themesByUsage = [...themes].sort(
     (a, b) =>

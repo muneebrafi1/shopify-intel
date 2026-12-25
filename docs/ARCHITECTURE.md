@@ -235,7 +235,7 @@ removal_requests(id, domain, email, reason, status, created_at, handled_at)
 - Store pages beyond ~20K: server-render on demand + cache, not static files.
 - D1 read budget: cache API responses at the edge (Cache API) keyed by URL + data version.
 
-- Public catalog pages: precomputed JSON in R2 (`page-cache/<data_version>/...`, rebuilt from
+- Public catalog pages: precomputed JSON in R2 (`page-cache/v<schema>-<data_version>/...`, rebuilt from
   the local snapshot after every `d1-sync` by `npm run ops:page-cache`). Pages read R2 (and
   Cache API) first and fall back to D1 on a miss. `/api/v1` and MCP keep using live D1.
 

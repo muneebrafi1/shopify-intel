@@ -1,80 +1,74 @@
 # Handoff
 
-_Last updated: 2 Dec 2026 (preview live on `feat/19-launch-prep`). Update this file before stopping for any
+_Last updated: 26 Dec 2026, branch `feat/20-ui-content-seo`. Update this file before stopping for any
 reason._
 
 ## Status
 
-**All build milestones (M1–M7) are feature-complete.** Nothing is merged to `main` after #11.
-A noindex `workers.dev` preview is live (owner-approved Workers Paid, D1, and R2). Brand, domain,
-and production launch are still deferred. Do not provision a second preview D1 or R2.
+- **The site was rebuilt on `feat/20-ui-content-seo`.** New look, every page redone, new tools, rewritten
+  content and a full SEO pass. The branch contains everything from PRs #12 to #19, so merging it
+  into `main` is enough; the older PRs can then be closed. Do not merge `pr-screenshots` (images
+  only).
+- **It is not live yet.** The preview at https://vitrine-preview.iammuneebrafi.workers.dev still runs
+  the old `feat/19-launch-prep`. Deploying is the owner's step (below).
+- Preview resources: Worker `vitrine-preview`, D1 `vitrine-preview`, R2 `vitrine-preview-media`,
+  built with `PUBLIC_NOINDEX=1`. Never create a second preview D1 or R2.
+- Live data on the preview: about 1,650 stores scanned, 1,020 of them picked by hand and
+  photographed. That database is the only complete copy of the captures: never re-seed it.
 
-- **Preview:** https://vitrine-preview.iammuneebrafi.workers.dev (`PUBLIC_NOINDEX=1`, Worker name
-  `vitrine-preview`, D1 `vitrine-preview`, R2 `vitrine-preview-media`). Pushes go to
-  `feat/19-launch-prep` only, never `main`.
-- **Current preview data (2 Dec 2026, after Round 51 content batch and capture/copy fixes):** live `/api/v1/meta`
-  is 1,648 stores scanned, 1,016 curated, 1,020 captured, 6,029 screenshots, 44,070 sections, 531 apps,
-  20 official themes, 84 comparisons, 12 teardowns. `data_version` is `1f30fcb71000`. Remote
-  `crawl_last_at` is kept by `d1-sync --keep-remote-crawl` at `2026-11-27T13:40:32.498Z`. Branch `feat/19-launch-prep` (do not merge to `main`). Latest
-  snapshots: `/home/box/preview/p51/p51-r51.sqlite` (R51 batch of 14 stores plus hero-capture and theme-stack copy fixes),
-  `/home/box/preview/p50/p50-r50.sqlite` (R50 recapture of Kowtow and Soulland),
-  `/home/box/preview/p49/p49-r49.sqlite` (R49 content batch of 20 stores) and
-  `/home/box/preview/p37/p37-r37.sqlite` (R37 content batch of 25 stores). `p16-r16.sqlite`
-  and `p36-r36.sqlite` must stay untouched. Letter tiles remain only for alaglow.com and
-  collectivco.com (typographic header text, no image mark). Verified wordmarks are in use for
-  kinto-usa.com, goodhoodstore.com, percivalclo.com, cultiver.com and margarethowell.co.uk.
-  Deploy/branch/version and pipe-separated working titles (The Row `release/1.45.1`, Kowtow
-  `GIFT GUIDE + MINI | NZ-Deploy-Nov-18`, Cultiver `cultiver-usa/2026-Master…`) show as Custom
-  theme or are hidden; official and real third-party names stay.
-- **User-facing (preview):** Mobbin-style curation on theme store galleries, mixed section-type
-  grids, the home “Latest captures” wall, similar-stores rails, and section more-like-this rails
-  (sale-led first screens hidden or swapped to a collection/product capture; short rails refill
-  from curated same-category / same-theme neighbours). Local save/share on stores, sections, apps,
-  and themes. No Shopify in visible H1s or the brand; no leftover count tallies on rails or
-  compare rows. Capture preview notice is already off.
+### What is new on this branch
 
-- **Launch prep (M7):** in **PR #19** (`feat/19-launch-prep`, stacked on #18).
-  - Baseline security headers (`X-Content-Type-Options: nosniff`, `Referrer-Policy`,
-    `X-Frame-Options: SAMEORIGIN`) on public SSR responses and static assets (`public/_headers`),
-    while `/admin` keeps `DENY` / `same-origin` / `no-store`.
-  - Complete `Cloudflare.Env` typing in `src/server/env.d.ts` and `.env.example` parity with
-    `.dev.vars.example`.
-  - Launch preflight & read-only HTTP smoke script (`scripts/ops/preflight.ts`, `npm run
-ops:preflight`, `npm run ops:smoke`) + CI check + unit tests.
-  - Step-by-step `docs/LAUNCH.md` runbook, ordered PR merge list, owner approval checklist, and
-    exact post-merge deploy commands in this file.
-- **SEO & content (M6):** in **PR #18** (`feat/18-seo-content`, stacked on #17).
-  - XML sitemaps (`/sitemap.xml`, `/sitemaps/core.xml`, `/sitemaps/sections.xml`), static PNG OG
-    fallback (`public/og-default.png`, `scripts/build-og.mjs`) + capture OG/Twitter meta, Pro &
-    legal JSON-LD (`FAQPage`, `SoftwareApplication`/`Offer`, `WebPage`, `BreadcrumbList`),
-    explicit canonicals, and 3 new factual teardowns (LSKD, Thursday Boot Co., Negative Underwear).
-- **MCP server (M5):** in **PR #17** (`feat/17-mcp-server`, stacked on #16).
-  - Read-only MCP server (`POST /mcp`) exposing 22 tools over API v1 with D1 per-IP rate limiting
-    (`migrations/0005_mcp_rate_limit.sql`, 60 req/min/IP) and setup guide on `/developers#mcp`.
-- **Accounts & Pro via Whop (M4):** in **PR #16** (`feat/16-accounts-pro`, stacked on #15).
-  - Whop OAuth + PKCE sign-in, signed user sessions (`migrations/0004_accounts.sql`), signed
-    Whop webhooks (`POST /api/whop/webhook`), Pro/Team saved boards (save, rename, delete, CSV
-    export), Pro checkout links, and localhost-only `/auth/dev`.
-- **Data depth (M3):** in **PR #15** (`feat/15-data-depth`, stacked on #14).
-  - 50 curated stores (20 exported + 30 picked from the 930-store scan, one or two per theme);
-  - local storefront crawler on StorePeek's rules (`npm run crawl`) and scan ingest endpoint
-    (`POST /api/v1/admin/scans`, `npm run crawl:ingest`, local base only);
-  - Theme Store facts per theme (`migrations/0003_theme_store_facts.sql`, `npm run crawl:themes`),
-    with source links and dates;
-  - section detection by content and header/footer group (unknown sections reduced from ~15% to
-    ~4.5%). See `docs/CRAWL.md`.
-- **Capture depth (M2):** in **PR #14** (`feat/14-capture-depth`, stacked on #13).
-  - Collection, product, and cart pages discovered from home; product gallery/buy box split;
-    stitched viewport capture for lazy-drawn themes; pre-cut `.top.webp` grid thumbnails;
-    data-independent e2e; missing teardown notes state their status cleanly.
-- **Local capture pipeline (M1):** in **PR #13** (`feat/13-capture-pipeline`, stacked on #12).
-  - Local Playwright capture pipeline (`npm run capture`, `npm run capture:ingest`) writing WebP
-    captures to `.data/captures/` (gitignored) and local R2 + D1. See `docs/CAPTURE.md`.
-- **SaaS redesign + owner decisions:** in **PR #12** (`feat/12-saas-redesign`, stacked on #11).
-  - Product-grade SaaS UI (light default, dark toggle, vermilion accent), applied owner drafts,
-    protected admin API (`/api/v1/admin/*`), and D1 query budget (`≤ 38` statements/request, hard
-    cap 45 vs D1 free limit 50).
-- **Base build:** complete in PRs `#1`–`#11` (`main` currently sits at `#11`).
+| Area             | What a visitor gets                                                                                                           | Where                                                   |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Look             | White, black and one ticket yellow, one typeface, yellow price tags as the signature. Light and dark.                         | `docs/DESIGN.md`, `/design-system`                      |
+| Theme detector   | Paste any store address: theme, version, price, apps by job. Works for stores we never scanned.                               | `/theme-detector`, `src/server/detect/`                 |
+| Theme finder     | "What do you sell?" → the themes such stores really run, with examples.                                                       | `/theme-finder`                                         |
+| Home             | Check a store, pick your industry and see what stores like yours run.                                                         | `src/components/home/`, `getInsights`                   |
+| Stores           | Whole pages with each section named, apps by job with prices, what the same setup costs.                                      | `/stores`, `/stores/category`                           |
+| Apps             | Start from the job, then the ranking. App pages show where the app appears on real pages, plans, who runs it.                 | `/apps`, `/apps/categories`                             |
+| Compare          | A straight answer per pair ("Pick X if you want…") with the numbers behind it. 111 pairs, chosen by what people weigh         | `/compare`, `data/curation/comparisons.json`            |
+| Alternatives     | By reason: pay less, better rating, what others run.                                                                          | `/alternatives`                                         |
+| Sections         | Examples by part of the page, with what to get right in yours.                                                                | `/sections`                                             |
+| Guides           | Eight guides counted from our own data. They update themselves when the data changes.                                         | `/guides`, `src/components/guides/`                     |
+| Teardowns        | All twelve rewritten and checked against the captures on 26 Dec 2026.                                                         | `data/curation/teardowns/`                              |
+| SEO              | Titles, descriptions, canonicals, structured data, split sitemaps, `llms.txt`, share cards, internal links.                   | `docs/SEO.md`                                           |
+| Data corrections | Wrong app categories, one app counted twice, 170 app names shortened to the brand, wrong store logos hidden (checked by eye). | `data/curation/apps.json`, migrations `0010` and `0011` |
+
+## Owner's steps, in order
+
+1. **Merge the pull request** of `feat/20-ui-content-seo` into `main` on GitHub.
+2. **Deploy the preview.** Either way works:
+   - _From GitHub, no laptop:_ add three repository secrets once (Settings → Secrets and variables →
+     Actions): `CLOUDFLARE_API_TOKEN` (rights: Edit Cloudflare Workers, D1 Edit, Workers R2 Edit),
+     `CLOUDFLARE_ACCOUNT_ID` and `PREVIEW_D1_ID`. Then Actions → **Deploy preview** → Run workflow.
+     It tests, builds, migrates, updates the texts in the live database, deploys, checks the site
+     and rebuilds the precomputed pages. The last step has not been run against Cloudflare yet; if
+     it fails, the site still works, only slower.
+   - _From the MacBook:_ `npx wrangler login`, then the same commands as in
+     `.github/workflows/deploy-preview.yml`.
+3. **Try the theme detector on a few real stores** after the deploy. It is tested against saved
+   pages, not yet against the open internet.
+4. **Pick the final name and domain.** See `docs/LAUNCH.md` §1. After that: production deploy without
+   `PUBLIC_NOINDEX`, then Search Console (`docs/SEO.md` has the list).
+
+## Open questions for the owner
+
+- Final brand name and domain (neither may contain "Shopify").
+- Many captures were taken around Black Friday, so sale banners show. Recapture in January?
+- `hatchsleep.com` shows Hug Sleep's pages in the live captures. Recapture or remove it?
+- Whop: account, live keys, prices, and whether to sell a Pro plan at launch at all. `PRO_ENABLED` is
+  off, and no page mentions Pro.
+- Legal: address of the entity, refund policy, and a lawyer's look at `/privacy` and `/terms`.
+
+## Known leftovers
+
+- Section labels come from an automatic reader and are sometimes wrong in the live data (Thursday
+  Boot Co.'s product page has two "heroes", Marine Layer's reviews are filed as "newsletter").
+- Rebuy has no price or rating: its App Store listing could not be read.
+- Share cards with a photo (stores, themes, apps, comparisons) are drawn by `npm run ops:og-images` and
+  need one upload; until then those pages use the general card. See `docs/SEO.md`.
+- Local databases hold drawn placeholders instead of captures, so section crops on app pages look like
+  sketches there. The live site has the photos.
 
 ## Phase 2 decisions (owner approved phase 2; small calls made by the agent)
 
@@ -111,134 +105,8 @@ ops:preflight`, `npm run ops:smoke`) + CI check + unit tests.
 - **Teardowns follow the captures.** Notes point at sections that were really captured; where an
   app's placement isn't in the page code, the note says so instead of guessing.
 
-## Ordered PR merge list
+## Owner decisions still in force (from #12)
 
-Merge **bottom-up** in exact stack order so each PR lands cleanly on `main`. Do **not** merge the
-`pr-screenshots` branch (images only).
-
-| Order | PR                                                            | Branch                     | Summary                                                                                  |
-| ----- | ------------------------------------------------------------- | -------------------------- | ---------------------------------------------------------------------------------------- |
-| 1–11  | `#1`–`#11`                                                    | `feat/01`–`feat/11`        | Base build (already merged to `main`)                                                    |
-| 12    | [`#12`](https://github.com/muneebrafi1/shopify-intel/pull/12) | `feat/12-saas-redesign`    | SaaS redesign (light/dark), owner drafts, admin API, `0002_capture_block.sql`, D1 budget |
-| 13    | [`#13`](https://github.com/muneebrafi1/shopify-intel/pull/13) | `feat/13-capture-pipeline` | Local capture pipeline (`npm run capture`, `capture:ingest`), `ingestCapture()`          |
-| 14    | [`#14`](https://github.com/muneebrafi1/shopify-intel/pull/14) | `feat/14-capture-depth`    | Collection/product/cart captures, stitched mode, `.top.webp` thumbnails                  |
-| 15    | [`#15`](https://github.com/muneebrafi1/shopify-intel/pull/15) | `feat/15-data-depth`       | 50 curated stores, crawler + Theme Store facts (`0003_theme_store_facts.sql`)            |
-| 16    | [`#16`](https://github.com/muneebrafi1/shopify-intel/pull/16) | `feat/16-accounts-pro`     | Whop OAuth + PKCE, saved boards + CSV export, webhooks (`0004_accounts.sql`)             |
-| 17    | [`#17`](https://github.com/muneebrafi1/shopify-intel/pull/17) | `feat/17-mcp-server`       | Read-only MCP server (`POST /mcp`, 22 tools) + rate limit (`0005_mcp_rate_limit.sql`)    |
-| 18    | [`#18`](https://github.com/muneebrafi1/shopify-intel/pull/18) | `feat/18-seo-content`      | XML sitemaps, PNG OG fallback + meta, Pro/legal JSON-LD, 3 new teardowns                 |
-| 19    | `#19`                                                         | `feat/19-launch-prep`      | Security headers, `env.d.ts` parity, `ops:preflight` / `ops:smoke`, `docs/LAUNCH.md`     |
-
-## Owner approval & decision checklist (waiting only on Muneeb)
-
-1. **Merge the PR stack (`#12` → `#19`)** on GitHub (or approve merging them in order).
-2. **`workers.dev` preview deploy:** done. Preview is live at
-   https://vitrine-preview.iammuneebrafi.workers.dev (D1 `vitrine-preview`, R2
-   `vitrine-preview-media`). Do not create a second preview database or bucket.
-3. **R2 storage & public real captures:** preview R2 (`vitrine-preview-media`) already holds real
-   captures and `SHOW_CAPTURE_PREVIEW_NOTICE` is already `false`. Production still needs a final
-   `shopify-intel-media` bucket (or a decision to reuse the preview bucket) at custom-domain launch.
-4. **Final brand name & domain:** replace placeholder `SITE_NAME = 'Vitrine'` and `SITE_DOMAIN =
-'vitrine.example'` in `src/config/site.ts` (must not contain "Shopify"), then rerun
-   `node scripts/build-og.mjs`.
-5. **Whop account & live keys:** create the Whop app, Pro (`$12/mo`, `$120/yr`) and Team (`$39/mo`,
-   `$390/yr`) products, checkout links, and webhook endpoint (verify sandbox first). Also confirm:
-   - Whop-only sign-in (no email magic link until a mail provider is added)?
-   - Gate non-home capture page types for Free users now, or after captures go live?
-   - Team seat invites: Whop seats or in-app invites?
-6. **`cart` captures & crawler identity (`robots.txt`):**
-   - Keep `POST /cart/add.js` before cart screenshots, or drop cart captures to stay strictly
-     outside Shopify's `/cart/` disallow rule?
-   - Keep desktop Chrome UA or switch crawler/capture UA to an identifying bot name (`VitrineBot`
-     - contact URL)?
-7. **Editorial data spot-check:** review store names/categories/countries in
-   `data/curation/stores.json` and app short names in `data/curation/apps.json`.
-8. **Legal & product details (remaining drafts):**
-   - Legal entity address, refund policy, and legal review of `/privacy` and `/terms`.
-   - Confirm Free vs Pro feature split, Team shared boards, theme-switch alerts, and $79 lifetime
-     deal copy on `/pro`.
-   - Confirm permanent capture blocks, admin purge button vs API-only, and 404 vs 200+noindex for
-     non-curated compare pairs.
-
-## Post-merge deploy commands
-
-See `docs/LAUNCH.md` for full explanations, Cloudflare Access setup, and Whop sandbox steps.
-
-### Option A — Free `workers.dev` preview deploy
-
-A preview Worker is already live (see Status). Use the commands below only for a **production**
-preview cut from `main` after merge — do not create another D1 or R2 alongside `vitrine-preview`.
-
-```bash
-git checkout main && git pull
-npm ci
-npx wrangler login
-npx wrangler d1 create shopify-intel
-# Put the returned database_id into wrangler.jsonc (d1_databases[0].database_id)
-
-npx wrangler d1 migrations apply DB --remote
-npm run db:build-seed
-npx wrangler d1 execute DB --remote --file=.data/seed.sql
-
-# Set required Worker secrets (generate with: openssl rand -hex 32)
-npx wrangler secret put IP_HASH_SALT
-npx wrangler secret put ADMIN_SESSION_SECRET
-npx wrangler secret put USER_SESSION_SECRET
-npx wrangler secret put ADMIN_PASSWORD
-npx wrangler secret put ADMIN_API_TOKEN
-
-PUBLIC_SITE_URL="https://shopify-intel.<your-subdomain>.workers.dev" npm run build
-npx wrangler deploy
-npm run ops:smoke -- "https://shopify-intel.<your-subdomain>.workers.dev"
-```
-
-### Option B — Full production launch (custom domain + R2 + Access + Whop)
-
-```bash
-# 1. Update src/config/site.ts (SITE_NAME, SITE_DOMAIN, SHOW_CAPTURE_PREVIEW_NOTICE=false)
-node scripts/build-og.mjs
-npm run lint && npm run check && npm test
-
-# 2. Provision D1 + R2 (if not already created in Option A)
-npx wrangler d1 create shopify-intel
-npx wrangler r2 bucket create shopify-intel-media
-# Update database_id in wrangler.jsonc, then verify:
-npm run ops:preflight -- --strict
-
-# 3. Migrate & seed remote D1
-npx wrangler d1 migrations apply DB --remote
-npm run db:build-seed
-npx wrangler d1 execute DB --remote --file=.data/seed.sql
-
-# 4. Push secrets (never set DEV_SIGN_IN in production)
-npx wrangler secret put IP_HASH_SALT
-npx wrangler secret put ADMIN_SESSION_SECRET
-npx wrangler secret put USER_SESSION_SECRET
-npx wrangler secret put CF_ACCESS_TEAM_DOMAIN
-npx wrangler secret put CF_ACCESS_AUD
-npx wrangler secret put ADMIN_PASSWORD
-npx wrangler secret put ADMIN_API_TOKEN
-npx wrangler secret put ADMIN_NOTIFY_EMAIL
-npx wrangler secret put WHOP_CLIENT_ID
-npx wrangler secret put WHOP_CLIENT_SECRET
-npx wrangler secret put WHOP_WEBHOOK_SECRET
-npx wrangler secret put WHOP_PRO_PRODUCT_ID
-npx wrangler secret put WHOP_TEAM_PRODUCT_ID
-npx wrangler secret put WHOP_CHECKOUT_PRO_MONTHLY
-npx wrangler secret put WHOP_CHECKOUT_PRO_YEARLY
-npx wrangler secret put WHOP_CHECKOUT_TEAM_MONTHLY
-npx wrangler secret put WHOP_CHECKOUT_TEAM_YEARLY
-
-# 5. Build, deploy, and smoke-check
-npm run build
-npx wrangler deploy
-npm run ops:smoke -- "https://<your-domain>"
-```
-
-## Owner decisions applied in #12 (drafts)
-
-- **Design:** references Linear, Attio, Stripe, Vercel, Cloudflare, Dovetail, Base44, Twenty;
-  light default, dark by system setting + toggle, vermilion kept (`#cf4519` on light Pro button for
-  AA contrast); see `docs/design/direction.md`.
 - **Legal:** entity `Xovist` (`LEGAL_ENTITY`), governing law Pakistan, removal records retained 2
   years (`purgeExpiredRemovalRecords`), "within 3 business days" SLA, notifications logged for
   `ADMIN_NOTIFY_EMAIL`.
@@ -276,18 +144,21 @@ npm run dev          # http://localhost:4321 (Astro 7 SSR inside workerd, local 
 
 ## Where things are
 
-| Area                                         | Read first                                                                                       |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Launch runbook & smoke checks                | `docs/LAUNCH.md`, `scripts/ops/preflight.ts`                                                     |
-| Visual direction (v2, SaaS, light + dark)    | `docs/design/direction.md`, then `docs/DESIGN.md`, `/design-system`                              |
-| Architecture                                 | `docs/ARCHITECTURE.md`                                                                           |
-| API (one definition → HTTP, in-process, MCP) | `docs/API.md`, `src/server/api/v1/`                                                              |
-| MCP server (`/mcp`, 22 read-only tools)      | `docs/MCP.md`, `src/server/mcp/`                                                                 |
-| Accounts + Pro (Whop)                        | `docs/ACCOUNTS.md`, `src/server/whop/`, `src/server/account/`                                    |
-| Schema + seed                                | `migrations/0001_init.sql`–`0005_mcp_rate_limit.sql`, `scripts/build-seed.ts`, `data/curation/*` |
-| Capture + crawler + Theme Store facts        | `docs/CAPTURE.md`, `docs/CRAWL.md`, `scripts/capture/*`, `scripts/crawl/*`                       |
-| Pages                                        | `src/pages/**`, area components in `src/components/<area>/`                                      |
-| Admin + auth + security headers              | `src/middleware.ts`, `src/server/auth/`, `src/server/admin/`                                     |
+| Area                                         | Read first                                                                 |
+| -------------------------------------------- | -------------------------------------------------------------------------- |
+| Launch runbook & smoke checks                | `docs/LAUNCH.md`, `scripts/ops/preflight.ts`                               |
+| Visual direction (v3) and product            | `docs/DESIGN.md`, `docs/PRODUCT.md`, `/design-system`                      |
+| SEO                                          | `docs/SEO.md`, `src/lib/seo.ts`                                            |
+| Guides and teardowns                         | `src/components/guides/`, `data/curation/teardowns/`                       |
+| Theme detector                               | `src/server/detect/`, `src/components/detector/`                           |
+| Architecture                                 | `docs/ARCHITECTURE.md`                                                     |
+| API (one definition → HTTP, in-process, MCP) | `docs/API.md`, `src/server/api/v1/`                                        |
+| MCP server (`/mcp`, 28 read-only tools)      | `docs/MCP.md`, `src/server/mcp/`                                           |
+| Accounts + Pro (Whop)                        | `docs/ACCOUNTS.md`, `src/server/whop/`, `src/server/account/`              |
+| Schema + seed                                | `migrations/*.sql`, `scripts/build-seed.ts`, `data/curation/*`             |
+| Capture + crawler + Theme Store facts        | `docs/CAPTURE.md`, `docs/CRAWL.md`, `scripts/capture/*`, `scripts/crawl/*` |
+| Pages                                        | `src/pages/**`, area components in `src/components/<area>/`                |
+| Admin + auth + security headers              | `src/middleware.ts`, `src/server/auth/`, `src/server/admin/`               |
 
 ## Gotchas
 
@@ -309,4 +180,9 @@ npm run dev          # http://localhost:4321 (Astro 7 SSR inside workerd, local 
   "word.How"). Add `{' '}` explicitly and eyeball rendered text.
 - D1 free plan: 50 queries (statements) per request. Never call an endpoint once per row; run
   `npm run budget:queries` before review (fails above 45).
-- App Store icons are still hotlinked from `cdn.shopify.com` (future nice-to-have: mirror to R2).
+- App icons and store logos are mirrored in R2 (`data/curation/icons.json`). A logo whose file does not
+  prove it is the store's own is hidden (`unverified`, written by `scripts/icons/audit-stores.ts`).
+- `npm run setup` rewrites `data/curation/ids.json`; only commit it when stores or apps were added.
+- `PAGE_CACHE_SCHEMA` (`src/server/page-cache.ts`) must go up when an API response changes shape.
+- `buildContentSql` (`scripts/ops/content-sql.ts`) carries names, comparisons and teardowns to a live
+  database. New kinds of curated content need a line there.

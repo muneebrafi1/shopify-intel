@@ -1,6 +1,12 @@
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { auditConfig, parseJsonc, runSmokeChecks } from '../../scripts/ops/preflight.ts';
+import {
+  auditConfig,
+  MCP_TOOL_COUNT,
+  parseJsonc,
+  runSmokeChecks,
+} from '../../scripts/ops/preflight.ts';
+import { mcpTools } from '../../src/server/mcp/tools.ts';
 
 const ROOT = resolve(new URL('../..', import.meta.url).pathname);
 
@@ -15,6 +21,10 @@ describe('launch preflight', () => {
     }`) as { schema: string; items: number[] };
     expect(parsed.schema).toBe('https://example.com/a//b');
     expect(parsed.items).toEqual([1, 2]);
+  });
+
+  it('expects as many MCP tools as the server offers', () => {
+    expect(MCP_TOOL_COUNT).toBe(mcpTools.length);
   });
 
   it('passes offline audit on the repo and flags pending launch items in strict mode', () => {
@@ -74,7 +84,9 @@ describe('launch preflight', () => {
             result: { content: [{ type: 'text', text: '{"counts":{"stores_curated":50}}' }] },
           });
         }
-        return Response.json({ result: { tools: Array.from({ length: 23 }, (_, i) => ({ i })) } });
+        return Response.json({
+          result: { tools: Array.from({ length: MCP_TOOL_COUNT }, (_, i) => ({ i })) },
+        });
       }
       if (path === '/api/v1') {
         return Response.json({ data: { openapi: '/api/v1/openapi.json', endpoints: ['getMeta'] } });

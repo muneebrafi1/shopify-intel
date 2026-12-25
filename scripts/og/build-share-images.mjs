@@ -1,632 +1,402 @@
 #!/usr/bin/env node
 /**
- * Typographic Open Graph / Twitter images (1200×630) for catalog pages.
- * Run after captures are on disk, as part of every batch:
+ * Social cards (1200×630), drawn in the site's own look: a ticket-yellow field with condensed
+ * black type, or a real capture with a yellow price ticket on it. src/lib/share-og.ts reads the
+ * list of cards that exist, so run this whenever pages, names or captures change.
  *
- *   npm run ops:og-images -- --out-dir /tmp/og --upload
+ *   npm run ops:og-images -- --public
+ *     Cards without a photo (home, index pages, tools, guides, teardowns, industries, section
+ *     types) → public/og/. Commit them; they deploy with the site.
  *
- * Writes og/home.jpg, og/store/<domain>.jpg, og/app/<slug>.jpg, og/theme/<slug>.jpg,
- * og/gallery/<slug>.jpg, og/compare/<pair>.jpg and og/compare.jpg into the media bucket.
+ *   npm run ops:og-images -- --local-file <snapshot.sqlite> --out-dir <dir> [--upload]
+ *     Store, theme, app and comparison cards → <dir>, then into the media bucket. Only after a
+ *     successful upload are they added to data/curation/share-cards.json: commit that file and
+ *     deploy, and pages start using them.
+ *
+ * Options: --kinds store,theme,app,compare   --only <slug,slug>   --limit <n>
+ *          --captures <dir with shots/>   --bucket <name> (or R2_BUCKET)
+ * --upload uses wrangler: WRANGLER_CONFIG and CLOUDFLARE_ACCOUNT_ID are read from the environment.
  */
-import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, writeFileSync, readFileSync, statSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { parseArgs } from 'node:util';
+import { chromium } from 'playwright';
 import sharp from 'sharp';
+import { GUIDES } from '../../src/components/guides/registry.ts';
+import { displayThemeName, storeDisplayName } from '../../src/lib/format.ts';
 
 const ROOT = resolve(new URL('../..', import.meta.url).pathname);
-const siteConfig = readFileSync(join(ROOT, 'src/config/site.ts'), 'utf8');
-const SITE_NAME = /SITE_NAME = '([^']+)'/.exec(siteConfig)?.[1];
-if (!SITE_NAME) throw new Error('SITE_NAME not found in src/config/site.ts');
-const SITE_NAME_CAPS = SITE_NAME.toUpperCase();
-const SQLITE = process.env.SQLITE3 ?? '/home/box/Android/platform-tools/sqlite3';
-const W = 1200;
-const H = 630;
-const LEFT = 520;
-const ACCENT = '#cf4519';
-const INK = '#111113';
-const INK2 = '#52525b';
-const INK3 = '#71717a';
-const LINE = '#e4e4e7';
-const BG = '#ffffff';
-const FONT = 'Inter, Instrument Sans, sans-serif';
-
-const CATEGORY_NAMES = {
-  apparel: 'Apparel',
-  'home-and-garden': 'Home & garden',
-  'food-and-drink': 'Food & drink',
-  beauty: 'Beauty',
-  jewelry: 'Jewelry',
-  'bags-and-accessories': 'Bags & accessories',
-  'health-and-wellness': 'Health & wellness',
-  footwear: 'Footwear',
-  'sports-and-outdoors': 'Sports & outdoors',
-  'kids-and-baby': 'Kids & baby',
-  'toys-and-hobbies': 'Toys & hobbies',
-  pets: 'Pets',
-  activewear: 'Activewear',
-  electronics: 'Electronics',
-};
-
-function categoryDisplayName(slugOrName) {
-  if (!slugOrName) return '';
-  const raw = String(slugOrName).trim();
-  if (!raw) return '';
-  const mapped = CATEGORY_NAMES[raw.toLowerCase()];
-  if (mapped) return mapped;
-  if (!raw.includes('-') && /[A-Z&]/.test(raw)) return raw;
-  return raw
-    .split(/[-_]+/)
-    .filter(Boolean)
-    .map((w) => (w === 'and' ? '&' : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()))
-    .join(' ');
-}
-
-const MONO = 'Geist, Geist Mono, IBM Plex Mono, DejaVu Sans Mono, monospace';
-
-const { values } = parseArgs({
+const { values: opt } = parseArgs({
   options: {
+    public: { type: 'boolean', default: false },
     'local-file': { type: 'string' },
     'out-dir': { type: 'string', default: '/tmp/og-share' },
-    upload: { type: 'boolean', default: false },
+    captures: { type: 'string', default: join(ROOT, '.data/captures/objects') },
+    kinds: { type: 'string', default: 'store,theme,app,compare' },
+    only: { type: 'string' },
     limit: { type: 'string' },
-    domains: { type: 'string' },
+    upload: { type: 'boolean', default: false },
+    bucket: { type: 'string', default: process.env.R2_BUCKET },
   },
 });
+const siteConfig = readFileSync(join(ROOT, 'src/config/site.ts'), 'utf8');
+const brand = /SITE_NAME = '([^']+)'/.exec(siteConfig)?.[1];
+if (!brand) throw new Error('SITE_NAME not found in src/config/site.ts');
+if (opt.upload && !opt.bucket) throw new Error('--upload needs --bucket <name> (or R2_BUCKET)');
 
-const outDir = resolve(values['out-dir']);
-const filesDir = join(outDir, 'objects');
-const snap =
-  values['local-file'] ??
-  (existsSync('/home/box/preview/p8-r8.sqlite')
-    ? '/home/box/preview/p8-r8.sqlite'
-    : join(ROOT, '.wrangler/state/v3/d1/miniflare-D1DatabaseObject'));
-const iconRoot = join(ROOT, '.data/icons');
-const captureRoot = join(ROOT, '.data/captures/objects');
-const iconsJson = existsSync(join(ROOT, 'data/curation/icons.json'))
-  ? JSON.parse(readFileSync(join(ROOT, 'data/curation/icons.json'), 'utf8'))
-  : { stores: {}, apps: {}, themes: {} };
-const BAD_ICON =
-  /magazine|(?:^|[^a-z])press[-_]?logo|award|badge|people[_-]?magazine|closeup|_tee[_-]|_hoodie_|lookbook|lifestyle|\/products\/|\/product[-_]/i;
-const limit = values.limit ? Number(values.limit) : Infinity;
-const onlyDomains = values.domains
-  ? new Set(values.domains.split(',').map((s) => s.trim()).filter(Boolean))
-  : null;
+const listFile = join(ROOT, 'data/curation/share-cards.json');
+const list = JSON.parse(readFileSync(listFile, 'utf8'));
+const saveList = () => writeFileSync(listFile, `${JSON.stringify(list, null, 2)}\n`);
 
-function esc(s) {
-  return String(s ?? '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
-}
-
-function sql(q) {
-  if (!existsSync(snap) || !existsSync(SQLITE)) return [];
-  try {
-    const out = execFileSync(SQLITE, ['-json', snap, q], {
-      encoding: 'utf8',
-      maxBuffer: 32 * 1024 * 1024,
-    });
-    return out.trim() ? JSON.parse(out) : [];
-  } catch (e) {
-    // older sqlite3 has no -json
-    try {
-      const out = execFileSync(SQLITE, ['-separator', '\t', snap, q], {
-        encoding: 'utf8',
-        maxBuffer: 32 * 1024 * 1024,
-      });
-      return out;
-    } catch {
-      return [];
-    }
-  }
-}
-
-function latestIcon(kind, key) {
-  // Theme "icons" in this repo are often Theme Store screenshots, not marks.
-  if (kind === 'theme') return null;
-  const group = kind === 'store' ? 'stores' : kind === 'app' ? 'apps' : 'themes';
-  const meta = iconsJson[group]?.[key];
-  if (meta?.from && BAD_ICON.test(String(meta.from))) return null;
-  const dir = join(iconRoot, group);
-  if (!existsSync(dir)) return null;
-  const prefix = `${key}.`;
-  const files = readdirSync(dir)
-    .filter((f) => f.startsWith(prefix) && /\.(webp|png|jpe?g)$/i.test(f))
-    .map((f) => join(dir, f))
-    .filter((f) => {
-      try {
-        return statSync(f).size >= 200;
-      } catch {
-        return false;
-      }
-    });
-  if (!files.length) return null;
-  files.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
-  return files[0];
-}
-
-function uniqueExisting(paths) {
-  const seen = new Set();
-  const out = [];
-  for (const p of paths ?? []) {
-    if (p && existsSync(p) && !seen.has(p)) {
-      seen.add(p);
-      out.push(p);
-    }
-  }
-  return out;
-}
-
-async function isUsableOgShot(path) {
-  if (!path || !existsSync(path)) return false;
-  try {
-    const s = await sharp(path).stats();
-    const std = s.channels.reduce((a, c) => a + c.stdev, 0) / s.channels.length;
-    // Flat interstitials (WAF "Restricted Access", blank errors) have very low contrast.
-    return std >= 18;
-  } catch {
-    return false;
-  }
-}
-
-function latestShot(domain) {
-  const dir = join(captureRoot, 'shots', domain, 'home', 'desktop');
-  if (!existsSync(dir)) return null;
-  const files = readdirSync(dir)
-    .filter((f) => f.endsWith('.og.jpg') || (f.endsWith('.webp') && !f.includes('.top')))
-    .sort();
-  if (!files.length) return null;
-  const og = files.filter((f) => f.endsWith('.og.jpg')).at(-1);
-  const full = files.filter((f) => f.endsWith('.webp')).at(-1);
-  return join(dir, og ?? full);
-}
-
-function shortCompareName(name, slug) {
-  const n = String(name ?? '').trim();
-  if (!n) return String(slug ?? '');
-  if (n.length <= 20) return n;
-  const cut = n.split(/[:–—]/)[0].trim();
-  if (cut.length >= 2 && cut.length <= 20) return cut;
-  const words = n.split(/\s+/);
-  if (words[0].length <= 3 && words[1]) return `${words[0]} ${words[1]}`;
-  return words[0];
-}
-
-function wrapText(text, maxChars) {
-  const words = String(text).split(/\s+/).filter(Boolean);
-  const lines = [];
-  let cur = '';
-  for (const w of words) {
-    const next = cur ? `${cur} ${w}` : w;
-    if (next.length > maxChars && cur) {
-      lines.push(cur);
-      cur = w;
-    } else cur = next;
-  }
-  if (cur) lines.push(cur);
-  return lines.slice(0, 3);
-}
-
-function markSvg(x, y, scale = 2) {
-  return `<g transform="translate(${x}, ${y}) scale(${scale})">
-      <rect width="20" height="20" rx="5.5" fill="${ACCENT}"/>
-      <rect x="4.5" y="4.5" width="11" height="5.5" rx="1.5" fill="#ffffff"/>
-      <rect x="4.5" y="11.6" width="11" height="1.7" rx="0.85" fill="#ffffff" opacity="0.72"/>
-      <rect x="4.5" y="14.5" width="6.5" height="1.7" rx="0.85" fill="#ffffff" opacity="0.5"/>
-    </g>`;
-}
-
-function textPanel({ eyebrow, title, meta, footer, hasLogo, width = LEFT }) {
-  const titleLines = wrapText(title, width > LEFT ? 28 : 18);
-  const titleSize = titleLines.some((l) => l.length > 16) ? 42 : titleLines.length > 2 ? 40 : 48;
-  const titleStart = hasLogo ? 272 : 210;
-  const titleSvg = titleLines
-    .map(
-      (line, i) =>
-        `<text x="56" y="${titleStart + i * (titleSize + 8)}" font-family="${FONT}" font-size="${titleSize}" font-weight="600" letter-spacing="-0.03em" fill="${INK}">${esc(line)}</text>`,
-    )
-    .join('\n');
-  const metaY = titleStart + titleLines.length * (titleSize + 8) + 16;
-  const metaLines = wrapText(meta ?? '', 36);
-  const metaSvg = metaLines
-    .map(
-      (line, i) =>
-        `<text x="56" y="${metaY + i * 26}" font-family="${FONT}" font-size="20" font-weight="400" fill="${INK2}">${esc(line)}</text>`,
-    )
-    .join('\n');
-  return `
-    <rect width="${width}" height="${H}" fill="${BG}"/>
-    <rect x="0" y="0" width="6" height="${H}" fill="${ACCENT}"/>
-    ${markSvg(56, 52, 1.8)}
-    <text x="104" y="84" font-family="${FONT}" font-size="26" font-weight="600" letter-spacing="-0.02em" fill="${INK}">${esc(SITE_NAME)}</text>
-    <text x="56" y="150" font-family="${MONO}" font-size="13" font-weight="500" letter-spacing="0.08em" fill="${INK3}">${esc((eyebrow ?? '').toUpperCase())}</text>
-    ${titleSvg}
-    ${metaSvg}
-    <text x="56" y="584" font-family="${MONO}" font-size="13" fill="${INK3}">${esc(footer ?? SITE_NAME_CAPS)}</text>
-  `;
-}
-
-async function compositeCard({ key, eyebrow, title, meta, footer, logo, shots, out }) {
-  const usable = [];
-  for (const shot of uniqueExisting(shots).slice(0, 4)) {
-    if (await isUsableOgShot(shot)) usable.push(shot);
-  }
-  const shotList = usable;
-  const panelW = shotList.length ? LEFT : W;
-  const divider = shotList.length
-    ? `<line x1="${LEFT}" y1="0" x2="${LEFT}" y2="${H}" stroke="${LINE}" stroke-width="1"/>`
-    : '';
-  const svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
-    <rect width="${W}" height="${H}" fill="${BG}"/>
-    ${textPanel({ eyebrow, title, meta, footer, hasLogo: !!(logo && existsSync(logo)), width: panelW })}
-    ${divider}
-  </svg>`;
-  const base = sharp(Buffer.from(svg)).resize(W, H).jpeg({ quality: 88, mozjpeg: true });
-  const composites = [];
-
-  if (logo && existsSync(logo)) {
-    try {
-      const icon = await sharp(logo)
-        .flatten({ background: '#ffffff' })
-        .resize(220, 64, { fit: 'contain', background: { r: 255, g: 255, b: 255, alpha: 1 } })
-        .png()
-        .toBuffer();
-      composites.push({ input: icon, left: 56, top: 168 });
-    } catch {
-      /* skip broken logos */
-    }
-  }
-
-  const rightW = W - LEFT;
-  if (shotList.length === 1) {
-    const buf = await sharp(shotList[0])
-      .resize(rightW, H, { fit: 'cover', position: 'top' })
-      .jpeg({ quality: 86 })
-      .toBuffer();
-    composites.push({ input: buf, left: LEFT, top: 0 });
-  } else if (shotList.length === 2) {
-    const hw = Math.floor(rightW / 2);
-    for (let i = 0; i < 2; i++) {
-      const buf = await sharp(shotList[i])
-        .resize(hw, H, { fit: 'cover', position: 'top' })
-        .jpeg({ quality: 86 })
-        .toBuffer();
-      composites.push({ input: buf, left: LEFT + i * hw, top: 0 });
-    }
-  } else if (shotList.length >= 3) {
-    const gap = 8;
-    const cellW = Math.floor((rightW - gap * 3) / 2);
-    const cellH = Math.floor((H - gap * 3) / 2);
-    for (let i = 0; i < Math.min(4, shotList.length); i++) {
-      const col = i % 2;
-      const row = Math.floor(i / 2);
-      const buf = await sharp(shotList[i])
-        .resize(cellW, cellH, { fit: 'cover', position: 'top' })
-        .jpeg({ quality: 86 })
-        .toBuffer();
-      composites.push({
-        input: buf,
-        left: LEFT + gap + col * (cellW + gap),
-        top: gap + row * (cellH + gap),
-      });
-    }
-  }
-
-  mkdirSync(dirname(out), { recursive: true });
-  const img = composites.length ? base.composite(composites) : base;
-  await img.toFile(out);
-  return out;
-}
-
-function r2Rel(abs) {
-  return abs.slice(filesDir.length + 1);
-}
-
-const storesJson = JSON.parse(readFileSync(join(ROOT, 'data/curation/stores.json'), 'utf8')).stores;
-const homeGallery = existsSync(join(ROOT, 'data/curation/home-gallery.json'))
-  ? JSON.parse(readFileSync(join(ROOT, 'data/curation/home-gallery.json'), 'utf8'))
-  : [];
-
-const counts = {
-  scanned: Number(sql("SELECT value FROM meta WHERE key='scanned_total'")[0]?.value ?? 1486),
-  curated: storesJson.length,
-  shots: 0,
-  sections: 0,
-  apps: 0,
-  themes: 0,
+const localDb = () => {
+  const dir = join(ROOT, '.wrangler/state/v3/d1/miniflare-D1DatabaseObject');
+  const file = readdirSync(dir).find((f) => f.endsWith('.sqlite') && !f.includes('metadata'));
+  if (!file) throw new Error('No local database: pass --local-file <snapshot.sqlite>');
+  return join(dir, file);
 };
-const shotRow = sql(
-  'SELECT COUNT(*) AS n FROM screenshots WHERE is_current=1 AND IFNULL(is_placeholder,0)=0',
-);
-if (Array.isArray(shotRow) && shotRow[0]?.n) counts.shots = Number(shotRow[0].n);
-const secRow = sql('SELECT COUNT(*) AS n FROM sections WHERE IFNULL(is_current,1)=1');
-if (Array.isArray(secRow) && secRow[0]?.n) counts.sections = Number(secRow[0].n);
-const appRow = sql('SELECT COUNT(*) AS n FROM apps');
-if (Array.isArray(appRow) && appRow[0]?.n) counts.apps = Number(appRow[0].n);
-const themeRow = sql('SELECT COUNT(*) AS n FROM themes');
-if (Array.isArray(themeRow) && themeRow[0]?.n) counts.themes = Number(themeRow[0].n);
-
-const fmt = (n) => Number(n).toLocaleString('en-US');
-
-const written = [];
-async function writeCard(rel, opts) {
-  const out = join(filesDir, rel);
-  await compositeCard({ ...opts, out });
-  written.push({ key: rel, file: out });
-}
-
-function take(arr) {
-  return arr.slice(0, Number.isFinite(limit) ? limit : arr.length);
-}
-
-// Home
-const homeShots = (
-  Array.isArray(homeGallery) ? homeGallery : (homeGallery.stores ?? homeGallery.domains ?? [])
-)
-  .map((x) => (typeof x === 'string' ? x : x.domain || x.slug))
-  .filter(Boolean)
-  .map(latestShot)
-  .filter(Boolean)
-  .slice(0, 4);
-if (homeShots.length < 4) {
-  for (const s of storesJson) {
-    if (homeShots.length >= 4) break;
-    const sh = latestShot(s.domain);
-    if (sh && !homeShots.includes(sh)) homeShots.push(sh);
-  }
-}
-
-console.log(`og-images curated=${counts.curated} shots=${counts.shots} out=${outDir}${onlyDomains ? ` domains=${[...onlyDomains].join(',')}` : ''}`);
-if (!onlyDomains) await writeCard('og/home.jpg', {
-  eyebrow: 'Library',
-  title: 'Themes and apps, on the stores that run them.',
-  meta: `${fmt(counts.curated)} curated stores · ${fmt(counts.shots)} real screenshots`,
-  footer: `${SITE_NAME_CAPS}  ·  INDEPENDENT LIBRARY`,
-  shots: homeShots,
+const db = new DatabaseSync(opt['local-file'] ? resolve(opt['local-file']) : localDb(), {
+  readOnly: true,
 });
-// public/og-default.png is the typographic fallback, kept in git.
-// Catalog home uses /media/og/home.jpg (the designed card with store screenshots).
+const all = (sql, ...args) => db.prepare(sql).all(...args);
+const count = (x) => Number(x).toLocaleString('en-US');
+const some = (x, one, many = `${one}s`) => `${count(x)} ${x === 1 ? one : many}`;
+/** "Klaviyo: Email Marketing & SMS" → "Klaviyo". */
+const shortName = (name) => {
+  const [first = '', ...rest] = name.split(/\s*[:|–—]\s*|\s*[‑-]\s+/);
+  // "PC ‑ Custom Product Options" is not just "PC".
+  return (first.length > 3 ? first : [first, ...rest].join(' ')).trim() || name;
+};
+/** What the store page says about a theme we have no page for (components/stores/query.ts). */
+const letters = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+function themeLine({ key, title, theme, raw, custom }) {
+  if (theme) return `Theme: ${theme}`;
+  const name = displayThemeName({ rawName: raw, label: raw ?? '', isCustom: !!custom });
+  if (!raw && !custom) return null;
+  const own = [title, key.split('.')[0]].map(letters);
+  return name === 'Custom theme' || own.some((n) => n.length >= 4 && letters(name).includes(n))
+    ? 'Custom theme'
+    : `Theme: ${name}`;
+}
 
-// Stores
-const storeList = onlyDomains
-  ? [...onlyDomains].map((domain) => {
-      const curated = storesJson.find((s) => s.domain === domain);
-      if (curated) return curated;
-      const row = sql(
-        `SELECT domain, name, category_slug AS category, country
-         FROM stores WHERE domain = '${domain.replace(/'/g, "''")}'`,
-      )?.[0];
+// ---- What each card says ---------------------------------------------------------------
+/** No counts on these: they live in git and would go stale. */
+const PAGES = {
+  home: [
+    'See what the best stores are built with',
+    'The theme, the apps and every section behind real stores.',
+  ],
+  stores: [
+    'Good stores, and what they run on',
+    'Picked by hand. Each with its theme, its apps and its pages.',
+  ],
+  industries: ['What each kind of store runs', 'Fourteen industries side by side.'],
+  themes: [
+    'Themes, on the stores that run them',
+    'What each one costs, who picks it and what it looks like in use.',
+  ],
+  apps: ['The right app for each job', 'What real stores chose, with prices and ratings.'],
+  sections: [
+    'Page sections from real stores',
+    'Heroes, buy boxes, reviews and more, on desktop and phone.',
+  ],
+  compare: ['Compare two apps or two themes', 'When to pick which, and what each one costs.'],
+  alternatives: [
+    'Find an alternative',
+    'What else does the job, what it costs and where it is better.',
+  ],
+  guides: ['Guides, counted on real stores', 'What stores run and how they build their pages.'],
+  teardowns: ['Stores taken apart', 'Notes pinned to real pages, one store at a time.'],
+  'theme-detector': [
+    'See the theme and apps behind any store',
+    'Paste an address. Free, without an account.',
+  ],
+  'theme-finder': [
+    'Find a theme that fits your store',
+    'Say what you sell and see what stores like yours run.',
+  ],
+};
+function pageCards() {
+  const industries = all(
+    `SELECT c.slug, c.name FROM store_categories c
+     WHERE EXISTS (SELECT 1 FROM stores s WHERE s.category_slug = c.slug AND s.is_curated = 1)`,
+  );
+  const teardowns = all(
+    `SELECT t.slug, t.title, s.name AS store FROM teardowns t JOIN stores s ON s.id = t.store_id
+     WHERE t.published_at IS NOT NULL`,
+  );
+  const types = all(
+    `SELECT DISTINCT t.slug, t.name FROM section_types t JOIN sections s ON s.section_type = t.slug`,
+  );
+  return [
+    ...Object.entries(PAGES).map(([key, [title, line]]) => ({ kind: 'page', key, title, line })),
+    ...GUIDES.map((g) => ({ kind: 'guide', key: g.slug, title: g.title, line: g.summary })),
+    ...teardowns.map((t) => ({
+      kind: 'teardown',
+      key: t.slug,
+      title: t.title,
+      line: `${t.store}, taken apart page by page.`,
+    })),
+    ...industries.map((c) => ({
+      kind: 'industry',
+      key: c.slug,
+      title: `${c.name} stores, and what they run on`,
+      line: 'Their themes, their apps for each job, and every store.',
+    })),
+    ...types.map((t) => ({
+      kind: 'section',
+      key: t.slug,
+      title: `${t.name}: how real stores do it`,
+      line: 'Examples on desktop and phone, with the theme and app behind each.',
+    })),
+  ];
+}
+
+/** Newest full-width home capture of a store, when it is on disk and not a blank page. */
+async function capture(domain) {
+  const dir = join(resolve(opt.captures), 'shots', domain, 'home/desktop');
+  if (!existsSync(dir)) return null;
+  const names = readdirSync(dir)
+    .filter((f) => f.endsWith('.webp'))
+    .sort();
+  const file = names.filter((f) => f.endsWith('.top.webp')).at(-1) ?? names.at(-1);
+  if (!file) return null;
+  const image = sharp(join(dir, file));
+  const { width = 0 } = await image.metadata();
+  if (width < 900) return null;
+  const { channels } = await image.stats();
+  if (channels.reduce((n, c) => n + c.stdev, 0) / channels.length < 18) return null;
+  const jpeg = await image
+    .resize(1200, 630, { fit: 'cover', position: 'top' })
+    .jpeg({ quality: 88 })
+    .toBuffer();
+  return `data:image/jpeg;base64,${jpeg.toString('base64')}`;
+}
+
+const picked = all('SELECT COUNT(*) AS n FROM stores WHERE is_curated = 1')[0].n;
+const scanned = all("SELECT COUNT(*) AS n FROM stores WHERE status = 'active'")[0].n;
+const BUCKET = {
+  store: () =>
+    all(
+      `SELECT s.domain AS key, s.name, t.name AS theme, s.current_theme_name AS raw,
+         s.current_theme_is_custom AS custom, s.app_count AS apps
+       FROM stores s LEFT JOIN themes t ON t.id = s.current_theme_id
+       WHERE s.is_curated = 1 AND s.status = 'active' ORDER BY s.domain`,
+    ).map((row) => {
+      const s = { ...row, title: storeDisplayName(row.name, row.key) };
       return {
-        domain,
-        name: row?.name || domain,
-        category: row?.category || '',
-        country: row?.country || '',
+        key: s.key,
+        title: s.title,
+        line: [themeLine(s), s.apps > 0 && some(s.apps, 'app')].filter(Boolean),
+        photos: [s.key],
       };
-    })
-  : take(storesJson);
-for (const s of storeList) {
-  await writeCard(`og/store/${s.domain}.jpg`, {
-    eyebrow: 'Store',
-    title: s.name || s.domain,
-    meta: [categoryDisplayName(s.category), s.country, s.domain].filter(Boolean).join('  ·  '),
-    footer: s.domain.toUpperCase(),
-    logo: latestIcon('store', s.domain),
-    shots: [latestShot(s.domain)].filter(Boolean),
-  });
-}
+    }),
+  theme: () => {
+    const on = all(
+      `SELECT t.slug, s.domain FROM stores s JOIN themes t ON t.id = s.current_theme_id
+       WHERE s.is_curated = 1 AND s.status = 'active'
+       ORDER BY s.tranco_rank IS NULL, s.tranco_rank, s.domain`,
+    );
+    return all(
+      `SELECT slug AS key, name AS title, price_cents, price_label FROM themes
+       WHERE status = 'active' ORDER BY slug`,
+    ).map((t) => {
+      const stores = on.filter((s) => s.slug === t.key).map((s) => s.domain);
+      return {
+        ...t,
+        line: [
+          t.price_cents === 0 ? 'Free theme' : t.price_label ? `${t.price_label} theme` : 'Theme',
+          stores.length > 0 && `on ${count(stores.length)} of ${count(picked)} stores we picked`,
+        ].filter(Boolean),
+        photos: stores.slice(0, 40),
+      };
+    });
+  },
+  app: () =>
+    all(
+      `SELECT a.slug AS key, a.short_name AS title, c.name AS job, COALESCE(st.store_count, 0) AS n
+       FROM apps a LEFT JOIN app_categories c ON c.id = a.category_id
+       LEFT JOIN app_stats st ON st.app_id = a.id
+       WHERE a.status = 'active' AND COALESCE(st.store_count, 0) > 0 ORDER BY a.slug`,
+    ).map((a) => ({
+      ...a,
+      title: shortName(a.title),
+      line: `${a.job ? `${a.job} app` : 'App'} on ${count(a.n)} of ${count(scanned)} stores we scanned.`,
+      photos: [],
+    })),
+  compare: () =>
+    all(
+      `SELECT c.slug AS key, c.kind, COALESCE(aa.short_name, ta.name) AS a, COALESCE(ab.short_name, tb.name) AS b
+       FROM comparisons c
+       LEFT JOIN apps aa ON c.kind = 'app' AND aa.id = c.a_id
+       LEFT JOIN apps ab ON c.kind = 'app' AND ab.id = c.b_id
+       LEFT JOIN themes ta ON c.kind = 'theme' AND ta.id = c.a_id
+       LEFT JOIN themes tb ON c.kind = 'theme' AND tb.id = c.b_id
+       ORDER BY c.slug`,
+    ).map((c) => ({
+      key: c.key,
+      title: `${shortName(c.a)} vs ${shortName(c.b)}`,
+      line: `When to pick which ${c.kind === 'theme' ? 'theme' : 'app'}, with prices and the stores that run them.`,
+      photos: [],
+    })),
+};
 
-// Apps
-const apps = Array.isArray(
-  sql('SELECT slug, name, app_store_category AS category FROM apps ORDER BY name'),
-)
-  ? sql('SELECT slug, name, app_store_category AS category FROM apps ORDER BY name')
-  : [];
-function appShot(slug) {
-  // first store that has this app, from store_apps if possible
-  const rows = sql(
-    `SELECT s.domain FROM store_apps sa JOIN stores s ON s.id = sa.store_id
-     JOIN apps a ON a.id = sa.app_id WHERE a.slug = '${slug.replace(/'/g, "''")}' AND s.is_curated=1
-     LIMIT 8`,
-  );
-  if (!Array.isArray(rows)) return null;
-  for (const r of rows) {
-    const sh = latestShot(r.domain);
-    if (sh) return sh;
-  }
-  return null;
-}
-for (const a of onlyDomains ? [] : take(apps)) {
-  await writeCard(`og/app/${a.slug}.jpg`, {
-    eyebrow: 'App',
-    title: a.name,
-    meta: a.category || 'Shopify app',
-    footer: a.slug,
-    logo: latestIcon('app', a.slug),
-    shots: [appShot(a.slug)].filter(Boolean),
-  });
-}
+// ---- The drawing ----------------------------------------------------------------------
+/** The mark and the yellow: keep in sync with components/site/Logo.astro and tokens.css. */
+const TICKET =
+  'M7 .5h6a2 2 0 0 1 1.4.6l3 3A2 2 0 0 1 18 5.5v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-12a2 2 0 0 1 .6-1.4l3-3A2 2 0 0 1 7 .5Z';
+const mark = (fill, ink) =>
+  `<svg viewBox="0 0 20 20"><path d="${TICKET}" fill="${fill}"/><circle cx="10" cy="4.7" r="1.5" fill="${ink}"/><path d="M5.5 10h9v2.2h-9zM5.5 14H11v2.2H5.5z" fill="${ink}"/></svg>`;
+const font = (name) =>
+  `url(data:font/woff2;base64,${readFileSync(join(ROOT, 'src/styles/fonts', name)).toString('base64')}) format('woff2')`;
+const html = `<!doctype html><meta charset="utf-8"><style>
+@font-face{font-family:S;src:${font('shopfront-sans-latin-ext.woff2')};font-weight:400 750;font-stretch:75% 100%}
+@font-face{font-family:S;src:${font('shopfront-sans-latin.woff2')};font-weight:400 750;font-stretch:75% 100%;unicode-range:U+20-7E,U+A0-FF,U+131,U+152-153,U+2013-2014,U+2018-201E,U+2022,U+2026,U+20AC,U+2122}
+*{box-sizing:border-box;margin:0}
+body{width:1200px;height:630px;overflow:hidden;background:#fd0;color:#000;font-family:S}
+.brand{display:flex;align-items:center;font-weight:700;font-stretch:75%;letter-spacing:-.015em}
+h1{font-weight:700;font-stretch:75%;letter-spacing:-.02em;line-height:.92;text-wrap:balance;overflow-wrap:break-word}
+.plain{position:absolute;inset:0;padding:60px 72px 58px;display:flex;flex-direction:column;justify-content:space-between}
+.plain .brand{gap:14px;font-size:46px}
+.plain .brand svg{width:46px;height:46px}
+.plain i{position:absolute;right:72px;top:60px;width:52px;height:52px;border-radius:50%;background:#000}
+.plain p{font-size:31px;line-height:1.3;font-weight:500;max-width:980px;text-wrap:balance}
+.photo{position:absolute;inset:0;background-size:cover;background-position:top}
+.tag{position:absolute;left:0;bottom:44px;max-width:1010px;padding:32px 44px 32px 92px;background:#fd0;clip-path:polygon(34px 0,100% 0,100% 100%,34px 100%,0 calc(100% - 34px),0 34px)}
+.tag::before{content:'';position:absolute;left:36px;top:50%;width:24px;height:24px;margin-top:-12px;border-radius:50%;background:#000}
+.tag p{margin-top:14px;font-size:31px;font-weight:500;line-height:1.25}
+.tag p span+span::before{content:', '}
+.corner{position:absolute;right:0;top:0;padding:16px 24px 16px 20px;background:#000;color:#fff;gap:10px;font-size:29px}
+.corner svg{width:29px;height:29px}
+[hidden]{display:none!important}
+</style>
+<div class="plain"><i></i><div class="brand">${mark('#000', '#fd0')}<span class="b"></span></div><h1></h1><p></p></div>
+<div class="shot" hidden><div class="photo"></div><div class="brand corner">${mark('#fd0', '#000')}<span class="b"></span></div><div class="tag"><h1></h1><p></p></div></div>`;
 
-// Themes
-const themes = Array.isArray(sql('SELECT slug, name, vendor FROM themes ORDER BY name'))
-  ? sql('SELECT slug, name, vendor FROM themes ORDER BY name')
-  : [];
-function themeShots(slug) {
-  const rows = sql(
-    `SELECT s.domain FROM store_themes st JOIN stores s ON s.id = st.store_id
-     JOIN themes t ON t.id = st.theme_id WHERE t.slug = '${slug.replace(/'/g, "''")}' AND s.is_curated=1
-     LIMIT 8`,
-  );
-  const out = [];
-  if (!Array.isArray(rows)) return out;
-  for (const r of rows) {
-    const sh = latestShot(r.domain);
-    if (sh) out.push(sh);
-    if (out.length >= 4) break;
-  }
-  return out;
-}
-for (const t of onlyDomains ? [] : take(themes)) {
-  await writeCard(`og/theme/${t.slug}.jpg`, {
-    eyebrow: 'Theme',
-    title: t.name,
-    meta: t.vendor ? `by ${t.vendor}` : 'Shopify theme',
-    footer: t.slug,
-    logo: latestIcon('theme', t.slug),
-    shots: themeShots(t.slug),
-  });
-}
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
+await page.setContent(html);
+await page.evaluate(async (name) => {
+  document.querySelectorAll('.b').forEach((el) => (el.textContent = name));
+  await Promise.all([...document.fonts].map((f) => f.load()));
+}, brand);
 
-// Galleries
-const cats = [
-  ['activewear', 'Activewear'],
-  ['apparel', 'Apparel'],
-  ['bags-and-accessories', 'Bags & accessories'],
-  ['beauty', 'Beauty'],
-  ['electronics', 'Electronics'],
-  ['food-and-drink', 'Food & drink'],
-  ['footwear', 'Footwear'],
-  ['health-and-wellness', 'Health & wellness'],
-  ['home-and-garden', 'Home & garden'],
-  ['jewelry', 'Jewelry'],
-  ['kids-and-baby', 'Kids & baby'],
-  ['pets', 'Pets'],
-  ['sports-and-outdoors', 'Sports & outdoors'],
-  ['toys-and-hobbies', 'Toys & hobbies'],
-];
-function catShots(name) {
-  const out = [];
-  for (const s of storesJson) {
-    if (s.category !== name) continue;
-    const sh = latestShot(s.domain);
-    if (sh) out.push(sh);
-    if (out.length >= 4) break;
-  }
-  return out;
-}
-for (const [slug, name] of onlyDomains ? [] : cats) {
-  const n = storesJson.filter((s) => s.category === name).length;
-  await writeCard(`og/gallery/${slug}.jpg`, {
-    eyebrow: 'Gallery',
-    title: name,
-    meta: `${fmt(n)} curated stores`,
-    footer: `STORES / ${slug.toUpperCase()}`,
-    shots: catShots(name),
-  });
-}
-
-// Compare pairs
-const pairs = Array.isArray(
-  sql(`SELECT c.slug, c.kind,
-            COALESCE(aa.name, ta.name) AS a_name, COALESCE(aa.slug, ta.slug) AS a_slug,
-            COALESCE(ab.name, tb.name) AS b_name, COALESCE(ab.slug, tb.slug) AS b_slug
-     FROM comparisons c
-     LEFT JOIN apps aa ON c.kind='app' AND aa.id=c.a_id
-     LEFT JOIN apps ab ON c.kind='app' AND ab.id=c.b_id
-     LEFT JOIN themes ta ON c.kind='theme' AND ta.id=c.a_id
-     LEFT JOIN themes tb ON c.kind='theme' AND tb.id=c.b_id
-     ORDER BY c.position, c.slug`),
-)
-  ? sql(`SELECT c.slug, c.kind,
-            COALESCE(aa.name, ta.name) AS a_name, COALESCE(aa.slug, ta.slug) AS a_slug,
-            COALESCE(ab.name, tb.name) AS b_name, COALESCE(ab.slug, tb.slug) AS b_slug
-     FROM comparisons c
-     LEFT JOIN apps aa ON c.kind='app' AND aa.id=c.a_id
-     LEFT JOIN apps ab ON c.kind='app' AND ab.id=c.b_id
-     LEFT JOIN themes ta ON c.kind='theme' AND ta.id=c.a_id
-     LEFT JOIN themes tb ON c.kind='theme' AND tb.id=c.b_id
-     ORDER BY c.position, c.slug`)
-  : [];
-
-function entityShot(kind, slug) {
-  return kind === 'app' ? appShot(slug) : themeShots(slug)[0];
-}
-function entityLogo(kind, slug) {
-  return latestIcon(kind === 'app' ? 'app' : 'theme', slug);
-}
-
-for (const p of onlyDomains ? [] : take(pairs)) {
-  await writeCard(`og/compare/${p.slug}.jpg`, {
-    eyebrow: p.kind === 'theme' ? 'Theme compare' : 'App compare',
-    title: `${shortCompareName(p.a_name, p.a_slug)} vs ${shortCompareName(p.b_name, p.b_slug)}`,
-    meta: 'Side by side on real stores',
-    footer: p.slug,
-    logo: entityLogo(p.kind, p.a_slug),
-    shots: [entityShot(p.kind, p.a_slug), entityShot(p.kind, p.b_slug)].filter(Boolean),
-  });
-}
-if (!onlyDomains) await writeCard('og/compare.jpg', {
-  eyebrow: 'Compare',
-  title: 'Apps and themes, side by side.',
-  meta: `${fmt(pairs.length)} curated comparisons on real stores`,
-  footer: `${SITE_NAME_CAPS}  ·  COMPARE`,
-  shots: pairs
-    .slice(0, 8)
-    .map((p) => entityShot(p.kind, p.a_slug))
-    .filter(Boolean)
-    .slice(0, 4),
-});
-
-writeFileSync(join(outDir, 'r2-manifest.json'), JSON.stringify(written));
-console.log(`done files=${written.length}`);
-
-if (values.upload) {
-  const env = {
-    ...process.env,
-    CLOUDFLARE_ACCOUNT_ID: process.env.CLOUDFLARE_ACCOUNT_ID ?? '29e44e31c0040fcc3bf1d86a3ab0ccf0',
-    WRANGLER_SEND_METRICS: 'false',
-    AI_AGENT: '',
-    CLAUDECODE: '',
-    CI: '1',
-  };
-  const cfg = process.env.WRANGLER_CONFIG ?? '/home/box/preview/wrangler.preview.jsonc';
-  const CHUNK = 80;
-  const cwd = ROOT;
-  const sleep = (ms) => spawnSync('sleep', [String(ms / 1000)]);
-  for (let i = 0; i < written.length; i += CHUNK) {
-    const part = written.slice(i, i + CHUNK);
-    const fn = join(outDir, `r2-chunk-${String(Math.floor(i / CHUNK) + 1).padStart(4, '0')}.json`);
-    writeFileSync(fn, JSON.stringify(part));
-    let attempt = 0;
-    let ok = false;
-    while (attempt < 10 && !ok) {
-      attempt++;
-      const r = spawnSync(
-        'npx',
-        [
-          'wrangler',
-          'r2',
-          'bulk',
-          'put',
-          'vitrine-preview-media',
-          '--remote',
-          '-f',
-          fn,
-          '--ct',
-          'image/jpeg',
-          '--cc',
-          'public, max-age=86400',
-          '--concurrency',
-          '4',
-          '-y',
-          '--config',
-          cfg,
-        ],
-        { env, cwd, encoding: 'utf8' },
-      );
-      const out = (r.stdout ?? '') + (r.stderr ?? '');
-      if (r.status === 0) {
-        ok = true;
-        console.log(`uploaded ${Math.min(i + CHUNK, written.length)}/${written.length}`);
-      } else {
-        const rate = /429|Too Many Requests/i.test(out);
-        const wait = rate ? Math.min(180, 20 * 2 ** (attempt - 1)) : Math.min(30, 5 * attempt);
-        console.error(`upload FAIL attempt ${attempt} (retry in ${wait}s)`, out.slice(-300));
-        if (attempt >= 10) process.exit(1);
-        sleep(wait * 1000);
+/** Fills the template, takes the biggest title size that fits, and returns a PNG. */
+async function draw({ title, line, photo = null }) {
+  await page.evaluate(
+    async ({ title, line, photo }) => {
+      const [plain, shot] = [document.querySelector('.plain'), document.querySelector('.shot')];
+      plain.hidden = !!photo;
+      shot.hidden = !photo;
+      const card = photo ? shot : plain;
+      const h1 = card.querySelector('h1');
+      h1.textContent = title;
+      card
+        .querySelector('p')
+        .replaceChildren(
+          ...[line]
+            .flat()
+            .map((t) => Object.assign(document.createElement('span'), { textContent: t })),
+        );
+      if (photo) {
+        const img = new Image();
+        img.src = photo;
+        await img.decode();
+        card.querySelector('.photo').style.backgroundImage = `url(${photo})`;
       }
-    }
-    sleep(2000);
+      const fits = photo
+        ? () => h1.offsetHeight <= 190 && h1.scrollWidth <= h1.clientWidth + 1
+        : () => h1.offsetHeight <= 330 && h1.scrollWidth <= h1.clientWidth + 1;
+      for (let size = photo ? 104 : 150; size >= 40; size -= 4) {
+        h1.style.fontSize = `${size}px`;
+        if (fits()) break;
+      }
+    },
+    { title, line, photo },
+  );
+  return page.screenshot({ type: 'png' });
+}
+
+const only = opt.only ? new Set(opt.only.split(',').map((s) => s.trim())) : null;
+const limit = opt.limit ? Number(opt.limit) : Infinity;
+const wanted = (cards) => cards.filter((c) => !only || only.has(c.key)).slice(0, limit);
+
+if (opt.public) {
+  const dir = join(ROOT, 'public/og');
+  if (!only && limit === Infinity) rmSync(dir, { recursive: true, force: true });
+  const cards = wanted(pageCards());
+  for (const c of cards) {
+    const file = join(dir, c.kind, `${c.key}.png`);
+    mkdirSync(dirname(file), { recursive: true });
+    // Two flat colours: a 16-colour palette keeps a card near 10 KB.
+    await sharp(await draw(c))
+      .png({ palette: true, colours: 16, compressionLevel: 9, effort: 10 })
+      .toFile(file);
   }
+  for (const kind of Object.keys(list.public))
+    list.public[kind] = existsSync(join(dir, kind))
+      ? readdirSync(join(dir, kind))
+          .map((f) => f.replace(/\.png$/, ''))
+          .sort()
+      : [];
+  saveList();
+  console.log(`public/og: ${cards.length} cards`);
+} else {
+  const written = [];
+  for (const kind of opt.kinds.split(',').map((s) => s.trim())) {
+    if (!BUCKET[kind]) throw new Error(`Unknown kind ${kind}`);
+    const cards = wanted(BUCKET[kind]());
+    let photos = 0;
+    for (const c of cards) {
+      let photo = null;
+      for (const domain of c.photos) if ((photo ??= await capture(domain))) break;
+      if (photo) photos++;
+      const line = photo || !Array.isArray(c.line) ? c.line : c.line.join(', ');
+      const key = `${list.bucket.prefix}/${kind}/${c.key}.jpg`;
+      const file = join(resolve(opt['out-dir']), key);
+      mkdirSync(dirname(file), { recursive: true });
+      await sharp(await draw({ title: c.title, line, photo }))
+        .jpeg({ quality: 84, mozjpeg: true })
+        .toFile(file);
+      written.push({ key, file, kind, slug: c.key });
+    }
+    console.log(`${kind}: ${cards.length} cards, ${photos} with a capture`);
+  }
+  console.log(`${written.length} files in ${resolve(opt['out-dir'])}`);
+  if (opt.upload) upload(written);
+  else console.log('Not uploaded: pages keep /og-default.png for these.');
+}
+await browser.close();
+db.close();
+
+/** In chunks, with retries. A chunk that is in the bucket goes on the list straight away. */
+function upload(files) {
+  const CHUNK = 80;
+  for (let i = 0; i < files.length; i += CHUNK) {
+    const part = files.slice(i, i + CHUNK);
+    const manifest = join(resolve(opt['out-dir']), 'r2-chunk.json');
+    writeFileSync(manifest, JSON.stringify(part.map(({ key, file }) => ({ key, file }))));
+    const args = ['wrangler', 'r2', 'bulk', 'put', opt.bucket, '--remote', '-f', manifest];
+    args.push('--ct', 'image/jpeg', '--cc', 'public, max-age=86400', '--concurrency', '4', '-y');
+    if (process.env.WRANGLER_CONFIG) args.push('--config', process.env.WRANGLER_CONFIG);
+    for (let attempt = 1; ; attempt++) {
+      const r = spawnSync('npx', args, {
+        env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' },
+        cwd: ROOT,
+        encoding: 'utf8',
+      });
+      if (r.status === 0) break;
+      const out = `${r.stdout ?? ''}${r.stderr ?? ''}`;
+      if (attempt >= 8) throw new Error(`Upload failed: ${out.slice(-400)}`);
+      const wait = /429|Too Many Requests/i.test(out) ? Math.min(180, 20 * 2 ** (attempt - 1)) : 10;
+      console.error(`upload failed, trying again in ${wait}s`);
+      spawnSync('sleep', [String(wait)]);
+    }
+    for (const { kind, slug } of part)
+      list.bucket.keys[kind] = [...new Set([...list.bucket.keys[kind], slug])].sort();
+    saveList();
+    console.log(`uploaded ${Math.min(i + CHUNK, files.length)}/${files.length}`);
+  }
+  console.log('Commit data/curation/share-cards.json and deploy to use the new cards.');
 }

@@ -99,7 +99,10 @@ const fail = (domain: string, page: string, device: string, reason: string) => {
   console.log(`  FAIL ${domain} ${page} ${device}: ${reason.split('\n')[0]}`);
 };
 try {
-  const { items } = await listCaptureTargets(local.db, { scope: 'curated', limit: only ? 5000 : 500 });
+  const { items } = await listCaptureTargets(local.db, {
+    scope: 'curated',
+    limit: only ? 5000 : 500,
+  });
   let targets = only ? items.filter((t) => only.has(t.domain)) : items;
   if (values.limit) targets = targets.slice(0, Number(values.limit));
   if (only && targets.length < only.size)
@@ -206,7 +209,12 @@ try {
             console.log(
               `  keep ${t.domain} ${pageType} ${device}: new capture is a stub (${c0.bytes} B, h=${c0.height}); left previous (${prev.capture.bytes} B, h=${prev.capture.height})`,
             );
-            fail(t.domain, pageType, device, `stub capture ${c0.bytes} B h=${c0.height}; kept previous`);
+            fail(
+              t.domain,
+              pageType,
+              device,
+              `stub capture ${c0.bytes} B h=${c0.height}; kept previous`,
+            );
             continue;
           }
           manifest = upsertEntry(manifest, entry);

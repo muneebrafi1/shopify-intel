@@ -194,7 +194,8 @@ const SECTION_WORDS_SQL = `CASE t.slug ${Object.entries(SECTION_WORDS)
   .join(' ')} ELSE '' END`;
 
 /** Subtitles are shown as they are: plain phrases joined with commas. */
-const SEARCH_INDEX = [
+/** Search index alone: enough after a change to names or texts that leaves the counts as they are. */
+export const REBUILD_SEARCH_SQL: readonly string[] = [
   `DELETE FROM search_index`,
   `INSERT INTO search_index (kind, ref, title, subtitle, keywords, boost)
   SELECT 'store', s.domain, COALESCE(s.name, s.domain),
@@ -258,6 +259,13 @@ const SEARCH_INDEX = [
   GROUP BY t.vendor_slug`,
 ];
 
+/** Counts about apps: use, ranks, which apps share a store or a theme. About 25,000 rows. */
+export const REBUILD_APP_SQL: readonly string[] = [
+  ...APP_STATS,
+  ...CO_INSTALLS,
+  ...THEME_APP_USAGE,
+];
+
 /** All rebuild statements in dependency order. */
 export const REBUILD_DERIVED_SQL: readonly string[] = [
   ...STORE_STATE,
@@ -266,7 +274,7 @@ export const REBUILD_DERIVED_SQL: readonly string[] = [
   ...CO_INSTALLS,
   ...THEME_APP_USAGE,
   ...STORE_SIMILAR,
-  ...SEARCH_INDEX,
+  ...REBUILD_SEARCH_SQL,
 ];
 
 /** Rebuilds all derived data in one atomic batch. */

@@ -149,7 +149,11 @@ export function parseStoreAddress(input: string, ownHosts: readonly string[] = [
 }
 
 /** `www.` never tells two stores apart; every other subdomain can. */
-export const bareHost = (host: string): string => host.toLowerCase().replace(/^www\./, '');
+export const bareHost = (host: string): string =>
+  host
+    .toLowerCase()
+    .replace(/\.+$/, '')
+    .replace(/^www\./, '');
 
 /** The host and every parent with at least two labels: shop.brand.com → shop.brand.com, brand.com. */
 export function hostAndParents(host: string): string[] {

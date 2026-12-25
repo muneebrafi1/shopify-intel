@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { MIN_GALLERY_STORES } from '../../src/lib/seo';
 import { expectHealthyPage, prepare } from './helpers';
 
 /**
@@ -77,7 +78,12 @@ test.describe('themes index', () => {
     await expect(ask.first()).toHaveAttribute('href', /^\/theme-finder\?sells=[a-z-]+$/);
     // The makers come last, after the comparison of free and paid themes.
     const headings = await page.locator('main h2').allTextContents();
-    expect(headings.map((h) => h.trim())).toEqual(['Is a paid theme worth it?', 'Browse by maker']);
+    expect(headings.map((h) => h.trim())).toEqual([
+      expect.stringMatching(/^\d+ themes$/),
+      'Is a paid theme worth it?',
+      'Browse by maker',
+      'Guides to choosing a theme',
+    ]);
   });
 
   test('filters change the results', async ({ page }) => {
@@ -358,7 +364,7 @@ test.describe('stores on a theme', () => {
     await page.goto('/themes/prestige/stores');
     await expect(page.locator('h1')).toHaveText('Stores on Prestige');
     await expect(page.locator('.store-card')).toHaveCount(Math.min(48, theme.curated_store_count));
-    await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
+    await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(0);
 
     const top = theme.industries[0]!;
     await page.locator('.ts__sells a', { hasText: top.name }).click();
@@ -371,12 +377,14 @@ test.describe('stores on a theme', () => {
     );
   });
 
-  test('galleries of fewer than four stores are not indexed', async ({ page }) => {
+  test('small galleries are not indexed: the theme page shows the same stores', async ({
+    page,
+  }) => {
     await prepare(page);
     const small = (await allThemes(page)).find(
-      (t) => t.curated_store_count > 0 && t.curated_store_count < 4,
+      (t) => t.curated_store_count > 0 && t.curated_store_count < MIN_GALLERY_STORES,
     );
-    test.skip(!small, 'every theme has four stores');
+    test.skip(!small, 'every theme has enough stores');
     await page.goto(`/themes/${small!.slug}/stores`);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
   });

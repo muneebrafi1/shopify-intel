@@ -30,6 +30,8 @@ interface Props {
   note?: string | null;
   href?: string;
   eager?: boolean;
+  /** The first card of a page: load its main picture before the others. */
+  priority?: boolean;
   class?: string;
 }
 const {
@@ -42,6 +44,7 @@ const {
   note,
   href = `/themes/${slug}`,
   eager = false,
+  priority = false,
   class: className,
 } = Astro.props;
 const desktops = shots.filter((s) => (s.device ?? 'desktop') === 'desktop');
@@ -75,6 +78,7 @@ const layout = pair ? 'pair' : `n${tiles.length}`;
             width={s.width}
             height={s.cropH}
             loading={eager ? 'eager' : 'lazy'}
+            fetchpriority={priority && i === 0 ? 'high' : undefined}
             decoding="async"
           />
         </span>

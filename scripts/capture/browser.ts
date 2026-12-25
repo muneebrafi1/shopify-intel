@@ -122,48 +122,59 @@ async function dismissOverlays(page: Page) {
       '[class*="close" i]',
     ]) {
       const el = frame.locator(sel).first();
-      if (await el.isVisible().catch(() => false)) await el.click({ timeout: 1500 }).catch(() => {});
+      if (await el.isVisible().catch(() => false))
+        await el.click({ timeout: 1500 }).catch(() => {});
     }
-    await frame.evaluate(() => {
-      const re = /your location is set|select location|update your location|we think you.?re in/i;
-      for (const el of Array.from(document.querySelectorAll<HTMLElement>('button, [role="button"], a, div'))) {
-        const r = el.getBoundingClientRect();
-        if (r.width < 16 || r.height < 16 || r.width > 80 || r.height > 80) continue;
-        const label = `${el.getAttribute('aria-label') ?? ''} ${el.textContent ?? ''}`.trim();
-        if (/close|×|✕/i.test(label)) {
-          (el as HTMLElement).click();
-          return;
+    await frame
+      .evaluate(() => {
+        const re = /your location is set|select location|update your location|we think you.?re in/i;
+        for (const el of Array.from(
+          document.querySelectorAll<HTMLElement>('button, [role="button"], a, div'),
+        )) {
+          const r = el.getBoundingClientRect();
+          if (r.width < 16 || r.height < 16 || r.width > 80 || r.height > 80) continue;
+          const label = `${el.getAttribute('aria-label') ?? ''} ${el.textContent ?? ''}`.trim();
+          if (/close|×|✕/i.test(label)) {
+            (el as HTMLElement).click();
+            return;
+          }
         }
-      }
-      for (const el of Array.from(document.body?.querySelectorAll<HTMLElement>('*') ?? [])) {
-        if (re.test((el.innerText || '').slice(0, 400))) {
-          const root = el.closest('[role="dialog"], [class*="popup" i], [class*="modal" i], body');
-          (root as HTMLElement | null)?.style.setProperty('display', 'none', 'important');
+        for (const el of Array.from(document.body?.querySelectorAll<HTMLElement>('*') ?? [])) {
+          if (re.test((el.innerText || '').slice(0, 400))) {
+            const root = el.closest(
+              '[role="dialog"], [class*="popup" i], [class*="modal" i], body',
+            );
+            (root as HTMLElement | null)?.style.setProperty('display', 'none', 'important');
+          }
         }
-      }
-    }).catch(() => {});
+      })
+      .catch(() => {});
   }
   await page.addStyleTag({ content: HIDE_CSS }).catch(() => {});
   // Hide large fixed/absolute iframes that cover the first fold (Sleeknote, similar widgets).
-  await page.evaluate(() => {
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    for (const iframe of Array.from(document.querySelectorAll('iframe'))) {
-      const r = iframe.getBoundingClientRect();
-      const cs = getComputedStyle(iframe);
-      const z = Number.parseInt(cs.zIndex, 10) || 0;
-      // Hero and section videos (Shopify, Vimeo, etc.) often sit in an iframe inside the
-      // theme section. Hiding every large iframe blanks those first folds.
-      const inContent = !!iframe.closest(
-        'main, #MainContent, .shopify-section, [class*="video" i], [class*="hero" i], [class*="slideshow" i], [class*="banner" i]',
-      );
-      if (inContent && z < 100) continue;
-      const covers = r.width * r.height > vw * vh * 0.15;
-      const overlay =
-        (cs.position === 'fixed' || cs.position === 'absolute') && r.height > 120 && r.width > 200;
-      if (covers || overlay) iframe.style.setProperty('display', 'none', 'important');
-    }
-  }).catch(() => {});
+  await page
+    .evaluate(() => {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      for (const iframe of Array.from(document.querySelectorAll('iframe'))) {
+        const r = iframe.getBoundingClientRect();
+        const cs = getComputedStyle(iframe);
+        const z = Number.parseInt(cs.zIndex, 10) || 0;
+        // Hero and section videos (Shopify, Vimeo, etc.) often sit in an iframe inside the
+        // theme section. Hiding every large iframe blanks those first folds.
+        const inContent = !!iframe.closest(
+          'main, #MainContent, .shopify-section, [class*="video" i], [class*="hero" i], [class*="slideshow" i], [class*="banner" i]',
+        );
+        if (inContent && z < 100) continue;
+        const covers = r.width * r.height > vw * vh * 0.15;
+        const overlay =
+          (cs.position === 'fixed' || cs.position === 'absolute') &&
+          r.height > 120 &&
+          r.width > 200;
+        if (covers || overlay) iframe.style.setProperty('display', 'none', 'important');
+      }
+    })
+    .catch(() => {});
   // Anything else that floats over the page outside the theme's header: chat bubbles, promo
   // modals, geo popups. Fixed elements inside header-group sections (sticky headers) stay.
   await page.evaluate(() => {
@@ -172,7 +183,8 @@ async function dismissOverlays(page: Page) {
     const locRe = /select location|your location is set|update your location|we think you.?re in/i;
     for (const el of Array.from(document.body.querySelectorAll<HTMLElement>('*'))) {
       const cs = getComputedStyle(el);
-      if (cs.position !== 'fixed' && cs.position !== 'absolute' && cs.position !== 'sticky') continue;
+      if (cs.position !== 'fixed' && cs.position !== 'absolute' && cs.position !== 'sticky')
+        continue;
       const inHeader = !!el.closest('.shopify-section-group-header-group, header');
       const r = el.getBoundingClientRect();
       const z = Number.parseInt(cs.zIndex, 10) || 0;
@@ -188,9 +200,10 @@ async function dismissOverlays(page: Page) {
       const inContent = !!el.closest(
         'main, #MainContent, .shopify-section:not(.shopify-section-group-header-group)',
       );
-      const overlayish = /dialog|popup|modal|consent|cookie|newsletter|overlay|drawer|geolocation/i.test(
-        `${el.className} ${el.id} ${el.getAttribute('role') ?? ''}`,
-      );
+      const overlayish =
+        /dialog|popup|modal|consent|cookie|newsletter|overlay|drawer|geolocation/i.test(
+          `${el.className} ${el.id} ${el.getAttribute('role') ?? ''}`,
+        );
       const covers = (r.width * r.height) / (vw * vh) > 0.15;
       // Large absolute/fixed media inside a theme section is the hero, not an overlay.
       if (inContent && !overlayish && z < 100) continue;
@@ -224,7 +237,6 @@ async function dismissOverlays(page: Page) {
     document.body.style.setProperty('overflow', 'visible', 'important');
   });
 }
-
 
 /** Overlay a pre-scroll first viewport onto a full-page shot so hero media survives lazy-scroll. */
 async function compositeFirstFold(full: Buffer, fold: Buffer): Promise<Buffer> {
@@ -413,7 +425,8 @@ function readSections(page: Page): Promise<RawSection[]> {
       if (/hero|masthead|slideshow|banner/.test(blob)) return 'hero';
       if (/newsletter|subscribe|signup|sign-up/.test(blob)) return 'newsletter';
       if (/review|testimonial/.test(blob)) return 'reviews';
-      if (/product-grid|featured-collection|featured-product/.test(blob)) return 'featured-collection';
+      if (/product-grid|featured-collection|featured-product/.test(blob))
+        return 'featured-collection';
       if (/collection-list|collections/.test(blob)) return 'collection-list';
       if (/faq|accordion/.test(blob)) return 'faq';
       return `block-${i}`;

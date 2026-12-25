@@ -1,144 +1,176 @@
 import { describe, expect, it } from 'vitest';
 import { GUIDES } from '../../src/components/guides/registry.ts';
+import { MIN_TYPE_STORES } from '../../src/lib/section-leads.ts';
 import {
-  buildCoreSitemap,
-  buildSectionsSitemap,
+  SITEMAP_NAMES,
+  buildSitemap,
   buildSitemapIndex,
+  type SitemapName,
 } from '../../src/server/repo/sitemap.ts';
 import { seededDb } from './helpers/db.ts';
 
 const ORIGIN = 'https://vitrine.example';
-const extractLocs = (xml: string): string[] =>
-  [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]!);
+type Db = ReturnType<typeof seededDb>;
+
+const paths = (xml: string): string[] =>
+  [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]!.replace(ORIGIN, ''));
+const images = (xml: string): string[] =>
+  [...xml.matchAll(/<image:loc>([^<]+)<\/image:loc>/g)].map((m) => m[1]!.replace(ORIGIN, ''));
+const read = async (db: Db, name: SitemapName) => paths(await buildSitemap(db, name, ORIGIN));
+
+async function withDb(run: (db: Db) => Promise<void>) {
+  const db = seededDb();
+  try {
+    await run(db);
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * The seed plans every page as a placeholder. Turns the pages of `stores` stores that have a
+ * section of this type into real captures, as an ingest run would.
+ */
+const capture = (db: Db, type: string, stores: number) =>
+  db.run(
+    `UPDATE screenshots SET is_placeholder = 0 WHERE is_current = 1 AND store_id IN (
+       SELECT DISTINCT store_id FROM sections WHERE section_type = ? AND is_current = 1 LIMIT ?)`,
+    [type, stores],
+  );
 
 describe('XML sitemaps', () => {
-  it('lists niche and theme galleries only once a curated store in them is captured', async () => {
-    const db = seededDb();
-    try {
-      const before = extractLocs(await buildCoreSitemap(db, ORIGIN));
-      expect(before.filter((l) => l.includes('/stores/category/'))).toEqual([]);
-      expect(before.filter((l) => l.endsWith('/stores') && l.includes('/themes/'))).toEqual([]);
-      await db.run(`UPDATE stores SET is_captured = 1 WHERE domain = 'youngla.com'`);
-      const row = await db.first<{ category_slug: string; theme: string }>(
-        `SELECT s.category_slug, t.slug AS theme FROM stores s JOIN themes t ON t.id = s.current_theme_id
-         WHERE s.domain = 'youngla.com'`,
-      );
-      const locs = extractLocs(await buildCoreSitemap(db, ORIGIN));
-      expect(locs).toContain(`${ORIGIN}/stores/category/${row!.category_slug}`);
-      expect(locs).toContain(`${ORIGIN}/themes/${row!.theme}/stores`);
-    } finally {
-      db.close();
-    }
-  });
-
-  it('builds a sitemap index pointing at core and sections sitemaps', async () => {
-    const db = seededDb();
-    try {
+  it('lists every sitemap in the index', () =>
+    withDb(async (db) => {
       const xml = await buildSitemapIndex(db, ORIGIN);
       expect(xml).toContain('<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
-      expect(extractLocs(xml)).toEqual([
-        `${ORIGIN}/sitemaps/core.xml`,
-        `${ORIGIN}/sitemaps/sections.xml`,
-      ]);
-      expect(xml).toContain('<lastmod>2026-11-17</lastmod>');
-    } finally {
-      db.close();
-    }
-  });
+      expect(paths(xml)).toEqual(SITEMAP_NAMES.map((n) => `/sitemaps/${n}.xml`));
+      // These two addresses were submitted before the split and must keep working.
+      expect(SITEMAP_NAMES).toEqual(expect.arrayContaining(['core', 'sections']));
+      expect(xml).toMatch(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/);
+    }));
 
-  async function markCaptured(db: ReturnType<typeof seededDb>, limit = 150) {
-    // The seed plans many sections as placeholders. Sitemap entries are for real captures only.
-    await db.run(
-      `UPDATE screenshots SET is_placeholder = 0
-       WHERE is_current = 1 AND id IN (SELECT DISTINCT screenshot_id FROM sections LIMIT ?)`,
-      [limit],
-    );
-  }
+  it('puts each indexable page in one sitemap, and no private one in any', () =>
+    withDb(async (db) => {
+      await capture(db, 'hero', MIN_TYPE_STORES);
+      const all = (await Promise.all(SITEMAP_NAMES.map((n) => read(db, n)))).flat();
+      expect(new Set(all).size).toBe(all.length);
+      for (const page of [
+        '/',
+        '/stores/category',
+        '/theme-detector',
+        '/theme-finder',
+        '/guides',
+        ...GUIDES.map((g) => `/guides/${g.slug}`),
+        '/teardowns/youngla',
+        '/stores/youngla.com',
+        '/themes/dawn',
+        '/apps/klaviyo',
+        '/apps/categories/reviews',
+        '/compare/judgeme-vs-yotpo',
+        '/alternatives/klaviyo',
+        '/sections/hero',
+      ])
+        expect(all).toContain(page);
+      for (const page of ['/admin', '/account', '/search', '/saved', '/sign-in', '/design-system'])
+        expect(all).not.toContain(page);
+      // The site is open: no pricing page until PUBLIC_PRO_ENABLED.
+      expect(all).not.toContain('/pro');
+      expect(all.filter((p) => p.includes('?'))).toEqual([]);
+    }));
 
-  it('includes indexable core routes and excludes noindex, private and detected-only stores', async () => {
-    const db = seededDb();
-    try {
-      await markCaptured(db);
-      const xml = await buildCoreSitemap(db, ORIGIN);
-      const locs = extractLocs(xml);
-      expect(new Set(locs).size).toBe(locs.length);
-      expect(locs).toContain(`${ORIGIN}/`);
-      expect(locs).not.toContain(`${ORIGIN}/pro`); // the site is open: no pricing page until PUBLIC_PRO_ENABLED
-      expect(locs).toContain(`${ORIGIN}/stores/youngla.com`);
-      expect(locs).toContain(`${ORIGIN}/themes/dawn`);
-      expect(locs).toContain(`${ORIGIN}/apps/klaviyo`);
-      expect(locs).toContain(`${ORIGIN}/apps/categories/reviews`);
-      expect(locs).toContain(`${ORIGIN}/sections/hero`);
-      expect(locs).toContain(`${ORIGIN}/teardowns/youngla`);
-      expect(locs).toContain(`${ORIGIN}/guides`);
-      for (const g of GUIDES) expect(locs).toContain(`${ORIGIN}/guides/${g.slug}`);
-      expect(locs).toContain(`${ORIGIN}/compare/judgeme-vs-yotpo`);
-      expect(locs).toContain(`${ORIGIN}/alternatives/klaviyo`);
-
-      for (const excluded of ['/admin', '/account', '/search', '/sign-in', '/design-system']) {
-        expect(locs).not.toContain(`${ORIGIN}${excluded}`);
-      }
-
-      // Detected-only stores (without screenshots) have noindex on /stores/<domain> and stay out.
-      const uncaptured = await db.first<{ domain: string }>(
+  it('leaves out stores without pages to show, and removed stores', () =>
+    withDb(async (db) => {
+      const bare = await db.first<{ domain: string }>(
         `SELECT domain FROM stores WHERE status = 'active'
            AND NOT EXISTS (SELECT 1 FROM screenshots sh WHERE sh.store_id = stores.id AND sh.is_current = 1)
          LIMIT 1`,
       );
-      expect(uncaptured).not.toBeNull();
-      expect(locs).not.toContain(`${ORIGIN}/stores/${uncaptured!.domain}`);
-
-      // Removed stores are excluded too.
+      expect(bare).not.toBeNull();
+      expect(await read(db, 'stores')).not.toContain(`/stores/${bare!.domain}`);
       await db.run("UPDATE stores SET status = 'opted_out' WHERE domain = 'youngla.com'");
-      const after = extractLocs(await buildCoreSitemap(db, ORIGIN));
-      expect(after).not.toContain(`${ORIGIN}/stores/youngla.com`);
-    } finally {
-      db.close();
-    }
-  });
+      expect(await read(db, 'stores')).not.toContain('/stores/youngla.com');
+      expect(await read(db, 'core')).not.toContain('/teardowns/youngla');
+    }));
 
-  it('lists section type pages with their crops, and never single examples', async () => {
-    const db = seededDb();
-    try {
-      await markCaptured(db);
+  it('lists industry hubs and theme galleries only with captured stores in them', () =>
+    withDb(async (db) => {
+      const hubs = async () =>
+        (await read(db, 'stores')).filter((p) => p.startsWith('/stores/category/'));
+      const galleries = async () => (await read(db, 'themes')).filter((p) => p.endsWith('/stores'));
+      expect(await hubs()).toEqual([]);
+      expect(await galleries()).toEqual([]);
+      await db.run("UPDATE stores SET is_captured = 1 WHERE domain = 'youngla.com'");
+      const row = await db.first<{ industry: string; theme: string }>(
+        `SELECT s.category_slug AS industry, t.slug AS theme FROM stores s
+         JOIN themes t ON t.id = s.current_theme_id WHERE s.domain = 'youngla.com'`,
+      );
+      expect(await hubs()).toEqual([`/stores/category/${row!.industry}`]);
+      expect(await galleries()).toEqual([`/themes/${row!.theme}/stores`]);
+    }));
+
+  it('leaves out app categories and alternatives with too little to compare', () =>
+    withDb(async (db) => {
+      const usage = await db.all<{ slug: string; n: number }>(
+        `SELECT a.slug, st.store_count AS n FROM apps a JOIN app_stats st ON st.app_id = a.id
+         WHERE a.status = 'active'`,
+      );
+      const by = new Map(usage.map((a) => [a.slug, a.n]));
+      const alternatives = (await read(db, 'compare')).filter((p) =>
+        p.startsWith('/alternatives/'),
+      );
+      const counts = alternatives.flatMap((p) => by.get(p.split('/')[2]!) ?? []);
+      expect(counts.length).toBeGreaterThan(50);
+      expect(Math.min(...counts)).toBeGreaterThanOrEqual(5);
+
+      expect(await read(db, 'apps')).toContain('/apps/categories/reviews');
       await db.run(
-        `UPDATE sections SET r2_key_crop = 'crops/' || id || '.webp' WHERE section_type = 'header'`,
+        `UPDATE apps SET status = 'hidden' WHERE id NOT IN (
+           SELECT a.id FROM apps a JOIN app_categories c ON c.id = a.category_id
+           WHERE c.slug = 'reviews' ORDER BY a.id LIMIT 2)
+           AND category_id = (SELECT id FROM app_categories WHERE slug = 'reviews')`,
       );
-      const xml = await buildSectionsSitemap(db, ORIGIN);
-      const locs = extractLocs(xml);
-      expect(locs).toContain(`${ORIGIN}/sections/header`);
-      expect(locs.every((u) => /^https:\/\/vitrine\.example\/sections\/[a-z-]+$/.test(u))).toBe(
-        true,
+      expect(await read(db, 'apps')).not.toContain('/apps/categories/reviews');
+    }));
+
+  it('shows the pictures of captured stores and drops them with the store', () =>
+    withDb(async (db) => {
+      await db.run(
+        `UPDATE screenshots SET is_placeholder = 0, r2_key = 'shots/youngla.com/home/desktop/x.webp'
+         WHERE is_current = 1 AND page_type = 'home' AND device = 'desktop'
+           AND store_id = (SELECT id FROM stores WHERE domain = 'youngla.com')`,
       );
-      const images = [...xml.matchAll(/<image:loc>([^<]+)<\/image:loc>/g)].map((m) => m[1]!);
-      expect(images.length).toBeGreaterThan(5);
-      expect(images.length).toBeLessThanOrEqual(24);
+      const top = '/media/shots/youngla.com/home/desktop/x.top.webp';
+      const shown = async (name: SitemapName) => images(await buildSitemap(db, name, ORIGIN));
+      expect(await shown('stores')).toEqual([top]);
+      expect(await shown('themes')).toContain(top);
+      expect(await shown('core')).toEqual([top]);
+      await db.run("UPDATE stores SET status = 'opted_out' WHERE domain = 'youngla.com'");
+      expect(await shown('themes')).toEqual([]);
+    }));
+
+  it('lists section types with enough captured stores, with crops, and no single example', () =>
+    withDb(async (db) => {
+      expect(await read(db, 'sections')).toEqual([]);
+      await capture(db, 'hero', MIN_TYPE_STORES - 1);
+      expect(await read(db, 'sections')).not.toContain('/sections/hero');
+
+      await capture(db, 'hero', 40);
+      await db.run(
+        `UPDATE sections SET r2_key_crop = 'crops/' || store_id || '/' || id || '.webp'
+         WHERE section_type = 'hero'`,
+      );
+      const xml = await buildSitemap(db, 'sections', ORIGIN);
+      expect(paths(xml)).toContain('/sections/hero');
+      expect(paths(xml).every((p) => /^\/sections\/[a-z-]+$/.test(p))).toBe(true);
+      const crops = images(xml);
+      expect(crops.length).toBeGreaterThan(MIN_TYPE_STORES);
+      expect(crops.length).toBeLessThanOrEqual(24);
+      // One crop per store.
+      const stores = crops.map((c) => /crops\/(\d+)\//.exec(c)![1]);
+      expect(new Set(stores).size).toBe(stores.length);
 
       // A removed store's pictures leave with it.
-      const shown = Number(/crops\/(\d+)\.webp/.exec(images[0]!)![1]);
-      await db.run(
-        "UPDATE stores SET status = 'opted_out' WHERE id = (SELECT store_id FROM sections WHERE id = ?)",
-        [shown],
-      );
-      expect(await buildSectionsSitemap(db, ORIGIN)).not.toContain(`crops/${shown}.webp`);
-    } finally {
-      db.close();
-    }
-  });
-
-  it('omits placeholder-only section types from the core sitemap', async () => {
-    const db = seededDb();
-    try {
-      const before = extractLocs(await buildCoreSitemap(db, ORIGIN));
-      expect(before).not.toContain(`${ORIGIN}/sections/hero`);
-      await db.run(
-        `UPDATE screenshots SET is_placeholder = 0
-         WHERE id IN (SELECT screenshot_id FROM sections WHERE section_type = 'hero' LIMIT 20)`,
-      );
-      const after = extractLocs(await buildCoreSitemap(db, ORIGIN));
-      expect(after).toContain(`${ORIGIN}/sections/hero`);
-    } finally {
-      db.close();
-    }
-  });
+      await db.run("UPDATE stores SET status = 'opted_out' WHERE id = ?", [Number(stores[0])]);
+      expect(await buildSitemap(db, 'sections', ORIGIN)).not.toContain(`crops/${stores[0]}/`);
+    }));
 });

@@ -13,6 +13,8 @@ import { jobWords } from '~/components/stores/words';
 import { api } from '~/server/api';
 import type { IndustryStack } from '~/server/api/v1/types';
 import { formatCount, formatDate, formatPrice, pluralize } from '~/lib/format';
+import { itemList } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
 import { thumbCropHeight, thumbUrl } from '~/lib/media';
 
 const [{ data }, leadStores] = await Promise.all([
@@ -59,40 +61,22 @@ const rows = data.industries.flatMap((row) => {
 const price = (t: IndustryStack['themes']['top'][number]) =>
   t.price.is_free ? 'free' : t.price.cents ? formatPrice(t.price.cents) : null;
 
-const site = Astro.site ?? Astro.url;
-const jsonLd = [
-  {
-    '@type': 'BreadcrumbList',
-    itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Stores', item: new URL('/stores', site).href },
-      {
-        '@type': 'ListItem',
-        position: 2,
-        name: 'Industries',
-        item: new URL('/stores/category', site).href,
-      },
-    ],
-  },
-  {
-    '@type': 'ItemList',
-    name: 'Shopify stores by industry',
-    numberOfItems: rows.length,
-    itemListElement: rows.map((r, i) => ({
-      '@type': 'ListItem',
-      position: i + 1,
-      name: r.industry.name,
-      url: new URL(r.industry.href, site).href,
-    })),
-  },
-];
+const crumbs = [{ label: 'Stores', href: '/stores' }, { label: 'Industries' }];
+const jsonLd = itemList(
+  Astro.site ?? Astro.url,
+  'Shopify stores by industry',
+  rows.map((r) => ({ name: r.industry.name, href: r.industry.href })),
+);
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 ---
 
 <BaseLayout
   title="Shopify stores by industry: themes and apps side by side"
-  description={`${formatCount(data.sample.stores)} hand-picked Shopify stores in ${rows.length} industries. Compare the theme, the email and reviews apps and the number of apps each kind of store runs.`}
+  description={`${formatCount(data.sample.stores)} hand-picked Shopify stores in ${rows.length} industries: the theme each kind of store uses most, its email and reviews apps, and how many apps it runs.`}
   canonical="/stores/category"
+  crumbs={crumbs}
   jsonLd={jsonLd}
+  ogImage={shareOgSrc('page', 'industries')}
   wide
 >
   <div class="container inds-page">
@@ -100,10 +84,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       title="What each kind of store runs"
       description={`${rows.length} industries side by side, counted on ${formatCount(data.sample.stores)} stores we picked by hand. Open one to see its themes, its apps and every store.`}
     >
-      <Breadcrumbs
-        slot="top"
-        items={[{ label: 'Stores', href: '/stores' }, { label: 'Industries' }]}
-      />
+      <Breadcrumbs slot="top" items={crumbs} />
     </PageHeader>
 
     <table class="itable">
@@ -125,7 +106,16 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
             <th scope="row" class="itable__ind">
               <a href={r.industry.href}>
                 <span class="itable__shot">
-                  {r.img && <img src={r.img} alt="" loading="lazy" decoding="async" />}
+                  {r.img && (
+                    <img
+                      src={r.img}
+                      alt=""
+                      width="96"
+                      height="72"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  )}
                 </span>
                 <span>
                   <span class="itable__name">{r.industry.name}</span>

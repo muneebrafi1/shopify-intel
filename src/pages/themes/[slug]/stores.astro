@@ -21,10 +21,10 @@ import {
 import { api, isApiError, orNotFound } from '~/server/api';
 import type { StoreListItem } from '~/server/api/v1/types';
 import { formatCount } from '~/lib/format';
+import { MIN_GALLERY_STORES, describe, itemList } from '~/lib/seo';
 import { shareOgSrc } from '~/lib/share-og';
 
 const PAGE = 48;
-const INDEX_FROM = 4;
 const slug = (Astro.params.slug ?? '').toLowerCase();
 if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(slug)) return Astro.rewrite('/404');
 const sp = Astro.url.searchParams;
@@ -87,30 +87,24 @@ const lead = industry
 const title = industry
   ? `${heading}: ${total} ${total === 1 ? 'example' : 'examples'}`
   : `Stores using the ${theme.name} Shopify theme`;
-const description = `${everyStore} real Shopify ${storesWord(everyStore)} using the ${theme.name} theme${top.length ? `, including ${joinList(top)}` : ''}. See each store's pages on desktop and phone and the apps it runs.`;
-const abs = (p: string) => new URL(p, Astro.site ?? Astro.url).href;
-const jsonLd = [
-  {
-    '@type': 'BreadcrumbList',
-    itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Home', item: abs('/') },
-      { '@type': 'ListItem', position: 2, name: 'Themes', item: abs('/themes') },
-      { '@type': 'ListItem', position: 3, name: theme.name, item: abs(theme.href) },
-      { '@type': 'ListItem', position: 4, name: 'Stores', item: abs(path) },
-    ],
-  },
-  {
-    '@type': 'ItemList',
-    name: `Stores using the ${theme.name} theme`,
-    numberOfItems: total,
-    itemListElement: items.map((s, i) => ({
-      '@type': 'ListItem',
-      position: (page - 1) * PAGE + i + 1,
-      name: s.display_name,
-      url: abs(s.href),
-    })),
-  },
+const description = describe(
+  `${everyStore} real Shopify ${storesWord(everyStore)} using the ${theme.name} theme${top.length ? `, including ${joinList(top)}` : ''}.`,
+  [
+    'See each store’s pages on desktop and phone, and the apps it runs.',
+    'See their pages and the apps they run.',
+  ],
+);
+const crumbs = [
+  { label: 'Themes', href: '/themes' },
+  { label: theme.name, href: theme.href },
+  { label: 'Stores' },
 ];
+const jsonLd = itemList(
+  Astro.site ?? Astro.url,
+  `Stores using the ${theme.name} theme`,
+  items.map((s) => ({ name: s.display_name, href: s.href })),
+  { total, offset: (page - 1) * PAGE },
+);
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 ---
 
@@ -118,22 +112,15 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   {title}
   {description}
   canonical={path}
-  noindex={!!cursor || !!industry || everyStore < INDEX_FROM}
+  noindex={everyStore < MIN_GALLERY_STORES}
+  {crumbs}
   {jsonLd}
   ogImage={shareOgSrc('theme', theme.slug)}
   ogImageAlt={`${theme.name} theme on real stores`}
 >
   <div class="container ts">
     <PageHeader title={heading} description={lead}>
-      <Breadcrumbs
-        slot="top"
-        items={[
-          { label: 'Home', href: '/' },
-          { label: 'Themes', href: '/themes' },
-          { label: theme.name, href: theme.href },
-          { label: 'Stores' },
-        ]}
-      />
+      <Breadcrumbs slot="top" items={[{ label: 'Home', href: '/' }, ...crumbs]} />
       <Button slot="actions" href={theme.href} variant="secondary">
         {theme.price.is_free ? `What ${theme.name} can do` : `Is ${theme.name} worth ${price}?`}
       </Button>
@@ -152,6 +139,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       </nav>
     )}
 
+    <h2 class="visually-hidden">The stores</h2>
     <div class="grid grid--shots ts__grid">
       {items.map((s, i) => (
         <StoreCard

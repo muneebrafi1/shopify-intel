@@ -9,6 +9,7 @@
  */
 import { env } from 'cloudflare:workers';
 import BaseLayout from '~/layouts/BaseLayout.astro';
+import GuideLinks from '~/components/guides/GuideLinks.astro';
 import SectionHeader from '~/components/ui/SectionHeader.astro';
 import StoreCard from '~/components/domain/StoreCard.astro';
 import StoreCheckForm from '~/components/detector/StoreCheckForm.astro';
@@ -26,6 +27,7 @@ import { questions } from '~/components/detector/content';
 import { buildView, pickTryStores, type DetectorView } from '~/components/detector/view';
 import { SITE_NAME } from '~/config/site';
 import { formatDate, pluralize } from '~/lib/format';
+import { shareOgSrc } from '~/lib/share-og';
 import { api } from '~/server/api';
 import { d1Db } from '~/server/db/d1';
 import { appPagesFor } from '~/server/detect/apps';
@@ -112,8 +114,9 @@ const jsonLd = asked
   title={answer ? `${answer.headline}: theme and apps` : problem ? problem.title : TITLE}
   description={DESCRIPTION}
   canonical={canonical}
-  noindex={asked}
+  crumbs={[{ label: 'Theme detector' }]}
   jsonLd={jsonLd}
+  ogImage={shareOgSrc('page', 'theme-detector')}
   wide
 >
   {!asked && landing && (
@@ -160,6 +163,14 @@ const jsonLd = asked
 
       <div class="container section section--flush">
         <Faq items={faq} />
+        <GuideLinks
+          title="Read more about themes"
+          slugs={[
+            'how-to-tell-what-theme-a-store-uses',
+            'most-used-shopify-themes',
+            'free-vs-paid-shopify-themes',
+          ]}
+        />
       </div>
     </>
   )}

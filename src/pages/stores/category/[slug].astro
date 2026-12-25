@@ -8,6 +8,7 @@
  * to shares because the samples are small (45 to 138 stores).
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
+import GuideLinks from '~/components/guides/GuideLinks.astro';
 import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
 import Button from '~/components/ui/Button.astro';
 import PageHeader from '~/components/ui/PageHeader.astro';
@@ -24,9 +25,12 @@ import { ASKED_FIRST, inWords, jobWords, joinList } from '~/components/stores/wo
 import { api, isApiError, orNotFound } from '~/server/api';
 import type { StoreListItem } from '~/server/api/v1/types';
 import { formatDate, pluralize } from '~/lib/format';
+import { describe, fitting, itemList, lowercaseHref } from '~/lib/seo';
 import { shareOgSrc } from '~/lib/share-og';
 
-const slug = (Astro.params.slug ?? '').toLowerCase();
+const lower = lowercaseHref(Astro.url);
+if (lower) return Astro.redirect(lower, 301);
+const slug = Astro.params.slug ?? '';
 if (!/^[a-z0-9][a-z0-9-]{0,60}$/.test(slug)) return Astro.rewrite('/404');
 const canonical = `/stores/category/${slug}`;
 const cursor = Astro.url.searchParams.get('cursor') || undefined;
@@ -71,19 +75,18 @@ if (!cursor) {
     api.listIndustryStacks({}).catch(() => null),
     api.listStores(INDUSTRY_LEADS).catch(() => null),
   ]);
-  // Real stores for every theme row: read on through the industry only while a row needs them.
+  // The whole industry (three pages at most): real stores for every theme row, and a link to every
+  // store from this page, so none is only reachable through "Show more".
   let next = first.meta.pagination?.next_cursor ?? null;
-  const missing = () =>
-    themes.some(
-      (t) =>
-        stores.filter((s) => s.theme.theme?.slug === t.theme.slug).length < Math.min(3, t.stores),
-    );
-  while (next && missing()) {
+  while (next) {
     const more = await api.listStores({ ...list, cursor: next });
     stores.push(...more.data.items);
     next = more.meta.pagination?.next_cursor ?? null;
   }
 }
+const rest = stores
+  .slice(items.length)
+  .sort((a, b) => a.display_name.localeCompare(b.display_name, 'en', { sensitivity: 'base' }));
 const kinds = stacks?.data.industries.find((i) => i.industry?.slug === slug)?.themes ?? null;
 const differences = jobDifferences(data);
 
@@ -140,33 +143,31 @@ const site = Astro.site ?? Astro.url;
 const offset = (p - 1) * INDUSTRY_PAGE.limit;
 const title = cursor
   ? `${Here} on Shopify, page ${p}`
-  : `Best Shopify ${here}: ${n} examples with their themes and apps`;
-const description = `What ${n} hand-picked Shopify ${here} run${top ? `: ${topThemes} ${tied.length === 1 ? 'is the most used theme' : 'are the most used themes'}` : ''}${email ? `, ${email.app.short_name} the most used email app` : ''}. See every store, its theme, its apps and its pages.`;
-const jsonLd = [
-  {
-    '@type': 'BreadcrumbList',
-    itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Stores', item: new URL('/stores', site).href },
-      {
-        '@type': 'ListItem',
-        position: 2,
-        name: industry.name,
-        item: new URL(canonical, site).href,
-      },
-    ],
-  },
-  {
-    '@type': 'ItemList',
-    name: `Shopify ${here}`,
-    numberOfItems: n,
-    itemListElement: items.slice(0, 48).map((s, i) => ({
-      '@type': 'ListItem',
-      position: offset + i + 1,
-      name: s.display_name,
-      url: new URL(s.href, site).href,
-    })),
-  },
+  : fitting(
+      60,
+      `Best Shopify ${here}: ${n} examples, themes and apps`,
+      `Best Shopify ${here}: ${n} examples and themes`,
+      `Best Shopify ${here}: ${n} examples`,
+    );
+const description = describe(
+  `${n} hand-picked Shopify ${here}${top ? `: ${topThemes} ${tied.length === 1 ? 'is the most used theme' : 'are the most used themes'}` : ''}${email ? `, ${email.app.short_name} the most used email app` : ''}.`,
+  [
+    'See every store, its theme, its apps and its pages.',
+    'See every store with its theme and apps.',
+    'See each one’s theme and apps.',
+  ],
+);
+const crumbs = [
+  { label: 'Stores', href: '/stores' },
+  { label: industry.name, href: canonical },
+  ...(cursor ? [{ label: `Page ${p}` }] : []),
 ];
+const jsonLd = itemList(
+  site,
+  `Shopify ${here}`,
+  items.map((s) => ({ name: s.display_name, href: s.href })),
+  { total: n, offset },
+);
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 ---
 
@@ -174,28 +175,21 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   title={title}
   description={description}
   canonical={canonical}
-  noindex={!!cursor}
+  crumbs={crumbs}
   jsonLd={jsonLd}
-  ogImage={shareOgSrc('gallery', slug)}
+  ogImage={shareOgSrc('industry', slug)}
   wide
 >
   <div class="container hub">
     {cursor ? (
       <PageHeader title={`${Here}, page ${p}`} description={`${n} stores we picked by hand.`}>
-        <Breadcrumbs
-          slot="top"
-          items={[
-            { label: 'Stores', href: '/stores' },
-            { label: industry.name, href: canonical },
-            { label: `Page ${p}` },
-          ]}
-        />
+        <Breadcrumbs slot="top" items={crumbs} />
       </PageHeader>
     ) : (
       <>
         <header class:list={['hub__head', { 'hub__head--wide': differences.length < 2 }]}>
           <div class="hub__answer">
-            <Breadcrumbs items={[{ label: 'Stores', href: '/stores' }, { label: industry.name }]} />
+            <Breadcrumbs items={crumbs} />
             <h1 class="display-md hub__title">The best {here} and what they run on</h1>
             <p class="lead hub__lead">
               {top && tied.length === 1 && (
@@ -320,6 +314,18 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         firstHref={cursor ? canonical : null}
         eager={cursor ? 3 : 0}
       />
+      {rest.length > 0 && (
+        <div class="hub__names">
+          <h3 class="h3">The other {rest.length}, by name</h3>
+          <ul>
+            {rest.map((s) => (
+              <li>
+                <a href={s.href}>{s.display_name}</a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </section>
 
     {leads && (
@@ -335,6 +341,17 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
           leads={pickLeads(leads.data.items)}
         />
       </section>
+    )}
+
+    {!cursor && (
+      <GuideLinks
+        title="Guides from the same stores"
+        slugs={[
+          'shopify-app-stack-by-industry',
+          'most-used-shopify-themes',
+          'shopify-homepage-examples',
+        ]}
+      />
     )}
 
     {!cursor && (
@@ -445,6 +462,35 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     color: var(--ink-2);
     font-size: var(--text-ui);
     line-height: 1.7;
+  }
+  .hub__names {
+    margin-top: var(--space-10);
+  }
+  .hub__names ul {
+    columns: 9.5rem;
+    column-gap: var(--space-6);
+    margin-top: var(--space-4);
+  }
+  .hub__names li {
+    break-inside: avoid;
+  }
+  .hub__names a {
+    display: block;
+    padding-block: 5px;
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  .hub__names a:hover {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  @media (pointer: coarse) {
+    .hub__names a {
+      padding-block: 12px;
+    }
   }
   .hub__note {
     max-width: 78ch;

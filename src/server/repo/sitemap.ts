@@ -1,23 +1,40 @@
 /**
- * XML sitemap builders. Every URL listed here must be canonical, public and indexable (never
- * noindex, never opted-out/inactive, never query-filtered). Queries stay well inside D1's free
- * 50-statement request limit.
+ * XML sitemaps, one file per kind of page. Every URL listed here must be canonical, public and
+ * indexable: the thresholds are the ones the pages use for noindex (lib/seo.ts, section-leads.ts).
+ * lastmod is the day the page's data changed; pages without such a day carry none.
+ *
+ * To add a file: add it to SITEMAPS. The index, the route (/sitemaps/<name>.xml) and the page
+ * cache (scripts/ops/rebuild-page-cache.ts) all read that list.
  */
 import { GUIDES, guideHref } from '../../components/guides/registry.ts';
+import { LEGAL_UPDATED } from '../../components/static/content.ts';
 import { PRO_ENABLED } from '../../config/flags.ts';
-import { hrefs } from '../api/v1/hrefs.ts';
+import { topThumbKey } from '../../lib/media.ts';
 import { MIN_TYPE_STORES } from '../../lib/section-leads.ts';
+import {
+  MIN_ALTERNATIVES_STORES,
+  MIN_CATEGORY_APPS,
+  MIN_CATEGORY_STORES,
+  MIN_GALLERY_STORES,
+  MOVED_APP_CATEGORIES,
+} from '../../lib/seo.ts';
+import { canonicalStoreDomain } from '../../lib/store-aliases.ts';
 import type { SectionType } from '../../lib/taxonomy.ts';
+import { hrefs } from '../api/v1/hrefs.ts';
 import type { Db } from '../db/types.ts';
 
 interface SitemapUrl {
   path: string;
-  lastmod?: string;
+  lastmod?: string | undefined;
+  /** Site paths of pictures the page shows. */
+  images?: string[];
 }
 
-const STATIC_PATHS = [
+/** Index and tool pages: they change whenever the data does. */
+const DATA_PATHS = [
   '/',
   '/stores',
+  '/stores/category',
   '/themes',
   '/apps',
   '/apps/categories',
@@ -28,14 +45,10 @@ const STATIC_PATHS = [
   '/theme-finder',
   '/compare',
   '/alternatives',
-  '/about',
-  '/methodology',
-  '/developers',
-  '/affiliate-disclosure',
-  '/privacy',
-  '/terms',
-  '/opt-out',
 ] as const;
+const DOC_PATHS = ['/methodology', '/affiliate-disclosure', '/privacy', '/terms'] as const;
+/** No honest date of change is kept for these. */
+const PLAIN_PATHS = ['/about', '/developers', '/opt-out'] as const;
 
 const xmlEscape = (value: string): string =>
   value
@@ -47,102 +60,181 @@ const xmlEscape = (value: string): string =>
 
 const isoDay = (value: string | null | undefined): string | undefined =>
   value && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : undefined;
+const latest = (...days: (string | null | undefined)[]): string | undefined =>
+  days
+    .flatMap((d) => isoDay(d) ?? [])
+    .sort()
+    .pop();
 
-const renderUrlSet = (origin: string, entries: readonly SitemapUrl[]): string => {
-  const base = origin.replace(/\/$/, '');
-  const seen = new Set<string>();
-  const lines = [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-  ];
-  for (const entry of entries) {
-    if (seen.has(entry.path)) continue;
-    seen.add(entry.path);
-    const loc = xmlEscape(`${base}${entry.path}`);
-    lines.push(
-      entry.lastmod
-        ? `  <url><loc>${loc}</loc><lastmod>${xmlEscape(entry.lastmod)}</lastmod></url>`
-        : `  <url><loc>${loc}</loc></url>`,
-    );
-  }
-  lines.push('</urlset>', '');
-  return lines.join('\n');
-};
-
-export async function buildSitemapIndex(db: Db, origin: string): Promise<string> {
-  const base = origin.replace(/\/$/, '');
+async function dataDay(db: Db): Promise<string | undefined> {
   const row = await db.first<{ value: string }>(
     "SELECT MAX(substr(value, 1, 10)) AS value FROM meta WHERE key IN ('data_as_of', 'crawl_last_at')",
   );
-  const lastmod = isoDay(row?.value);
-  const tag = lastmod ? `<lastmod>${xmlEscape(lastmod)}</lastmod>` : '';
+  return isoDay(row?.value);
+}
+
+function renderUrlSet(origin: string, entries: readonly SitemapUrl[]): string {
+  const base = origin.replace(/\/$/, '');
+  const seen = new Set<string>();
+  const lines = entries.flatMap(({ path, lastmod, images = [] }) => {
+    if (seen.has(path)) return [];
+    seen.add(path);
+    const pictures = images
+      .map((src) => `<image:image><image:loc>${xmlEscape(base + src)}</image:loc></image:image>`)
+      .join('');
+    return `  <url><loc>${xmlEscape(base + path)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}${pictures}</url>`;
+  });
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-    `  <sitemap><loc>${xmlEscape(`${base}/sitemaps/core.xml`)}</loc>${tag}</sitemap>`,
-    `  <sitemap><loc>${xmlEscape(`${base}/sitemaps/sections.xml`)}</loc>${tag}</sitemap>`,
-    '</sitemapindex>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">',
+    ...lines,
+    '</urlset>',
     '',
   ].join('\n');
 }
 
-export async function buildCoreSitemap(db: Db, origin: string): Promise<string> {
-  const [
-    metaRow,
-    stores,
-    themes,
-    apps,
-    categories,
-    sectionTypes,
-    teardowns,
-    comparisons,
-    altApps,
-    altThemes,
-    niches,
-    themeGalleries,
-  ] = await Promise.all([
-    db.first<{ value: string }>(
-      "SELECT MAX(substr(value, 1, 10)) AS value FROM meta WHERE key IN ('data_as_of', 'crawl_last_at')",
+/** Home, index pages, tools, guides, teardowns and the pages about the site. */
+async function coreUrls(db: Db): Promise<SitemapUrl[]> {
+  const [day, teardowns] = await Promise.all([
+    dataDay(db),
+    db.all<{ slug: string; published_at: string; seen: string | null; r2_key: string | null }>(
+      `SELECT td.slug, td.published_at, s.last_seen AS seen,
+         (SELECT sh.r2_key FROM screenshots sh
+          WHERE sh.store_id = td.store_id AND sh.is_current = 1 AND sh.is_placeholder = 0
+            AND sh.page_type = 'home' AND sh.device = 'desktop' LIMIT 1) AS r2_key
+       FROM teardowns td JOIN stores s ON s.id = td.store_id AND s.status = 'active'
+       WHERE td.published_at IS NOT NULL ORDER BY td.published_at DESC, td.slug`,
     ),
-    db.all<{ domain: string; last_seen: string }>(
-      `SELECT domain, last_seen FROM stores
-       WHERE status = 'active'
-         AND EXISTS (SELECT 1 FROM screenshots sh WHERE sh.store_id = stores.id AND sh.is_current = 1)
-       ORDER BY tranco_rank IS NULL, tranco_rank, domain`,
+  ]);
+  return [
+    ...[...DATA_PATHS, ...(PRO_ENABLED ? ['/pro'] : [])].map((path) => ({ path, lastmod: day })),
+    // Guides carry live numbers, so they change with the data as well as with their text.
+    ...GUIDES.map((g) => ({ path: guideHref(g.slug), lastmod: latest(day, g.updated) })),
+    ...teardowns.map((t) => ({
+      path: hrefs.teardown(t.slug),
+      lastmod: latest(t.published_at, t.seen),
+      images: t.r2_key ? [`/media/${topThumbKey(t.r2_key)}`] : [],
+    })),
+    ...DOC_PATHS.map((path) => ({ path, lastmod: LEGAL_UPDATED })),
+    ...PLAIN_PATHS.map((path) => ({ path })),
+  ];
+}
+
+/** Industry hubs, then every store with pages to show (the others are noindex). */
+async function storeUrls(db: Db): Promise<SitemapUrl[]> {
+  const [industries, stores] = await Promise.all([
+    db.all<{ slug: string; day: string }>(
+      `SELECT category_slug AS slug, MAX(last_seen) AS day FROM stores
+       WHERE is_curated = 1 AND is_captured = 1 AND status = 'active' AND category_slug IS NOT NULL
+       GROUP BY category_slug ORDER BY category_slug`,
     ),
-    db.all<{ slug: string }>("SELECT slug FROM themes WHERE status = 'active' ORDER BY slug"),
-    db.all<{ slug: string; checked_on: string | null }>(
-      `SELECT a.slug, a.checked_on
-       FROM apps a
-       LEFT JOIN app_stats st ON st.app_id = a.id
-       WHERE a.status = 'active' AND COALESCE(st.store_count, 0) > 0
-       ORDER BY a.slug`,
+    db.all<{
+      domain: string;
+      last_seen: string;
+      captured_at: string | null;
+      r2_key: string | null;
+    }>(
+      `SELECT st.domain, st.last_seen, MAX(sh.captured_at) AS captured_at,
+         MAX(CASE WHEN sh.page_type = 'home' AND sh.device = 'desktop' AND sh.is_placeholder = 0
+           THEN sh.r2_key END) AS r2_key
+       FROM stores st JOIN screenshots sh ON sh.store_id = st.id AND sh.is_current = 1
+       WHERE st.status = 'active'
+       GROUP BY st.id ORDER BY st.tranco_rank IS NULL, st.tranco_rank, st.domain`,
     ),
+  ]);
+  return [
+    ...industries.map((i) => ({ path: hrefs.storeCategory(i.slug), lastmod: isoDay(i.day) })),
+    // An alias domain redirects to the store we keep.
+    ...stores
+      .filter((s) => !canonicalStoreDomain(s.domain))
+      .map((s) => ({
+        path: hrefs.store(s.domain),
+        lastmod: latest(s.last_seen, s.captured_at),
+        images: s.r2_key ? [`/media/${topThumbKey(s.r2_key)}`] : [],
+      })),
+  ];
+}
+
+/** Theme pages and their galleries, with the home pages of the stores that run them. */
+async function themeUrls(db: Db): Promise<SitemapUrl[]> {
+  const [day, themes, shots] = await Promise.all([
+    dataDay(db),
+    db.all<{ slug: string; checked: string | null; picked: number; captured: number }>(
+      `SELECT t.slug, t.store_checked_at AS checked, COUNT(st.id) AS picked,
+         COALESCE(SUM(st.is_captured), 0) AS captured
+       FROM themes t LEFT JOIN stores st
+         ON st.current_theme_id = t.id AND st.is_curated = 1 AND st.status = 'active'
+       WHERE t.status = 'active' GROUP BY t.id ORDER BY t.slug`,
+    ),
+    db.all<{ slug: string; r2_key: string }>(
+      `SELECT slug, r2_key FROM (
+         SELECT t.slug, sh.r2_key,
+           ROW_NUMBER() OVER (PARTITION BY t.id
+             ORDER BY st.tranco_rank IS NULL, st.tranco_rank, st.domain) AS place
+         FROM themes t
+         JOIN stores st ON st.current_theme_id = t.id AND st.is_curated = 1 AND st.status = 'active'
+         JOIN screenshots sh ON sh.store_id = st.id AND sh.is_current = 1 AND sh.is_placeholder = 0
+           AND sh.page_type = 'home' AND sh.device = 'desktop' AND sh.r2_key IS NOT NULL
+         WHERE t.status = 'active'
+       ) WHERE place <= 12 ORDER BY slug, place`,
+    ),
+  ]);
+  return themes.flatMap((t) => {
+    const gallery = t.captured > 0 && t.picked >= MIN_GALLERY_STORES;
+    const images = shots
+      .filter((s) => s.slug === t.slug)
+      .map((s) => `/media/${topThumbKey(s.r2_key)}`);
+    return [
+      {
+        path: hrefs.theme(t.slug),
+        lastmod: latest(day, t.checked),
+        images: gallery ? images.slice(0, 3) : images,
+      },
+      ...(gallery ? [{ path: `${hrefs.theme(t.slug)}/stores`, lastmod: day, images }] : []),
+    ];
+  });
+}
+
+/** App categories with enough to compare, then every app we saw on a store. */
+async function appUrls(db: Db): Promise<SitemapUrl[]> {
+  const [day, categories, apps] = await Promise.all([
+    dataDay(db),
     db.all<{ slug: string }>(
       `SELECT ac.slug FROM app_categories ac
-       WHERE EXISTS (SELECT 1 FROM apps a WHERE a.category_id = ac.id AND a.status = 'active')
-       ORDER BY ac.slug`,
+       WHERE (SELECT COUNT(*) FROM apps a WHERE a.category_id = ac.id AND a.status = 'active') >= ${MIN_CATEGORY_APPS}
+         AND (SELECT COUNT(DISTINCT sa.store_id) FROM store_apps sa
+              JOIN apps a ON a.id = sa.app_id AND a.category_id = ac.id AND a.status = 'active'
+              JOIN stores s ON s.id = sa.store_id AND s.status = 'active'
+              WHERE sa.removed_at IS NULL) >= ${MIN_CATEGORY_STORES}
+       ORDER BY ac.position, ac.slug`,
     ),
-    db.all<{ slug: string }>(
-      `SELECT s.section_type AS slug FROM sections s
-       JOIN screenshots sh ON sh.id = s.screenshot_id AND sh.is_current = 1 AND sh.is_placeholder = 0
-       JOIN stores st ON st.id = s.store_id AND st.status = 'active'
-       GROUP BY s.section_type HAVING COUNT(DISTINCT s.store_id) >= ${MIN_TYPE_STORES}
-       ORDER BY s.section_type`,
+    db.all<{ slug: string; checked_on: string | null }>(
+      `SELECT a.slug, a.checked_on FROM apps a JOIN app_stats st ON st.app_id = a.id
+       WHERE a.status = 'active' AND st.store_count > 0
+       ORDER BY st.store_count DESC, a.slug`,
     ),
-    db.all<{ slug: string; published_at: string }>(
-      'SELECT slug, published_at FROM teardowns WHERE published_at IS NOT NULL ORDER BY published_at DESC, slug',
-    ),
+  ]);
+  return [
+    ...categories
+      .filter((c) => !(c.slug in MOVED_APP_CATEGORIES))
+      .map((c) => ({ path: hrefs.appCategory(c.slug), lastmod: day })),
+    ...apps.map((a) => ({ path: hrefs.app(a.slug), lastmod: latest(day, a.checked_on) })),
+  ];
+}
+
+/** Comparisons and alternatives. */
+async function compareUrls(db: Db): Promise<SitemapUrl[]> {
+  const [day, comparisons, apps, themes] = await Promise.all([
+    dataDay(db),
     db.all<{ slug: string }>('SELECT slug FROM comparisons ORDER BY position, id'),
     db.all<{ slug: string }>(
-      `SELECT a.slug FROM apps a
-       LEFT JOIN app_stats st ON st.app_id = a.id
-       WHERE a.status = 'active' AND COALESCE(st.store_count, 0) > 0
+      `SELECT a.slug FROM apps a JOIN app_stats st ON st.app_id = a.id
+       WHERE a.status = 'active' AND st.store_count >= ${MIN_ALTERNATIVES_STORES}
          AND EXISTS (
            SELECT 1 FROM apps o
            WHERE o.category_id = a.category_id AND o.id <> a.id AND o.status = 'active'
          )
-       ORDER BY a.slug`,
+       ORDER BY st.store_count DESC, a.slug`,
     ),
     db.all<{ slug: string }>(
       `SELECT t.slug FROM themes t
@@ -161,109 +253,74 @@ export async function buildCoreSitemap(db: Db, origin: string): Promise<string> 
          )
        ORDER BY t.slug`,
     ),
-    // Niche and theme galleries (curated, captured stores only: a gallery needs pictures).
-    db.all<{ slug: string }>(
-      `SELECT sc.slug FROM store_categories sc
-       WHERE EXISTS (
-         SELECT 1 FROM stores st
-         WHERE st.category_slug = sc.slug AND st.is_curated = 1 AND st.is_captured = 1 AND st.status = 'active'
-       )
-       ORDER BY sc.slug`,
-    ),
-    db.all<{ slug: string }>(
-      `SELECT t.slug FROM themes t
-       WHERE t.status = 'active'
-         AND EXISTS (
-           SELECT 1 FROM stores st
-           WHERE st.current_theme_id = t.id AND st.is_curated = 1 AND st.is_captured = 1
-             AND st.status = 'active'
-         )
-         -- Smaller galleries are noindex: the theme page already shows those stores.
-         AND (
-           SELECT COUNT(*) FROM stores st
-           WHERE st.current_theme_id = t.id AND st.is_curated = 1 AND st.status = 'active'
-         ) >= 4
-       ORDER BY t.slug`,
-    ),
   ]);
-
-  const dataDay = isoDay(metaRow?.value);
-  const entries: SitemapUrl[] = [
-    ...[...STATIC_PATHS, ...(PRO_ENABLED ? ['/pro'] : [])].map((path) => ({
-      path,
-      lastmod: dataDay,
-    })),
-    ...stores.map((s) => ({
-      path: hrefs.store(s.domain),
-      lastmod: isoDay(s.last_seen) ?? dataDay,
-    })),
-    ...themes.map((t) => ({ path: hrefs.theme(t.slug), lastmod: dataDay })),
-    ...niches.map((n) => ({ path: hrefs.storeCategory(n.slug), lastmod: dataDay })),
-    ...themeGalleries.map((t) => ({ path: `${hrefs.theme(t.slug)}/stores`, lastmod: dataDay })),
-    ...apps.map((a) => ({
-      path: hrefs.app(a.slug),
-      lastmod: isoDay(a.checked_on) ?? dataDay,
-    })),
-    ...categories.map((c) => ({ path: hrefs.appCategory(c.slug), lastmod: dataDay })),
-    ...sectionTypes.map((st) => ({ path: hrefs.sectionType(st.slug), lastmod: dataDay })),
-    // Guides carry live numbers, so they change with the data as well as with their text.
-    ...GUIDES.map((g) => ({
-      path: guideHref(g.slug),
-      lastmod: dataDay && dataDay > g.updated ? dataDay : g.updated,
-    })),
-    ...teardowns.map((t) => ({
-      path: hrefs.teardown(t.slug),
-      lastmod: isoDay(t.published_at) ?? dataDay,
-    })),
-    ...comparisons.map((c) => ({ path: hrefs.compare(c.slug), lastmod: dataDay })),
-    ...altApps.map((a) => ({ path: hrefs.alternatives(a.slug), lastmod: dataDay })),
-    ...altThemes.map((t) => ({ path: hrefs.alternatives(t.slug), lastmod: dataDay })),
+  return [
+    ...comparisons.map((c) => ({ path: hrefs.compare(c.slug), lastmod: day })),
+    ...[...apps, ...themes].map((x) => ({ path: hrefs.alternatives(x.slug), lastmod: day })),
   ];
-  return renderUrlSet(origin, entries);
 }
 
 /**
- * The section type pages with the crops on their first screenful, so image search can find them.
+ * Section type pages with the crops on their first screenful, so image search can find them.
  * Single examples (/sections/<type>/<id>) are noindex and stay out.
  */
-export async function buildSectionsSitemap(db: Db, origin: string): Promise<string> {
-  const base = origin.replace(/\/$/, '');
+async function sectionUrls(db: Db): Promise<SitemapUrl[]> {
   const rows = await db.all<{ type: string; r2_key: string | null; lastmod: string | null }>(
-    `SELECT type, r2_key, lastmod FROM (
-       SELECT s.section_type AS type, s.r2_key_crop AS r2_key,
-         MAX(COALESCE(sh.captured_at, st.last_seen)) OVER (PARTITION BY s.section_type) AS lastmod,
-         ROW_NUMBER() OVER (PARTITION BY s.section_type
-           ORDER BY s.is_featured DESC, s.device, s.design_score DESC, s.id) AS place,
-         COUNT(*) OVER (PARTITION BY s.section_type) AS stores
+    `WITH shown AS (
+       SELECT s.section_type AS type, s.r2_key_crop AS r2_key, s.is_featured, s.device,
+         s.design_score, s.id, COALESCE(sh.captured_at, st.last_seen) AS day,
+         -- One section per store, so a page of many alike does not fill the list.
+         ROW_NUMBER() OVER (PARTITION BY s.section_type, s.store_id ORDER BY s.device, s.id) AS nth
        FROM sections s
        JOIN screenshots sh ON sh.id = s.screenshot_id AND sh.is_current = 1 AND sh.is_placeholder = 0
        JOIN stores st ON st.id = s.store_id AND st.status = 'active'
-       WHERE s.is_current = 1 AND s.is_hidden = 0 AND s.id = (
-         SELECT MIN(o.id) FROM sections o
-         WHERE o.store_id = s.store_id AND o.section_type = s.section_type
-           AND o.is_current = 1 AND o.is_hidden = 0 AND o.device = 'desktop')
+       WHERE s.is_current = 1 AND s.is_hidden = 0
+     )
+     SELECT type, r2_key, lastmod FROM (
+       SELECT type, r2_key, MAX(day) OVER (PARTITION BY type) AS lastmod,
+         ROW_NUMBER() OVER (PARTITION BY type
+           ORDER BY is_featured DESC, device, design_score DESC, id) AS place,
+         COUNT(*) OVER (PARTITION BY type) AS stores
+       FROM shown WHERE nth = 1
      ) WHERE place <= 24 AND stores >= ${MIN_TYPE_STORES}
      ORDER BY type, place`,
   );
   const types = new Map<string, typeof rows>();
   for (const r of rows) types.set(r.type, [...(types.get(r.type) ?? []), r]);
-  const lines = [...types].map(([type, crops]) => {
-    const day = isoDay(crops[0]?.lastmod);
-    const images = crops
-      .filter((c) => c.r2_key)
-      .map(
-        (c) =>
-          `<image:image><image:loc>${xmlEscape(`${base}/media/${c.r2_key}`)}</image:loc></image:image>`,
-      );
-    return `  <url><loc>${xmlEscape(`${base}${hrefs.sectionType(type as SectionType)}`)}</loc>${
-      day ? `<lastmod>${day}</lastmod>` : ''
-    }${images.join('')}</url>`;
-  });
+  return [...types].map(([type, crops]) => ({
+    path: hrefs.sectionType(type as SectionType),
+    lastmod: isoDay(crops[0]?.lastmod),
+    images: crops.flatMap((c) => (c.r2_key ? [`/media/${c.r2_key}`] : [])),
+  }));
+}
+
+const SITEMAPS = {
+  core: coreUrls,
+  stores: storeUrls,
+  themes: themeUrls,
+  apps: appUrls,
+  compare: compareUrls,
+  sections: sectionUrls,
+} as const;
+export type SitemapName = keyof typeof SITEMAPS;
+export const SITEMAP_NAMES = Object.keys(SITEMAPS) as SitemapName[];
+export const isSitemapName = (name: string): name is SitemapName => Object.hasOwn(SITEMAPS, name);
+
+export async function buildSitemap(db: Db, name: SitemapName, origin: string): Promise<string> {
+  return renderUrlSet(origin, await SITEMAPS[name](db));
+}
+
+export async function buildSitemapIndex(db: Db, origin: string): Promise<string> {
+  const base = origin.replace(/\/$/, '');
+  const day = await dataDay(db);
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">',
-    ...lines,
-    '</urlset>',
+    '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...SITEMAP_NAMES.map(
+      (name) =>
+        `  <sitemap><loc>${xmlEscape(`${base}/sitemaps/${name}.xml`)}</loc>${day ? `<lastmod>${day}</lastmod>` : ''}</sitemap>`,
+    ),
+    '</sitemapindex>',
     '',
   ].join('\n');
 }

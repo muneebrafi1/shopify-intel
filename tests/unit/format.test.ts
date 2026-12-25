@@ -13,7 +13,9 @@ import {
 
 describe('storeDisplayName', () => {
   it('drops what page titles add to a brand', () => {
-    expect(storeDisplayName('Antler® Luggage Official Store', 'antler.co.uk')).toBe('Antler Luggage');
+    expect(storeDisplayName('Antler® Luggage Official Store', 'antler.co.uk')).toBe(
+      'Antler Luggage',
+    );
     expect(storeDisplayName('JSAUX GAMING® Online Store', 'jsaux.com')).toBe('JSAUX GAMING');
     expect(storeDisplayName('Filling Pieces® Official Webshop', 'fillingpieces.com')).toBe(
       'Filling Pieces',
@@ -90,13 +92,13 @@ describe('displayThemeName', () => {
     expect(displayThemeName({ rawName: 'GIFT GUIDE + MINI | NZ-Deploy-Nov-18' })).toBe(
       'Custom theme',
     );
-    expect(
-      displayThemeName({ rawName: 'cultiver-usa/2026-Master - Living & Easter Dining' }),
-    ).toBe('Custom theme');
+    expect(displayThemeName({ rawName: 'cultiver-usa/2026-Master - Living & Easter Dining' })).toBe(
+      'Custom theme',
+    );
     expect(displayThemeName({ rawName: 'thread/main | BOGO Wallets v10' })).toBe('Custom theme');
-    expect(
-      displayThemeName({ rawName: 'Eytys | Private Boot Sale Hero | Review 27 Nov' }),
-    ).toBe('Custom theme');
+    expect(displayThemeName({ rawName: 'Eytys | Private Boot Sale Hero | Review 27 Nov' })).toBe(
+      'Custom theme',
+    );
     expect(isInternalThemeName('BURGA_THEME/v2/expansion/ROW-CONTEXT')).toBe(true);
   });
 
@@ -104,15 +106,15 @@ describe('displayThemeName', () => {
     expect(displayThemeName({ officialName: 'Dawn', rawName: 'theme-palomawool/main-dawn' })).toBe(
       'Dawn',
     );
-    expect(displayThemeName({ officialName: 'Prestige', rawName: 'flamingo-estate-web/master' })).toBe(
-      'Prestige',
-    );
+    expect(
+      displayThemeName({ officialName: 'Prestige', rawName: 'flamingo-estate-web/master' }),
+    ).toBe('Prestige');
   });
 
   it('hides a custom-theme deploy label and keeps a real third-party name', () => {
-    expect(displayThemeName({ rawName: 'Jade Trau 2025 | OPTIMIZATION | Webinopoly', isCustom: true })).toBe(
-      'Custom theme',
-    );
+    expect(
+      displayThemeName({ rawName: 'Jade Trau 2025 | OPTIMIZATION | Webinopoly', isCustom: true }),
+    ).toBe('Custom theme');
     expect(displayThemeName({ rawName: 'Luxe', isCustom: false })).toBe('Luxe');
     expect(displayThemeName({ rawName: 'Palo Alto' })).toBe('Palo Alto');
     expect(displayThemeName({ rawName: 'Pipeline' })).toBe('Pipeline');

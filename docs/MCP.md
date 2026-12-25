@@ -6,11 +6,7 @@ Read-only [Model Context Protocol](https://modelcontextprotocol.io) server over 
 ## What it exposes
 
 - **Tools (`src/server/mcp/tools.ts`)**: every public `GET` endpoint in `endpointList` except
-  `index` (23 read-only tools: `getMeta`, `search`, `listStores`, `getStore`, `getInsights`, `listThemes`,
-  `getTheme`, `listThemeStores`, `listApps`, `listAppCategories`, `getApp`, `listAppStores`,
-  `listSections`, `listSectionsByApps`, `listSectionTypes`, `getSection`, `getScreenshot`,
-  `listTeardowns`, `getTeardown`, `getComparison`, `listComparisons`, `getAlternatives`,
-  `listAlternatives`).
+  `index` (28 read-only tools: `getMeta`, `search`, `listStores`, `getStore`, `getInsights`, `listIndustryStacks`, `getPageAnatomy`, `listThemes`, `getTheme`, `listThemeStores`, `listApps`, `listAppCategories`, `getAppCategory`, `getApp`, `getAppUsage`, `listAppStores`, `listSections`, `listSectionsByApps`, `listSectionTypes`, `getSectionType`, `getSection`, `getScreenshot`, `listTeardowns`, `getTeardown`, `getComparison`, `listComparisons`, `getAlternatives`, `listAlternatives`).
 - **Write endpoints excluded**: `POST /api/v1/removal-requests` (`createRemovalRequest`) and every
   `/api/v1/admin/*` route are never exposed.
 - **Tool annotations**: every tool sets `readOnlyHint: true`, `destructiveHint: false`,

@@ -154,14 +154,25 @@ describe('owners who asked to be left out', () => {
       [FIXED_NOW.toISOString()],
     );
     const fetcher = web(PAGES.dawn);
-    for (const input of ['gone-brand.com', 'www.gone-brand.com/x', 'shop.gone-brand.com'])
+    // graza.co is a second address of graza.com (data/curation/store-aliases.json).
+    await db.run(
+      "INSERT INTO store_tombstones (domain, reason, created_at) VALUES ('graza.com', 'x', ?)",
+      [FIXED_NOW.toISOString()],
+    );
+    for (const input of [
+      'gone-brand.com',
+      'www.gone-brand.com/x',
+      'shop.gone-brand.com',
+      'gone-brand.com.',
+      'graza.co',
+    ])
       for (const fresh of [false, true])
         expect((await checkStore(input, { fresh }, deps(fetcher))).kind, input).toBe('opted-out');
     expect(fetcher).not.toHaveBeenCalled();
 
     const redirecting = web(PAGES.dawn, {
       'short.com': () =>
-        new Response(null, { status: 301, headers: { Location: 'https://gone-brand.com/' } }),
+        new Response(null, { status: 301, headers: { Location: 'https://gone-brand.com./' } }),
     });
     const r = await checkStore('short.com', {}, deps(redirecting));
     expect(r).toEqual({ kind: 'opted-out', domain: 'short.com' });

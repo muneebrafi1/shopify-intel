@@ -10,6 +10,8 @@
  * D1 budget: getTheme (17) + listStores (about 10) + getMeta, well under 45.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
+import GuideLinks from '~/components/guides/GuideLinks.astro';
+import { describe, itemList } from '~/lib/seo';
 import { shareOgSrc } from '~/lib/share-og';
 import SectionHeader from '~/components/ui/SectionHeader.astro';
 import Button from '~/components/ui/Button.astro';
@@ -172,16 +174,17 @@ const site = Astro.site ?? Astro.url;
 const abs = (path: string) => new URL(path, site).href;
 const title = `${theme.name} theme: real stores, price and apps`;
 const who = pickedBy(theme.industries);
-const description = `${theme.name}${theme.vendor ? ` by ${theme.vendor}` : ''}, ${theme.price.is_free ? 'a free Shopify theme' : `a ${price} Shopify theme`}, on ${formatCount(usage.stores)} real stores.${who ? ` ${who}.` : ''} See their pages, the apps they add, what is built in and themes to compare.`;
+const description = describe(
+  `${theme.name}${theme.vendor ? ` by ${theme.vendor}` : ''}, ${theme.price.is_free ? 'a free Shopify theme' : `a ${price} Shopify theme`}, on ${formatCount(usage.stores)} real stores.`,
+  who && `${who}.`,
+  [
+    'See their pages, the apps they add and themes to compare.',
+    'See their pages and the apps they add.',
+    'See their pages and apps.',
+  ],
+);
+const crumbs = [{ label: 'Themes', href: '/themes' }, { label: theme.name }];
 const jsonLd = [
-  {
-    '@type': 'BreadcrumbList',
-    itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Home', item: abs('/') },
-      { '@type': 'ListItem', position: 2, name: 'Themes', item: abs('/themes') },
-      { '@type': 'ListItem', position: 3, name: theme.name, item: abs(theme.href) },
-    ],
-  },
   {
     '@type': 'SoftwareApplication',
     name: `${theme.name} theme for Shopify`,
@@ -206,17 +209,12 @@ const jsonLd = [
   },
   ...(curated.length > 0
     ? [
-        {
-          '@type': 'ItemList',
-          name: `Stores using the ${theme.name} theme`,
-          numberOfItems: storesTotal,
-          itemListElement: curated.slice(0, 20).map((c, i) => ({
-            '@type': 'ListItem',
-            position: i + 1,
-            name: c.store.display_name,
-            url: abs(c.store.href),
-          })),
-        },
+        itemList(
+          site,
+          `Stores using the ${theme.name} theme`,
+          curated.slice(0, 20).map((c) => ({ name: c.store.display_name, href: c.store.href })),
+          { total: storesTotal },
+        ),
       ]
     : []),
 ];
@@ -228,7 +226,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   {title}
   {description}
   canonical={meta.canonical ?? theme.href}
-  noindex={listPage > 1}
+  {crumbs}
   ogImage={shareOgSrc('theme', theme.slug)}
   ogImageAlt={`${theme.name} theme on real stores`}
   {jsonLd}
@@ -400,6 +398,15 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         </a>
       </p>
     </section>
+
+    <GuideLinks
+      title="Guides to choosing a theme"
+      slugs={[
+        'how-to-choose-a-shopify-theme',
+        'free-vs-paid-shopify-themes',
+        'most-used-shopify-themes',
+      ]}
+    />
   </div>
 </BaseLayout>
 

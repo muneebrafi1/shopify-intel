@@ -71,8 +71,8 @@ describe('compare', () => {
   });
 
   it('404s valid pairs that are not curated (no thin long-tail pages)', async () => {
-    // Different categories, and a same-category pair outside the top 3 (Loox is 4th).
-    for (const pair of ['judgeme-vs-klaviyo', 'loox-vs-judgeme', 'judgeme-vs-loox']) {
+    // Different categories, and a same-category pair outside the top 3 that nobody picked by hand.
+    for (const pair of ['judgeme-vs-klaviyo', 'loox-vs-junip', 'junip-vs-loox']) {
       await expect(api.getComparison({ pair })).rejects.toMatchObject({
         status: 404,
         details: [{ path: 'pair', message: 'not_curated' }],

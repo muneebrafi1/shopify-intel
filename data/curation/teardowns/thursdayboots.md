@@ -2,7 +2,7 @@
 slug: thursdayboots
 store: thursdayboots.com
 title: 'Thursday Boot Co. sells boots on a home page with no product grid'
-dek: 'Categories fill the page and prices wait until the next click. Here is how it does that, and the twelve apps around it.'
+dek: 'Categories fill the page and prices wait until the next click. Here is how it does that, and the eleven apps around it.'
 published_at: '2026-11-26'
 is_sample: false
 notes:
@@ -23,13 +23,13 @@ notes:
     device: desktop
     section_type: reviews
     title: 'The number first, then four short quotes'
-    body: 'The heading is the claim itself, 175,000+ five-star reviews, with the average on the right. We found no reviews app on the store, so this block is probably part of the theme.'
+    body: "The heading is the claim itself, 175,000+ five-star reviews, with the average on the right. We found no reviews app that we know in the page's code, so we can't say what fills this block."
   - n: 4
     page_type: home
     device: desktop
     section_type: logo-list
-    title: 'Press logos come last'
-    body: 'GQ, Vogue, WSJ and four others in one grey row, after the categories, the reviews and the story. They back up the page; they do not open it.'
+    title: 'Press logos come near the end'
+    body: 'GQ, Vogue, WSJ and four others in one grey row, after the categories, the reviews and the story. Only a last pair of buttons, men and women again, comes after them.'
   - n: 5
     page_type: product
     device: desktop
@@ -42,22 +42,22 @@ notes:
 
 1. **Send people to a category when you sell several kinds of thing.** Boots, jackets and bags have different buyers. A row of twelve mixed products would be wrong for most of them.
 2. **Keep the main categories visible.** A second row of plain links costs 48 pixels and saves everyone a click.
-3. **Show variants as product photos when colour is hard to judge.** A name like Old English tells you nothing, and a brown dot not much more.
+3. **Show variants as product photos when colour is hard to judge.** A name like Old English tells you little, and a brown dot not much more.
 
 ## The theme
 
-The store runs [Atlantic](/themes/atlantic) 13.4.0, a $300 theme by Pixel Union. It comes with five presets. Nothing on the home page needs more than its standard sections: a slideshow, category lists, image with text and a logo row.
+The store runs [Atlantic](/themes/atlantic) 13.4.0, a $300 theme by Pixel Union. It comes with five presets. The home page is built from familiar blocks: a banner, category lists, image with text and a logo row.
 
 ## What stands out in the apps
 
-- **Two returns apps.** [Redo](/apps/redo) and [Loop Returns](/apps/loop-returns) were both detected. [See how they compare](/compare/loop-returns-vs-redo).
-- **Two back-in-stock apps.** Their names are nearly the same, but they come from different makers. One may be left over from a switch.
+- **Two returns apps.** [Redo](/apps/redo) and [Loop Returns](/apps/loop-returns) were both found in the page's code. [See how they compare](/compare/loop-returns-vs-redo).
+- **Two from one maker.** HulkApps supplies a contact form builder and an app for product options. We can't tell whether that second one draws the small photos on the bag page.
 - **Zendesk, not Gorgias.** Most stores we check with a helpdesk run [Gorgias](/apps/helpdesk). This one uses [Zendesk](/apps/zendesk). [The two side by side](/compare/helpdesk-vs-zendesk).
-- **Selling abroad.** [Global-e](/apps/global-e-crossborder) was detected, and the footer lets you pick your country and currency.
+- **Selling abroad.** [Global-e](/apps/global-e-crossborder) was found, and the footer lets you pick your country and currency.
 
 It also measures a lot. We found nine tracking tags, among them Google Ads, Meta Pixel, Microsoft, Pinterest, Heap and Northbeam.
 
 ## What we could not see
 
 - Which of the two returns apps is in use.
-- Whether the reviews block is written by hand or filled from a source we do not recognise.
+- Where the reviews come from. The bag page lists 138 of them, page by page, without an app we recognise.

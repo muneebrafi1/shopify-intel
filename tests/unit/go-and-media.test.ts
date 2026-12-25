@@ -74,6 +74,10 @@ describe('/media/<key>', () => {
     expect((await media('placeholder/shot/1.svg')).status).toBe(404);
     expect(isServableKey('../secret')).toBe(false);
     expect(isServableKey('shots//a.webp')).toBe(false);
+    // The bucket's working files are private.
+    expect(isServableKey('crawl/rules.json')).toBe(false);
+    expect(isServableKey('page-cache/manifest.json')).toBe(false);
+    expect(isServableKey('og/v3/store/youngla.com.jpg')).toBe(true);
     expect(isServableKey('shots/youngla.com/home/desktop/2026-11-17.webp')).toBe(true);
   });
 });

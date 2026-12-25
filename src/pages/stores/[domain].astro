@@ -30,10 +30,10 @@ import { parsePlate } from '~/components/stores/plates';
 import { themeKind, themeName } from '~/components/stores/query';
 import { appPrice, joinList, keyApps } from '~/components/stores/words';
 import { api, orNotFound } from '~/server/api';
-import { SITE_NAME } from '~/config/site';
 import { formatDate, formatPrice, pluralize, storeDisplayName } from '~/lib/format';
 import { storeLogoSrc } from '~/lib/icons';
 import { refillSimilarStores, SIMILAR_TARGET } from '~/lib/related-rails';
+import { describe, fitting } from '~/lib/seo';
 import { shareOgSrc } from '~/lib/share-og';
 import { canonicalStoreDomain } from '~/lib/store-aliases';
 
@@ -175,55 +175,77 @@ const showCost = priced >= 3;
 // ---- SEO -----------------------------------------------------------------------------------
 const site = Astro.site ?? Astro.url;
 const pageUrl = new URL(basePath, site).href;
+const itsApps = total > 0 ? `, plus ${pluralize(total, 'app')}` : '';
+const itsTheme = kind === 'custom' ? 'custom' : theme;
 const seoTitle =
   kind !== 'none'
-    ? `What Shopify theme does ${title} use? ${kind === 'custom' ? 'A custom theme' : theme}${total > 0 ? `, plus ${pluralize(total, 'app')}` : ''}`
+    ? fitting(
+        60,
+        `What Shopify theme does ${title} use? ${kind === 'custom' ? 'A custom theme' : theme}${itsApps}`,
+        `${title} Shopify theme: ${itsTheme}${itsApps}`,
+        `${title} Shopify theme: ${itsTheme}`,
+        `${title}: Shopify theme and apps`,
+      )
     : total > 0
-      ? `Which Shopify apps does ${title} use? ${total === 1 ? 'The one' : `The ${total}`} we could detect`
+      ? fitting(
+          60,
+          `Which Shopify apps does ${title} use? The ${total === 1 ? 'one' : total} we found`,
+          `${title}: the ${pluralize(total, 'Shopify app')} we found`,
+        )
       : `${title}: its Shopify store, page by page`;
+/** The answer again, short enough to show whole: fewer apps named, then none. */
+const namedApps = (n: number) =>
+  joinList(key.slice(0, n).map((k) => `${k.app.short_name} ${k.job.use}`.trim()));
+const runsWhat = kind === 'none' ? '' : ` runs ${kind === 'custom' ? 'a custom theme' : runs}`;
+const inShort = (n: number) =>
+  total === 0
+    ? answer
+    : `${title}${runsWhat ? `${runsWhat} and` : ' runs'} ${pluralize(total, 'app')} we could detect${n > 0 ? `${n >= total ? ':' : ', including'} ${namedApps(n)}` : ''}.`;
+const seoDescription = describe(
+  fitting(
+    155,
+    ...[3, 2, 1].filter((n) => n <= key.length).map(inShort),
+    total === 0 ? answer : inShort(0),
+  ),
+  hasPlates && [
+    `See its ${joinList(detail.pages.slice(0, 3).map((p) => p.page_type.name.toLowerCase()))} pages with every section marked.`,
+    'See its pages with every section marked.',
+    'See its pages, section by section.',
+  ],
+  ['What the theme costs, and stores like it.', 'With prices and similar stores.'],
+);
 const crumbs = [
   { label: 'Stores', href: '/stores' },
   ...(category ? [{ label: category.name, href: category.href }] : []),
   { label: title },
 ];
-const jsonLd = [
-  {
-    '@type': 'BreadcrumbList',
-    itemListElement: crumbs.map((c, i) => ({
-      '@type': 'ListItem',
-      position: i + 1,
-      name: c.label,
-      item: 'href' in c && c.href ? new URL(c.href, site).href : pageUrl,
-    })),
+const jsonLd = {
+  '@type': 'WebPage',
+  name: seoTitle,
+  description: answer,
+  url: pageUrl,
+  dateModified: detail.detection.last_seen.slice(0, 10),
+  about: {
+    '@type': 'OnlineStore',
+    name: title,
+    url: store.url,
+    ...(store.country
+      ? { address: { '@type': 'PostalAddress', addressCountry: store.country } }
+      : {}),
   },
-  {
-    '@type': 'WebPage',
-    name: seoTitle,
-    description: answer,
-    url: pageUrl,
-    dateModified: detail.detection.last_seen.slice(0, 10),
-    about: {
-      '@type': 'OnlineStore',
-      name: title,
-      url: store.url,
-      ...(store.country
-        ? { address: { '@type': 'PostalAddress', addressCountry: store.country } }
-        : {}),
-      ...(store.currency ? { currenciesAccepted: store.currency } : {}),
-    },
-  },
-];
+};
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 ---
 
 <BaseLayout
   title={seoTitle}
-  description={`${answer}${hasPlates ? ' See its home, collection and product pages with every section marked.' : ''}`}
+  description={seoDescription}
   canonical={basePath}
   noindex={!hasPlates}
   ogImage={shareOgSrc('store', store.domain)}
-  ogImageAlt={`${title} on ${SITE_NAME}`}
+  ogImageAlt={`${title}: ${answer}`}
+  crumbs={crumbs}
   jsonLd={jsonLd}
   wide
 >

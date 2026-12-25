@@ -7,6 +7,7 @@
  * params.ts. Ranks are the API's usage ranks (equal usage shares a rank).
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
+import GuideLinks from '~/components/guides/GuideLinks.astro';
 import PageHeader from '~/components/ui/PageHeader.astro';
 import BrowseBar, { type FilterGroup } from '~/components/ui/BrowseBar.astro';
 import SectionHeader from '~/components/ui/SectionHeader.astro';
@@ -31,6 +32,8 @@ import { api } from '~/server/api';
 import { encodeCursor } from '~/server/api/v1/pagination';
 import type { ThemeListItem } from '~/server/api/v1/types';
 import { formatCount, formatDate } from '~/lib/format';
+import { itemList } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
 
 const PAGE_SIZE = 48;
 const state = readIndexState(Astro.url.searchParams);
@@ -169,40 +172,15 @@ const lead = facetFiltered
     : undefined
   : `${allTotal} themes, each shown on stores that run it. Of the ${formatCount(insights.sample.stores)} stores we picked by hand, ${split.identified} run one of them: ${split.free} a free one and ${split.paid} a paid one.`;
 const description = facetFiltered
-  ? `${formatCount(total)} ${headingFor('Shopify themes')}${names.length ? `, including ${names.join(', ')}` : ''}: price, who uses each one and how it looks on real stores, from our scan of ${formatCount(scanned)} stores.`
-  : `${allTotal} Shopify themes on the real stores that run them: price, how many of ${formatCount(scanned)} scanned stores use each, which industries pick it and what paid themes add over free ones.`;
+  ? `${formatCount(total)} ${headingFor('Shopify themes')}${names.length ? `, including ${names.join(', ')}` : ''}: price, who uses each one and how it looks on real stores.`
+  : `${allTotal} Shopify themes on real stores: price, how many of ${formatCount(scanned)} stores use each, which industries pick it and what paid themes add over free ones.`;
 
-const singleFilter = !state.q && (state.price ? 1 : 0) + (state.vendor ? 1 : 0) === 1;
-const canonical = singleFilter
-  ? indexHref({ price: state.price, vendor: state.vendor, sort: 'usage', view: 'grid', p: 1 })
-  : '/themes';
-const noindex = (filtered && !singleFilter) || state.p > 1;
-
-const offset = (state.p - 1) * PAGE_SIZE;
-const abs = (path: string) => new URL(path, Astro.site ?? Astro.url).href;
-const jsonLd = [
-  {
-    '@type': 'BreadcrumbList',
-    itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Home', item: abs('/') },
-      { '@type': 'ListItem', position: 2, name: 'Themes', item: abs('/themes') },
-      ...(singleFilter
-        ? [{ '@type': 'ListItem', position: 3, name: title, item: abs(canonical) }]
-        : []),
-    ],
-  },
-  {
-    '@type': 'ItemList',
-    name: title,
-    numberOfItems: total,
-    itemListElement: themes.map((t, i) => ({
-      '@type': 'ListItem',
-      position: offset + i + 1,
-      name: t.name,
-      url: abs(t.href),
-    })),
-  },
-];
+const jsonLd = itemList(
+  Astro.site ?? Astro.url,
+  title,
+  themes.map((t) => ({ name: t.name, href: t.href })),
+  { total, offset: (state.p - 1) * PAGE_SIZE },
+);
 
 const vendors = allFacets.vendors.map((v) => ({
   label: v.label,
@@ -217,7 +195,15 @@ const noun = total === 1 ? 'theme' : 'themes';
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 ---
 
-<BaseLayout {title} {description} {canonical} {noindex} {jsonLd} wide>
+<BaseLayout
+  {title}
+  {description}
+  canonical="/themes"
+  crumbs={[{ label: 'Themes' }]}
+  {jsonLd}
+  ogImage={shareOgSrc('page', 'themes')}
+  wide
+>
   <div class="container--wide ti">
     <PageHeader title={h1} description={lead}>
       <Fragment slot="actions">
@@ -262,7 +248,10 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       }}
     />
 
-    <section class="ti-results" aria-label="Themes">
+    <section class="ti-results" aria-labelledby="ti-results">
+      <h2 id="ti-results" class="visually-hidden">
+        {total === 1 ? 'One theme' : `${formatCount(total)} themes`}
+      </h2>
       {themes.length === 0 ? (
         <EmptyState
           title={
@@ -297,6 +286,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
               storesCount={t.usage.stores}
               note={pickedBy(t.industries) ?? seenIn(t.industries)}
               eager={i < 4}
+              priority={i === 0}
               shots={t.previews.map((p) => ({
                 src: p.image.src,
                 width: p.image.width,
@@ -339,6 +329,15 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         <VendorStrip vendors={vendors} />
       </section>
     )}
+
+    <GuideLinks
+      title="Guides to choosing a theme"
+      slugs={[
+        'how-to-choose-a-shopify-theme',
+        'free-vs-paid-shopify-themes',
+        'most-used-shopify-themes',
+      ]}
+    />
 
     <p class="ti-source">
       Store counts are from our scan of {formatCount(scanned)} Shopify stores on{' '}

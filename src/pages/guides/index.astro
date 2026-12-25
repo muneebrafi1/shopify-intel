@@ -16,7 +16,8 @@ import { sampleLine } from '~/components/guides/evidence';
 import { FRONT_BUY_BOX, FRONT_FREE, FRONT_HOME, storesInput } from '~/components/guides/inputs';
 import { jobName, join, pct, word } from '~/components/guides/text';
 import { categoryDisplayName, formatCount } from '~/lib/format';
-import { ogCaptureSrc } from '~/lib/media';
+import { itemList } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
 import { api } from '~/server/api';
 
 const [
@@ -65,19 +66,11 @@ const [mainTeardown, ...rest] = [...latest].sort(
   (a, b) => Number(a.cover?.is_placeholder ?? true) - Number(b.cover?.is_placeholder ?? true),
 );
 
-const site = Astro.site ?? Astro.url;
-const jsonLd = {
-  '@context': 'https://schema.org',
-  '@type': 'ItemList',
-  name: 'Shopify store guides',
-  numberOfItems: GUIDES.length,
-  itemListElement: GUIDES.map((g, i) => ({
-    '@type': 'ListItem',
-    position: i + 1,
-    name: g.seoTitle,
-    url: new URL(guideHref(g.slug), site).href,
-  })),
-};
+const jsonLd = itemList(
+  Astro.site ?? Astro.url,
+  'Shopify store guides',
+  GUIDES.map((g) => ({ name: g.seoTitle, href: guideHref(g.slug) })),
+);
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 ---
 
@@ -85,8 +78,9 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   title="Shopify guides, written from real stores"
   description={`Which Shopify themes and apps stores really use, how they lay out home and product pages, and how to choose for yours. Counted on ${formatCount(total)} real stores.`}
   canonical="/guides"
-  ogImage={ogCaptureSrc(free[0]?.preview)}
+  crumbs={[{ label: 'Guides' }]}
   jsonLd={jsonLd}
+  ogImage={shareOgSrc('page', 'guides')}
 >
   <div class="container guides-page">
     <PageHeader
@@ -95,7 +89,10 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       description={`What ${formatCount(total)} real stores run and how they build their pages, counted by us and written up so you can use it for your own store.`}
     />
 
-    <section class="front" aria-label="Guides">
+    <section class="front" aria-labelledby="front-title">
+      <h2 id="front-title" class="visually-hidden">
+        All guides, each with its main finding
+      </h2>
       {dawn && runnerUp && (
         <Story
           slug="most-used-shopify-themes"
@@ -131,6 +128,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
                   device="desktop"
                   alt={`${s.display_name} home page`}
                   ratio="4 / 5"
+                  eager
                 />
               ))}
             </div>

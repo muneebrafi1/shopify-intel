@@ -11,6 +11,8 @@ import Button from '~/components/ui/Button.astro';
 import TeardownCard from '~/components/domain/TeardownCard.astro';
 import { guideBySlug, guideHref } from '~/components/guides/registry';
 import { api } from '~/server/api';
+import { itemList } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
 import type { TeardownListItem } from '~/server/api/v1/types';
 
 /** What each teardown is good for. New ones land in "More stores" until they are filed here. */
@@ -59,27 +61,21 @@ const groups = [
   },
 ].filter((g) => g.items.length > 0);
 
-const site = Astro.site ?? Astro.url;
-const jsonLd = {
-  '@context': 'https://schema.org',
-  '@type': 'ItemList',
-  name: 'Shopify store teardowns',
-  numberOfItems: items.length,
-  itemListElement: items.map((t, i) => ({
-    '@type': 'ListItem',
-    position: i + 1,
-    name: t.title,
-    url: new URL(t.href, site).href,
-  })),
-};
+const jsonLd = itemList(
+  Astro.site ?? Astro.url,
+  'Shopify store teardowns',
+  items.map((t) => ({ name: t.title, href: t.href })),
+);
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 ---
 
 <BaseLayout
   title="Shopify store teardowns: real stores, taken apart"
   description="Real Shopify stores taken apart, one at a time: notes pinned to their pages, the theme and apps they run, and what you can use in your own store."
-  jsonLd={jsonLd}
   canonical="/teardowns"
+  crumbs={[{ label: 'Teardowns' }]}
+  jsonLd={jsonLd}
+  ogImage={shareOgSrc('page', 'teardowns')}
 >
   <div class="container tds">
     <PageHeader
@@ -90,6 +86,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 
     {lead ? (
       <div class="tds__lead">
+        <h2 class="visually-hidden">Start with this one</h2>
         <TeardownCard
           size="lg"
           slug={lead.slug}

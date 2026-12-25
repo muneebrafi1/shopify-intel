@@ -46,7 +46,10 @@ try {
     const og = ogKey(capture.r2_key);
     if (capture.device === 'desktop' && existsSync(objectPath(capture.r2_key))) {
       if (!existsSync(objectPath(og)))
-        writeFileSync(objectPath(og), await ogCrop(readFileSync(objectPath(capture.r2_key)), capture.width));
+        writeFileSync(
+          objectPath(og),
+          await ogCrop(readFileSync(objectPath(capture.r2_key)), capture.width),
+        );
       if (!(await local.media.head(og)))
         await local.media.put(og, readFileSync(objectPath(og)), {
           httpMetadata: { contentType: 'image/jpeg' },

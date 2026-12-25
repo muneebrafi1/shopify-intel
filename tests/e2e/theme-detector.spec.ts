@@ -38,10 +38,10 @@ test.describe('the page without a question', () => {
     await expect(page.locator('.seen tbody tr')).toHaveCount(10);
     await expect(page.locator('#by-hand li')).toHaveCount(4);
     expect(await page.locator('.faq__item').count()).toBeGreaterThanOrEqual(6);
-    const ld = (await page.locator('script[type="application/ld+json"]').allTextContents()).map(
-      (t) => JSON.parse(t) as { '@type': string },
-    );
-    expect(ld.map((x) => x['@type'])).toEqual(
+    const ld = JSON.parse(
+      (await page.locator('script[type="application/ld+json"]').textContent())!,
+    ) as { '@graph': { '@type': string }[] };
+    expect(ld['@graph'].map((x) => x['@type'])).toEqual(
       expect.arrayContaining(['WebApplication', 'FAQPage']),
     );
   });

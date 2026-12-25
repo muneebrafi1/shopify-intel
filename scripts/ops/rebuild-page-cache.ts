@@ -8,7 +8,7 @@
  *     --local-file <snapshot.sqlite> --out-dir /tmp/page-cache \
  *     [--origin https://vitrine-preview.iammuneebrafi.workers.dev] [--upload] [--skip-sections]
  *
- * R2 keys: page-cache/<data_version>/<method>/<key>.json plus page-cache/manifest.json.
+ * R2 keys: page-cache/v<schema>-<data_version>-<time>/<method>/<key>.json plus page-cache/manifest.json.
  */
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
@@ -27,11 +27,7 @@ import { createNotifier } from '../../src/server/notify.ts';
 import { loadDataInfo } from '../../src/server/api/v1/context.ts';
 import { APP_CATEGORY_SURFACES } from '../../src/lib/taxonomy.ts';
 import { boardSlugs } from '../../src/components/apps/jobs.ts';
-import {
-  buildCoreSitemap,
-  buildSectionsSitemap,
-  buildSitemapIndex,
-} from '../../src/server/repo/sitemap.ts';
+import { SITEMAP_NAMES, buildSitemap, buildSitemapIndex } from '../../src/server/repo/sitemap.ts';
 import { GUIDE_CALLS } from '../../src/components/guides/inputs.ts';
 import { STATIC_CALLS } from '../../src/components/static/live.ts';
 import galleryManifest from '../../data/curation/home-gallery.json' with { type: 'json' };
@@ -79,7 +75,8 @@ for (const suffix of ['-wal', '-shm']) {
 
 const db = openNodeDb(copy);
 const data = await loadDataInfo(db);
-const version = data.dataVersion;
+// New for every run: files left over from an earlier one are never read again.
+const version = `${data.dataVersion}-${Date.now().toString(36)}`;
 const api: ApiClient = createApiClient({
   db,
   env: {},
@@ -386,15 +383,13 @@ if (!skipSections) {
 }
 
 // ---- Sitemaps ------------------------------------------------------------------------
-const sitemaps = {
-  index: await buildSitemapIndex(db, origin),
-  core: await buildCoreSitemap(db, origin),
-  sections: await buildSectionsSitemap(db, origin),
-};
+const sitemaps: Record<string, string> = { index: await buildSitemapIndex(db, origin) };
+for (const name of SITEMAP_NAMES) sitemaps[name] = await buildSitemap(db, name, origin);
 for (const [name, xml] of Object.entries(sitemaps)) {
   const { abs } = objectPath('sitemaps', name);
   mkdirSync(join(abs, '..'), { recursive: true });
-  writeFileSync(abs, JSON.stringify({ xml }));
+  // The route swaps the origin when the site runs on another one (server/sitemap-response.ts).
+  writeFileSync(abs, JSON.stringify({ xml, origin: new URL(origin).origin }));
   counts['sitemaps'] = (counts['sitemaps'] ?? 0) + 1;
   written += 1;
 }
@@ -436,13 +431,13 @@ console.log(`r2-manifest ${manifestList.length} objects`);
 if (values.upload) {
   const env = {
     ...process.env,
-    CLOUDFLARE_ACCOUNT_ID: process.env.CLOUDFLARE_ACCOUNT_ID ?? '29e44e31c0040fcc3bf1d86a3ab0ccf0',
     WRANGLER_SEND_METRICS: 'false',
     AI_AGENT: '',
     CLAUDECODE: '',
     CI: '1',
   };
-  const cfg = process.env.WRANGLER_CONFIG ?? '/home/box/preview/wrangler.preview.jsonc';
+  // CLOUDFLARE_ACCOUNT_ID comes from the environment. The config names the preview resources.
+  const cfg = process.env.WRANGLER_CONFIG ?? 'wrangler.jsonc';
   const CHUNK = 80;
   const cwd = resolve(new URL('../../', import.meta.url).pathname);
   const sleep = (ms: number) => spawnSync('sleep', [String(ms / 1000)]);

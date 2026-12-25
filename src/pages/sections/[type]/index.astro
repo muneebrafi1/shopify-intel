@@ -5,6 +5,7 @@
  * captures have in common (counts only), and the sections people plan together with this one.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
+import GuideLinks from '~/components/guides/GuideLinks.astro';
 import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
 import PageHeader from '~/components/ui/PageHeader.astro';
 import LibraryBrowse from '~/components/sections/LibraryBrowse.astro';
@@ -28,9 +29,13 @@ import {
 } from '~/components/sections/library';
 import { formatDate } from '~/lib/format';
 import { MIN_TYPE_STORES } from '~/lib/section-leads';
+import { fitting, lowercaseHref } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
 import type { SectionType } from '~/lib/taxonomy';
 import { api, isApiError, orNotFound } from '~/server/api';
 
+const lowercase = lowercaseHref(Astro.url);
+if (lowercase) return Astro.redirect(lowercase, 301);
 const slug = Astro.params.type;
 if (!isSectionType(slug)) return Astro.rewrite('/404');
 const type: SectionType = slug;
@@ -105,19 +110,18 @@ const related = [...new Set<string>([...(guide?.related ?? []), ...near])]
 
 const intro = guide?.intro ?? info.description;
 const search = guide?.search ?? `Shopify ${lower} examples`;
-const title = `${search}: ${fmt(info.count)} from real stores`;
+const title = fitting(
+  60,
+  `${search}: ${fmt(info.count)} from real stores`,
+  `${search} from real stores`,
+  search,
+);
 const metaDescription = `See how ${fmt(info.stores)} real Shopify stores build ${words.one}, on desktop and phone, with the theme and app behind each one, and what to get right in yours.`;
 const canonical = `/sections/${type}`;
 const site = Astro.site ?? url;
 const abs = (path: string) => new URL(path, site).href;
+const crumbs = [{ label: 'Sections', href: '/sections' }, { label: info.name }];
 const jsonLd = [
-  {
-    '@type': 'BreadcrumbList',
-    itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Sections', item: abs('/sections') },
-      { '@type': 'ListItem', position: 2, name: info.name, item: abs(canonical) },
-    ],
-  },
   ...(narrowed
     ? []
     : [
@@ -152,9 +156,9 @@ const jsonLd = [
   title={page > 1 ? `${heading}, page ${page}` : title}
   description={metaDescription}
   canonical={canonical}
-  noindex={
-    !!cursor || filtered > 1 || !!filters.store || !!filters.sort || info.stores < MIN_TYPE_STORES
-  }
+  noindex={info.stores < MIN_TYPE_STORES}
+  crumbs={crumbs}
+  ogImage={shareOgSrc('section', type)}
   jsonLd={jsonLd}
   wide
 >
@@ -164,10 +168,7 @@ const jsonLd = [
       title={heading}
       description={`${intro} ${fmt(info.count)} ${info.count === 1 ? 'example' : 'examples'} from ${fmt(info.stores)} ${info.stores === 1 ? 'store' : 'stores'}.`}
     >
-      <Breadcrumbs
-        slot="top"
-        items={[{ label: 'Sections', href: '/sections' }, { label: info.name }]}
-      />
+      <Breadcrumbs slot="top" items={crumbs} />
       {guide && (
         <p slot="meta" class="tx__jump">
           <a class="link" href="#guide">
@@ -177,6 +178,7 @@ const jsonLd = [
       )}
     </PageHeader>
 
+    <h2 class="visually-hidden">Examples</h2>
     <LibraryBrowse
       groups={buildFilterGroups(data.facets, type, filters)}
       devices={deviceItems(type, filters)}
@@ -226,6 +228,15 @@ const jsonLd = [
         class="tx__block"
       />
     )}
+
+    <GuideLinks
+      title="Guides to laying out a page"
+      slugs={[
+        'shopify-homepage-examples',
+        'shopify-product-page-examples',
+        'how-to-choose-a-shopify-theme',
+      ]}
+    />
   </div>
 </BaseLayout>
 

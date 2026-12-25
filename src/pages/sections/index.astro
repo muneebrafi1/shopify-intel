@@ -6,6 +6,7 @@
  * store) go straight to the wall.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
+import GuideLinks from '~/components/guides/GuideLinks.astro';
 import PageHeader from '~/components/ui/PageHeader.astro';
 import LibraryBrowse from '~/components/sections/LibraryBrowse.astro';
 import SectionHeader from '~/components/ui/SectionHeader.astro';
@@ -24,6 +25,8 @@ import {
   resolveSearch,
 } from '~/components/sections/library';
 import { api, isApiError } from '~/server/api';
+import { itemList } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
 
 const url = Astro.url;
 const filters = readFilters(url);
@@ -91,26 +94,18 @@ const description = `Pick a part of the page, like the hero, the buy box or the 
 const metaDescription = `${fmt(counts.sections)} page sections from ${stores} real Shopify stores: heroes, buy boxes, reviews, headers, footers and more. Filter by device, page, theme and app.`;
 
 const site = Astro.site ?? url;
-const abs = (path: string) => new URL(path, site).href;
 const jsonLd =
   infos.length > 0
     ? {
         '@type': 'CollectionPage',
         name: 'Page sections from real stores',
         description: metaDescription,
-        url: abs('/sections'),
-        mainEntity: {
-          '@type': 'ItemList',
-          numberOfItems: infos.length,
-          itemListElement: shelves
-            .flatMap((s) => s.types)
-            .map((t, i) => ({
-              '@type': 'ListItem',
-              position: i + 1,
-              name: t.name,
-              url: abs(t.href),
-            })),
-        },
+        url: new URL('/sections', site).href,
+        mainEntity: itemList(
+          site,
+          'Kinds of page section',
+          shelves.flatMap((s) => s.types).map((t) => ({ name: t.name, href: t.href })),
+        ),
       }
     : undefined;
 ---
@@ -119,13 +114,15 @@ const jsonLd =
   title={page > 1 ? `Page sections, page ${page}` : 'Shopify section examples from real stores'}
   description={metaDescription}
   canonical="/sections"
-  noindex={!!cursor || filtered > 1 || !!q || !!filters.store || !!filters.sort}
+  crumbs={[{ label: 'Sections' }]}
+  ogImage={shareOgSrc('page', 'sections')}
   jsonLd={jsonLd}
   wide
 >
   <div class="container--wide sx">
     <PageHeader title="Page sections from real stores" description={description} />
 
+    {filtered > 0 && <h2 class="visually-hidden">Examples</h2>}
     <LibraryBrowse
       groups={groups}
       items={data.items}
@@ -172,6 +169,15 @@ const jsonLd =
         </Fragment>
       )}
     </LibraryBrowse>
+
+    <GuideLinks
+      title="Guides to laying out a page"
+      slugs={[
+        'shopify-homepage-examples',
+        'shopify-product-page-examples',
+        'how-to-choose-a-shopify-theme',
+      ]}
+    />
   </div>
 </BaseLayout>
 

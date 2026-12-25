@@ -77,8 +77,9 @@ interface Standing {
 
 /** What our records say about a host. Parents count: opting out brand.com covers shop.brand.com. */
 export async function standingOf(db: Db, host: string): Promise<Standing> {
-  const names = JSON.stringify(hostAndParents(host));
   const exact = canonicalStoreDomain(host) ?? bareHost(host);
+  // The store's main address counts as well: graza.co is kept out when graza.com asked for it.
+  const names = JSON.stringify([...new Set([...hostAndParents(host), ...hostAndParents(exact)])]);
   const row = await db.first<Standing>(
     `SELECT
        EXISTS (SELECT 1 FROM store_tombstones WHERE domain IN (SELECT value FROM json_each(?1)))

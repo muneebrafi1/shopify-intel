@@ -26,7 +26,8 @@ describe('usage ranks in the API', () => {
     const at = (slug: string) => data.items.find((t) => t.slug === slug)?.usage;
     // Find a tie group (themes detected on the same number of stores) and check it shares a rank.
     const byCount = new Map<number, typeof data.items>();
-    for (const t of data.items) byCount.set(t.usage.stores, [...(byCount.get(t.usage.stores) ?? []), t]);
+    for (const t of data.items)
+      byCount.set(t.usage.stores, [...(byCount.get(t.usage.stores) ?? []), t]);
     const [tieCount, tie] = [...byCount.entries()]
       .filter(([n, g]) => n > 0 && g.length >= 2)
       .sort((x, y) => y[1].length - x[1].length || y[0] - x[0])[0]!;

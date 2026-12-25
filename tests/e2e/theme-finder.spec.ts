@@ -39,7 +39,10 @@ test.describe('theme finder is healthy', () => {
         'href',
         /\/theme-finder$/,
       );
-      await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
+      // Only the plain page is indexed; every answer points back at it.
+      await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(
+        path.includes('?') ? 1 : 0,
+      );
       await expect(page.locator('h1')).not.toContainText('Shopify');
       // Counts, never scores.
       await expect(page.locator('main')).not.toContainText(/\d+\s?% match/i);

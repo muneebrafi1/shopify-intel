@@ -3,9 +3,13 @@
  * the same atomic batch, and returns a flash key for the redirect (see flash.ts).
  *
  * Changes that affect public counts (store status/curation, opt-outs, theme/app visibility)
- * rebuild the derived tables afterwards (src/server/repo/maintenance.ts).
+ * rebuild the derived tables afterwards (src/server/repo/maintenance.ts), and every change to
+ * public data drops the precomputed pages (src/server/page-cache.ts).
  */
+import shareCards from '../../../data/curation/share-cards.json' with { type: 'json' };
+import { ogKey, topThumbKey } from '../../lib/media.ts';
 import type { Db, Statement } from '../db/types.ts';
+import { dropPageCache, MANIFEST_KEY } from '../page-cache.ts';
 import { captureBlockStatement, isCaptureBlocked } from '../repo/capture.ts';
 import { rebuildDerived } from '../repo/maintenance.ts';
 import { normalizeDomain } from '../lib/slug.ts';
@@ -121,6 +125,7 @@ export async function updateStore(ctx: ActionContext, domain: string, input: Sto
       now,
     ),
   ]);
+  await pagesChanged(ctx);
   if ('status' in changes || 'is_curated' in changes) {
     if (!(await rebuild(db))) return ok('saved_rebuild_failed');
   }
@@ -245,7 +250,7 @@ async function loadRemoval(db: Db, id: number) {
   return { req, domain, store };
 }
 
-/** Every R2 object stored for a store (captured screenshots and pre-cut section crops). */
+/** A store's captured screenshots and pre-cut section crops in R2. */
 async function mediaKeysFor(db: Db, storeId: number): Promise<string[]> {
   const rows = await db.all<{ k: string }>(
     `SELECT r2_key AS k FROM screenshots WHERE store_id = ? AND r2_key IS NOT NULL
@@ -254,6 +259,25 @@ async function mediaKeysFor(db: Db, storeId: number): Promise<string[]> {
     [storeId, storeId],
   );
   return rows.map((r) => r.k).filter((k) => typeof k === 'string' && k.length > 0);
+}
+
+/** The same with the copies made beside each capture (thumbnail, share picture, share card) and
+ * the list that keeps precomputed pages in use, so a failure to drop it shows and is retried. */
+const withCopies = (keys: readonly string[], domain: string): string[] => [
+  ...new Set([
+    ...keys.flatMap((k) => [k, topThumbKey(k), ogKey(k)]),
+    `${shareCards.bucket.prefix}/store/${domain}.jpg`,
+    MANIFEST_KEY,
+  ]),
+];
+
+/** Public pages read precomputed answers first; after a change they must not. Never fails. */
+async function pagesChanged(ctx: ActionContext): Promise<void> {
+  try {
+    await dropPageCache(ctx.media);
+  } catch (err) {
+    console.error('admin: page cache not dropped', err);
+  }
 }
 
 /**
@@ -285,7 +309,8 @@ async function deleteStoreMedia(
       return fail('media_unavailable');
     }
     try {
-      for (let i = 0; i < keys.length; i += 1000) await ctx.media.delete(keys.slice(i, i + 1000));
+      const all = withCopies(keys, domain);
+      for (let i = 0; i < all.length; i += 1000) await ctx.media.delete(all.slice(i, i + 1000));
     } catch (err) {
       console.error('admin: R2 delete failed', err);
       await db.batch([
@@ -434,8 +459,8 @@ export async function approveRemoval(
     ),
   );
   await db.batch(statements);
-
   if (req.scope === 'details') return ok('removal_details_done');
+  await pagesChanged(ctx);
   // Hidden everywhere first (above); then the media, then the derived counts and search index.
   const media = await deleteStoreMedia(ctx, req, store?.id ?? null, domain);
   const rebuilt = await rebuild(db);
@@ -541,6 +566,7 @@ export async function updateLink(
       now,
     ),
   ]);
+  await pagesChanged(ctx);
   return ok('saved');
 }
 
@@ -599,6 +625,7 @@ export async function createLink(
       now,
     ),
   ]);
+  await pagesChanged(ctx);
   return { ...ok('link_created'), id: res?.lastRowId ?? undefined };
 }
 
@@ -644,6 +671,7 @@ export async function updateProgramStatus(
       now,
     ),
   ]);
+  await pagesChanged(ctx);
   return ok('saved');
 }
 
@@ -686,6 +714,7 @@ export async function setTeardownPublished(
       now,
     ),
   ]);
+  await pagesChanged(ctx);
   return ok(publish ? 'published' : 'unpublished');
 }
 
@@ -737,6 +766,7 @@ export async function updateTheme(
       now,
     ),
   ]);
+  await pagesChanged(ctx);
   if ('status' in changes || 'name' in changes) {
     if (!(await rebuild(db))) return ok('saved_rebuild_failed');
   }
@@ -794,6 +824,7 @@ export async function updateApp(
       now,
     ),
   ]);
+  await pagesChanged(ctx);
   if ('status' in changes || 'name' in changes || 'category_id' in changes) {
     if (!(await rebuild(db))) return ok('saved_rebuild_failed');
   }

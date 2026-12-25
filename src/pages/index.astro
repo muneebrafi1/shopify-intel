@@ -37,9 +37,9 @@ import { GUIDES } from '~/components/guides/registry';
 import phoneTiles from '../../data/curation/home-gallery.json';
 import { api } from '~/server/api';
 import type { StoreListItem } from '~/server/api/v1/types';
-import { SITE_NAME, SITE_TAGLINE } from '~/config/site';
 import { formatCount, pluralize } from '~/lib/format';
 import { captureDevice, thumbCropHeight, thumbUrl, topThumbKey } from '~/lib/media';
+import { organization, website } from '~/lib/seo';
 import { shareOgSrc } from '~/lib/share-og';
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
@@ -234,36 +234,15 @@ const teardown =
 
 const guides = HOME_GUIDES.flatMap((slug) => GUIDES.find((g) => g.slug === slug) ?? []);
 
-const siteUrl = new URL('/', Astro.site ?? Astro.url).href.replace(/\/$/, '');
+const site = Astro.site ?? Astro.url;
 const description = `Check which theme and apps any Shopify store uses, and see what ${formatCount(curated)} real stores run in your industry: themes, reviews, email, loyalty and more, page by page.`;
-const jsonLd = [
-  {
-    '@type': 'WebSite',
-    name: SITE_NAME,
-    url: `${siteUrl}/`,
-    description,
-    inLanguage: 'en',
-    potentialAction: {
-      '@type': 'SearchAction',
-      target: { '@type': 'EntryPoint', urlTemplate: `${siteUrl}/search?q={search_term_string}` },
-      'query-input': 'required name=search_term_string',
-    },
-  },
-  {
-    '@type': 'Organization',
-    name: SITE_NAME,
-    url: `${siteUrl}/`,
-    logo: `${siteUrl}/favicon.svg`,
-    description: SITE_TAGLINE,
-  },
-];
+const jsonLd = [organization(site), website(site, description)];
 ---
 
 <BaseLayout
   title="See the theme and apps behind any Shopify store"
   description={description}
-  ogImage={shareOgSrc('home')}
-  ogImageAlt="Themes and apps, on the stores that run them."
+  ogImage={shareOgSrc('page', 'home')}
   jsonLd={jsonLd}
   canonical="/"
 >

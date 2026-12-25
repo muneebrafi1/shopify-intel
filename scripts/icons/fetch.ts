@@ -111,7 +111,9 @@ async function toWebp(buf: Buffer): Promise<{ data: Buffer; w: number; h: number
     // Quality-check the trimmed source, not the padded square — a wide wordmark in a
     // 128×128 tile is mostly transparency and would fail an opaque-pixel ratio.
     const probe = await sharp(src).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-    let lum = 0, n = 0, lum2 = 0;
+    let lum = 0,
+      n = 0,
+      lum2 = 0;
     const totalPx = probe.data.length / 4;
     for (let i = 0; i < probe.data.length; i += 4) {
       if (probe.data[i + 3]! > 40) {
@@ -135,10 +137,7 @@ async function toWebp(buf: Buffer): Promise<{ data: Buffer; w: number; h: number
     const nh = Math.max(1, Math.round((th / long) * side));
     const fitted = sharp(src).resize(nw, nh, { fit: 'inside' }).ensureAlpha();
     // Light marks on transparency vanish on our white tile; sit them on ink instead.
-    const pipeline =
-      n && lum / n > 210
-        ? fitted.flatten({ background: '#191816' })
-        : fitted;
+    const pipeline = n && lum / n > 210 ? fitted.flatten({ background: '#191816' }) : fitted;
     const data = await pipeline.webp({ quality: 88 }).toBuffer();
     const outMeta = await sharp(data).metadata();
     return { data, w: outMeta.width ?? nw, h: outMeta.height ?? nh };
@@ -297,8 +296,10 @@ function logoCandidates(html: string, base: string): Array<{ url: string; score:
     const prop = (attr(tag, 'property') ?? attr(tag, 'name') ?? '').toLowerCase();
     const content = attr(tag, 'content');
     if (!content) continue;
-    if (prop === 'og:logo' || prop === 'twitter:image' && /logo/i.test(content)) add(content, 1600);
-    if ((prop === 'og:image' || prop === 'og:image:url') && /logo/i.test(content)) add(content, 1500);
+    if (prop === 'og:logo' || (prop === 'twitter:image' && /logo/i.test(content)))
+      add(content, 1600);
+    if ((prop === 'og:image' || prop === 'og:image:url') && /logo/i.test(content))
+      add(content, 1500);
   }
 
   // Header markup can sit well past <head> (theme CSS/JSON), so scan the whole slice.
@@ -348,7 +349,6 @@ function logoCandidates(html: string, base: string): Array<{ url: string; score:
     .sort((a, b) => b.score - a.score)
     .filter((x) => (seen.has(x.url) ? false : (seen.add(x.url), true)));
 }
-
 
 /** Inline SVGs in a header logo (no <img src>, so logoCandidates misses them). */
 function extractInlineLogoSvgs(html: string): string[] {
@@ -431,24 +431,35 @@ async function storeLogo(domain: string, url: string | null): Promise<string | n
     try {
       const r = await get(c, 'image/*');
       const type = r.headers.get('content-type') ?? '';
-      if (!r.ok || !(type.startsWith('image/') || type.includes('octet-stream') || /\.ico(\?|$)/i.test(c)))
+      if (
+        !r.ok ||
+        !(type.startsWith('image/') || type.includes('octet-stream') || /\.ico(\?|$)/i.test(c))
+      )
         continue;
       let body: Buffer = Buffer.from(await r.arrayBuffer());
       if (/\.ico(\?|$)/i.test(c) || type.includes('icon')) {
         body = icoToPng(body) ?? body;
       }
       // Skip obvious og-style wide photos used as a fallback when the URL isn't a logo.
-      const meta = await sharp(body).metadata().catch(() => null);
+      const meta = await sharp(body)
+        .metadata()
+        .catch(() => null);
       if (meta?.width && meta.height) {
         const ratio = meta.width / meta.height;
         const looksLikePhoto = ratio > 1.6 || ratio < 0.5;
         const namedLogo = /logo|icon|brand|wordmark|logomark/i.test(c);
-        const isSvg = /\.svg(\?|$)/i.test(c) || (meta.format === "svg");
-        if (looksLikePhoto && !namedLogo && !isSvg && (meta.width > 400 || meta.height > 400)) continue;
+        const isSvg = /\.svg(\?|$)/i.test(c) || meta.format === 'svg';
+        if (looksLikePhoto && !namedLogo && !isSvg && (meta.width > 400 || meta.height > 400))
+          continue;
       }
       const out = await toWebp(body);
       if (!out) continue;
-      manifest.stores[domain] = { from: c, key: save('stores', domain, out.data), w: out.w, h: out.h };
+      manifest.stores[domain] = {
+        from: c,
+        key: save('stores', domain, out.data),
+        w: out.w,
+        h: out.h,
+      };
       return c;
     } catch {
       /* next */
@@ -481,7 +492,8 @@ async function doStores() {
   await pool(todo, Number(values.concurrency), async (r) => {
     const prev = manifest.stores[r.domain];
     const got = await storeLogo(r.domain, r.url).catch(() => null);
-    if (!got && !prev && !manifest.missing.stores.includes(r.domain)) manifest.missing.stores.push(r.domain);
+    if (!got && !prev && !manifest.missing.stores.includes(r.domain))
+      manifest.missing.stores.push(r.domain);
     if (got) manifest.missing.stores = manifest.missing.stores.filter((d) => d !== r.domain);
     if (++n % 25 === 0) console.log(`  ${n}/${todo.length}`);
   });

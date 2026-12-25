@@ -28,6 +28,14 @@ describe('HTTP router', () => {
     });
     expect(again.status).toBe(304);
     expect(await again.text()).toBe('');
+
+    // Once the store is gone, an old tag must not say "not modified".
+    await db.run("UPDATE stores SET status = 'opted_out' WHERE domain = 'youngla.com'");
+    const gone = await get(http, '/api/v1/stores/youngla.com', {
+      headers: { 'If-None-Match': etag ?? '' },
+    });
+    expect(gone.status).toBe(404);
+    await db.run("UPDATE stores SET status = 'active' WHERE domain = 'youngla.com'");
   });
 
   it('coerces query strings to typed input', async () => {
