@@ -151,8 +151,8 @@ export const isSectionType = (v: string): v is SectionType =>
   SECTION_TYPES.some((s) => s.slug === v);
 
 /** Section types an app category usually renders (taxonomy). */
-export const categorySurfaces = (categoryName: string | null): SectionTypeRef[] =>
-  (categoryName ? (APP_CATEGORY_SURFACES[categoryName] ?? []) : []).map(sectionTypeRef);
+export const categorySurfaces = (categorySlug: string | null): SectionTypeRef[] =>
+  (categorySlug ? (APP_CATEGORY_SURFACES[categorySlug] ?? []) : []).map(sectionTypeRef);
 
 // ---------------------------------------------------------------------------------------------
 // Numbers with provenance

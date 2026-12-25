@@ -4,11 +4,11 @@
  * and the copy says so.
  */
 import type { ThemeDetail, ThemeIndustry, ThemeListItem } from '~/server/api/v1/types';
-import { brandName, industryStores } from '~/components/home/copy';
+import { industryStores } from '~/components/home/copy';
 import { joinList } from '~/components/stores/words';
 import { formatCount } from '~/lib/format';
 
-export { brandName, industryStores, percent } from '~/components/home/copy';
+export { industryStores, percent } from '~/components/home/copy';
 export { jobWords, joinList } from '~/components/stores/words';
 
 /** From this many stores on we call it a pattern. */
@@ -122,7 +122,7 @@ export function themeAnswer(detail: ThemeDetail, covered: number): string {
   const names = detail.top_apps
     .filter((a) => a.stores >= PATTERN)
     .slice(0, 3)
-    .map((a) => brandName(a.app.short_name));
+    .map((a) => a.app.short_name);
   if (names.length > 1 && apps.median >= 1)
     out.push(
       `A typical store on it adds ${Math.round(apps.median)} apps, most often ${joinList(names)}.`,

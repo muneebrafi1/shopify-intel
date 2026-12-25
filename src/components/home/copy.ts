@@ -3,8 +3,6 @@ import type { AppListItem, InsightApp, InsightJob, Insights } from '~/server/api
 import { formatCount, formatPrice } from '~/lib/format';
 
 interface Job {
-  /** Row label. */
-  name: string;
   /** Label on a swing tag. */
   tag: string;
   /** "56% of beauty stores run …" */
@@ -12,54 +10,47 @@ interface Job {
 }
 
 const JOBS: Record<string, Job> = {
-  'email-and-sms': { name: 'Email and SMS', tag: 'Email', run: 'an email or SMS app' },
-  reviews: { name: 'Reviews', tag: 'Reviews', run: 'a reviews app' },
-  'loyalty-and-rewards': { name: 'Loyalty', tag: 'Loyalty', run: 'a loyalty app' },
-  'upsell-and-bundles': { name: 'Upsells', tag: 'Upsells', run: 'an upsell or bundle app' },
-  'chat-and-support': { name: 'Customer support', tag: 'Support', run: 'a chat or support app' },
-  subscriptions: { name: 'Subscriptions', tag: 'Subscriptions', run: 'a subscription app' },
-  'shipping-and-returns': { name: 'Returns', tag: 'Returns', run: 'a shipping or returns app' },
+  'email-and-sms': { tag: 'Email', run: 'an email or SMS app' },
+  reviews: { tag: 'Reviews', run: 'a reviews app' },
+  'loyalty-and-rewards': { tag: 'Loyalty', run: 'a loyalty app' },
+  'upsell-and-bundles': { tag: 'Upsells', run: 'an upsell or bundle app' },
+  'chat-and-support': { tag: 'Support', run: 'a chat or support app' },
+  subscriptions: { tag: 'Subscriptions', run: 'a subscription app' },
+  'shipping-and-returns': { tag: 'Returns', run: 'a shipping or returns app' },
   'wishlist-and-back-in-stock': {
-    name: 'Wishlists and restock alerts',
     tag: 'Wishlist',
     run: 'a wishlist or restock app',
   },
   'currency-and-translation': {
-    name: 'Currency and translation',
     tag: 'Currency',
     run: 'a currency or translation app',
   },
-  'video-and-ugc': { name: 'Video and customer photos', tag: 'Video', run: 'a video or photo app' },
-  'search-and-merchandising': { name: 'Search', tag: 'Search', run: 'a search app' },
+  'video-and-ugc': { tag: 'Video', run: 'a video or photo app' },
+  'search-and-merchandising': { tag: 'Search', run: 'a search app' },
   'affiliate-and-referral': {
-    name: 'Affiliates and referrals',
     tag: 'Affiliates',
     run: 'an affiliate or referral app',
   },
   'page-builders-and-sections': {
-    name: 'Page building',
     tag: 'Page builder',
     run: 'a page builder',
   },
   'product-options-and-sizing': {
-    name: 'Options and size charts',
     tag: 'Options',
     run: 'a product options app',
   },
   'payments-and-bnpl': {
-    name: 'Pay later',
     tag: 'Pay later',
     run: 'a pay-later app',
   },
   'testing-and-personalization': {
-    name: 'A/B testing',
     tag: 'Testing',
-    run: 'a testing or personalisation app',
+    run: 'a testing or personalization app',
   },
-  'ads-and-channels': { name: 'Ads and channels', tag: 'Ads', run: 'an ads or sales channel app' },
-  'cart-and-checkout': { name: 'Cart and checkout', tag: 'Cart', run: 'a cart app' },
-  'popups-and-social-proof': { name: 'Popups', tag: 'Popups', run: 'a popup app' },
-  'store-design': { name: 'Store design', tag: 'Design', run: 'a store design app' },
+  'ads-and-channels': { tag: 'Ads', run: 'an ads or sales channel app' },
+  'cart-and-checkout': { tag: 'Cart', run: 'a cart app' },
+  'popups-and-social-proof': { tag: 'Popups', run: 'a popup app' },
+  'store-design': { tag: 'Design', run: 'a store design app' },
 };
 
 /** Jobs that say little about how a store sells: left out of tags and "unusual" picks. */
@@ -76,15 +67,6 @@ export const MAIN_JOBS = [
 ];
 
 const jobSlug = (c: { slug: string } | null) => c?.slug ?? '';
-export const jobName = (slug: string, fallback = '') => JOBS[slug]?.name ?? fallback;
-
-/** App names carry their listing's description ("Stamped Product Reviews & UGC"): keep the brand. */
-const DESCRIPTOR =
-  /\s+(?:(?:Product|Web|Website|AI|Shoppable|Collection|Landing|Free)\s+)*(?:Reviews?|Ratings?|Loyalty|Wishlist|Subscriptions?|Returns|GDPR|Accessibility|Affiliates?|Creator|SMS|Upsell|Post Purchase|On.Site|pay.over|Helpdesk|Worry.Free|Page Builder|Landing Page|Video|Sort|Size Chart)\b.*$|,\s.*$|\s*℠.*$|\s+& Preorder.*$/i;
-export const brandName = (name: string) => {
-  const short = name.replace(DESCRIPTOR, '').trim();
-  return short.length > 1 ? short : name;
-};
 
 /** Tags for a capture: one app per job, the jobs a store owner recognises first. */
 const TAG_ORDER = [
@@ -118,7 +100,7 @@ export function appTags(apps: readonly TaggableApp[], max: number): AppTag[] {
       ? [
           {
             label: JOBS[slug]!.tag,
-            name: brandName(app.short_name),
+            name: app.short_name,
             full: app.name,
             href: app.href,
           },
@@ -169,7 +151,7 @@ export function standoutApps(
 ): (InsightApp & { job: string; times: number })[] {
   return d.jobs
     .filter((j) => !QUIET.has(j.category.slug))
-    .flatMap((j) => j.apps.map((a) => ({ ...a, job: jobName(j.category.slug, j.category.name) })))
+    .flatMap((j) => j.apps.map((a) => ({ ...a, job: j.category.name })))
     .filter((a) => a.stores >= 4 && a.share >= 1.8 * a.overall_share)
     .sort((a, b) => points(b) - points(a) || b.stores - a.stores)
     .slice(0, max)
@@ -183,7 +165,7 @@ const month = (cents: number) => `${formatPrice(cents)} a month`;
 
 /** The clearest difference between two apps: the price if it differs, else what merchants use. */
 export function appDifference(a: AppListItem, b: AppListItem, scanned: number): string {
-  const [x, y] = [brandName(a.short_name), brandName(b.short_name)];
+  const [x, y] = [a.short_name, b.short_name];
   const [fa, fb] = [from(a), from(b)];
   const used = `We found ${x} on ${formatCount(a.usage.stores)} of ${formatCount(scanned)} stores and ${y} on ${formatCount(b.usage.stores)}.`;
   if (fa && fb) {
@@ -191,7 +173,7 @@ export function appDifference(a: AppListItem, b: AppListItem, scanned: number): 
       return `Both have a free plan and start at ${month(fa)}. ${x} has ${formatCount(a.reviews)} App Store reviews, ${y} has ${formatCount(b.reviews)}.`;
     if (freePlan(a) !== freePlan(b)) {
       const [free, paid] = freePlan(a) ? [a, b] : [b, a];
-      const name = (i: AppListItem) => brandName(i.short_name);
+      const name = (i: AppListItem) => i.short_name;
       return `${name(free)} has a free plan and paid plans from ${month(from(free)!)}. ${name(paid)} starts at ${month(from(paid)!)}.`;
     }
     if (Math.max(fa, fb) >= 1.5 * Math.min(fa, fb))

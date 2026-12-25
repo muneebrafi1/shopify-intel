@@ -27,7 +27,6 @@ import { shareOgSrc } from '~/lib/share-og';
 import { jobQuestion } from '~/components/compare/jobs';
 import { appPair, pairNames, themePair } from '~/components/compare/pair-line';
 import { quickFacts } from '~/components/compare/quick-facts';
-import { sayName } from '~/components/compare/words';
 
 const params = Astro.url.searchParams;
 
@@ -69,7 +68,7 @@ const every: Array<Picked & { names: string[] }> = [
   ...apps.map((item) => ({
     kind: 'app' as const,
     item,
-    names: [norm(item.short_name), norm(sayName(item.short_name)), norm(item.name)],
+    names: [norm(item.short_name), norm(item.short_name), norm(item.name)],
   })),
 ];
 /** A slug, a name, or the start of one: "judge" means Judge.me. Both lists are most used first. */
@@ -121,7 +120,7 @@ if (params.has('a') || params.has('b')) {
   // A pair without a page is "not found"; a malformed pick is a bad request.
   Astro.response.status = unpaired ? 404 : 400;
 }
-const shortName = (p: Picked) => (p.kind === 'app' ? sayName(p.item.short_name) : p.item.name);
+const shortName = (p: Picked) => (p.kind === 'app' ? p.item.short_name : p.item.name);
 const quick =
   unpaired && unpaired.a.kind === unpaired.b.kind
     ? {
@@ -183,7 +182,7 @@ for (const link of links.filter((c) => c.kind === 'app')) {
     const app = appBy.get(s);
     if (app && app.usage.stores > g.weight) {
       g.weight = app.usage.stores;
-      g.lead = `${sayName(app.short_name)} is the most used, on ${formatCount(app.usage.stores)} of ${formatCount(scanned)} stores.`;
+      g.lead = `${app.short_name} is the most used, on ${formatCount(app.usage.stores)} of ${formatCount(scanned)} stores.`;
     }
   }
   g.entries.push(entry(link));

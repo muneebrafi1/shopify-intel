@@ -80,13 +80,12 @@ describe('XML sitemaps', () => {
 
   it('leaves out stores without pages to show, and removed stores', () =>
     withDb(async (db) => {
-      const bare = await db.first<{ domain: string }>(
-        `SELECT domain FROM stores WHERE status = 'active'
-           AND NOT EXISTS (SELECT 1 FROM screenshots sh WHERE sh.store_id = stores.id AND sh.is_current = 1)
-         LIMIT 1`,
+      const bare = 'skims.com';
+      await db.run(
+        'UPDATE screenshots SET is_current = 0 WHERE store_id = (SELECT id FROM stores WHERE domain = ?)',
+        [bare],
       );
-      expect(bare).not.toBeNull();
-      expect(await read(db, 'stores')).not.toContain(`/stores/${bare!.domain}`);
+      expect(await read(db, 'stores')).not.toContain(`/stores/${bare}`);
       await db.run("UPDATE stores SET status = 'opted_out' WHERE domain = 'youngla.com'");
       expect(await read(db, 'stores')).not.toContain('/stores/youngla.com');
       expect(await read(db, 'core')).not.toContain('/teardowns/youngla');

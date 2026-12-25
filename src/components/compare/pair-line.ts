@@ -13,7 +13,7 @@ import {
   type Reason,
   type ReasonKey,
 } from './verdict';
-import { joinAnd, sayName } from './words';
+import { joinAnd } from './words';
 
 export interface PairCopy {
   question: string;
@@ -133,5 +133,5 @@ export function themePair(a: ThemeListItem, b: ThemeListItem): PairCopy {
 /** Short names of a pair, from the link's title ("Judge.me vs Yotpo Reviews"). */
 export const pairNames = (link: ComparisonLink): [string, string] => {
   const [a = link.a.name, b = link.b.name] = link.title.split(' vs ');
-  return [sayName(a), sayName(b)];
+  return [a, b];
 };

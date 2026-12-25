@@ -62,3 +62,23 @@ export function shortAppName(name: string): string {
   const short = name.split(/\s*[:|]\s+|\s+[-\u2011\u2013\u2014»\u2726\u2727]\s+/u)[0]?.trim();
   return short && short.length >= 2 ? short : name.trim();
 }
+
+/**
+ * Listing names carry sales text. This keeps the part people say: "Hulk Product Options, Variants"
+ * → "Hulk Product Options", "Polar:AI Platform for commerce" → "Polar". A "Klaviyo: Product
+ * Reviews" keeps both halves, because the first alone is another app.
+ */
+export function plainAppName(shortName: string): string {
+  const name = shortName
+    .replace(/[℠®™]/g, '')
+    .replace(/[\u2010\u2011]/g, '-')
+    .replace(/^([\w ]{4,}):(?=\S).*$/, '$1')
+    .replace(/:\s+/, ' ')
+    .replace(/\s*,.*$/, '')
+    .replace(/\s+(?:on-site|pay-over-time) messaging$/i, '')
+    .replace(/\s+script install$/i, '')
+    .replace(/\s*\++$/, '')
+    .replace(/^PC - /, 'PC ')
+    .trim();
+  return name || shortName;
+}

@@ -1,4 +1,5 @@
 /** App queries: catalogue list, categories, detail, stores running an app. */
+import { JOB_NAMES } from '../../lib/jobs.ts';
 import { APP_CATEGORY_SURFACES } from '../../lib/taxonomy.ts';
 import { SOURCE_IDS, type Ctx } from '../api/v1/context.ts';
 import { notFound } from '../api/v1/errors.ts';
@@ -258,7 +259,7 @@ export async function listAppCategories(ctx: Ctx): Promise<AppCategory[]> {
       app_count: c.app_count,
       store_count: stores,
       share: ratio(stores, denominator?.n ?? 0),
-      surfaces: categorySurfaces(c.name),
+      surfaces: categorySurfaces(c.slug),
       top_apps: top.filter((t) => t.category_id === c.id).map((t) => appRef(t)),
       source: ctx.data.scanSourceId,
       as_of: ctx.data.dataAsOf,
@@ -716,7 +717,7 @@ export async function appDetails(
     return [
       {
         app: facts,
-        surfaces: categorySurfaces(row.app_cat_name),
+        surfaces: categorySurfaces(row.app_cat_slug),
         seen_on: {
           stores: (curatedOf.get(row.id) ?? []).map((c) => ({
             store: storeRef(c),
@@ -746,8 +747,8 @@ export async function appDetails(
   });
 }
 
-/** Category names that render a section type (for section type info). */
+/** Names of the jobs whose apps draw a section type. */
 export const categoriesForSection = (type: string): string[] =>
   Object.entries(APP_CATEGORY_SURFACES)
     .filter(([, surfaces]) => surfaces.some((s) => s === type))
-    .map(([name]) => name);
+    .map(([slug]) => JOB_NAMES[slug] ?? slug);

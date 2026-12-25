@@ -28,7 +28,7 @@ describe('compare', () => {
     expect(byKey.get('stores')).toMatchObject({
       a: appStores('judgeme'),
       b: appStores('yotpo'),
-      winner: 'a',
+      winner: appStores('judgeme') > appStores('yotpo') ? 'a' : 'b',
       better: 'higher',
     });
     expect(byKey.get('from_price')).toMatchObject({

@@ -17,7 +17,6 @@ import { formatPrice } from '~/lib/format';
 import { itemList } from '~/lib/seo';
 import { shareOgSrc } from '~/lib/share-og';
 import { thumbUrl } from '~/lib/media';
-import { sayName } from '~/components/compare/words';
 
 const params = Astro.url.searchParams;
 const kindParam = params.get('kind');
@@ -44,7 +43,7 @@ if (q) {
   const named = [
     ...data.apps.map((a) => ({
       href: a.href,
-      names: [a.app.slug, a.app.short_name, sayName(a.app.short_name), a.app.name],
+      names: [a.app.slug, a.app.short_name, a.app.short_name, a.app.name],
     })),
     ...data.themes.map((t) => ({ href: t.href, names: [t.theme.slug, t.theme.name] })),
   ];
@@ -88,19 +87,14 @@ const FIRST = q || category ? Infinity : 6;
 const chips = allJobs.filter((j, i) => i < 8 || j.slug === category);
 /** Suggestions, most used first. */
 const names = [
-  ...new Set([
-    ...data.apps.map((a) => sayName(a.app.short_name)),
-    ...data.themes.map((t) => t.theme.name),
-  ]),
+  ...new Set([...data.apps.map((a) => a.app.short_name), ...data.themes.map((t) => t.theme.name)]),
 ];
 const filtered = !!kind || !!category || !!q;
 
 const jsonLd = itemList(
   Astro.site ?? Astro.url,
   'Alternatives to Shopify apps and themes',
-  data.apps
-    .slice(0, 40)
-    .map((a) => ({ name: `${sayName(a.app.short_name)} alternatives`, href: a.href })),
+  data.apps.slice(0, 40).map((a) => ({ name: `${a.app.short_name} alternatives`, href: a.href })),
   { total: data.apps.length + data.themes.length },
 );
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
@@ -193,7 +187,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
                         <AppIcon src={a.app.icon_url} name={a.app.short_name} size={28} />
                         <span>
                           <span class="visually-hidden">Alternatives to </span>
-                          {sayName(a.app.short_name)}
+                          {a.app.short_name}
                         </span>
                       </a>
                     </li>

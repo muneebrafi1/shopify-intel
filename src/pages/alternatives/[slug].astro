@@ -22,7 +22,7 @@ import { formatCount, formatDate, pluralize } from '~/lib/format';
 import { MIN_ALTERNATIVES_STORES, describe, fitting, itemList, lowercaseHref } from '~/lib/seo';
 import { lookingFor, options, type Option } from '~/components/compare/alternatives';
 import { appPair, pairNames, themePair } from '~/components/compare/pair-line';
-import { joinAnd, lowerFirst, sayName } from '~/components/compare/words';
+import { joinAnd, lowerFirst } from '~/components/compare/words';
 
 const lowercase = lowercaseHref(Astro.url);
 if (lowercase) return Astro.redirect(lowercase, 301);
@@ -38,7 +38,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 const { app, theme } = alt;
 const isApp = !!app;
 const item = app ?? theme!;
-const name = app ? sayName(app.short_name) : theme!.name;
+const name = app ? app.short_name : theme!.name;
 const all = options(alt);
 const looking = lookingFor(alt, all);
 
@@ -101,7 +101,7 @@ const answer =
 // ---- Pictures: one crop per app of where it shows on a page ------------------------------------
 const crops = new Map<string, SectionCard>();
 const surface = alt.category
-  ? ((APP_CATEGORY_SURFACES[alt.category.name] ?? [])[0] as SectionType | undefined)
+  ? ((APP_CATEGORY_SURFACES[alt.category.slug] ?? [])[0] as SectionType | undefined)
   : undefined;
 if (isApp && surface && all.length > 0) {
   const byApp = await api

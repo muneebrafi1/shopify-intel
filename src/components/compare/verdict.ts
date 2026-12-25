@@ -7,7 +7,7 @@
 import type { AppListItem, ComparisonDetail, ThemeListItem } from '~/server/api/v1/types';
 import type { PriceModel } from '~/lib/listing';
 import { formatCount, formatPrice, pluralize } from '~/lib/format';
-import { industryWord, jobWords, joinAnd, joinOr, sayName } from './words';
+import { industryWord, jobWords, joinAnd, joinOr } from './words';
 
 export type ReasonKey =
   | 'job'
@@ -470,7 +470,7 @@ export function listFactSet(
   onlyHere: readonly string[],
 ): AppFactSet {
   return {
-    name: sayName(app.short_name),
+    name: app.short_name,
     stores: app.usage.stores,
     scanned: app.usage.denominator,
     rating: app.rating,

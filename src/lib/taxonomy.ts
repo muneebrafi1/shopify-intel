@@ -294,33 +294,33 @@ export const FEATURED_SECTION_TYPE_ORDER: readonly SectionType[] = [
 ];
 
 /**
- * Where apps from a category usually render on a storefront. Used to attribute placeholder
+ * Where apps from a category (by slug) usually render on a storefront. Used to attribute placeholder
  * sections to a detected app and to explain "where this app shows up". The first entry is the
  * primary surface. Categories without a visible surface map to [].
  */
 export const APP_CATEGORY_SURFACES: Record<string, SectionType[]> = {
-  Reviews: ['reviews'],
-  'Video & UGC': ['ugc-gallery'],
-  'Email & SMS': ['newsletter'],
-  'Upsell & Bundles': ['upsell'],
-  'Loyalty & Rewards': ['loyalty'],
-  Subscriptions: ['buy-box'],
-  'Payments & BNPL': ['buy-box'],
-  'Wishlist & Back in Stock': ['buy-box'],
-  'Product Options & Sizing': ['buy-box'],
-  'Cart & Checkout': ['shipping-bar'],
-  'Shipping & Returns': ['cart-summary'],
-  'Page Builders & Sections': ['image-with-text'],
-  'Popups & Social Proof': ['newsletter'],
-  'Currency & Translation': ['header'],
-  'Chat & Support': [],
-  'Privacy & Security': [],
-  'Affiliate & Referral': [],
-  'Ads & Channels': [],
-  'Testing & Personalization': [],
-  'Search & Merchandising': ['filters'],
-  'Store Design': [],
-  Analytics: [],
+  reviews: ['reviews'],
+  'video-and-ugc': ['ugc-gallery'],
+  'email-and-sms': ['newsletter'],
+  'upsell-and-bundles': ['upsell'],
+  'loyalty-and-rewards': ['loyalty'],
+  subscriptions: ['buy-box'],
+  'payments-and-bnpl': ['buy-box'],
+  'wishlist-and-back-in-stock': ['buy-box'],
+  'product-options-and-sizing': ['buy-box'],
+  'cart-and-checkout': ['shipping-bar'],
+  'shipping-and-returns': ['cart-summary'],
+  'page-builders-and-sections': ['image-with-text'],
+  'popups-and-social-proof': ['newsletter'],
+  'currency-and-translation': ['header'],
+  'chat-and-support': [],
+  'privacy-and-security': [],
+  'affiliate-and-referral': [],
+  'ads-and-channels': [],
+  'testing-and-personalization': [],
+  'search-and-merchandising': ['filters'],
+  'store-design': [],
+  analytics: [],
 };
 
 /** Display names for tracking pixels / analytics tags detected on stores. */

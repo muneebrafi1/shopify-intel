@@ -441,7 +441,7 @@ function assembleStoreApps(
       first_seen: r.first_seen,
       last_seen: r.last_seen,
       seen_in: seen.filter((s) => s.app_id === r.app_id).map((s) => sectionTypeRef(s.section_type)),
-      surfaces: categorySurfaces(r.app_cat_name),
+      surfaces: categorySurfaces(r.app_cat_slug),
     };
     const last = groups[groups.length - 1];
     if (last && last.category?.slug === app.category?.slug) last.apps.push(app);
@@ -503,7 +503,7 @@ async function storeApps(ctx: Ctx, storeId: number): Promise<StoreDetail['apps']
       first_seen: r.first_seen,
       last_seen: r.last_seen,
       seen_in: seen.filter((s) => s.app_id === r.app_id).map((s) => sectionTypeRef(s.section_type)),
-      surfaces: categorySurfaces(r.app_cat_name),
+      surfaces: categorySurfaces(r.app_cat_slug),
     };
     const last = groups[groups.length - 1];
     if (last && last.category?.slug === app.category?.slug) last.apps.push(app);

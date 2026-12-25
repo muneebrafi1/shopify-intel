@@ -10,7 +10,7 @@ import {
   type AppFactSet,
   type ThemeFactSet,
 } from '../../src/components/compare/verdict.ts';
-import { sayName } from '../../src/components/compare/words.ts';
+import { plainAppName } from '../../scripts/seed/normalize.ts';
 import { setup } from './helpers/db.ts';
 
 const { db, api } = setup();
@@ -216,9 +216,9 @@ describe('reading a listing', () => {
   });
 
   it('shortens listing names without turning one app into another', () => {
-    expect(sayName('Hulk Product Options, Variants')).toBe('Hulk Product Options');
-    expect(sayName('Klarna On‑Site Messaging')).toBe('Klarna');
-    expect(sayName('Klaviyo: Product Reviews')).toBe('Klaviyo Product Reviews');
-    expect(sayName('C:Hub Customer Accounts')).toBe('C:Hub Customer Accounts');
+    expect(plainAppName('Hulk Product Options, Variants')).toBe('Hulk Product Options');
+    expect(plainAppName('Klarna On‑Site Messaging')).toBe('Klarna');
+    expect(plainAppName('Klaviyo: Product Reviews')).toBe('Klaviyo Product Reviews');
+    expect(plainAppName('C:Hub Customer Accounts')).toBe('C:Hub Customer Accounts');
   });
 });

@@ -100,7 +100,8 @@ describe('curation overrides (data/curation/overrides.json)', () => {
     expect(app).toBeNull();
     expect(await db.first("SELECT app_id FROM app_aliases WHERE slug = 'trustpilot'")).toBeNull();
     const unresolved = await db.first<{ n: number }>(
-      "SELECT COUNT(*) AS n FROM store_unresolved_apps WHERE detection_slug = 'trustpilot'",
+      `SELECT COUNT(*) AS n FROM store_unresolved_apps su
+       JOIN stores s ON s.id = su.store_id AND s.status = 'active' WHERE detection_slug = 'trustpilot'`,
     );
     expect(unresolved?.n).toBe(DETECTIONS.filter((d) => d.apps.includes('trustpilot')).length);
     expect(seedResult().report.appStoreCounts.trustpilot).toBeUndefined();

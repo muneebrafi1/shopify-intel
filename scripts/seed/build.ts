@@ -6,6 +6,7 @@
  * Used by scripts/build-seed.ts (writes .data/seed.sql) and by the unit tests (in memory).
  */
 import { createHash } from 'node:crypto';
+import { jobName } from '../../src/lib/jobs.ts';
 import {
   DEVICES,
   PAGE_TYPES,
@@ -29,6 +30,7 @@ import {
   isScrapedSearchTitle,
   parseLongDate,
   priceToCents,
+  plainAppName,
   shortAppName,
 } from './normalize.ts';
 import {
@@ -164,11 +166,18 @@ export function buildSeed(
     if (!domain) throw new Error(`Invalid domain in detections: ${d.domain}`);
     return { ...d, domain };
   });
-  // One store scanned under two addresses counts once: the second address is hidden and redirects.
+  // The site lists and counts the stores we picked by hand, and no others, so every number can be
+  // checked by opening the stores behind it. The rest of the scan stays in the database, hidden.
+  // A store scanned under two addresses counts once: its second address is hidden and redirects.
   const scannedDomains = new Set(detections.map((d) => d.domain));
   const isAlias = (domain: string): boolean =>
     scannedDomains.has(inputs.storeAliases[domain] ?? '');
-  const scannedTotal = detections.filter((d) => !isAlias(d.domain)).length;
+  const pickedDomains = new Set([
+    ...inputs.curatedStores.map((s) => normalizeDomain(s.domain) ?? s.domain),
+    ...inputs.storeCuration.stores.map((s) => s.domain),
+  ]);
+  const isListed = (domain: string): boolean => pickedDomains.has(domain) && !isAlias(domain);
+  const scannedTotal = detections.filter((d) => isListed(d.domain)).length;
 
   // ------------------------------------------------------------------------------------------
   // Meta
@@ -241,7 +250,7 @@ export function buildSeed(
     categoryNames.map((name, i) => ({
       id: categoryId.get(name)!,
       slug: slugify(name),
-      name,
+      name: jobName({ slug: slugify(name), name }),
       position: i,
     })),
   );
@@ -328,7 +337,7 @@ export function buildSeed(
     if (override) return override;
     const auto = autoShort.get(r.slug) ?? displayName(r.input);
     const owns = shortOwner.get(auto.toLowerCase()) === r;
-    return !owns || auto.length < 3 ? displayName(r.input).trim() : auto;
+    return plainAppName(!owns || auto.length < 3 ? displayName(r.input).trim() : auto);
   };
 
   w.comment('apps');
@@ -532,7 +541,7 @@ export function buildSeed(
     const theme = rawTheme ? themeByName.get(rawTheme.toLowerCase()) : undefined;
     storeThemeId.set(id, theme?.id ?? null);
     const inBase = baseDomains.has(d.domain);
-    const listed = !isAlias(d.domain);
+    const listed = isListed(d.domain);
     if (theme && listed) themeStoreCounts[theme.slug] = (themeStoreCounts[theme.slug] ?? 0) + 1;
     if (theme && inBase) baseThemeCounts[theme.slug] = (baseThemeCounts[theme.slug] ?? 0) + 1;
 
@@ -662,7 +671,7 @@ export function buildSeed(
     if (!storeId || isAlias(domain)) continue;
     const layoutApps: LayoutApp[] = (storeApps.get(storeId) ?? []).map((a) => ({
       slug: a.slug,
-      category: a.categoryName,
+      category: slugify(a.categoryName),
       storeCount: appStoreCounts[a.slug] ?? 0,
     }));
     const themeId = storeThemeId.get(storeId) ?? null;

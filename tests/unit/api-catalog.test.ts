@@ -43,9 +43,10 @@ describe('stores', () => {
   it('serves the curated default over HTTP too', async () => {
     const res = await get(http, '/api/v1/stores?theme=dawn');
     const body = (await res.json()) as { meta: { pagination: { total: number } } };
+    expect(body.meta.pagination.total).toBe(themeStores('dawn'));
+    // Nothing outside the hand-picked stores is public, whatever the scope.
     const all = await get(http, '/api/v1/stores?theme=dawn&scope=all');
     const allBody = (await all.json()) as { meta: { pagination: { total: number } } };
-    expect(body.meta.pagination.total).toBeLessThan(allBody.meta.pagination.total);
     expect(allBody.meta.pagination.total).toBe(themeStores('dawn'));
     expect((await get(http, '/api/v1/stores?scope=some')).status).toBe(400);
   });
@@ -78,7 +79,7 @@ describe('stores', () => {
     expect([...counts].sort((a, b) => b - a)).toEqual(counts);
     // A detected theme without a record is filterable by its slugified name.
     const foodie = await api.listStores({ theme: 'foodie', scope: 'all' });
-    expect(foodie.meta.pagination?.total).toBe(5);
+    expect(foodie.meta.pagination?.total).toBe(themeStores('foodie'));
     // Facets ignore their own filter.
     expect(dawn.data.facets.themes.find((f) => f.value === 'horizon')?.count).toBe(
       themeStores('horizon'),
@@ -228,7 +229,9 @@ describe('apps', () => {
     const reviews = data.items.find((c) => c.slug === 'reviews');
     expect(reviews?.surfaces.map((s) => s.slug)).toEqual(['reviews']);
     expect(reviews?.store_count).toBeGreaterThan(appStores('judgeme'));
-    expect(reviews?.top_apps[0]?.slug).toBe('judgeme');
+    expect(reviews?.top_apps[0]?.slug).toBe(
+      appStores('yotpo') > appStores('judgeme') ? 'yotpo' : 'judgeme',
+    );
   });
 
   it('returns app detail with facts, usage, co-installs and alternatives', async () => {

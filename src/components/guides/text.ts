@@ -84,36 +84,9 @@ export function quantile(
   return counts[counts.length - 1]?.apps ?? 0;
 }
 
-/** App jobs as a shop owner would say them, in sentence case. */
-const JOBS: Record<string, string> = {
-  'email-and-sms': 'Email and SMS',
-  reviews: 'Reviews',
-  'privacy-and-security': 'Consent and accessibility',
-  'chat-and-support': 'Customer support',
-  'upsell-and-bundles': 'Upsells and bundles',
-  'loyalty-and-rewards': 'Loyalty',
-  'affiliate-and-referral': 'Affiliates and creators',
-  'wishlist-and-back-in-stock': 'Wishlist and back in stock',
-  'video-and-ugc': 'Video and customer photos',
-  'shipping-and-returns': 'Shipping and returns',
-  subscriptions: 'Subscriptions',
-  'testing-and-personalization': 'Testing and personalisation',
-  'currency-and-translation': 'Currency and language',
-  'product-options-and-sizing': 'Product options and sizing',
-  'search-and-merchandising': 'Search',
-  'ads-and-channels': 'Ads and sales channels',
-  'page-builders-and-sections': 'Page builders',
-  'payments-and-bnpl': 'Pay later',
-  analytics: 'Analytics',
-  'seo-and-speed': 'SEO and speed',
-  'cart-and-checkout': 'Cart',
-  'popups-and-social-proof': 'Pop-ups and countdowns',
-};
-export const jobName = (category: { slug: string; name: string }): string =>
-  JOBS[category.slug] ?? category.name;
 /** For the middle of a sentence; keeps SMS and SEO in capitals. */
 export const jobInText = (category: { slug: string; name: string }): string => {
-  const name = jobName(category);
+  const { name } = category;
   return /^[A-Z]{2}/.test(name) ? name : name.charAt(0).toLowerCase() + name.slice(1);
 };
 

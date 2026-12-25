@@ -1,25 +1,5 @@
 /** Wording shared by the compare and alternatives pages. */
 
-/**
- * Listing names carry sales text. This keeps the part people say: "Hulk Product Options, Variants"
- * → "Hulk Product Options", "Polar:AI Platform for commerce" → "Polar". A "Klaviyo: Product
- * Reviews" keeps both halves, because the first alone is another app.
- */
-export function sayName(shortName: string): string {
-  const name = shortName
-    .replace(/[℠®™]/g, '')
-    .replace(/[\u2010\u2011]/g, '-')
-    .replace(/^([\w ]{4,}):(?=\S).*$/, '$1')
-    .replace(/:\s+/, ' ')
-    .replace(/\s*,.*$/, '')
-    .replace(/\s+(?:on-site|pay-over-time) messaging$/i, '')
-    .replace(/\s+script install$/i, '')
-    .replace(/\s*\++$/, '')
-    .replace(/^PC - /, 'PC ')
-    .trim();
-  return name || shortName;
-}
-
 export const joinAnd = (items: readonly string[]) => join(items, 'and');
 export const joinOr = (items: readonly string[]) => join(items, 'or');
 function join(items: readonly string[], word: string): string {

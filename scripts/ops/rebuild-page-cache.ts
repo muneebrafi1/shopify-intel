@@ -234,7 +234,7 @@ progress(`galleries ${categories.length}`);
 // ---- Apps, alternatives, app stores --------------------------------------------------
 const apps = cap(
   await db.all<{ slug: string; category: string | null }>(
-    `SELECT a.slug, ac.name AS category FROM apps a
+    `SELECT a.slug, ac.slug AS category FROM apps a
      LEFT JOIN app_categories ac ON ac.id = a.category_id
      WHERE a.status = 'active' ORDER BY a.slug`,
   ),

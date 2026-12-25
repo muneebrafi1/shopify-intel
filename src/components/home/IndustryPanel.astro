@@ -11,9 +11,7 @@ import { formatCount } from '~/lib/format';
 import { thumbCropHeight, thumbUrl } from '~/lib/media';
 import {
   MAIN_JOBS,
-  brandName,
   industryStores,
-  jobName,
   jobSentence,
   percent,
   standoutApps,
@@ -46,7 +44,7 @@ const themes = data.themes.items.filter((t, i) => i < 3 || t.stores > 1).slice(0
 const jobs = MAIN_JOBS.flatMap((slug) => {
   const job = data.jobs.find((j) => j.category.slug === slug);
   const [top, next] = job?.apps ?? [];
-  return job && top ? [{ slug, name: jobName(slug, job.category.name), job, top, next }] : [];
+  return job && top ? [{ slug, name: job.category.name, job, top, next }] : [];
 });
 const shown = new Set(jobs.map((j) => j.top.app.slug));
 const unusual = standoutApps(data, 6)
@@ -109,11 +107,11 @@ const captures = (real.length >= 4 ? real : storeItems.filter((s) => s.preview))
                 <AppIcon src={top.app.icon_url} name={top.app.short_name} size={32} />
                 <span>
                   <a class="ip__name" href={top.app.href} title={top.app.name}>
-                    {brandName(top.app.short_name)}
+                    {top.app.short_name}
                   </a>
                   {next && (
                     <span class="jobs__next">
-                      then {brandName(next.app.short_name)}, {percent(next.share)}
+                      then {next.app.short_name}, {percent(next.share)}
                     </span>
                   )}
                 </span>
@@ -142,7 +140,7 @@ const captures = (real.length >= 4 ? real : storeItems.filter((s) => s.preview))
             <AppIcon src={a.app.icon_url} name={a.app.short_name} size={40} />
             <p>
               <a class="ip__name" href={a.app.href} title={a.app.name}>
-                {brandName(a.app.short_name)}
+                {a.app.short_name}
               </a>
               <span class="odd__line">
                 {percent(a.share)} here, {percent(a.overall_share)} across all industries

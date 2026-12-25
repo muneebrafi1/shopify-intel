@@ -2,9 +2,10 @@
 /// <reference types="node" />
 /**
  * SQL that brings an existing database in line with the texts and choices kept in this repo: app
- * short names, the list of comparisons and the teardowns. Then it counts again what those texts
- * and the search index rest on. Store scans and captures are left alone, so it is safe on a live
- * database, needs no snapshot of it, and changes nothing when run twice.
+ * and job names, which stores are listed, the comparisons and the teardowns. Then it counts again
+ * (use, ranks, similar stores, search index; about 60,000 rows). Store scans and captures are left
+ * alone, so it is safe on a live database, needs no snapshot of it, and changes nothing when run
+ * twice.
  *
  *   node scripts/ops/content-sql.ts            # writes .data/content.sql
  *   npx wrangler d1 execute DB --remote --file=.data/content.sql
@@ -17,7 +18,7 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
-import { REBUILD_APP_SQL, REBUILD_SEARCH_SQL } from '../../src/server/repo/maintenance.ts';
+import { REBUILD_DERIVED_SQL } from '../../src/server/repo/maintenance.ts';
 import { buildSeedFromRoot } from '../seed/build.ts';
 
 type Value = string | number | null;
@@ -44,6 +45,15 @@ export function buildContentSql(root: string): string {
   const all = (sql: string) => db.prepare(sql).all() as Row[];
   const out: string[] = [];
 
+  // Only hand-picked stores are listed and counted (see scripts/seed/build.ts).
+  out.push("UPDATE stores SET status = 'hidden' WHERE status = 'active' AND is_curated = 0;");
+  const aliases = all("SELECT domain FROM stores WHERE status = 'hidden' AND is_curated = 1");
+  out.push(
+    `UPDATE stores SET status = 'hidden' WHERE status = 'active' AND domain IN (${aliases.map((s) => lit(s.domain)).join(', ')});`,
+  );
+
+  for (const c of all('SELECT slug, name FROM app_categories ORDER BY slug'))
+    out.push(`UPDATE app_categories SET name = ${lit(c.name)} WHERE slug = ${lit(c.slug)};`);
   for (const a of all('SELECT slug, short_name FROM apps ORDER BY slug'))
     out.push(
       `UPDATE apps SET short_name = ${lit(a.short_name)} WHERE slug = ${lit(a.slug)} AND short_name IS NOT ${lit(a.short_name)};`,
@@ -101,7 +111,7 @@ FROM teardowns t WHERE t.slug = ${lit(t.slug)};`,
   out.push(
     `UPDATE meta SET value = (SELECT COUNT(*) FROM stores WHERE status = 'active') WHERE key = 'scanned_total';`,
   );
-  out.push(...[...REBUILD_APP_SQL, ...REBUILD_SEARCH_SQL].map((sql) => `${sql};`));
+  out.push(...REBUILD_DERIVED_SQL.map((sql) => `${sql};`));
 
   const version = createHash('sha256').update(out.join('\n')).digest('hex').slice(0, 12);
   out.push(`UPDATE meta SET value = ${lit(version)} WHERE key = 'data_version';`);

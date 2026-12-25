@@ -72,7 +72,7 @@ describe('search', () => {
     );
     expect(rows).toEqual([]);
     const out = await api.search({ q: 'klav', kinds: ['app'] });
-    expect(out.data.groups[0]?.items[0]?.subtitle).toBe('Email & SMS app by Klaviyo');
+    expect(out.data.groups[0]?.items[0]?.subtitle).toBe('Email and SMS app by Klaviyo');
     expect(tidySubtitle('app', 'Klaviyo · Email & SMS')).toBe('Email & SMS app by Klaviyo');
     expect(tidySubtitle('store', 'Prestige theme · 18 apps')).toBe('Prestige theme, 18 apps');
     expect(tidySubtitle('theme', 'by RoarTheme · $400')).toBe('by RoarTheme, $400');
