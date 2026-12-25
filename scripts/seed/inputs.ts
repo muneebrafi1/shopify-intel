@@ -128,6 +128,10 @@ export type StoreCurationInput = z.infer<typeof StoreCurationInput>;
 export const AppCurationInput = z.object({
   _note: z.string(),
   short_names: z.record(z.string(), z.string().min(2)),
+  /** Category names folded into another one: { "Social & Video": "Video & UGC" }. */
+  merge_categories: z.record(z.string(), z.string().min(2)).default({}),
+  /** App slug → the job it really does, when the export filed it under the wrong one. */
+  categories: z.record(z.string(), z.string().min(2)).default({}),
 });
 export type AppCurationInput = z.infer<typeof AppCurationInput>;
 

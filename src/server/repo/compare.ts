@@ -11,6 +11,7 @@ import { listingLines, priceModel, topicGap } from '../../lib/listing.ts';
 import { SOURCE_IDS, type Ctx } from '../api/v1/context.ts';
 import { ApiError, notFound } from '../api/v1/errors.ts';
 import { hrefs } from '../api/v1/hrefs.ts';
+import type { ComparisonLink } from '../api/v1/schemas/common.ts';
 import type { AppDetail, AppFacts, AppListItem } from '../api/v1/schemas/apps.ts';
 import type {
   Alternatives,
@@ -30,8 +31,14 @@ import {
   type AppFactsRow,
 } from './apps.ts';
 import { comparisonLinks, comparisonTitle } from './comparisons.ts';
-import { APP_REF_COLS, appRef, jsonIds, parseStringArray, type AppRefRow } from './refs.ts';
-import { storeRefsByIds } from './stores.ts';
+import {
+  APP_REF_COLS,
+  appRef,
+  jsonIds,
+  parseStringArray,
+  storeRef,
+  type AppRefRow,
+} from './refs.ts';
 import {
   findTheme,
   findThemes,
@@ -202,13 +209,7 @@ function themeMatrix(ctx: Ctx, a: ThemeDetail, b: ThemeDetail): MatrixRow[] {
     }),
     row('versions', 'Versions', a.versions.length, b.versions.length, scan),
     row('curated', 'Curated stores', x.curated_store_count, y.curated_store_count, scan),
-    row(
-      'sections',
-      'Sections',
-      a.sections.total,
-      b.sections.total,
-      SOURCE_IDS.capturePlan,
-    ),
+    row('sections', 'Sections', a.sections.total, b.sections.total, SOURCE_IDS.capturePlan),
   ];
 }
 
@@ -252,7 +253,8 @@ async function industrySplit(ctx: Ctx, kind: 'app' | 'theme', a: number, b: numb
   };
 }
 
-/** The apps found most often on either side's stores, weighed by the share of each side. */
+const STACK_APPS = 10;
+/** Every app found on either side's stores, the most common first (by the share of each side). */
 async function sharedStack(ctx: Ctx, kind: 'app' | 'theme', a: number, b: number) {
   const from =
     kind === 'app'
@@ -272,7 +274,7 @@ async function sharedStack(ctx: Ctx, kind: 'app' | 'theme', a: number, b: number
      JOIN apps a ON a.id = u.other_id AND a.status = 'active'
      LEFT JOIN app_categories ac ON ac.id = a.category_id
      WHERE ${kind === 'app' ? 'a.id NOT IN (?1, ?2)' : '1'}
-     ORDER BY u.weight DESC, a.slug LIMIT 10`,
+     ORDER BY u.weight DESC, a.slug`,
     [a, b],
   );
   return rows.map((r) => ({ app: appRef(r), a_stores: r.a_stores, b_stores: r.b_stores }));
@@ -317,22 +319,12 @@ export async function getComparison(ctx: Ctx, pair: string): Promise<ComparisonD
   if (resolved.kind === 'app') {
     // Both details in one set of queries, first side alphabetically first.
     const sides = [resolved.a, resolved.b].sort((x, y) => (x.app_slug < y.app_slug ? -1 : 1));
-    const [first, second] = [sides[0]!.app_slug, sides[1]!.app_slug];
     const [ida, idb] = [sides[0]!.id, sides[1]!.id];
-    const [[a, b], split, stack, shared, related] = await Promise.all([
+    const [[a, b], split, stack, shared] = await Promise.all([
       appDetails(ctx, sides, opts),
       industrySplit(ctx, 'app', ida, idb),
       sharedStack(ctx, 'app', ida, idb),
-      ctx.db.all<{ store_id: number }>(
-        `SELECT x.store_id FROM store_apps x
-         JOIN store_apps y ON y.store_id = x.store_id AND y.removed_at IS NULL
-         JOIN stores s ON s.id = x.store_id AND s.status = 'active'
-         WHERE x.app_id = (SELECT id FROM apps WHERE slug = ?) AND y.app_id = (SELECT id FROM apps WHERE slug = ?)
-           AND x.removed_at IS NULL
-         ORDER BY s.list_position`,
-        [first, second],
-      ),
-      relatedLinks(ctx, 'app', [first, second], canonical),
+      sharedStores(ctx, 'app', ida, idb),
     ]);
     if (!a || !b) throw notFound(`Comparison '${pair}'`);
     return {
@@ -340,49 +332,24 @@ export async function getComparison(ctx: Ctx, pair: string): Promise<ComparisonD
       title: comparisonTitle(a.app.short_name, b.app.short_name),
       apps: { a, b },
       themes: null,
-      shared_stores: {
-        total: shared.length,
-        items: await storeRefsByIds(
-          ctx,
-          shared.slice(0, 12).map((s) => s.store_id),
-        ),
-      },
+      shared_stores: shared,
       shared_apps: [],
       matrix: appMatrix(ctx, a, b),
       price_models: { a: modelOf(a.app), b: modelOf(b.app) },
       topics: topicGap(listingOf(a.app), listingOf(b.app)),
       ...split,
-      stack,
-      related,
+      stack: stack.slice(0, STACK_APPS),
+      related: relatedLinks(a.comparisons, b.comparisons, canonical),
     };
   }
 
   const sides = [resolved.a, resolved.b].sort((x, y) => (x.slug < y.slug ? -1 : 1));
-  const [first, second] = [sides[0]!.slug, sides[1]!.slug];
   const [ida, idb] = [sides[0]!.id, sides[1]!.id];
-  const [[a, b], split, stack, shared, sharedApps, related] = await Promise.all([
+  const [[a, b], split, stack, shared] = await Promise.all([
     themeDetails(ctx, sides, opts),
     industrySplit(ctx, 'theme', ida, idb),
     sharedStack(ctx, 'theme', ida, idb),
-    // Stores that ran both themes at some point (detection history).
-    ctx.db.all<{ store_id: number }>(
-      `SELECT DISTINCT x.store_id FROM store_themes x
-       JOIN store_themes y ON y.store_id = x.store_id
-       JOIN stores s ON s.id = x.store_id AND s.status = 'active'
-       WHERE x.theme_id = (SELECT id FROM themes WHERE slug = ?) AND y.theme_id = (SELECT id FROM themes WHERE slug = ?)`,
-      [first, second],
-    ),
-    ctx.db.all<Parameters<typeof appRef>[0] & { a_stores: number; b_stores: number }>(
-      `SELECT ua.store_count AS a_stores, ub.store_count AS b_stores, ${APP_REF_COLS}
-       FROM theme_app_usage ua
-       JOIN theme_app_usage ub ON ub.app_id = ua.app_id
-       JOIN apps a ON a.id = ua.app_id AND a.status = 'active'
-       LEFT JOIN app_categories ac ON ac.id = a.category_id
-       WHERE ua.theme_id = (SELECT id FROM themes WHERE slug = ?) AND ub.theme_id = (SELECT id FROM themes WHERE slug = ?)
-       ORDER BY MIN(ua.store_count, ub.store_count) DESC, a.slug LIMIT 10`,
-      [first, second],
-    ),
-    relatedLinks(ctx, 'theme', [first, second], canonical),
+    sharedStores(ctx, 'theme', ida, idb),
   ]);
   if (!a || !b) throw notFound(`Comparison '${pair}'`);
   return {
@@ -390,32 +357,52 @@ export async function getComparison(ctx: Ctx, pair: string): Promise<ComparisonD
     title: comparisonTitle(a.theme.name, b.theme.name),
     apps: null,
     themes: { a, b },
-    shared_stores: {
-      total: shared.length,
-      items: await storeRefsByIds(
-        ctx,
-        shared.slice(0, 12).map((s) => s.store_id),
-      ),
-    },
-    shared_apps: sharedApps.map((r) => ({
-      app: appRef(r),
-      a_stores: r.a_stores,
-      b_stores: r.b_stores,
-    })),
+    shared_stores: shared,
+    shared_apps: stack
+      .filter((r) => r.a_stores > 0 && r.b_stores > 0)
+      .sort(
+        (p, q) =>
+          Math.min(q.a_stores, q.b_stores) - Math.min(p.a_stores, p.b_stores) ||
+          (p.app.slug < q.app.slug ? -1 : 1),
+      )
+      .slice(0, 10),
     matrix: themeMatrix(ctx, a, b),
     price_models: null,
     topics: null,
     ...split,
-    stack,
-    related,
+    stack: stack.slice(0, STACK_APPS),
+    related: relatedLinks(a.comparisons, b.comparisons, canonical),
   };
 }
 
-async function relatedLinks(ctx: Ctx, kind: 'app' | 'theme', slugs: string[], exclude: string) {
-  const links = await comparisonLinks(ctx, { kind, limit: 500 });
-  return links
-    .filter((l) => l.slug !== exclude && slugs.some((s) => l.a.slug === s || l.b.slug === s))
-    .slice(0, 8);
+/** Curated pairs with either side, taken from the two details (no query of its own). */
+function relatedLinks(
+  a: readonly ComparisonLink[],
+  b: readonly ComparisonLink[],
+  exclude: string,
+): ComparisonLink[] {
+  const bySlug = new Map([...a, ...b].map((l) => [l.slug, l]));
+  bySlug.delete(exclude);
+  return [...bySlug.values()].slice(0, 8);
+}
+
+/**
+ * Stores on both sides: running both apps now, or seen on both themes at some point (detection
+ * history). The first 12 and the total in one query.
+ */
+async function sharedStores(ctx: Ctx, kind: 'app' | 'theme', a: number, b: number) {
+  const on = (alias: string) =>
+    kind === 'app'
+      ? `EXISTS (SELECT 1 FROM store_apps ${alias} WHERE ${alias}.store_id = s.id AND ${alias}.app_id = ? AND ${alias}.removed_at IS NULL)`
+      : `EXISTS (SELECT 1 FROM store_themes ${alias} WHERE ${alias}.store_id = s.id AND ${alias}.theme_id = ?)`;
+  const rows = await ctx.db.all<Parameters<typeof storeRef>[0] & { total: number }>(
+    `SELECT s.domain, s.name, s.is_curated, COUNT(*) OVER () AS total
+     FROM stores s
+     WHERE s.status = 'active' AND ${on('x')} AND ${on('y')}
+     ORDER BY s.list_position, s.id LIMIT 12`,
+    [a, b],
+  );
+  return { total: rows[0]?.total ?? 0, items: rows.map(storeRef) };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -518,7 +505,10 @@ interface ListingFacts {
 }
 
 /** Price model, App Store category and feature wording of several listings, in one query. */
-async function listingFacts(ctx: Ctx, slugs: readonly string[]): Promise<Map<string, ListingFacts>> {
+async function listingFacts(
+  ctx: Ctx,
+  slugs: readonly string[],
+): Promise<Map<string, ListingFacts>> {
   const rows = await ctx.db.all<{
     slug: string;
     tagline: string | null;

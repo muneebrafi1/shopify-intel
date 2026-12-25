@@ -17,7 +17,7 @@ export type Theme = 'light' | 'dark';
 const KEY = 'theme';
 const root = document.documentElement;
 const media = matchMedia('(prefers-color-scheme: dark)');
-const META_COLOR: Record<Theme, string> = { light: '#ffffff', dark: '#0a0a0b' };
+const META_COLOR: Record<Theme, string> = { light: '#ffffff', dark: '#000000' };
 
 const isPref = (v: unknown): v is ThemePref => v === 'light' || v === 'dark' || v === 'system';
 

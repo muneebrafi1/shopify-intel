@@ -1,5 +1,7 @@
 /** Display formatting. Keep all number/date/price formatting here so the site reads consistently. */
 
+import storeNames from '../../data/curation/store-names.json' with { type: 'json' };
+
 const LOCALE = 'en-US';
 
 /** 50275 → "50,275"; 1234567 → "1.2M" when compact. */
@@ -234,8 +236,18 @@ export function categoryDisplayName(slugOrName: string | null | undefined): stri
  * Visible store title: a real name when we have one, otherwise a brand-style title
  * derived from the domain. Raw domain strings ("auraframes.com") are not used as H1s.
  */
+/** What page titles add to a brand: "Antler® Luggage Official Store" → "Antler Luggage". */
+const NAME_NOISE = /\s+(?:official|online)(?:\s+(?:online|web))?(?:\s*(?:store|shop|site|webshop|website))?$/i;
+
 export function storeDisplayName(name: string | null | undefined, domain: string): string {
-  const trimmed = (name ?? '').trim();
+  const known = (storeNames.names as Record<string, string>)[domain.toLowerCase()];
+  if (known) return known;
+  const trimmed = (name ?? '')
+    .replace(/[®™©]/g, '')
+    .replace(/\s+\|.*$/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(NAME_NOISE, '');
   if (trimmed && !isRawDomainLabel(trimmed, domain)) return trimmed;
   return brandTitleFromDomain(domain);
 }

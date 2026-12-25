@@ -1,5 +1,6 @@
 /** The question behind each app category: how someone would ask for the job, not our label. */
 const QUESTIONS: Record<string, string> = {
+  'accounts-and-login': 'Which customer account app should I use?',
   'ads-and-channels': 'Where should I advertise and sell?',
   'affiliate-and-referral': 'Which affiliate app should I use?',
   analytics: 'Which analytics app should I use?',
@@ -17,7 +18,6 @@ const QUESTIONS: Record<string, string> = {
   'search-and-merchandising': 'Which search app should I use?',
   'seo-and-speed': 'Which SEO or speed app should I use?',
   'shipping-and-returns': 'Which returns app should I use?',
-  'social-and-video': 'Which image gallery should I use?',
   'store-design': 'Which small design app do I need?',
   subscriptions: 'Which subscriptions app should I use?',
   'testing-and-personalization': 'Which testing app should I use?',

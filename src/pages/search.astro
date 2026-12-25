@@ -161,7 +161,7 @@ const picks = (unknownDomain ? (['store'] as const) : (['store', 'theme', 'app']
 
     {best && (
       <section class="best" aria-label="Best match">
-        <a href={best.href} class="best__link" tabindex="-1" aria-hidden="true">
+        <div class="best__pic">
           <Shot
             src={best.thumbnail!.src}
             width={best.thumbnail!.width}
@@ -171,17 +171,17 @@ const picks = (unknownDomain ? (['store'] as const) : (['store', 'theme', 'app']
             ratio="16 / 10"
             eager
           />
-        </a>
+        </div>
         <div class="best__text">
           <p class="best__kind">{KIND[best.kind].one}</p>
           <h2 class="display-md">
-            <a href={best.href}>{best.title}</a>
+            <a href={best.href} class="stretched-link">
+              {best.title}
+            </a>
           </h2>
           {best.subtitle && <p class="best__sub">{best.subtitle}</p>}
           <Button href={best.href} variant="primary" size="lg">
-            {best.kind === 'store'
-              ? 'See its pages, theme and apps'
-              : 'See the theme and who uses it'}
+            {best.kind === 'store' ? 'Open the store page' : 'Open the theme page'}
           </Button>
         </div>
       </section>
@@ -377,6 +377,7 @@ const picks = (unknownDomain ? (['store'] as const) : (['store', 'theme', 'app']
 
   /* The exact match, large */
   .best {
+    position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-5);
@@ -389,6 +390,9 @@ const picks = (unknownDomain ? (['store'] as const) : (['store', 'theme', 'app']
     margin-top: var(--space-1);
     overflow-wrap: anywhere;
   }
+  .best:hover .best__pic :global(.shot::after) {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
   .best__text h2 a:hover {
     text-decoration: underline;
     text-decoration-thickness: 2px;
@@ -400,12 +404,15 @@ const picks = (unknownDomain ? (['store'] as const) : (['store', 'theme', 'app']
     font-size: var(--text-lead);
   }
   .best__text :global(.btn) {
+    position: relative;
+    z-index: 2;
     margin-top: var(--space-6);
   }
   @media (min-width: 768px) {
     .best {
-      grid-template-columns: minmax(0, 560px) minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1fr) minmax(280px, 1fr);
       gap: var(--space-10);
+      max-width: 1160px;
       align-items: center;
     }
   }

@@ -8,7 +8,15 @@ import SectionLadder from '~/components/guides/SectionLadder.astro';
 import StoreFigure from '~/components/guides/StoreFigure.astro';
 import { latest } from '~/components/guides/evidence';
 import { FIRST_SCREENS, HOME_ANATOMY, storesInput } from '~/components/guides/inputs';
-import { dateRange, join, pct, plainType, word } from '~/components/guides/text';
+import {
+  dateRange,
+  join,
+  openingPicture,
+  pct,
+  plainType,
+  typesInText,
+  word,
+} from '~/components/guides/text';
 import { formatCount } from '~/lib/format';
 import { ogCaptureSrc } from '~/lib/media';
 import { api } from '~/server/api';
@@ -20,7 +28,7 @@ const FIRST: Record<string, string> = {
   'vacation.inc':
     'The brand is the banner, with a star rating and one button inside it. The line below is a claim you can remember.',
   'radioflyer.com':
-    'A joke and a photo, then round pictures to shop by age. Parents buy by age, so that comes before products.',
+    'A joke and a photo, then round pictures to shop by age. For toys that is a question most buyers can answer before they know the product.',
   'terryhoproducts.com':
     'A man in a kitchen, holding the gift box. You see what is for sale, how big it is, and that somebody stands behind it.',
   'graza.com':
@@ -124,9 +132,9 @@ const toc = [
 >
   <Copy
     slot="answer"
-    text={`Nearly every store opens with one big picture. ${pct(share('hero'))} of the home pages we captured have a banner and ${pct(share('slideshow'))} a slideshow. Under it, the most common sections are ${join(second.map((s) => `${plainType(s.type).toLowerCase()}s (${pct(s.share)})`.replace('tiless', 'tiles')))}.
+    text={`${openingPicture(share('hero'), share('slideshow'))} ${pct(share('hero'))} of the home pages we captured have a banner and ${pct(share('slideshow'))} a slideshow. Under it, the most common sections are ${join(second.map((s) => `${typesInText(s.type)} (${pct(s.share)})`))}.
 
-    ${products ? `Products do not wait long. Where there is a product row, the first one starts ${inScreens(products.top_px)}.` : ''} If you copy one thing, copy that: picture, ways in, products, and the story after.`}
+    ${products ? `${screens(products.top_px) <= 2 ? 'Products do not wait long. ' : ''}Where there is a product row, the first one starts ${inScreens(products.top_px)}.` : ''} A safe order to start from: a picture, ways in, products, then your story.`}
   />
 
   <BarChart
@@ -168,7 +176,7 @@ const toc = [
     <section id="openings">
       <h2>What follows the banner</h2>
       <Copy
-        text={`The first three sections under the header, for the ${anatomy.openings.length} most common openings. No opening is the standard one: the top of this list covers ${pct(anatomy.openings[0]!.share)} of pages. ${
+        text={`The first three sections under the header, for the ${anatomy.openings.length} most common openings. ${anatomy.openings[0]!.share < 0.15 ? 'No opening is the standard one: the' : 'The'} top of this list covers ${pct(anatomy.openings[0]!.share)} of pages. ${
           tiles && products
             ? `The choice that matters is whether category tiles or products come first. Tiles suit a store with several kinds of product. A store with one kind should go straight to it.`
             : ''

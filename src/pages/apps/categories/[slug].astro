@@ -34,6 +34,12 @@ import {
 } from '~/components/apps/helpers';
 
 const slug = Astro.params.slug ?? '';
+// Folded into a bigger job (data/curation/apps.json, merge_categories).
+const MOVED: Record<string, string> = {
+  'social-and-video': 'video-and-ugc',
+  'gifts-other': 'upsell-and-bundles',
+};
+if (MOVED[slug]) return Astro.redirect(`/apps/categories/${MOVED[slug]}`, 301);
 const { data: catData } = await api.listAppCategories({});
 const cat = catData.items.find((c) => c.slug === slug);
 if (!cat) return Astro.rewrite('/404');

@@ -30,7 +30,11 @@ const description =
       ? `The ${lowerFirst(subject.type)} section on the ${subject.page} page of stores running each app. Open one to see the whole page.`
       : 'Sections from the pages of stores running each app. Open one to see the whole page.'
     : 'Neither app draws a part of the page we can point at, so these are home pages of stores running each.';
-const label = apps.a.app.category?.name ?? 'App';
+// The tag names the job. Two App Store categories mean two jobs, so each tag says its own.
+const filed = [apps.a.app.app_store_category, apps.b.app.app_store_category];
+const labels = [apps.a.app.category, apps.b.app.category].map((c, i) =>
+  filed[0] && filed[1] && filed[0] !== filed[1] ? filed[i]! : (c?.name ?? 'App'),
+);
 ---
 
 <section class="looks" id="looks" aria-labelledby="looks-title">
@@ -46,10 +50,10 @@ const label = apps.a.app.category?.name ?? 'App';
   ) : (
     <>
       <div class="looks__names">
-        <Tag label={label} href={apps.a.app.href}>
+        <Tag label={labels[0]} href={apps.a.app.href}>
           {names[0]}
         </Tag>
-        <Tag label={label} href={apps.b.app.href}>
+        <Tag label={labels[1]} href={apps.b.app.href}>
           {names[1]}
         </Tag>
       </div>

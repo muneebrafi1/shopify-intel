@@ -60,7 +60,7 @@ test.describe('stores index', () => {
     '/stores?view=index',
     '/stores?scope=all',
     '/stores?theme=prestige',
-    '/stores?category=jewelry&app=klaviyo-email-marketing',
+    '/stores?category=jewelry&app=klaviyo',
     '/stores?scope=all&sort=apps',
     '/stores?q=you',
     '/stores?capture=captured',

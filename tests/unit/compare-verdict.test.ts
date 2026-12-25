@@ -158,7 +158,7 @@ describe('verdicts on real pairs', () => {
       const { v } = await of(c.slug);
       const text = [v.answer, ...v.watch, ...[...v.a, ...v.b].flatMap((r) => [r.want, r.fact])];
       for (const t of text) {
-        expect(t, c.slug).not.toMatch(/undefined|null|NaN|—|→|·|\s{2}|\$0(?!\.)/);
+        expect(t, c.slug).not.toMatch(/undefined|null|NaN|—|→|·|\s{2}|\$0(?!\.)|\b(to|for) to\b/);
         expect(t.length, c.slug).toBeGreaterThan(1);
       }
       expect(v.a.length, c.slug).toBeLessThanOrEqual(4);

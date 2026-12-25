@@ -48,7 +48,7 @@ Nine apps, each with a clear job.
 
 - **Reviews by [Loox](/apps/loox), returns by [Redo](/apps/redo), wishlist by [Swish](/apps/wishlist-king).**
 - **Email and push:** [Klaviyo](/apps/klaviyo) and [Brevo PushOwl](/apps/pushowl).
-- **The rare one** is [Black Crow AI](/apps/black-crow-ai), which guesses who is likely to buy. We found it on 10 of 993 stores in November.
+- **The rare one** is [Black Crow AI](/apps/black-crow-ai), a tool that predicts what visitors will do. We found it on 10 of 993 stores in November.
 
 ## What we could not see
 

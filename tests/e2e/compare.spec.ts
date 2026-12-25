@@ -7,7 +7,7 @@ import { expectHealthyPage, expectNoHorizontalOverflow, prepare } from './helper
  * Curated pairs used here: judgeme-vs-yotpo (apps with sections on both), dawn-vs-prestige (a free
  * and a paid theme), dawn-vs-horizon (themes by one maker), helpdesk-vs-zendesk (nothing on the
  * page to show, one side without a price), attentive-vs-klaviyo (most stores of one run the other),
- * recharge-vs-route (two different jobs). judgeme-vs-loox is two valid apps but not curated.
+ * orbe-vs-weglot (two different jobs). judgeme-vs-loox is two valid apps but not curated.
  */
 
 const ROUTES = [
@@ -42,7 +42,7 @@ test.describe('compare and alternatives pages are healthy', () => {
     for (const path of [
       '/compare/judgeme-vs-yotpo',
       '/compare/dawn-vs-prestige',
-      '/compare/free-shipping-bar-vs-wholesale-gorilla',
+      '/compare/free-shipping-bar-vs-order-limits-minmaxify',
     ]) {
       await page.goto(path);
       await expectNoHorizontalOverflow(page);
@@ -202,8 +202,8 @@ test.describe('a comparison', () => {
     await page.goto('/compare/attentive-vs-klaviyo');
     await expect(page.locator('[data-shape="together"]')).toContainText('may not have to choose');
     await expect(page.getByText('Nothing we counted puts Attentive ahead')).toBeVisible();
-    await page.goto('/compare/recharge-vs-route');
-    await expect(page.locator('[data-shape="jobs"]')).toContainText('Order tracking');
+    await page.goto('/compare/orbe-vs-weglot');
+    await expect(page.locator('[data-shape="jobs"]')).toContainText('under Geolocation');
   });
 
   test('lists only rows that differ, and names the better side in words', async ({ page }) => {

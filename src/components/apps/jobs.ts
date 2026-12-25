@@ -549,14 +549,6 @@ export const JOBS: Record<string, Job> = {
   },
 };
 
-// A handful of apps with the same concerns as the bigger group next to them.
-JOBS['social-and-video'] = {
-  plural: 'social feed apps',
-  one: 'a social feed app',
-  does: 'They show an Instagram feed, a lookbook or your social links on the store.',
-  checks: JOBS['video-and-ugc']?.checks ?? [],
-};
-
 /** Jobs grouped by what the store owner wants to happen. Categories not listed go last. */
 export const GOALS: { id: string; title: string; text: string; jobs: string[] }[] = [
   {
@@ -569,13 +561,7 @@ export const GOALS: { id: string; title: string; text: string; jobs: string[] }[
     id: 'decide',
     title: 'Help shoppers decide',
     text: 'Answer the doubts people have on a product page, and help them find the right one.',
-    jobs: [
-      'reviews',
-      'video-and-ugc',
-      'product-options-and-sizing',
-      'search-and-merchandising',
-      'social-and-video',
-    ],
+    jobs: ['reviews', 'video-and-ugc', 'product-options-and-sizing', 'search-and-merchandising'],
   },
   {
     id: 'order',

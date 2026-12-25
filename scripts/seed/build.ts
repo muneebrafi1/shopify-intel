@@ -179,7 +179,11 @@ export function buildSeed(
       warn(`override: unmatch '${slug}' matches no app record or detection (stale?)`);
     else warn(`override: detection slug '${slug}' left unresolved (${stores} stores)`);
   }
-  const allAppInputs = appInputsRaw.filter((a) => !unmatched.has(a.slug));
+  const { categories: appJobs, merge_categories: mergedJobs } = inputs.appCuration;
+  const jobOf = (slug: string, name: string) => appJobs[slug] ?? mergedJobs[name] ?? name;
+  const allAppInputs = appInputsRaw
+    .filter((a) => !unmatched.has(a.slug))
+    .map((a) => ({ ...a, category: jobOf(a.slug, a.category) }));
   const checkedDays = allAppInputs
     .map((a) => a.app_store_checked_on)
     .filter((d): d is string => typeof d === 'string')
@@ -221,7 +225,10 @@ export function buildSeed(
   // App categories + apps (with alias merging for duplicate App Store listings)
   // ------------------------------------------------------------------------------------------
   const categoryNames = [
-    ...new Set([...inputs.categories, ...allAppInputs.map((a) => a.category)]),
+    ...new Set([
+      ...inputs.categories.map((name) => mergedJobs[name] ?? name),
+      ...allAppInputs.map((a) => a.category),
+    ]),
   ].sort((a, b) => a.localeCompare(b));
   const categoryId = new Map(categoryNames.map((name) => [name, idOf('app_categories', name)]));
   w.comment('app_categories');

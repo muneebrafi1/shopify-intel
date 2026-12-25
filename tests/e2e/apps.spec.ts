@@ -19,7 +19,7 @@ const ROUTES = [
   '/apps/categories/reviews?device=mobile',
   '/apps/categories/analytics',
   '/apps/categories/privacy-and-security',
-  '/apps/categories/gifts-other',
+  '/apps/categories/accounts-and-login',
   '/apps/judgeme',
   '/apps/judgeme?device=mobile',
   '/apps/judgeme?p=2',
@@ -212,9 +212,15 @@ test.describe('app categories', () => {
     await expect(page.locator('#ranking .rrow').first()).toBeVisible();
   });
 
-  test('a category with one app is not offered to search engines', async ({ page }) => {
+  test('folded categories lead to the bigger one', async ({ page }) => {
     await prepare(page);
     await page.goto('/apps/categories/gifts-other');
+    await expect(page).toHaveURL(/\/apps\/categories\/upsell-and-bundles$/);
+  });
+
+  test('a category with too few apps is not offered to search engines', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/apps/categories/accounts-and-login');
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
     await page.goto('/apps/categories/reviews');
     await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(0);
@@ -326,7 +332,8 @@ test.describe('app detail', () => {
     await expect(cta).toHaveAttribute('href', /apps\.shopify\.com/);
     await expect(cta).not.toHaveAttribute('rel', /sponsored/);
     await expect(cta).toContainText('Install on Shopify');
-    await expect(page.locator('.cta__note')).toContainText('Official listing');
+    // The note under the button is for affiliate links only.
+    await expect(page.locator('.cta__note')).toHaveCount(0);
   });
 
   test('appstle affiliate CTA is sponsored and labelled', async ({ page }) => {

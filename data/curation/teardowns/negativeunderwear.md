@@ -46,7 +46,7 @@ The store runs [Dawn](/themes/dawn) 10.0.0, the free theme made by Shopify. We c
 
 - **Testing.** [Intelligems](/apps/intelligems) runs price and offer tests.
 - **Creators.** [ShopMy](/apps/shopmy) handles affiliate links from creators. [Fishwife](/teardowns/fishwife) uses it too.
-- **Abroad.** [Global-e](/apps/global-e-crossborder) shows local prices and handles duties.
+- **Abroad.** [Global-e](/apps/global-e-crossborder) adapts the store for shoppers in other countries.
 - **Three email tools.** [Klaviyo](/apps/klaviyo), [Alia](/apps/alia) and [AfterShip Email](/apps/automizely-messages) were all detected. Klaviyo sends the campaigns, Alia is for pop-ups.
 
 ## What we could not see

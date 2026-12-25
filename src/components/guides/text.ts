@@ -116,3 +116,34 @@ export const jobInText = (category: { slug: string; name: string }): string => {
   const name = jobName(category);
   return /^[A-Z]{2}/.test(name) ? name : name.charAt(0).toLowerCase() + name.slice(1);
 };
+
+/** Section types in the plural, for the middle of a sentence. */
+const PLURALS: Record<string, string> = {
+  hero: 'banners',
+  slideshow: 'slideshows',
+  'image-with-text': 'images with text',
+  'featured-collection': 'product rows',
+  'buy-box': 'buy boxes',
+  'product-grid': 'product grids',
+  newsletter: 'email sign-ups',
+  'rich-text': 'text blocks',
+  video: 'videos',
+  faq: 'FAQs',
+  'recently-viewed': 'recently viewed products',
+  'shipping-bar': 'free shipping bars',
+  'collection-header': 'collection headers',
+};
+export const typesInText = (type: { slug: string; name: string }): string =>
+  PLURALS[type.slug] ?? plainType(type).toLowerCase();
+
+/** The banner sentence of the home page guide, true for any mix of banners and slideshows. */
+export function openingPicture(hero: number, slideshow: number): string {
+  // One page can have both, so the larger share is what we can be sure of.
+  const sure = Math.max(hero, slideshow);
+  if (sure >= 0.5) return 'Most stores open with one big picture.';
+  return 'The big picture at the top is common, but not universal.';
+}
+
+/** "4% of footwear stores", or "no footwear stores" when we found none. */
+export const ofStores = (share: number, kind: string): string =>
+  share === 0 ? `no ${kind} stores` : `${pct(share)} of ${kind} stores`;

@@ -248,7 +248,7 @@ export function leanings(
         r.mine / both >= Math.min(0.95, expected + 0.1)
       );
     })
-    .sort((p, q) => q.mine / (q.mine + q.theirs) - p.mine / (p.mine + p.theirs) || q.mine - p.mine);
+    .sort((p, q) => (q.mine - q.theirs) / q.stores - (p.mine - p.theirs) / p.stores);
 }
 
 function industryReason(
@@ -261,11 +261,12 @@ function industryReason(
   const top = leanings(rows, mineAll, theirsAll, minimum).slice(0, 2);
   const first = top[0];
   if (!first) return null;
+  const few = (count: number) => (count === 0 ? 'none' : n(count));
   const word = (r: IndustryCount) => industryWord(r.slug, r.name);
   const second = top[1];
-  const fact = `Of ${n(first.stores)} ${word(first)} stores, ${n(first.mine)} run it and ${n(first.theirs)} run ${name}.${
+  const fact = `Of ${n(first.stores)} ${word(first)} stores, ${n(first.mine)} run it and ${few(first.theirs)} run ${name}.${
     second
-      ? ` Of ${n(second.stores)} ${word(second)} stores, ${n(second.mine)} and ${n(second.theirs)}.`
+      ? ` Of ${n(second.stores)} ${word(second)} stores, ${n(second.mine)} and ${few(second.theirs)}.`
       : ''
   }`;
   return {
@@ -582,14 +583,20 @@ function answerFor(
     };
   }
   const [da, dB] = [dims(ra), dims(rb)];
+  const otherwise = (name: string, r: Reason) => {
+    const stores = r.key === 'industry' ? /^what (.+ stores) pick$/.exec(r.want)?.[1] : null;
+    return stores
+      ? `${name} is picked more often by ${stores}.`
+      : `${name} is the one to look at if you want ${r.want}.`;
+  };
   const claim =
     da.length > 0 && dB.length > 0
       ? `${a} is ahead on ${joinAnd(da)}, ${b} on ${joinAnd(dB)}.`
       : da.length > 0
-        ? `${a} is ahead on ${joinAnd(da)}. ${b} is the one to look at for ${rb[0]!.want}.`
+        ? `${a} is ahead on ${joinAnd(da)}. ${otherwise(b, rb[0]!)}`
         : dB.length > 0
-          ? `${b} is ahead on ${joinAnd(dB)}. ${a} is the one to look at for ${ra[0]!.want}.`
-          : `It comes down to ${ra[0]!.want}, or ${rb[0]!.want}.`;
+          ? `${b} is ahead on ${joinAnd(dB)}. ${otherwise(a, ra[0]!)}`
+          : `Pick ${a} if you want ${ra[0]!.want}, ${b} if you want ${rb[0]!.want}.`;
   return { shape: 'split', answer: `${claim}${both}` };
 }
 

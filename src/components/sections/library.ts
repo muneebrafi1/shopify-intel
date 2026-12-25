@@ -17,12 +17,7 @@ import {
   type SectionType,
 } from '~/lib/taxonomy';
 import { api } from '~/server/api';
-import type {
-  Facet,
-  ListSectionsOutput,
-  SectionCard,
-  ThemeRef,
-} from '~/server/api/v1/types';
+import type { Facet, ListSectionsOutput, SectionCard, ThemeRef } from '~/server/api/v1/types';
 
 export const PAGE_SIZE = 24;
 

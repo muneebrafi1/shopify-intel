@@ -7,7 +7,7 @@ import IndustryMatrix from '~/components/guides/IndustryMatrix.astro';
 import StoreFigure from '~/components/guides/StoreFigure.astro';
 import { latest, sampleLine } from '~/components/guides/evidence';
 import { INDUSTRY_FACES as FACES, storesInput } from '~/components/guides/inputs';
-import { capital, jobName, join, pct, word } from '~/components/guides/text';
+import { capital, jobName, join, ofStores, pct, word } from '~/components/guides/text';
 import { categoryDisplayName, formatCount } from '~/lib/format';
 import { ogCaptureSrc } from '~/lib/media';
 import { api } from '~/server/api';
@@ -77,7 +77,7 @@ const groups = [
 
     The other mark of clothing is selling abroad: ${pct(share('apparel', 'currency-and-translation'))} of apparel stores have a currency or language app, ${leader('apparel', 'currency-and-translation')?.short_name ?? 'Global-e'} more than any other.
 
-    What they skip is just as clear. Only ${pct(share('apparel', 'reviews'))} of apparel stores have an app we file under reviews, and subscriptions hardly exist.`,
+    What they skip is just as clear. Only ${pct(share('apparel', 'reviews'))} of apparel stores have a reviews app, against ${pct(all('reviews'))} of all stores, and subscriptions hardly exist.`,
     industry: 'activewear',
     bars: bars('activewear', [
       'shipping-and-returns',
@@ -127,7 +127,7 @@ const groups = [
     id: 'jewelry',
     title: 'Jewelry and bags: fewer apps, more waiting',
     chart: 'Jewelry',
-    text: `Jewelry stores run the fewest apps of the larger groups: ${word(apps('jewelry'))} in the middle store. They skip what others treat as basic. Only ${pct(share('jewelry', 'reviews'))} have an app we file under reviews.
+    text: `Jewelry stores run the fewest apps of the larger groups: ${word(apps('jewelry'))} in the middle store. They skip what others treat as basic. Only ${pct(share('jewelry', 'reviews'))} have a reviews app, against ${pct(all('reviews'))} of all stores.
 
     ${pct(share('jewelry', 'wishlist-and-back-in-stock'))} have a wishlist or back-in-stock app, usually ${leader('jewelry', 'wishlist-and-back-in-stock')?.short_name ?? 'Swym'}, and ${pct(share('jewelry', 'chat-and-support'))} have a support app. Both suit something people think about for weeks before they buy it.`,
     industry: 'jewelry',
@@ -210,7 +210,7 @@ toc[0]!.label = `All ${industries.length} side by side`;
 >
   <Copy
     slot="answer"
-    text={`What you sell changes ${jobName(widest.j.category).toLowerCase()} more than anything else. ${pct(widest.top[0]!.share)} of ${nameOf(widest.top[0]!.slug).toLowerCase()} stores and ${pct(widest.top[1]!.share)} of ${nameOf(widest.top[1]!.slug).toLowerCase()} stores run an app for them, against ${pct(widest.low.share)} of ${nameOf(widest.low.slug).toLowerCase()} stores.
+    text={`What you sell changes ${jobName(widest.j.category).toLowerCase()} more than anything else. ${pct(widest.top[0]!.share)} of ${nameOf(widest.top[0]!.slug).toLowerCase()} stores and ${pct(widest.top[1]!.share)} of ${nameOf(widest.top[1]!.slug).toLowerCase()} stores run an app for them, against ${ofStores(widest.low.share, nameOf(widest.low.slug).toLowerCase())}.
 
     Email is the opposite: every industry uses it, from ${pct(email.low.share)} in ${nameOf(email.low.slug).toLowerCase()} to ${pct(email.top[0]!.share)} in ${nameOf(email.top[0]!.slug).toLowerCase()}. The middle ${nameOf(byApps[0]!.industry!.slug).toLowerCase()} store runs ${word(byApps[0]!.apps_median)} apps, the middle ${nameOf(byApps[byApps.length - 1]!.industry!.slug).toLowerCase()} store ${word(byApps[byApps.length - 1]!.apps_median)}.`}
   />
@@ -289,7 +289,7 @@ toc[0]!.label = `All ${industries.length} side by side`;
 
       These are ${formatCount(stacks.sample.stores)} mostly established brands. They have staff to run a loyalty programme or answer live chat. A shop run by one person should take the first two jobs from the row and leave the rest.
 
-      One caution about the reviews column: Okendo does reviews and loyalty, and we file it under loyalty. The true share of stores collecting reviews is higher than the column shows in every industry where Okendo is common.`}
+      An app that does two jobs, as Okendo does with reviews and loyalty, is counted under its main one.`}
     />
   </section>
 </GuideLayout>

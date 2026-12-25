@@ -103,6 +103,11 @@ const fields = [
       .toLowerCase()
       .trim();
   const LIMIT = 40;
+  // The Worker's HTMLRewriter types claim `append`, so nodes are added one by one.
+  const add = (parent: Node, ...children: Array<Node | string>) =>
+    children.forEach((c) =>
+      parent.appendChild(typeof c === 'string' ? document.createTextNode(c) : c),
+    );
 
   function mark(o: Opt) {
     const box = document.createElement('span');
@@ -158,16 +163,17 @@ const fields = [
         return a;
       };
       if (partners.length === 0) {
-        next.append(
+        add(
+          next,
           `We have no comparison with ${one.name} yet. `,
           link(`/alternatives/${one.slug}`, `See alternatives to ${one.name}`),
         );
         return;
       }
-      next.append(`Compare ${one.name} with `);
+      add(next, `Compare ${one.name} with `);
       partners.forEach((p, i) => {
         const [x, y] = [one.slug, p.slug].sort() as [string, string];
-        next.append(link(`/compare/${x}-vs-${y}`, p.name), i < partners.length - 1 ? ', ' : '');
+        add(next, link(`/compare/${x}-vs-${y}`, p.name), i < partners.length - 1 ? ', ' : '');
       });
     };
 
@@ -242,8 +248,8 @@ const fields = [
           name.textContent = o.name;
           const meta = document.createElement('small');
           meta.textContent = o.meta;
-          text.append(name, meta);
-          li.append(mark(o), text);
+          add(text, name, meta);
+          add(li, mark(o), text);
           list.appendChild(li);
         });
         if (shown.length === 0) heading(`Nothing here is called “${text.trim()}”`);

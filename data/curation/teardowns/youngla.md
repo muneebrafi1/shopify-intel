@@ -35,7 +35,7 @@ notes:
     device: desktop
     section_type: reviews
     title: 'Loox collects the reviews'
-    body: '[Loox](/apps/loox) is the one reviews app we identified. Its stars also show on some product cards on the home page.'
+    body: '[Loox](/apps/loox) is the one reviews app we identified. Its stars also show on some product cards, and the home page footer counts more than 144,370 reviews.'
 ---
 
 ## What you can take from it

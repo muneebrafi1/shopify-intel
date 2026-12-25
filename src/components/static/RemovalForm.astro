@@ -146,7 +146,6 @@ const fieldId = (f: string) => (f === 'scope' ? 'scope-store' : f);
     <p class="rform__error" id="email-error" data-error-for="email" hidden={!errors.email}>
       {errors.email}
     </p>
-    <p class="rform__soft" data-email-note hidden></p>
   </Field>
 
   <Field label="Your name" for="name" optional class={errors.name ? 'field--error' : undefined}>
@@ -202,7 +201,6 @@ const fieldId = (f: string) => (f === 'scope' ? 'scope-store' : f);
   import {
     FIELD_ORDER,
     REASON_MAX,
-    normalizeDomain,
     reasonForApi,
     sentPath,
     validateField,
@@ -221,7 +219,6 @@ const fieldId = (f: string) => (f === 'scope' ? 'scope-store' : f);
     const submitLabel = form.querySelector<HTMLElement>('[data-submit-label]');
     const counter = form.querySelector<HTMLElement>('[data-reason-count]');
     const reason = form.querySelector<HTMLTextAreaElement>('#reason');
-    const emailNote = form.querySelector<HTMLElement>('[data-email-note]');
 
     const controlFor = (field: RemovalField): HTMLElement | null =>
       field === 'scope'
@@ -266,19 +263,6 @@ const fieldId = (f: string) => (f === 'scope' ? 'scope-store' : f);
       }
     }
 
-    function updateEmailNote() {
-      if (!emailNote) return;
-      const v = valuesFromForm(new FormData(form));
-      const domain = normalizeDomain(v.domain);
-      const at = v.email.trim().toLowerCase().split('@')[1] ?? '';
-      const matches =
-        !domain || !at || at === domain || at.endsWith(`.${domain}`) || domain.endsWith(`.${at}`);
-      emailNote.hidden = matches || !!validateField('email', v);
-      emailNote.textContent = matches
-        ? ''
-        : `Not an address at ${domain}? That’s fine. We may ask you to confirm another way.`;
-    }
-
     form.addEventListener('focusout', (event) => {
       const target = event.target as HTMLElement;
       const field = (target.getAttribute('name') ?? '') as RemovalField;
@@ -286,8 +270,9 @@ const fieldId = (f: string) => (f === 'scope' ? 'scope-store' : f);
       const value = (target as HTMLInputElement).value;
       if (!value && !touched.has(field)) return; // don't scold an untouched empty field
       touched.add(field);
-      check(field);
-      if (field === 'email' || field === 'domain') updateEmailNote();
+      // Not at once: a message that appears while the finger is on the button moves the button
+      // away, and the tap is lost.
+      window.setTimeout(() => check(field), 250);
     });
 
     form.addEventListener('input', (event) => {
@@ -545,7 +530,6 @@ const fieldId = (f: string) => (f === 'scope' ? 'scope-store' : f);
   .rform :global(.field--error .field__hint) {
     display: none;
   }
-  .rform__soft,
   .rform__count {
     color: var(--ink-3);
     font-size: var(--text-sm);

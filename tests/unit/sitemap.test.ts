@@ -50,7 +50,7 @@ describe('XML sitemaps', () => {
     // The seed plans many sections as placeholders. Sitemap entries are for real captures only.
     await db.run(
       `UPDATE screenshots SET is_placeholder = 0
-       WHERE is_current = 1 AND id IN (SELECT screenshot_id FROM sections LIMIT ?)`,
+       WHERE is_current = 1 AND id IN (SELECT DISTINCT screenshot_id FROM sections LIMIT ?)`,
       [limit],
     );
   }
@@ -107,7 +107,9 @@ describe('XML sitemaps', () => {
       const xml = await buildSectionsSitemap(db, ORIGIN);
       const locs = extractLocs(xml);
       expect(locs).toContain(`${ORIGIN}/sections/header`);
-      expect(locs.every((u) => /^https:\/\/vitrine\.example\/sections\/[a-z-]+$/.test(u))).toBe(true);
+      expect(locs.every((u) => /^https:\/\/vitrine\.example\/sections\/[a-z-]+$/.test(u))).toBe(
+        true,
+      );
       const images = [...xml.matchAll(/<image:loc>([^<]+)<\/image:loc>/g)].map((m) => m[1]!);
       expect(images.length).toBeGreaterThan(5);
       expect(images.length).toBeLessThanOrEqual(24);

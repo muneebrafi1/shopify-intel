@@ -51,9 +51,9 @@ The store runs [Atlantic](/themes/atlantic) 13.4.0, a $300 theme by Pixel Union.
 ## What stands out in the apps
 
 - **Two returns apps.** [Redo](/apps/redo) and [Loop Returns](/apps/loop-returns) were both detected. [See how they compare](/compare/loop-returns-vs-redo).
-- **Two back-in-stock apps.** Both are by AMP, so one may be left over from a switch.
+- **Two back-in-stock apps.** Their names are nearly the same, but they come from different makers. One may be left over from a switch.
 - **Zendesk, not Gorgias.** Most stores we check with a helpdesk run [Gorgias](/apps/helpdesk). This one uses [Zendesk](/apps/zendesk). [The two side by side](/compare/helpdesk-vs-zendesk).
-- **Selling abroad.** [Global-e](/apps/global-e-crossborder) was detected, and the footer has a country and currency selector.
+- **Selling abroad.** [Global-e](/apps/global-e-crossborder) was detected, and the footer lets you pick your country and currency.
 
 It also measures a lot. We found nine tracking tags, among them Google Ads, Meta Pixel, Microsoft, Pinterest, Heap and Northbeam.
 

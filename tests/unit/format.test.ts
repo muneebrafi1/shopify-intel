@@ -12,6 +12,18 @@ import {
 } from '../../src/lib/format.ts';
 
 describe('storeDisplayName', () => {
+  it('drops what page titles add to a brand', () => {
+    expect(storeDisplayName('Antler® Luggage Official Store', 'antler.co.uk')).toBe('Antler Luggage');
+    expect(storeDisplayName('JSAUX GAMING® Online Store', 'jsaux.com')).toBe('JSAUX GAMING');
+    expect(storeDisplayName('Filling Pieces® Official Webshop', 'fillingpieces.com')).toBe(
+      'Filling Pieces',
+    );
+    expect(storeDisplayName('Baseus Official', 'baseus.com')).toBe('Baseus');
+    expect(storeDisplayName('The Frankie Shop', 'thefrankieshop.com')).toBe('The Frankie Shop');
+    // A tagline scraped as the name is corrected by hand (data/curation/store-names.json).
+    expect(storeDisplayName('Organic Baby & Toddler Clothes', 'pehr.com')).toBe('Pehr');
+  });
+
   it('keeps a real store name', () => {
     expect(storeDisplayName('Paloma Wool', 'palomawool.com')).toBe('Paloma Wool');
     expect(storeDisplayName('UPPERCASE', 'uppercasemagazine.com')).toBe('UPPERCASE');
@@ -30,7 +42,7 @@ describe('storeDisplayName', () => {
     expect(storeDisplayName(null, 'magicspoon.com')).toBe('Magic Spoon');
     expect(storeDisplayName(null, 'beamminerals.com')).toBe('Beam Minerals');
     expect(storeDisplayName(null, 'vitalproteins.com')).toBe('Vital Proteins');
-    expect(storeDisplayName(null, 'livemomentous.com')).toBe('Live Momentous');
+    expect(storeDisplayName(null, 'livemomentous.com')).toBe('Momentous');
     expect(storeDisplayName('molco.com.sg', 'molco.com.sg')).toBe('Molco');
   });
 

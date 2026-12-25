@@ -350,7 +350,7 @@ test.describe('accounts (signed out)', () => {
 
   test('example boards are labelled as examples', async ({ page }) => {
     await prepare(page);
-    await page.goto('/account/boards/example-reviews');
+    await page.goto('/account/boards/example-buy-boxes');
     await expect(page.locator('main')).toContainText('This is an example board');
     await expect(page.locator('.section-card').first()).toBeVisible();
   });

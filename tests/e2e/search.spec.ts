@@ -10,7 +10,9 @@ const ROUTES = [
   '/search?q=re',
   '/search?q=re&type=app',
   '/search?q=pre&type=bogus',
+  '/search?q=youngla',
   '/search?q=zzzzzz',
+  '/search?q=not-a-store-we-know.com',
   '/search?q=%22%3Cb%3E',
 ];
 
@@ -50,7 +52,7 @@ test.describe('search results', () => {
 
     // "All" shows the first rows of each kind, with a way to see the rest.
     const appRows = page.locator('#results-app .hit');
-    await expect(appRows).toHaveCount(5);
+    await expect(appRows).toHaveCount(6);
     await expect(page.locator('#results-app .rgroup__all')).toHaveAttribute(
       'href',
       '/search?q=re&type=app',
@@ -76,15 +78,46 @@ test.describe('search results', () => {
     expect(await page.locator('.rgroup').count()).toBeGreaterThan(1);
   });
 
-  test('result rows have a picture, a subtitle and an action', async ({ page }) => {
+  test('result rows have a picture and a plain subtitle', async ({ page }) => {
     await prepare(page);
     await page.goto('/search?q=pre');
     const row = page.locator('#results-theme .hit__link').first();
     await expect(row.locator('.hit__media img')).toHaveAttribute('alt', '');
-    await expect(row.locator('.hit__sub')).toContainText(/\S/);
-    await expect(row.locator('.hit__action')).toContainText(/View theme/);
+    await expect(row.locator('.hit__sub')).toHaveText(/^by .+/);
+    const subtitles = await page.locator('.hit__sub').allTextContents();
+    expect(subtitles.filter((t) => t.includes(' · '))).toEqual([]);
     const box = await row.boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(44);
+  });
+
+  test('an exact match opens the page, large', async ({ page }) => {
+    await prepare(page);
+    for (const q of ['YoungLA', 'https://www.youngla.com/collections/all']) {
+      await page.goto(`/search?q=${encodeURIComponent(q)}`);
+      const best = page.locator('.best');
+      await expect(best.getByRole('heading', { name: 'YoungLA' })).toBeVisible();
+      await expect(best.getByRole('link', { name: 'YoungLA', exact: true })).toHaveAttribute(
+        'href',
+        '/stores/youngla.com',
+      );
+      // It is not listed a second time below.
+      await expect(page.locator('#results-store a[href="/stores/youngla.com"]')).toHaveCount(0);
+    }
+  });
+
+  test('an address we do not know leads to the theme detector', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/search?q=https://www.not-a-store-we-know.com/products/x');
+    await expect(
+      page.getByRole('heading', { name: 'not-a-store-we-know.com is not in our library' }),
+    ).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Check not-a-store-we-know.com' })).toHaveAttribute(
+      'href',
+      '/theme-detector?url=not-a-store-we-know.com',
+    );
+    // An app whose name looks like an address is an app.
+    await page.goto('/search?q=judge.me');
+    await expect(page.locator('#results-app')).toBeVisible();
   });
 
   test('queries are noindex with a clean canonical', async ({ page }) => {
@@ -94,34 +127,29 @@ test.describe('search results', () => {
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/search$/);
   });
 
-  test('no results shows the empty state with ways out', async ({ page }) => {
+  test('no results says what to do next', async ({ page }) => {
     await prepare(page);
     await page.goto('/search?q=zzzzzz');
     const empty = page.locator('.empty');
-    await expect(empty).toBeVisible();
     await expect(empty).toContainText('Nothing matches “zzzzzz”');
-    await expect(empty.getByRole('link', { name: 'Browse themes' })).toHaveAttribute(
+    await expect(empty.getByRole('link', { name: 'Check a store' })).toHaveAttribute(
       'href',
-      '/themes',
+      '/theme-detector',
     );
-    await expect(page.getByRole('heading', { name: /popular instead/i })).toBeVisible();
-    const pill = page.locator('.srch__popular .srch__pills a').first();
-    await expect(pill).toHaveAttribute('href', /^\/search\?q=[^&]+$/);
+    await expect(page.locator('#results-store .hit').first()).toBeVisible();
     // No tabs when there is nothing to filter.
     await expect(page.getByRole('navigation', { name: 'Result types' })).toHaveCount(0);
   });
 
-  test('an empty query shows popular searches and picks', async ({ page }) => {
+  test('before typing: tools, app jobs and popular picks', async ({ page }) => {
     await prepare(page);
     await page.goto('/search');
-    await expect(page.locator('h1')).toHaveText('Search');
+    const tools = page.getByRole('list', { name: 'Tools' });
+    for (const href of ['/theme-detector', '/theme-finder', '/compare'])
+      await expect(tools.locator(`a[href="${href}"]`)).toBeVisible();
+    await expect(page.locator('.srch__jobs a[href="/apps/categories/reviews"]')).toBeVisible();
     await expect(page.locator('#results-theme')).toContainText('Prestige');
     await expect(page.locator('#results-store .hit').first()).toBeVisible();
-    const pills = page.locator('.srch__start .srch__pills a');
-    expect(await pills.count()).toBeGreaterThanOrEqual(4);
-    await pills.first().click();
-    await page.waitForURL(/\/search\?q=/);
-    await expect(page.locator('h1')).toContainText('Results for');
   });
 
   test('the form searches without JS and keeps the selected tab', async ({ browser }) => {

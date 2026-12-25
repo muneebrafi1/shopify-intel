@@ -132,7 +132,19 @@ async function visuals(ctx: Ctx, rows: IndexRow[]) {
   await Promise.all(tasks);
   for (const domain of refs('store')) {
     const current = thumbs.get(key('store', domain));
-    const swapped = applyStorePreview({ domain, preview: current ? { image: current } : null });
+    const swapped = applyStorePreview({
+      domain,
+      preview: current
+        ? {
+            id: 0,
+            page_type: 'home',
+            device: 'desktop',
+            is_placeholder: current.is_placeholder,
+            captured_at: null,
+            image: current,
+          }
+        : null,
+    });
     if (swapped.preview?.image) thumbs.set(key('store', domain), swapped.preview.image);
   }
   return (r: IndexRow): Pick<SearchHit, 'icon_url' | 'thumbnail'> => ({
@@ -193,8 +205,6 @@ async function fuzzyRows(ctx: Ctx, q: string, kinds: SearchKind[], limit: number
     })
     .map((x) => x.r);
 }
-
-
 
 function sortStoreRows<T extends { kind: string; ref: string }>(rows: T[]): T[] {
   const stores = rows.filter((r) => r.kind === 'store');

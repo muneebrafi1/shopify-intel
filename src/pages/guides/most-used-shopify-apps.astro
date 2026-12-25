@@ -5,7 +5,16 @@ import Copy from '~/components/guides/Copy.astro';
 import GuideLayout from '~/components/guides/GuideLayout.astro';
 import { latest, sampleLine } from '~/components/guides/evidence';
 import { THEMES_INPUT } from '~/components/guides/inputs';
-import { appPrice, jobInText, jobName, join, pct, quantile, word } from '~/components/guides/text';
+import {
+  appPrice,
+  jobInText,
+  jobName,
+  join,
+  ofStores,
+  pct,
+  quantile,
+  word,
+} from '~/components/guides/text';
 import { formatCount } from '~/lib/format';
 import { api } from '~/server/api';
 
@@ -80,11 +89,11 @@ const jobs = [
   },
   {
     slug: 'reviews',
-    text: `${level ? `${r1.app.short_name} and ${r2.app.short_name} are level, on ${r1.stores} and ${r2.stores} stores. ` : ''}Okendo collects reviews too, but we file it under loyalty${okendo ? `, where it is on ${okendo.stores} stores` : ''}. So the real share of stores with a reviews app is higher than this figure.`,
+    text: `${level ? `${r1.app.short_name} and ${r2.app.short_name} are level, on ${r1.stores} and ${r2.stores} stores. ` : ''}${okendo ? `Okendo, on ${okendo.stores}, also runs a loyalty programme, so one app can do both jobs. ` : ''}Price is not what separates the leaders at the start: they list a free plan. Compare how the widget looks on a page like yours.`,
   },
   {
     slug: 'chat-and-support',
-    text: `Stores pick one and stay with it${support ? `: only ${support.several} of ${support.stores} run two` : ''}. A helpdesk earns its price when more than one person answers customers. Below that, Shopify Inbox costs nothing.`,
+    text: `${support ? `Few stores run two: ${support.several} of ${support.stores}. ` : ''}A helpdesk earns its price when more than one person answers customers. Below that, Shopify Inbox costs nothing. The form builders in this group only add a contact form, and most themes we follow list one already.`,
   },
   {
     slug: 'upsell-and-bundles',
@@ -96,15 +105,15 @@ const jobs = [
   },
   {
     slug: 'wishlist-and-back-in-stock',
-    text: 'Two different jobs share this group. The AMP apps and Restock Rocket tell shoppers when something is back; Swym and Swish let them save it for later. If you sell out often, start with the first kind.',
+    text: 'Two different jobs share this group. The two apps with Amp in the name and Restock Rocket tell shoppers when something is back. Swym and Swish let them save it for later. If you sell out often, start with the first kind.',
   },
   {
     slug: 'shipping-and-returns',
-    text: `Mostly returns portals, and mostly in clothing: ${pct(inIndustry('shipping-and-returns', 'activewear'))} of activewear stores run one of these apps against ${pct(inIndustry('shipping-and-returns', 'food-and-drink'))} of food and drink stores.`,
+    text: `Returns portals lead, with parcel protection behind them. ${pct(inIndustry('shipping-and-returns', 'activewear'))} of activewear stores run one of these apps, against ${pct(inIndustry('shipping-and-returns', 'food-and-drink'))} of food and drink stores.`,
   },
   {
     slug: 'subscriptions',
-    text: `Few jobs depend more on the product. ${pct(inIndustry('subscriptions', 'health-and-wellness'))} of health and wellness stores and ${pct(inIndustry('subscriptions', 'food-and-drink'))} of food and drink stores have an app here, against ${pct(inIndustry('subscriptions', 'footwear'))} in footwear.`,
+    text: `Few jobs depend more on the product. ${pct(inIndustry('subscriptions', 'health-and-wellness'))} of health and wellness stores and ${pct(inIndustry('subscriptions', 'food-and-drink'))} of food and drink stores have an app here, against ${ofStores(inIndustry('subscriptions', 'footwear'), 'footwear')}.`,
   },
 ].flatMap((j) => {
   const found = job(j.slug);
@@ -166,7 +175,7 @@ const toc = [
       <Copy
         text={`[${top.app.short_name}](${top.app.href}) is the one app most stores share: it is on ${pct(top.share)} of the ${formatCount(total)} stores we checked. The next most used, [${next.app.short_name}](${next.app.href}), is on ${pct(next.share)}.
 
-        After email, stores agree on the job and not on the app. ${pct(share('reviews'))} add reviews and ${pct(share('privacy-and-security'))} a consent or accessibility tool. Support, upsells and loyalty are each on about a third. The typical store runs ${word(median)} apps we can see.`}
+        After email, stores agree on the job and not on the app. ${pct(share('reviews'))} add reviews and ${pct(share('privacy-and-security'))} a consent or accessibility tool. ${pct(share('chat-and-support'))} have one for support, ${pct(share('upsell-and-bundles'))} one for upsells and ${pct(share('loyalty-and-rewards'))} one for loyalty. The typical store runs ${word(median)} apps we can see.`}
       />
     )}
   </Fragment>
