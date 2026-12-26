@@ -6,8 +6,8 @@ reason._
 ## Status
 
 - **The site was rebuilt on `feat/20-ui-content-seo`.** New look, every page redone, new tools, rewritten
-  content and a full SEO pass. The branch contains everything from PRs #12 to #19, so merging it
-  into `main` is enough; the older PRs can then be closed. Do not merge `pr-screenshots` (images
+  content and a full SEO pass. It is pull request **#20** into `main` and contains everything from
+  PRs #1 to #19, so merging it is enough; the older PRs can then be closed. Do not merge `pr-screenshots` (images
   only).
 - **It is not live yet.** The preview at https://vitrine-preview.iammuneebrafi.workers.dev still runs
   the old `feat/19-launch-prep`. Deploying is the owner's step (below).
@@ -26,7 +26,7 @@ reason._
 | Home             | Check a store, pick your industry and see what stores like yours run.                                                         | `src/components/home/`, `getInsights`                   |
 | Stores           | Whole pages with each section named, apps by job with prices, what the same setup costs.                                      | `/stores`, `/stores/category`                           |
 | Apps             | Start from the job, then the ranking. App pages show where the app appears on real pages, plans, who runs it.                 | `/apps`, `/apps/categories`                             |
-| Compare          | A straight answer per pair ("Pick X if you want…") with the numbers behind it. 111 pairs, chosen by what people weigh         | `/compare`, `data/curation/comparisons.json`            |
+| Compare          | A straight answer per pair ("Pick X if you want…") with the numbers behind it. 113 pairs, chosen by what people weigh         | `/compare`, `data/curation/comparisons.json`            |
 | Alternatives     | By reason: pay less, better rating, what others run.                                                                          | `/alternatives`                                         |
 | Sections         | Examples by part of the page, with what to get right in yours.                                                                | `/sections`                                             |
 | Guides           | Eight guides counted from our own data. They update themselves when the data changes.                                         | `/guides`, `src/components/guides/`                     |
@@ -45,7 +45,7 @@ the admin (Hand-picked on, status active). The rule is in `scripts/seed/build.ts
 
 ## Owner's steps, in order
 
-1. **Merge the pull request** of `feat/20-ui-content-seo` into `main` on GitHub.
+1. **Merge pull request #20** (`feat/20-ui-content-seo` into `main`) on GitHub.
 2. **Deploy the preview.** Either way works:
    - _From GitHub, no laptop:_ add three repository secrets once (Settings → Secrets and variables →
      Actions): `CLOUDFLARE_API_TOKEN` (rights: Edit Cloudflare Workers, D1 Edit, Workers R2 Edit),
@@ -62,6 +62,10 @@ the admin (Hand-picked on, status active). The rule is in `scripts/seed/build.ts
 
 ## Open questions for the owner
 
+- The GitHub repository is **public**, though the docs call it private. The whole history was scanned
+  on 26 Dec 2026 and holds no keys or passwords. Make it private if the code should not be seen.
+- `SITE_DOMAIN` in `src/config/site.ts` is still `vitrine.example`, so the contact address on the site
+  (`hello@…`) does not work until the domain is chosen and mail is set up.
 - Final brand name and domain (neither may contain "Shopify").
 - Many captures were taken around Black Friday, so sale banners show. Recapture in January?
 - `hatchsleep.com` shows Hug Sleep's pages in the live captures. Recapture or remove it?
@@ -71,6 +75,9 @@ the admin (Hand-picked on, status active). The rule is in `scripts/seed/build.ts
 
 ## Known leftovers
 
+- On phones a few small targets are under 44 px high: the yellow tags that link (26 to 36 px).
+- The names of `springerpets.com` and `cocofloss.com` may be out of date: their logos read
+  "springland" and "COCOLAB".
 - Section labels come from an automatic reader and are sometimes wrong in the live data (Thursday
   Boot Co.'s product page has two "heroes", Marine Layer's reviews are filed as "newsletter").
 - Rebuy has no price or rating: its App Store listing could not be read.
@@ -171,6 +178,13 @@ npm run dev          # http://localhost:4321 (Astro 7 SSR inside workerd, local 
 
 ## Gotchas
 
+- Run the admin e2e tests with the right `ADMIN_PASSWORD`. Wrong ones trip the sign-in lockout and
+  every admin test fails for up to 15 minutes.
+- `npm run test:e2e` tests the last build. Run `npm run build` first.
+- Shared CSS classes live in `src/styles`. Before removing one as unused, search the `.astro` files
+  for the class name too: a page can use it without styling it.
+- If the deploy workflow stops at the migrations, compare with
+  `npx wrangler d1 migrations list DB --remote`.
 - `e2e` reads the data it asserts on from `/api/v1/...` (placeholder or captured), so it passes
   both on a fresh `npm run setup` and after `npm run capture:ingest`. Admin e2e needs
   `ADMIN_PASSWORD` exported from `.dev.vars` locally.
