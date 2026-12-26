@@ -360,15 +360,18 @@ test.describe('store detail', () => {
 
     await page.locator('.viewer__tabs a', { hasText: 'Product' }).click();
     await expect(page).toHaveURL(/[?&]page=product/);
+    await expect(img).toHaveCount(1);
     await expect(img).toHaveAttribute('alt', /product page on/);
     await expect(page.locator('.viewer__tabs a[aria-current="page"]')).toContainText('Product');
 
     await page.locator('.viewer__device:visible a', { hasText: 'Phone' }).click();
     await expect(page).toHaveURL(/page=product&device=mobile/);
+    await expect(img).toHaveCount(1);
     await expect(img).toHaveAttribute('alt', /product page on mobile/);
 
     await page.locator('.viewer__device:visible a', { hasText: 'Desktop' }).click();
     await expect(page).toHaveURL(/page=product&device=desktop#plates$/);
+    await expect(img).toHaveCount(1);
     await expect(img).toHaveAttribute('alt', /product page on desktop/);
     await expectNoHorizontalOverflow(page);
   });
