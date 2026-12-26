@@ -410,7 +410,9 @@ for (const w of wanted) {
   if (p.hreflang) problem('warn', 'hreflang on a one-language site');
   if (!p.title) problem('error', 'no title');
   if (p.h1.length !== 1) problem('error', `${p.h1.length} h1`);
-  if (p.h1.some((h) => /shopify/i.test(h))) problem('error', `h1 names Shopify: ${p.h1[0]}`);
+  // Shopify's own apps keep their official names (docs/LAUNCH.md, step 1).
+  if (p.h1.some((h) => /shopify/i.test(h.replace(/Shopify (?:Inbox|Forms)/g, ''))))
+    problem('error', `h1 names Shopify: ${p.h1[0]}`);
   if (/\bundefined\b|\bNaN\b|\[object|\bnull\b/.test(`${p.title} ${p.description} ${p.h1[0]}`))
     problem('error', 'broken value in title, description or h1');
   if (indexed) {

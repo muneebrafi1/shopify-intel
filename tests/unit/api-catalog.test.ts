@@ -9,14 +9,18 @@ afterAll(() => db.close());
 describe('meta', () => {
   it('reports provenance and counts', async () => {
     const { data, meta } = await api.getMeta();
-    expect(data.data_as_of).toBe('2026-11-17');
+    // The last day on which a listed store was read.
+    const last = await db.first<{ d: string }>(
+      "SELECT substr(MAX(last_seen), 1, 10) AS d FROM stores WHERE status = 'active'",
+    );
+    expect(data.data_as_of).toBe(last?.d);
     expect(data.counts.stores_scanned).toBe(SCANNED);
     expect(data.counts.stores_curated).toBe(CURATED);
     expect(data.counts.stores_captured).toBe(0);
     expect(data.counts.screenshots_placeholder).toBe(PLACEHOLDER_SHOTS);
     expect(data.source.label).toContain('scan of Shopify stores');
     expect(meta.api_version).toBe('v1');
-    expect(meta.sources[data.source.id]?.as_of).toBe('2026-11-17');
+    expect(meta.sources[data.source.id]?.as_of).toBe(last?.d);
   });
 });
 

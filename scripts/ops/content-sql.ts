@@ -109,6 +109,9 @@ FROM teardowns t WHERE t.slug = ${lit(t.slug)};`,
   const source = all("SELECT value FROM meta WHERE key = 'source_label'")[0]?.value;
   out.push(`UPDATE meta SET value = ${lit(source)} WHERE key = 'source_label';`);
   out.push(
+    `UPDATE meta SET value = (SELECT substr(MAX(last_seen), 1, 10) FROM stores WHERE status = 'active') WHERE key = 'data_as_of';`,
+  );
+  out.push(
     `UPDATE meta SET value = (SELECT COUNT(*) FROM stores WHERE status = 'active') WHERE key = 'scanned_total';`,
   );
   out.push(...REBUILD_DERIVED_SQL.map((sql) => `${sql};`));

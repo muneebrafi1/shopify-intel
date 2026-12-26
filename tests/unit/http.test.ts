@@ -21,7 +21,7 @@ describe('HTTP router', () => {
       meta: { data_as_of: string };
     };
     expect(body.data.store.domain).toBe('youngla.com');
-    expect(body.meta.data_as_of).toBe('2026-11-17');
+    expect(body.meta.data_as_of).toMatch(/^2026-\d\d-\d\d$/);
 
     const again = await get(http, '/api/v1/stores/youngla.com', {
       headers: { 'If-None-Match': etag ?? '' },

@@ -49,9 +49,10 @@ import { parseTeardown } from './teardowns.ts';
 const BUILDER_VERSION = '1';
 
 export const SEED_CONSTANTS = {
+  /** Day of the first full scan. The site dates its numbers by the last one (data_as_of). */
   dataAsOf: '2026-11-17',
   sourceId: 'storepeek-scan-2026-11-17',
-  sourceLabel: 'StorePeek scan of Shopify stores, 17 Nov 2026',
+  sourceLabel: 'StorePeek scan of Shopify stores',
   rulesVersion: 'pre-v7',
   appStoreSourceLabel: 'Shopify App Store listing',
 } as const;
@@ -177,7 +178,12 @@ export function buildSeed(
     ...inputs.storeCuration.stores.map((s) => s.domain),
   ]);
   const isListed = (domain: string): boolean => pickedDomains.has(domain) && !isAlias(domain);
-  const scannedTotal = detections.filter((d) => isListed(d.domain)).length;
+  const listedDetections = detections.filter((d) => isListed(d.domain));
+  const scannedTotal = listedDetections.length;
+  /** The last day on which a listed store was read. */
+  const dataAsOf = listedDetections
+    .map((d) => iso(d.detected_at).slice(0, 10))
+    .reduce((a, b) => (a > b ? a : b), SEED_CONSTANTS.dataAsOf);
 
   // ------------------------------------------------------------------------------------------
   // Meta
@@ -206,7 +212,7 @@ export function buildSeed(
     'meta',
     Object.entries({
       data_version: dataVersion,
-      data_as_of: SEED_CONSTANTS.dataAsOf,
+      data_as_of: dataAsOf,
       scanned_total: String(scannedTotal),
       rules_version: SEED_CONSTANTS.rulesVersion,
       source_id: SEED_CONSTANTS.sourceId,
