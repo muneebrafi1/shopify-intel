@@ -244,11 +244,12 @@ test.describe('home', () => {
         scrollTo({ top: top + (el.clientHeight - innerHeight) * p, behavior: 'instant' });
       }, part);
       await expect(lit).toHaveCount(1);
-      return lit.evaluate((el) => [...el.parentElement!.children].indexOf(el));
     };
-    const start = await at(0.1);
-    const end = await at(0.98);
-    expect(end).toBeGreaterThan(start);
+    const place = () => lit.evaluate((el) => [...el.parentElement!.children].indexOf(el));
+    await at(0.05);
+    const start = await place();
+    await at(0.98);
+    await expect.poll(place).toBeGreaterThan(start);
     // The section named in the text is the one that is lit, and its tag is inside the window.
     const on = root.locator('.insp__item.is-on');
     await expect(on).toHaveCount(1);
