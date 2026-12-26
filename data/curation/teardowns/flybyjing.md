@@ -23,13 +23,13 @@ notes:
     device: desktop
     section_type: buy-box
     title: 'Buy once, or join and pay less'
-    body: "Two lines above the button: $84 as a single purchase, $79.80 with a membership. [Inveterate](/apps/inveterate) is the membership app we found in the page's code."
+    body: 'Two lines above the button: $84 as a single purchase, $79.80 with a membership. [Inveterate](/apps/inveterate) is the membership app we found in the page’s code.'
   - n: 4
     page_type: product
     device: desktop
     section_type: upsell
     title: 'Four things to add, then the reviews'
-    body: "The row of related products carries the member price too. Below it the page counts 3,431 reviews, and the ones on show each name the product they are about. [Rebuy](/apps/rebuy) was found in the code. We can't tell whether it picks these four."
+    body: 'The row of related products carries the member price too. Below it the page counts 3,431 reviews, and the ones on show each name the product they are about. [Rebuy](/apps/rebuy) was found in the code. We can’t tell whether it picks these four.'
 ---
 
 ## What you can take from it

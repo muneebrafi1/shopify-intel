@@ -22,7 +22,7 @@ notes:
     page_type: home
     device: mobile
     section_type: ugc-gallery
-    title: "The brand's own feed near the end"
+    title: 'The brand’s own feed near the end'
     body: 'It sits above the email sign-up and the footer, on a phone and on a computer. Before it come a gift guide and a second set of products.'
   - n: 4
     page_type: product
@@ -46,13 +46,13 @@ notes:
 
 ## The theme
 
-The theme calls itself "Black Friday 2026", version 1.5.0. That reads like the brand's own name for a seasonal version, so we count it as custom. You cannot buy it, but the banners, category tiles and product rows are the usual kinds. Most of the [themes we follow](/themes) have them.
+The theme calls itself "Black Friday 2026", version 1.5.0. That reads like the brand’s own name for a seasonal version, so we count it as custom. You cannot buy it, but the banners, category tiles and product rows are the usual kinds. Most of the [themes we follow](/themes) have them.
 
 ## What stands out in the apps
 
 Eight apps, and most of them work out of sight.
 
-- **Two that pick products for you:** [Nosto](/apps/nosto-personalization-for-shopify) and [LimeSpot](/apps/limespot). In the code, the last product row on the home page and the similar styles on the product page carry Nosto's name. No other store we checked has both apps.
+- **Two that pick products for you:** [Nosto](/apps/nosto-personalization-for-shopify) and [LimeSpot](/apps/limespot). In the code, the last product row on the home page and the similar styles on the product page carry Nosto’s name. No other store we checked has both apps.
 - **Reviews through [Klaviyo](/apps/klaviyo).** The code of the reviews block names it, and we found no separate reviews app.
 - **Two for creators and affiliates:** [Refersion](/apps/refersion) and [ShopMy](/apps/shopmy).
 - **Returns by [Loop](/apps/loop-returns), support by [Gorgias](/apps/helpdesk).**

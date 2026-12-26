@@ -35,7 +35,7 @@ notes:
     device: desktop
     section_type: buy-box
     title: 'The size chart is on the page'
-    body: "Material, fabric weight, fit and the model's height are written out, with the size table under them. You can choose a size without opening anything. Three pieces to complete the look follow, each with its own button."
+    body: 'Material, fabric weight, fit and the model’s height are written out, with the size table under them. You can choose a size without opening anything. Three pieces to complete the look follow, each with its own button.'
 ---
 
 ## What you can take from it
@@ -54,7 +54,7 @@ YoungLA runs [Prestige](/themes/prestige) 9.3.0, a $400 theme by Maestrooo. We c
 We found eleven apps when we read the store on 17 November. Ten of them have a page here. The eleventh is Trustpilot: its script loads, but we have not matched it to a Shopify App Store listing, so we have no price or rating for it.
 
 - **Pairs.** Email, loyalty and currency have two apps each. If you have a pair like that, check that both still earn their fee.
-- **No upsell app.** The product page still suggests other pieces twice, in the buy box and in a row further down. Both are most likely the theme's own.
+- **No upsell app.** The product page still suggests other pieces twice, in the buy box and in a row further down. Both are most likely the theme’s own.
 - **Shipping protection by Navidium.** The footer links to a page about it.
 
 ## What we could not see
@@ -62,4 +62,4 @@ We found eleven apps when we read the store on 17 November. Ten of them have a p
 - Which of the two loyalty apps, Rise and Rivo, shows points to customers.
 - Where the shipping protection is offered. We do not capture carts.
 - The reviews on the product page. The space for them was empty on our capture.
-- What Trustpilot does here. The review counts we could read carry Loox's name.
+- What Trustpilot does here. The review counts we could read carry Loox’s name.

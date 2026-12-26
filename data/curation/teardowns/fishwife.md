@@ -23,7 +23,7 @@ notes:
     device: desktop
     section_type: buy-box
     title: 'The price is on the button'
-    body: "The old price and the new one are inside the add to cart button and nowhere else in the box. [Afterpay](/apps/afterpay-messaging) was found in the page's code, but this product shows no pay-later line."
+    body: 'The old price and the new one are inside the add to cart button and nowhere else in the box. [Afterpay](/apps/afterpay-messaging) was found in the page’s code, but this product shows no pay-later line.'
   - n: 4
     page_type: product
     device: desktop

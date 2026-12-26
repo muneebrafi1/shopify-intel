@@ -11,7 +11,7 @@ notes:
     device: desktop
     section_type: collection-list
     title: 'The menu is already open'
-    body: "Eleven categories sit in a plain row under the header, from men's boots to women's handbags. You reach any of them in one click, without opening a menu."
+    body: 'Eleven categories sit in a plain row under the header, from men’s boots to women’s handbags. You reach any of them in one click, without opening a menu.'
   - n: 2
     page_type: home
     device: desktop
@@ -23,7 +23,7 @@ notes:
     device: desktop
     section_type: reviews
     title: 'The number first, then four short quotes'
-    body: "The heading is the claim itself, 175,000+ five-star reviews, with the average next to it. We found no reviews app that we know in the page's code, so we can't say what fills this block."
+    body: 'The heading is the claim itself, 175,000+ five-star reviews, with the average next to it. We found no reviews app that we know in the page’s code, so we can’t say what fills this block.'
   - n: 4
     page_type: home
     device: desktop
@@ -50,8 +50,8 @@ The store runs [Atlantic](/themes/atlantic) 13.4.0, a $300 theme by Pixel Union.
 
 ## What stands out in the apps
 
-- **Two returns apps.** [Redo](/apps/redo) and [Loop Returns](/apps/loop-returns) were both found in the page's code. [See how they compare](/compare/loop-returns-vs-redo).
-- **Two from one maker.** HulkApps supplies a contact form builder and an app for product options. We can't tell whether that second one draws the small photos on the bag page.
+- **Two returns apps.** [Redo](/apps/redo) and [Loop Returns](/apps/loop-returns) were both found in the page’s code. [See how they compare](/compare/loop-returns-vs-redo).
+- **Two from one maker.** HulkApps supplies a contact form builder and an app for product options. We can’t tell whether that second one draws the small photos on the bag page.
 - **Zendesk, not Gorgias.** Most stores we check with a helpdesk run [Gorgias](/apps/helpdesk). This one uses [Zendesk](/apps/zendesk). [The two side by side](/compare/helpdesk-vs-zendesk).
 - **Selling abroad.** [Global-e](/apps/global-e-crossborder) was found, and the footer lets you pick your country and currency.
 

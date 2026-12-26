@@ -11,7 +11,7 @@ notes:
     device: desktop
     section_type: header
     title: 'Search has its own black button'
-    body: "It is wider than the account and cart icons beside it. [Algolia](/apps/algolia-search), a separate search service, was found in the page's code. Fewer than twenty of the stores we checked have it."
+    body: 'It is wider than the account and cart icons beside it. [Algolia](/apps/algolia-search), a separate search service, was found in the page’s code. Fewer than twenty of the stores we checked have it.'
   - n: 2
     page_type: home
     device: desktop
@@ -29,7 +29,7 @@ notes:
     device: desktop
     section_type: newsletter
     title: 'An email field you cannot miss'
-    body: "The request for your address is written in very large letters across the page. The block's code names [Klaviyo](/apps/klaviyo). [Alia](/apps/alia) for popups and [Brevo PushOwl](/apps/pushowl) for browser notifications were found as well."
+    body: 'The request for your address is written in very large letters across the page. The block’s code names [Klaviyo](/apps/klaviyo). [Alia](/apps/alia) for popups and [Brevo PushOwl](/apps/pushowl) for browser notifications were found as well.'
   - n: 5
     page_type: home
     device: desktop
@@ -59,5 +59,5 @@ We found thirteen apps when we read the store on 17 November, as many as at [Fis
 
 ## What we could not see
 
-- What belongs in the two empty spaces under the women's and men's banners. Whatever goes there had not loaded.
+- What belongs in the two empty spaces under the women’s and men’s banners. Whatever goes there had not loaded.
 - How much of the search Algolia runs, and where the Tolstoy videos play.

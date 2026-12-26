@@ -35,7 +35,7 @@ notes:
     device: desktop
     section_type: buy-box
     title: 'Every choice is on the table'
-    body: "Nine colors, eleven sizes, one piece or a pack of two, all in view without a menu. The button says select size until you do. [Afterpay](/apps/afterpay-messaging) was found in the page's code, but there is no pay-later line by this price."
+    body: 'Nine colors, eleven sizes, one piece or a pack of two, all in view without a menu. The button says select size until you do. [Afterpay](/apps/afterpay-messaging) was found in the page’s code, but there is no pay-later line by this price.'
 ---
 
 ## What you can take from it

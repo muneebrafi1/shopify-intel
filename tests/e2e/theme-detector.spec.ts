@@ -29,6 +29,21 @@ test.describe('the page without a question', () => {
     await expect(page.getByRole('button', { name: 'Check this store' })).toBeInViewport();
   });
 
+  test('leaves room between its blocks', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/theme-detector');
+    const blocks = page.locator('main .container.block');
+    await expect(blocks).toHaveCount(4);
+    for (const block of await blocks.all()) {
+      const gap = await block.evaluate(
+        (el) =>
+          el.getBoundingClientRect().top -
+          (el.previousElementSibling?.getBoundingClientRect().bottom ?? 0),
+      );
+      expect(gap).toBeGreaterThanOrEqual(48);
+    }
+  });
+
   test('has the stores, themes, steps and questions it promises', async ({ page }) => {
     await prepare(page);
     await page.goto('/theme-detector');

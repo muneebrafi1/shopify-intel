@@ -29,7 +29,7 @@ notes:
     device: desktop
     section_type: upsell
     title: 'Add-ons right under the buy box'
-    body: "They come before the product story, not after it. One of the four is the blanket you are already looking at. [Rebuy](/apps/rebuy) was found in the page's code, but we can't tell whether it picks them."
+    body: 'They come before the product story, not after it. One of the four is the blanket you are already looking at. [Rebuy](/apps/rebuy) was found in the page’s code, but we can’t tell whether it picks them.'
   - n: 5
     page_type: collection
     device: desktop

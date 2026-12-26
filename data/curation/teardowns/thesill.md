@@ -11,7 +11,7 @@ notes:
     device: desktop
     section_type: buy-box
     title: 'A date under the button'
-    body: "You pick size, planter, color and stand, and the price is on the button. Below it stands the day the plant can arrive. The heart beside the button looks like a wishlist, and Swym's wishlist app was found in the page's code."
+    body: 'You pick size, planter, color and stand, and the price is on the button. Below it stands the day the plant can arrive. The heart beside the button looks like a wishlist, and Swym’s wishlist app was found in the page’s code.'
   - n: 2
     page_type: product
     device: desktop
