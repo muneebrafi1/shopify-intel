@@ -6,7 +6,7 @@
  * one teardown, and where the data comes from.
  *
  * What is shown is picked by eye in data/curation/home-picks.json; every number comes from the API.
- * Budget: 44 D1 statements of 45 without the page cache (npm run budget:queries), one eager image.
+ * Budget: 43 D1 statements of 45 without the page cache (npm run budget:queries), one eager image.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import HomeHero from '~/components/home/HomeHero.astro';
@@ -28,6 +28,7 @@ import {
   INSPECT,
   KNOWN,
   SECTIONS,
+  SECTION_LOOKUPS,
   TEARDOWN,
   WINDOW,
   compareAppsInput,
@@ -36,6 +37,7 @@ import {
   sectionInput,
   storesInput,
 } from '~/components/home/picks';
+import { storeThemeTag } from '~/components/stores/query';
 import { appDifference, appTags } from '~/components/home/copy';
 import { scanDates } from '~/components/guides/evidence';
 import { GUIDES } from '~/components/guides/registry';
@@ -66,7 +68,7 @@ const [
   api.listTeardowns({}),
   api.listComparisons({ limit: 200 }),
   api.listStores(industryStoresInput(FIRST_INDUSTRY)),
-  ...SECTIONS.map((s) =>
+  ...SECTION_LOOKUPS.map((s) =>
     api.listSections(sectionInput(s) as Parameters<typeof api.listSections>[0]),
   ),
 ]);
@@ -89,11 +91,9 @@ const priceOf = (s: StoreListItem) => {
 };
 /** A theme named after the shop is its own; "not detected" is left out rather than guessed. */
 const themeOf = (s: StoreListItem) => {
-  const plain = (v: string | null) => (v ?? '').toLowerCase().replace(/[^a-z]/g, '');
   if (s.theme.theme) return { name: s.theme.theme.name, price: priceOf(s), custom: false };
-  if (s.theme.is_custom || (s.theme.name && plain(s.theme.name).startsWith(plain(s.name))))
-    return { name: s.theme.name ?? '', price: null, custom: true };
-  return s.theme.name ? { name: s.theme.name, price: null, custom: false } : null;
+  const name = storeThemeTag(s);
+  return name ? { name, price: null, custom: name === 'Custom theme' } : null;
 };
 /** The top of the page: enough for any tile, and never the full-length capture. */
 const top = (image: { src: string; width: number; height: number }) => {
@@ -169,9 +169,15 @@ const SECTION_COPY: Record<string, { title: string; use: string }> = {
   },
 };
 const typeBy = new Map(types.items.map((t) => [t.slug as string, t]));
-const sections: SectionExample[] = SECTIONS.flatMap((pick, i) => {
+const onInspected = (slug: string) => {
+  const s = inspect?.sections.find((x) => x.type.slug === slug && !x.is_placeholder);
+  return s && inspect ? { crop: s.crop, store: inspect.store } : undefined;
+};
+const sections: SectionExample[] = SECTIONS.flatMap((pick) => {
   const type = typeBy.get(pick.type);
-  const card = crops[i]?.data.items[0] ?? type?.preview;
+  const found = crops[SECTION_LOOKUPS.findIndex((s) => s.type === pick.type)]?.data.items[0];
+  const card =
+    found ?? (pick.store === INSPECT ? onInspected(pick.type) : undefined) ?? type?.preview;
   const copy = SECTION_COPY[pick.type];
   if (!type || !card || !copy) return [];
   return [

@@ -43,7 +43,7 @@ import type { Device } from '~/lib/taxonomy';
 import { formatDate, formatPrice, pluralize } from '~/lib/format';
 import { pinFitsTopThumb } from '~/lib/media';
 import { isShowableStore } from '~/lib/related-rails';
-import { themeTag } from '~/components/stores/query';
+import { storeThemeTag } from '~/components/stores/query';
 import { jobFor, sentenceCase } from '~/components/apps/jobs';
 import { appFit, strongIn, usual } from '~/components/apps/fit';
 import { difference, pickAnswers, priceAnswer, priceShort } from '~/components/apps/picks';
@@ -245,8 +245,8 @@ const pagesLine = usage?.pages.length
 const surfacePage = surface && all.some((s) => s.type.slug === surface.slug) ? surface : null;
 
 /** "Dawn theme", "Custom theme"; null when we could not tell. */
-const themeLabel = (t: Parameters<typeof themeTag>[0]) => {
-  const label = themeTag(t);
+const themeLabel = (s: Parameters<typeof storeThemeTag>[0]) => {
+  const label = storeThemeTag(s);
   return label && (/theme$/i.test(label) ? label : `${label} theme`);
 };
 
@@ -524,7 +524,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
               {leadStore.display_name}
             </a>{' '}
             runs {name}
-            {themeLabel(leadStore.theme) ? `. ${themeLabel(leadStore.theme)}.` : '.'}
+            {themeLabel(leadStore) ? `. ${themeLabel(leadStore)}.` : '.'}
           </figcaption>
         </figure>
       )}
@@ -635,7 +635,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
                 name={s.display_name}
                 href={s.href}
                 shot={s.preview ? { ...s.preview.image, device: s.preview.device } : null}
-                meta={themeLabel(s.theme) ?? s.domain}
+                meta={themeLabel(s) ?? s.domain}
               />
             ))}
           </div>
@@ -649,7 +649,9 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
               <li>
                 <a href={row.store.href} class="names__link">
                   <span class="names__name">{row.store.display_name}</span>
-                  <span class="names__sub">{themeLabel(row.theme) ?? row.store.domain}</span>
+                  <span class="names__sub">
+                    {themeLabel({ ...row.store, theme: row.theme }) ?? row.store.domain}
+                  </span>
                 </a>
               </li>
             ))}

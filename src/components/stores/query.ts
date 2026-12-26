@@ -171,13 +171,7 @@ export function themeKind(store: {
   return named && !OTHER_THEMES.has(name.toLowerCase()) ? 'custom' : 'named';
 }
 
-/** The theme for a swing tag from the theme info alone: null when we could not tell. */
-export const themeTag = (t: Parameters<typeof themeName>[0]): string | null => {
-  const name = themeName(t);
-  return name === 'Theme not detected' ? null : isBuildName(name) ? 'Custom theme' : name;
-};
-
-/** The same for a whole store, which also spots a theme named after the store itself. */
+/** The theme for a swing tag, or null when we could not tell. A theme named after its store is its own. */
 export const storeThemeTag = (store: Parameters<typeof themeKind>[0]): string | null => {
   const kind = themeKind(store);
   return kind === 'none' ? null : kind === 'custom' ? 'Custom theme' : themeName(store.theme);

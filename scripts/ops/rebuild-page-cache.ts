@@ -197,7 +197,7 @@ await put('listSections', { type: 'header', page_type: 'home', limit: 40, facets
 await walk('listSections', { sort: 'mixed', limit: 24 });
 // Home page: the same inputs src/pages/index.astro builds from data/curation/home-picks.json.
 await put('listStores', home.storesInput);
-for (const pick of home.SECTIONS) await put('listSections', home.sectionInput(pick));
+for (const pick of home.SECTION_LOOKUPS) await put('listSections', home.sectionInput(pick));
 const allPairs = (await api.listComparisons({ limit: 200 })).data.items;
 await put('listApps', home.compareAppsInput(home.pickPairs(allPairs)));
 // Guides: the exact inputs the pages under src/pages/guides use.

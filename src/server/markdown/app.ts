@@ -1,7 +1,7 @@
 /** /apps/<slug>.md: what an app does and costs, which stores run it and what else does the job. */
 import { jobFor } from '~/components/apps/jobs';
 import { orderedPlans, priceAnswer, priceShort } from '~/components/apps/picks';
-import { themeTag } from '~/components/stores/query';
+import { storeThemeTag } from '~/components/stores/query';
 import { formatCount, formatDate, pluralize } from '~/lib/format';
 import { PRICE_UNKNOWN, RATING_UNKNOWN, planFeatures } from '~/lib/listing';
 import type { AppListItem } from '~/server/api/v1/types';
@@ -128,7 +128,7 @@ export async function appDoc({ api, origin }: Ctx, slug: string): Promise<Built>
           detail.stores.items.map((s) => [
             link(s.store.display_name, s.store.href),
             s.store.domain,
-            themeTag(s.theme) ?? '',
+            storeThemeTag({ ...s.store, theme: s.theme }) ?? '',
             s.app_count,
           ]),
         ),

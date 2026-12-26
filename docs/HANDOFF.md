@@ -1,90 +1,85 @@
 # Handoff
 
-_Last updated: 26 Dec 2026, branch `feat/20-ui-content-seo`. Update this file before stopping for any
+_Last updated: 26 Dec 2026, branch `feat/21-quality-brand-seo`. Update this file before stopping for any
 reason._
 
 ## Status
 
-- **The site was rebuilt on `feat/20-ui-content-seo`.** New look, every page redone, new tools, rewritten
-  content and a full SEO pass. It is pull request **#20** into `main` and contains everything from
-  PRs #1 to #19, so merging it is enough; the older PRs can then be closed. Do not merge `pr-screenshots` (images
-  only).
-- **It is not live yet.** The preview at https://vitrine-preview.iammuneebrafi.workers.dev still runs
+- Pull request #20 (the redesign) is merged. This branch is the next one: a real brand, better pages
+  everywhere, two new tools, many new pages for search, text versions for AI assistants, and a clean-up
+  of weak stores and broken pictures.
+- **Neither is live yet.** The preview at https://vitrine-preview.iammuneebrafi.workers.dev still runs
   the old `feat/19-launch-prep`. Deploying is the owner's step (below).
-- Preview resources: Worker `vitrine-preview`, D1 `vitrine-preview`, R2 `vitrine-preview-media`,
-  built with `PUBLIC_NOINDEX=1`. Never create a second preview D1 or R2.
-- Live data on the preview: about 1,650 stores scanned, 1,016 of them picked by hand and
-  photographed. That database is the only complete copy of the captures: never re-seed it.
+- Preview resources: Worker `vitrine-preview`, D1 `vitrine-preview`, R2 `vitrine-preview-media`, built
+  with `PUBLIC_NOINDEX=1`. Never create a second preview D1 or R2, and never re-seed the live database:
+  it is the only complete copy of the captures.
+- **Two agents work on this repo.** Grokbot takes the pictures, adds stores and checks facts: his work
+  list is `docs/GROKBOT.md`, his log `docs/grokbot/LOG.md`. Claude does design, pages, texts and SEO.
+  Neither works on the other's branch.
 
 ### What is new on this branch
 
-| Area             | What a visitor gets                                                                                                           | Where                                                   |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| Look             | White, black and one ticket yellow, one typeface, yellow price tags as the signature. Light and dark.                         | `docs/DESIGN.md`, `/design-system`                      |
-| Theme detector   | Paste any store address: theme, version, price, apps by job. Works for stores we never scanned.                               | `/theme-detector`, `src/server/detect/`                 |
-| Theme finder     | "What do you sell?" → the themes such stores really run, with examples.                                                       | `/theme-finder`                                         |
-| Home             | Check a store, pick your industry and see what stores like yours run.                                                         | `src/components/home/`, `getInsights`                   |
-| Stores           | Whole pages with each section named, apps by job with prices, what the same setup costs.                                      | `/stores`, `/stores/category`                           |
-| Apps             | Start from the job, then the ranking. App pages show where the app appears on real pages, plans, who runs it.                 | `/apps`, `/apps/categories`                             |
-| Compare          | A straight answer per pair ("Pick X if you want…") with the numbers behind it. 113 pairs, chosen by what people weigh         | `/compare`, `data/curation/comparisons.json`            |
-| Alternatives     | By reason: pay less, better rating, what others run.                                                                          | `/alternatives`                                         |
-| Sections         | Examples by part of the page, with what to get right in yours.                                                                | `/sections`                                             |
-| Guides           | Eight guides counted from our own data. They update themselves when the data changes.                                         | `/guides`, `src/components/guides/`                     |
-| Teardowns        | All twelve rewritten and checked against the captures on 26 Dec 2026.                                                         | `data/curation/teardowns/`                              |
-| SEO              | Titles, descriptions, canonicals, structured data, split sitemaps, `llms.txt`, share cards, internal links.                   | `docs/SEO.md`                                           |
-| Data corrections | Wrong app categories, one app counted twice, 170 app names shortened to the brand, wrong store logos hidden (checked by eye). | `data/curation/apps.json`, migrations `0010` and `0011` |
+| Area             | What changed                                                                                                                          | Where                                                      |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Brand            | A mark (two price tags crossed into a V), logo, icons, share cards, `/brand` with downloads, motion rules                             | `src/lib/brand-mark.ts`, `docs/DESIGN.md`                  |
+| Home             | A page inspector that follows the scroll, the app bill as one big price tag, questions, industry links                                | `src/components/home/`                                     |
+| Header, footer   | Tools menu; footer with a store check and the name across the page                                                                    | `src/components/site/`                                     |
+| Stack planner    | Pick what you sell, get the usual apps, swap them, see the monthly bill. Starts from any store with `?store=`                         | `/stack-planner`, `src/components/planner/`                |
+| Industry pages   | Best themes and best apps per industry, and every store that runs an app                                                              | `/themes/for/*`, `/apps/for/*`, `/apps/<app>/stores`       |
+| Stores, themes   | What stands out, copy the setup, keyboard page viewer, "Is it for you?", a year's cost, compare two or three themes                   | `src/components/stores/`, `src/components/themes/`         |
+| Apps, compare    | Reasons with their proof, industries, what goes with it, plans side by side                                                           | `src/components/apps/`, `src/components/compare/`          |
+| Sections, guides | Filter by industry, checklists per section, short answers, next and previous teardown                                                 | `src/components/sections/`, `src/components/teardowns/`    |
+| For assistants   | Every main page as text at its address plus `.md`, `llms.txt`, `llms-full.txt`, `/data` as CSV and JSON, `/feed.xml`, IndexNow script | `src/server/markdown/`, `docs/SEO.md`                      |
+| Quality          | 37 stores hidden, 225 pictures taken down, 82 cut above their blank part, 378 blank sections hidden, 76 store names corrected         | `data/curation/quality.json`, `store-names.json`           |
+| Capture script   | Slower scroll, waits for pictures, tries again, refuses half-empty pages, takes a list                                                | `scripts/capture/`, `docs/CAPTURE.md`                      |
+| Live data        | 645 stores showed no apps on the live site (rows never sent). The next deploy fills them                                              | `scripts/ops/live-update.ts`, `scripts/ops/content-sql.ts` |
 
-### One set of stores (changed on this branch)
+### How the live data is updated now
 
-The old site mixed two counts, all 1,650 scanned stores on some pages and the hand-picked ones on others,
-so the same app had a different share from page to page. Now only the hand-picked stores are listed and
-counted, and every number can be checked by opening the stores behind it. The other scanned stores stay
-in the database as `hidden`; the theme detector still reads any store live. To list one, pick it in
-the admin (Hand-picked on, status active). The rule is in `scripts/seed/build.ts` and
-`scripts/ops/content-sql.ts`.
+`scripts/ops/live-update.ts` copies the live tables, applies the texts, the hidden stores and the counts
+to the copy, and writes only the rows that differ. The first run writes about 83,000 rows of the 100,000 a
+day the free plan allows, later runs a handful. It refuses above 90,000. A store taken out of `hidden` in
+`quality.json` comes back by itself; one hidden in the admin or removed on request never does.
 
 ## Owner's steps, in order
 
-1. **Merge pull request #20** (`feat/20-ui-content-seo` into `main`) on GitHub.
-2. **Deploy the preview.** Either way works:
-   - _From GitHub, no laptop:_ add three repository secrets once (Settings → Secrets and variables →
-     Actions): `CLOUDFLARE_API_TOKEN` (rights: Edit Cloudflare Workers, D1 Edit, Workers R2 Edit),
-     `CLOUDFLARE_ACCOUNT_ID` and `PREVIEW_D1_ID`. Then Actions → **Deploy preview** → Run workflow.
-     It tests, builds, migrates, updates the texts in the live database, deploys, checks the site
-     and rebuilds the precomputed pages. The last step has not been run against Cloudflare yet; if
-     it fails, the site still works, only slower.
-   - _From the MacBook:_ `npx wrangler login`, then the same commands as in
-     `.github/workflows/deploy-preview.yml`.
-3. **Try the theme detector on a few real stores** after the deploy. It is tested against saved
-   pages, not yet against the open internet.
+1. **Merge the pull request** of this branch on GitHub.
+2. **Deploy the preview** on a day when Grokbot is not sending pictures (both use the same daily limit).
+   _From GitHub, no laptop:_ add three repository secrets once (Settings → Secrets and variables →
+   Actions): `CLOUDFLARE_API_TOKEN` (rights: Edit Cloudflare Workers, D1 Edit, Workers R2 Edit),
+   `CLOUDFLARE_ACCOUNT_ID` and `PREVIEW_D1_ID`. Then Actions → **Deploy preview** → Run workflow.
+   _From the MacBook:_ `npx wrangler login`, then the commands in `.github/workflows/deploy-preview.yml`.
+3. **Check it:** Actions → **Check live site** opens every store and picture and lists what is broken.
+   Try the theme detector on a few real stores: it is tested against saved pages only.
 4. **Pick the final name and domain.** See `docs/LAUNCH.md` §1. After that: production deploy without
    `PUBLIC_NOINDEX`, then Search Console (`docs/SEO.md` has the list).
 
 ## Open questions for the owner
 
-- The GitHub repository is **public**, though the docs call it private. The whole history was scanned
-  on 26 Dec 2026 and holds no keys or passwords. Make it private if the code should not be seen.
+- **The name.** The brand is built around "Vitrine" and the V of the mark. A name with another first
+  letter needs a new mark. Neither name nor domain may contain "Shopify".
 - `SITE_DOMAIN` in `src/config/site.ts` is still `vitrine.example`, so the contact address on the site
   (`hello@…`) does not work until the domain is chosen and mail is set up.
-- Final brand name and domain (neither may contain "Shopify").
-- Many captures were taken around Black Friday, so sale banners show. Recapture in January?
-- `hatchsleep.com` shows Hug Sleep's pages in the live captures. Recapture or remove it?
+- 37 stores are hidden. Some are taste calls; the reasons are in `quality.json` and each can come back.
+- Two brands are listed twice: plusplususa.com and plus-plus.com, maileg.com and mailegusa.com.
+- The GitHub repository is **public**, though the docs call it private. The whole history was scanned
+  on 26 Dec 2026 and holds no keys or passwords. Make it private if the code should not be seen.
+- Many captures were taken around Black Friday, so sale banners show. Grokbot's list has them for January.
 - Whop: account, live keys, prices, and whether to sell a Pro plan at launch at all. `PRO_ENABLED` is
   off, and no page mentions Pro.
 - Legal: address of the entity, refund policy, and a lawyer's look at `/privacy` and `/terms`.
 
 ## Known leftovers
 
-- On phones a few small targets are under 44 px high: the yellow tags that link (26 to 36 px).
-- The names of `springerpets.com` and `cocofloss.com` may be out of date: their logos read
-  "springland" and "COCOLAB".
 - Section labels come from an automatic reader and are sometimes wrong in the live data (Thursday
   Boot Co.'s product page has two "heroes", Marine Layer's reviews are filed as "newsletter").
-- Rebuy has no price or rating: its App Store listing could not be read.
+- 31 apps have no price or rating (Rebuy and ShopMy are the most used): on Grokbot's list.
 - Share cards with a photo (stores, themes, apps, comparisons) are drawn by `npm run ops:og-images` and
   need one upload; until then those pages use the general card. See `docs/SEO.md`.
-- Local databases hold drawn placeholders instead of captures, so section crops on app pages look like
-  sketches there. The live site has the photos.
+- The page cache must be rebuilt after a deploy (the workflow does it): responses changed shape.
+- Local databases hold drawn placeholders instead of captures, so many pictures look like sketches
+  there. The live site has the photos.
+- The checklists on the industry pages (`src/components/industry/trades.ts`) are our judgment, not data.
 
 ## Phase 2 decisions (owner approved phase 2; small calls made by the agent)
 
