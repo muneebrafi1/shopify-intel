@@ -3,7 +3,8 @@
  * /stores: the way into every store. First-time visitors see the industries, then the stores as a
  * wall of their pages. The browse bar filters and sorts them, as pages or as a list. Once
  * something is filtered or searched the industries step aside and the title says what is shown.
- * All state is in the URL (see components/stores/query.ts).
+ * All state is in the URL (see components/stores/query.ts). Choosing a filter changes the page in
+ * place (ui/client/swap.ts); without JavaScript every choice is a link.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import PageHeader from '~/components/ui/PageHeader.astro';
@@ -25,6 +26,7 @@ import {
   STORE_SORTS,
   apiFilters,
   currentHref,
+  isBuildName,
   parseStoreQuery,
   storesHref,
   themeName,
@@ -59,16 +61,37 @@ const filterCount = Object.keys(q.filters).length;
 const hasFilters = filterCount > 0 || !!q.q;
 /** The page a first-time visitor lands on: nothing filtered, searched or paged. */
 const plain = !hasFilters && !q.cursor;
-const [insights, leadStores] = plain
-  ? await Promise.all([api.getInsights({}), api.listStores(INDUSTRY_LEADS)])
-  : [null, null];
+const [insights, leadStores] = await Promise.all([
+  api.getInsights({}),
+  plain ? api.listStores(INDUSTRY_LEADS) : null,
+]);
 
 const items = res.data.items;
 const facets = res.data.facets;
 const total = res.meta.pagination?.total ?? items.length;
 
 // ---- Filter groups (links that set/unset one param; they keep search, sort, view) ---
-const shortAppName = (label: string) => label.split(/\s*[:|]\s*|\s+[‑–-]\s+/)[0]!.trim();
+/** The one name of every app and theme, from the ranking; the filter list has full listing names. */
+const appNames = new Map(
+  insights.data.jobs.flatMap((j) => j.apps.map((a) => [a.app.slug, a.app.short_name] as const)),
+);
+const appName = (f: Facet) =>
+  appNames.get(f.value) ?? f.label.split(/\s*[:|]\s*|\s+[‑–-]\s+/)[0]!.trim();
+const covered = new Set(insights.data.themes.items.map((t) => t.theme.slug));
+let currencyNames: Intl.DisplayNames | null = null;
+try {
+  currencyNames = new Intl.DisplayNames(['en'], { type: 'currency' });
+} catch {
+  currencyNames = null;
+}
+const currencyName = (code: string) => {
+  try {
+    const name = currencyNames?.of(code);
+    return name && name !== code ? `${name} (${code})` : code;
+  } catch {
+    return code;
+  }
+};
 let regionNames: Intl.DisplayNames | null = null;
 try {
   regionNames = new Intl.DisplayNames(['en'], { type: 'region' });
@@ -118,6 +141,16 @@ const group = (
 };
 
 const byCount = (list: Facet[]) => [...list].sort((a, b) => b.count - a.count);
+/**
+ * Themes worth filtering by: the ones we have a page for, and others on a handful of these stores.
+ * Names of starting points and single builds are left out, whatever their count.
+ */
+const themeOptions = byCount(facets.themes).filter(
+  (f) =>
+    f.value === q.filters.theme ||
+    covered.has(f.value) ||
+    (f.count >= 4 && !isBuildName(f.label) && !/\s-\s\w{2,3}$/.test(f.label)),
+);
 const captureOptions: Facet[] = [
   ...(q.filters.capture === 'planned'
     ? [{ value: 'planned', label: 'Photos planned', count: facets.curated }]
@@ -126,11 +159,20 @@ const captureOptions: Facet[] = [
 ];
 const groups: FilterGroup[] = [
   group('category', 'Industry', 'All industries', byCount(facets.categories)),
-  group('theme', 'Theme', 'All themes', byCount(facets.themes)),
-  group('app', 'App', 'All apps', facets.apps, (f) => shortAppName(f.label)),
-  group('country', 'Country', 'Any country', facets.countries, (f) => countryName(f.value)),
-  // Rarely what people look for: only shown when a link already filters by it.
-  ...(q.filters.currency ? [group('currency', 'Currency', 'Any currency', facets.currencies)] : []),
+  group('theme', 'Theme', 'All themes', themeOptions),
+  group('app', 'App', 'All apps', byCount(facets.apps), appName),
+  // We know the currency of almost every store, and the country of one in five: so the country is
+  // only shown when a link already filters by it.
+  ...(q.filters.country
+    ? [group('country', 'Country', 'Any country', facets.countries, (f) => countryName(f.value))]
+    : []),
+  group(
+    'currency',
+    'Currency',
+    'Any currency',
+    byCount(facets.currencies).filter((f) => f.count >= 3 || f.value === q.filters.currency),
+    (f) => currencyName(f.value),
+  ),
   // Only a choice while some of the stores on show have photos and others do not (or when the URL
   // already sets it).
   ...((facets.captured > 0 && facets.captured < facets.curated) || q.filters.capture
@@ -163,20 +205,19 @@ const firstHref = q.cursor ? storesHref(q.filters, { ...base, view: q.viewParam 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** What is shown, in words: "jewelry stores on Prestige running Klaviyo". */
 const shownAs = (noun: string) => {
-  const category = facets.categories.find((f) => f.value === q.filters.category);
+  const category = insights.data.industries.find((i) => i.slug === q.filters.category);
   // Less common themes are not in the menu: take the name from a store that runs one.
   const theme =
     facets.themes.find((f) => f.value === q.filters.theme)?.label ??
     (items[0] ? themeName(items[0].theme) : q.filters.theme);
-  const app = facets.apps.find((f) => f.value === q.filters.app)?.label;
-  const parts = [
-    category ? `${industryWord({ slug: category.value, name: category.label })} ${noun}` : noun,
-  ];
+  const app = facets.apps.find((f) => f.value === q.filters.app);
+  const parts = [category ? `${industryWord(category)} ${noun}` : noun];
   if (q.filters.category && !category) parts.push(`in ${q.filters.category}`);
   if (q.filters.theme) parts.push(`on ${theme}`);
-  if (q.filters.app) parts.push(`running ${app ? shortAppName(app) : q.filters.app}`);
+  if (q.filters.app)
+    parts.push(`running ${app ? appName(app) : (appNames.get(q.filters.app) ?? q.filters.app)}`);
   if (q.filters.country) parts.push(`in ${countryName(q.filters.country)}`);
-  if (q.filters.currency) parts.push(`selling in ${q.filters.currency}`);
+  if (q.filters.currency) parts.push(`that sell in ${q.filters.currency}`);
   if (q.filters.capture === 'captured') parts.push('with photos of their pages');
   if (q.q) parts.push(`matching “${q.q}”`);
   return parts.join(' ');
@@ -218,10 +259,10 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   ogImage={shareOgSrc('page', 'stores')}
   wide
 >
-  <div class="container stores">
+  <div class="container stores" data-swap="stores" data-swap-top="#results">
     <PageHeader title={heading} description={lead} class="stores__head" />
 
-    {insights && leadStores && (
+    {leadStores && (
       <nav class="stores__inds" aria-label="Stores by industry">
         <IndustryTiles
           industries={insights.data.industries}
@@ -231,7 +272,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       </nav>
     )}
 
-    <section class="stores__results" aria-labelledby="results-title">
+    <section id="results" class="stores__results" aria-labelledby="results-title">
       <h2 id="results-title" class:list={[plain ? 'h2 stores__title' : 'visually-hidden']}>
         {plain ? 'All stores' : 'Results'}
       </h2>
@@ -240,6 +281,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         pills={pills}
         total={total}
         noun={total === 1 ? 'store' : 'stores'}
+        staged
+        showTotal={hasFilters}
         sort={sortOptions}
         view={{ current: q.view, gridHref, indexHref }}
         clearHref={clearHref}
@@ -308,7 +351,18 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   </div>
 </BaseLayout>
 
+<script>
+  import '~/components/ui/client/swap';
+</script>
+
 <style>
+  .stores__list {
+    transition: opacity var(--dur-base) linear;
+  }
+  .stores[aria-busy='true'] .stores__list {
+    opacity: 0.45;
+    transition-delay: 120ms;
+  }
   .stores {
     padding-bottom: var(--space-20);
   }

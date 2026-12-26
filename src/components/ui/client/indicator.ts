@@ -43,8 +43,10 @@ function setup(track: HTMLElement) {
   document.fonts?.ready.then(place);
 }
 
-export function initIndicators(scope: ParentNode = document) {
+export function initIndicators(scope: Document | HTMLElement = document) {
   scope.querySelectorAll<HTMLElement>('[data-indicator]').forEach(setup);
 }
 
 initIndicators();
+// Part of the page was replaced (client/swap.ts).
+document.addEventListener('swap:done', (event) => initIndicators(event.target as HTMLElement));

@@ -1,0 +1,78 @@
+---
+/**
+ * A few stores side by side, each with one line on why it is here. On phones they are one row to
+ * swipe through, with the edge of the next store in sight, so they never push the page down.
+ */
+import StoreCard from '~/components/domain/StoreCard.astro';
+import type { StoreListItem } from '~/server/api/v1/types';
+import { storeThemeTag } from './query';
+
+interface Props {
+  items: { store: StoreListItem; meta: string }[];
+  /** Columns on a wide screen. */
+  cols?: 3 | 4;
+  label?: string;
+  class?: string;
+}
+const { items, cols = 3, label, class: className } = Astro.props;
+---
+
+<ul class:list={['srow-c', `srow-c--${cols}`, className]} aria-label={label}>
+  {items.map(({ store, meta }) => (
+    <li>
+      <StoreCard
+        domain={store.domain}
+        name={store.display_name}
+        href={store.href}
+        shot={store.preview ? { ...store.preview.image, device: store.preview.device } : null}
+        theme={storeThemeTag(store)}
+        meta={meta}
+      />
+    </li>
+  ))}
+</ul>
+
+<style>
+  .srow-c {
+    display: grid;
+    grid-auto-columns: 82%;
+    grid-auto-flow: column;
+    gap: var(--space-4);
+    margin-inline: calc(var(--page-gutter) * -1);
+    padding: 4px var(--page-gutter);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: var(--page-gutter);
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .srow-c::-webkit-scrollbar {
+    display: none;
+  }
+  .srow-c > li {
+    min-width: 0;
+    scroll-snap-align: start;
+  }
+  @media (min-width: 560px) {
+    .srow-c {
+      grid-auto-flow: row;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-8) var(--space-6);
+      margin-inline: 0;
+      padding: 0;
+      overflow: visible;
+    }
+  }
+  @media (min-width: 900px) {
+    .srow-c--3 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--space-10) var(--space-6);
+    }
+  }
+  @media (min-width: 1024px) {
+    .srow-c--4 {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: var(--space-6);
+    }
+  }
+</style>

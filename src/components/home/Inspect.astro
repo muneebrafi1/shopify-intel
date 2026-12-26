@@ -1,0 +1,424 @@
+---
+/**
+ * One real page, read section by section: the page glides past as the visitor scrolls, the section
+ * in view is lit and named, and the list says what that kind of section is for. It shows in ten
+ * seconds what every store page here gives you. On a black stage, so the capture carries it.
+ *
+ * Without JS the capture shows its top and the list is complete. The scroll is never taken over:
+ * the stage is sticky and the page moves with it.
+ */
+import Icon from '~/components/ui/Icon.astro';
+import Tag from '~/components/ui/Tag.astro';
+import { formatCount, pluralize } from '~/lib/format';
+import type { ScreenshotDetail, SectionTypeInfo } from '~/server/api/v1/types';
+
+interface Props {
+  shot: ScreenshotDetail;
+  types: readonly SectionTypeInfo[];
+  /** Stores we show. */
+  total: number;
+}
+const { shot, types, total } = Astro.props;
+const typeBy = new Map(types.map((t) => [t.slug as string, t]));
+
+// The first of each kind, tall enough to see: twelve boxes with four the same teach nothing.
+const seen = new Set<string>();
+const steps = [...shot.sections]
+  .sort((a, b) => a.rect.y - b.rect.y)
+  .flatMap((s) => {
+    const type = typeBy.get(s.type.slug);
+    if (!type || s.rect.h < 70 || seen.has(s.type.slug)) return [];
+    seen.add(s.type.slug);
+    return [{ ...s, text: type.description, href: type.href, stores: type.stores }];
+  });
+const pct = (n: number) => ((n / shot.height) * 100).toFixed(3);
+---
+
+{steps.length >= 4 && (
+  <section class="insp" aria-labelledby="insp-title" data-theme="dark" data-insp>
+    <div class="insp__stage">
+      <div class="insp__in container">
+        <div class="insp__text">
+          <h2 class="display-md" id="insp-title">
+            Every page, section by section
+          </h2>
+          <p class="insp__lead">
+            For each of the {formatCount(total)} stores we keep the home, collection and product
+            page, name every section and note the app that draws it. This is the home page of{' '}
+            <a class="link" href={shot.store.href}>
+              {shot.store.display_name}
+            </a>
+            {!shot.store.display_name.endsWith('.') && '.'}
+          </p>
+          <ol class="insp__list">
+            {steps.map((s, i) => (
+              <li class="insp__item" data-insp-item>
+                <button type="button" class="insp__btn" data-insp-go={i}>
+                  {s.type.name}
+                </button>
+                <div class="insp__more">
+                  <p>
+                    {s.text}{' '}
+                    <a class="link" href={s.href}>
+                      {pluralize(s.stores, 'store')} to compare
+                    </a>
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+        <div class="insp__window" data-insp-window>
+          <div class="insp__page" data-insp-page>
+            <img
+              src={shot.image.src}
+              width={shot.width}
+              height={shot.height}
+              alt={`Home page of ${shot.store.display_name}`}
+              loading="lazy"
+              decoding="async"
+            />
+            {steps.map((s) => (
+              <span
+                class="insp__box"
+                style={`top:${pct(s.rect.y)}%;height:${pct(s.rect.h)}%`}
+                data-insp-box
+              >
+                <span class="insp__tag">
+                  <Tag label={s.app ? s.type.name : undefined}>
+                    {s.app ? s.app.short_name : s.type.name}
+                  </Tag>
+                </span>
+              </span>
+            ))}
+          </div>
+          <a class="insp__open" href={shot.store.href}>
+            Open this store <Icon name="arrow-right" size={14} />
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+)}
+
+<script>
+  const root = document.querySelector<HTMLElement>('[data-insp]');
+  const win = root?.querySelector<HTMLElement>('[data-insp-window]');
+  const page = root?.querySelector<HTMLElement>('[data-insp-page]');
+  if (root && win && page) {
+    const items = [...root.querySelectorAll<HTMLElement>('[data-insp-item]')];
+    const boxes = [...root.querySelectorAll<HTMLElement>('[data-insp-box]')];
+    const stage = root.firstElementChild as HTMLElement;
+    root.classList.add('is-live');
+
+    let current = -1;
+    /** How far the page has to travel, and how much scrolling that takes. */
+    const travel = () => Math.max(0, page.offsetHeight - win.clientHeight);
+    const track = () => Math.max(1, root.offsetHeight - stage.offsetHeight);
+    const show = (i: number) => {
+      if (i === current) return;
+      // The first one is simply there; from then on the tag swings when the section changes.
+      root.classList.toggle('is-moving', current >= 0);
+      current = i;
+      items.forEach((el, k) => {
+        el.classList.toggle('is-on', k === i);
+        el.querySelector('button')?.setAttribute('aria-current', String(k === i));
+      });
+      boxes.forEach((el, k) => el.classList.toggle('is-on', k === i));
+    };
+    const update = () => {
+      const top = parseFloat(getComputedStyle(stage).top) || 0;
+      const p = Math.min(1, Math.max(0, (top - root.getBoundingClientRect().top) / track()));
+      const y = p * travel();
+      page.style.transform = `translate3d(0, ${-y}px, 0)`;
+      // The reading line goes from the top of the window to its bottom on the way down, so the
+      // first and the last section get their turn too.
+      const line = y + win.clientHeight * (0.12 + 0.76 * p);
+      let on = 0;
+      boxes.forEach((el, k) => {
+        if (el.offsetTop <= line) on = k;
+      });
+      show(on);
+      // The tag hangs on the section's upper edge, and stays in view while a tall one passes.
+      const box = boxes[on];
+      if (box)
+        box.style.setProperty(
+          '--name-y',
+          `${Math.min(Math.max(0, y - box.offsetTop + 22), Math.max(0, box.offsetHeight - 24))}px`,
+        );
+    };
+    let queued = false;
+    const queue = () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        update();
+      });
+    };
+    let watching = false;
+    new IntersectionObserver(([entry]) => {
+      const near = !!entry?.isIntersecting;
+      if (near === watching) return;
+      watching = near;
+      if (near) {
+        addEventListener('scroll', queue, { passive: true });
+        addEventListener('resize', queue);
+        update();
+      } else {
+        removeEventListener('scroll', queue);
+        removeEventListener('resize', queue);
+      }
+    }).observe(root);
+
+    // A name in the list goes to the place in the scroll where that section is lit.
+    root.querySelectorAll<HTMLElement>('[data-insp-go]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const box = boxes[Number(el.dataset.inspGo)];
+        if (!box) return;
+        const h = win.clientHeight;
+        const p = (box.offsetTop + 8 - 0.12 * h) / (travel() + 0.76 * h);
+        const top = parseFloat(getComputedStyle(stage).top) || 0;
+        const start = root.getBoundingClientRect().top + scrollY - top;
+        scrollTo({
+          top: start + Math.min(1, Math.max(0, p)) * track(),
+          behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+        });
+      });
+    });
+  }
+</script>
+
+<style>
+  .insp {
+    /* As tall as the screen, up to a point: a very tall window gets a band, not a tower. */
+    --screen: min(100svh, 1100px);
+    margin-inline: calc(50% - 50vw);
+    background: var(--bg);
+  }
+  :global(html[data-theme='dark']) .insp {
+    background: var(--bg-subtle);
+  }
+  .insp__stage {
+    overflow: hidden;
+    color: var(--ink);
+  }
+  .insp__in {
+    display: grid;
+    gap: var(--space-6);
+    padding-block: var(--space-10);
+  }
+  .insp__lead {
+    max-width: 32em;
+    margin-top: var(--space-3);
+    color: var(--ink-2);
+    font-size: var(--text-lead);
+    line-height: 1.5;
+  }
+  .insp__list {
+    margin-top: var(--space-6);
+  }
+  .insp__btn {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font-size: var(--text-h3);
+    font-weight: var(--weight-display);
+    font-stretch: var(--stretch-display);
+    text-align: left;
+  }
+  .insp__more p {
+    max-width: 30em;
+    padding-block: 4px var(--space-3);
+    color: var(--ink-2);
+  }
+  .insp__window {
+    position: relative;
+    overflow: hidden;
+    height: 420px;
+    border-radius: var(--radius-well);
+    background: var(--surface-2);
+  }
+  .insp__page {
+    position: relative;
+    will-change: transform;
+  }
+  .insp__page img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .insp__box {
+    position: absolute;
+    right: 0;
+    left: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .insp__box.is-on {
+    visibility: visible;
+    box-shadow:
+      0 0 0 3px var(--accent),
+      0 0 0 200vh rgb(0 0 0 / 0.42);
+  }
+  .insp__tag {
+    position: absolute;
+    top: -14px;
+    left: 12px;
+    transform: translateY(var(--name-y, 0));
+  }
+  .insp__open {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 16px;
+    border-radius: var(--radius-control);
+    background: var(--bg);
+    color: var(--ink);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-strong);
+  }
+  .insp__open:hover {
+    background: var(--surface-3);
+  }
+
+  /* With the script: a sticky stage on a long track, one section lit at a time. */
+  .insp.is-live {
+    height: calc(var(--screen) * 3);
+  }
+  .is-live .insp__stage {
+    position: sticky;
+    top: var(--header-h);
+    display: flex;
+    height: calc(var(--screen) - var(--header-h) - var(--bnav-h, 0px));
+  }
+  .is-live .insp__in {
+    flex: 1;
+    grid-template-rows: auto minmax(0, 1fr);
+    min-height: 0;
+    padding-block: var(--space-6) var(--space-4);
+  }
+  .is-live .insp__window {
+    height: 100%;
+  }
+  .is-live .insp__btn {
+    cursor: pointer;
+  }
+  .is-live .insp__more {
+    display: grid;
+    grid-template-rows: 0fr;
+    visibility: hidden;
+  }
+  .is-live .insp__more p {
+    overflow: hidden;
+    padding-block: 0;
+  }
+  .is-live .insp__item.is-on .insp__more {
+    grid-template-rows: 1fr;
+    visibility: visible;
+  }
+  .is-live .insp__item.is-on .insp__more p {
+    padding-block: 2px 14px;
+  }
+
+  @media (max-width: 1023px) {
+    .insp__lead {
+      font-size: var(--text-body);
+    }
+    /* Small screens: only the section in view is written out, at a height that never jumps. */
+    .is-live .insp__list {
+      display: grid;
+      margin-top: var(--space-4);
+      padding-top: var(--space-3);
+      border-top: 1px solid var(--line);
+    }
+    .is-live .insp__item {
+      grid-area: 1 / 1;
+      visibility: hidden;
+    }
+    .is-live .insp__item.is-on {
+      visibility: visible;
+    }
+    .is-live .insp__more {
+      grid-template-rows: 1fr;
+      visibility: inherit;
+    }
+    .is-live .insp__more p {
+      min-height: 3em;
+      padding-block: 2px 0;
+    }
+    .insp__window {
+      margin-inline: calc(var(--page-gutter) * -1);
+      border-radius: 0;
+    }
+    /* The store is linked in the text above. */
+    .insp__open {
+      display: none;
+    }
+  }
+  @media (min-width: 1024px) {
+    .insp__in {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+      column-gap: var(--space-14);
+    }
+    .is-live .insp__in {
+      grid-template-rows: minmax(0, 1fr);
+      padding-block: var(--space-10);
+    }
+    .is-live .insp__text {
+      align-self: center;
+    }
+    .insp__window {
+      height: 640px;
+    }
+    .insp__btn {
+      padding-block: 7px;
+      border-top: 1px solid var(--line);
+      color: var(--ink);
+    }
+    .is-live .insp__btn {
+      color: var(--ink-3);
+    }
+    .is-live .insp__btn:hover,
+    .is-live .insp__item.is-on .insp__btn {
+      color: var(--ink);
+    }
+    .insp__item:last-child {
+      border-bottom: 1px solid var(--line);
+    }
+  }
+  @media (min-width: 1024px) and (max-height: 760px) {
+    .insp__btn {
+      padding-block: 4px;
+      font-size: var(--text-h4);
+    }
+    .insp__list {
+      margin-top: var(--space-4);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .is-live .insp__more {
+      transition: grid-template-rows var(--dur-slow) var(--ease-out);
+    }
+    .insp__btn {
+      transition: color var(--dur-fast) var(--ease-out);
+    }
+    /* The tag swings in on its hole when its section takes over. */
+    .is-moving .insp__box.is-on .insp__tag :global(.tag) {
+      transform-origin: 11px 50%;
+      animation: insp-swing var(--dur-swing) var(--ease-swing);
+    }
+  }
+  @keyframes insp-swing {
+    from {
+      transform: rotate(-12deg);
+    }
+  }
+</style>

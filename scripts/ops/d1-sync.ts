@@ -105,9 +105,16 @@ export function diffRows(
   return out;
 }
 
-export function diffSql(d: TableDiff, key: string[]): string[] {
+export function diffSql(
+  d: TableDiff,
+  key: string[],
+  /** Rowids of the target's search rows: finding one by its text columns scans the whole index. */
+  rowids?: Map<string, number>,
+): string[] {
   const lines: string[] = [];
   const where = (r: Row) => {
+    const rowid = rowids?.get(JSON.stringify(key.map((c) => r[c] ?? null)));
+    if (rowid !== undefined) return `rowid = ${rowid}`;
     const k = key.length ? key : Object.keys(r);
     return k
       .map((c) => (r[c] === null ? `"${c}" IS NULL` : `"${c}" = ${sqlValue(r[c]!)}`))
@@ -168,35 +175,77 @@ function wranglerOnce(args: string[]): string {
   return r.stdout;
 }
 
-function remoteAll(config: string, db: string, sql: string): Row[] {
-  const out = wrangler([
-    'd1',
-    'execute',
-    db,
-    '--remote',
-    '--json',
-    '--config',
-    config,
-    '--command',
-    sql,
-  ]);
-  const parsed = JSON.parse(out.slice(out.indexOf('['))) as Array<{ results: Row[] }>;
-  return parsed.flatMap((p) => p.results);
+/** Where the current rows of the target come from: the database itself, or a copy just made of it. */
+export interface Target {
+  all: (sql: string) => Row[];
+  table: (table: string, cols: string[], where?: string) => Row[];
+  /** Runs one SQL file; returns the rows written as Wrangler reports them. */
+  apply: (file: string) => string;
 }
 
-function remoteTable(config: string, db: string, table: string, cols: string[], where = ''): Row[] {
-  const rows: Row[] = [];
-  const page = 5000;
-  const list = cols.map((c) => `"${c}"`).join(', ');
-  for (let off = 0; ; off += page) {
-    const chunk = remoteAll(
-      config,
-      db,
-      `SELECT ${list} FROM "${table}" ${where} ORDER BY rowid LIMIT ${page} OFFSET ${off}`,
-    );
-    rows.push(...chunk);
-    if (chunk.length < page) return rows;
-  }
+/** `where`: `--remote`, or `--local --persist-to <dir>` to rehearse on a local database. */
+export function wranglerTarget(config: string, db: string, where = ['--remote']): Target {
+  const all = (sql: string) => {
+    const args = ['d1', 'execute', db, ...where, '--json', '--config', config, '--command', sql];
+    const out = wrangler(args);
+    const parsed = JSON.parse(out.slice(out.indexOf('['))) as Array<{ results: Row[] }>;
+    return parsed.flatMap((p) => p.results);
+  };
+  return {
+    all,
+    table(table, cols, filter = '') {
+      const rows: Row[] = [];
+      const page = 5000;
+      const list = cols.map((c) => `"${c}"`).join(', ');
+      for (let off = 0; ; off += page) {
+        const chunk = all(`SELECT ${list} FROM "${table}" ${filter} LIMIT ${page} OFFSET ${off}`);
+        rows.push(...chunk);
+        if (chunk.length < page) return rows;
+      }
+    },
+    apply(file) {
+      for (let attempt = 1; ; attempt++) {
+        try {
+          const args = ['d1', 'execute', db, ...where, '--yes', '--config', config, '--file', file];
+          const out = wranglerOnce(args);
+          return [...out.matchAll(/"rows_written": (\d+)/g)].at(-1)?.[1] ?? '?';
+        } catch (e) {
+          // Each file is one transaction, so a timed-out step is safe to re-run.
+          if (attempt >= 4 || !/timed out|fetch failed/i.test(String(e))) throw e;
+        }
+      }
+    },
+  };
+}
+
+/** The same, with the reads answered by a copy that was just made of the target. */
+export function copyTarget(copy: DatabaseSync, target: Target): Target {
+  return {
+    all: (sql) => copy.prepare(sql).all() as Row[],
+    table: (table, cols, filter = '') =>
+      copy
+        .prepare(`SELECT ${cols.map((c) => `"${c}"`).join(', ')} FROM "${table}" ${filter}`)
+        .all() as Row[],
+    apply: target.apply,
+  };
+}
+
+export interface SyncOptions {
+  local: DatabaseSync;
+  target: Target;
+  apply: boolean;
+  maxWrites: number;
+  /** Only these tables. */
+  tables?: string[];
+  /** Leave the tables the scheduled crawler writes alone. */
+  keepRemoteCrawl?: boolean;
+  /** Only rows of these stores (domains) in per-store tables. */
+  stores?: string[];
+  /**
+   * `local` was copied from the target a moment ago, so a store that is hidden there and shown here
+   * was brought back on purpose. Stores that asked to go stay protected.
+   */
+  freshCopy?: boolean;
 }
 
 async function main() {
@@ -216,8 +265,30 @@ async function main() {
     },
   });
   if (!values.config) throw new Error('--config <wrangler config for the remote> is required');
-  const config = resolve(values.config);
-  const local = localDb(values['local-file']);
+  const target = wranglerTarget(resolve(values.config), values.db!);
+  const wrote = sync({
+    local: localDb(values['local-file']),
+    target,
+    apply: values.apply!,
+    maxWrites: Number(values['max-writes']),
+    ...(values.tables ? { tables: values.tables.split(',') } : {}),
+    ...(values.stores ? { stores: values.stores.split(',') } : {}),
+    keepRemoteCrawl: values['keep-remote-crawl']!,
+  });
+  if (!wrote) return;
+  // Refresh precomputed section facets so library pages do not scan 38k rows per request.
+  for (const name of ['rebuild-section-facet-counts', 'rebuild-section-type-stats']) {
+    target.apply(join(ROOT, `scripts/ops/${name}.sql`));
+    console.log(`  ran ${name}`);
+  }
+  console.log(
+    '  next: npm run ops:og-images -- --local-file <snapshot> --out-dir <dir> [--upload] && npm run ops:page-cache -- --local-file <snapshot> --out-dir <dir> [--upload]',
+  );
+}
+
+/** Writes what differs between `local` and the target. Returns whether anything was written. */
+export function sync(options: SyncOptions): boolean {
+  const { local, target } = options;
   const all = (
     local
       .prepare(
@@ -226,34 +297,38 @@ async function main() {
       )
       .all() as Array<{ name: string }>
   ).map((r) => r.name);
-  const wanted = values.tables ? new Set(values.tables.split(',')) : null;
-  const onlyStores = values.stores
+  const wanted = options.tables ? new Set(options.tables) : null;
+  const onlyStores = options.stores
     ? (
         local
           .prepare(`SELECT id FROM stores WHERE domain IN (SELECT value FROM json_each(?))`)
-          .all(JSON.stringify(values.stores.split(','))) as Array<{ id: number }>
+          .all(JSON.stringify(options.stores)) as Array<{ id: number }>
       ).map((r) => r.id)
     : null;
   if (onlyStores && !wanted) throw new Error('--stores needs --tables (per-store tables only)');
   const tables = all.filter(
     (t) =>
       !RUNTIME_TABLES.has(t) &&
-      !(values['keep-remote-crawl'] && CRAWL_TABLES.has(t)) &&
+      !(options.keepRemoteCrawl && CRAWL_TABLES.has(t)) &&
       (!wanted || wanted.has(t)),
   );
 
   // Opt-outs on the remote win over anything local.
   const blocked = new Set(
-    remoteAll(
-      config,
-      values.db!,
-      `SELECT domain FROM capture_blocks UNION SELECT domain FROM store_tombstones`,
-    ).map((r) => String(r.domain)),
+    target
+      .all(`SELECT domain FROM capture_blocks UNION SELECT domain FROM store_tombstones`)
+      .map((r) => String(r.domain)),
   );
-  const remoteStores = remoteAll(config, values.db!, `SELECT id, domain, status FROM stores`);
+  const remoteStores = target.all(`SELECT id, domain, status, opted_out_at FROM stores`);
   const protectedIds = new Set(
     remoteStores
-      .filter((s) => blocked.has(String(s.domain)) || s.status !== 'active')
+      .filter(
+        (s) =>
+          blocked.has(String(s.domain)) ||
+          (options.freshCopy
+            ? s.opted_out_at !== null || s.status === 'opted_out'
+            : s.status !== 'active'),
+      )
       .map((s) => Number(s.id)),
   );
   console.log(
@@ -303,11 +378,11 @@ async function main() {
     const localRows = local
       .prepare(`SELECT ${cols.map((c) => `"${c}"`).join(', ')} FROM "${t}" ${where}`)
       .all() as Row[];
-    const remoteRows = remoteTable(config, values.db!, t, cols, where);
+    const remoteRows = target.table(t, cols, where);
     // The Worker's crawler owns its cursor and last-run keys in meta once it is live.
     const skip = sc
       ? (r: Row) => protectedIds.has(Number(r[sc]))
-      : t === 'meta' && values['keep-remote-crawl']
+      : t === 'meta' && options.keepRemoteCrawl
         ? (r: Row) => String(r.key).startsWith('crawl_')
         : undefined;
     const d = diffRows(t, localRows, remoteRows, key, skip);
@@ -343,6 +418,14 @@ async function main() {
   }, 0);
   console.log(`estimated rows written: ~${estimate}`);
 
+  const rowids = new Map(
+    diffs.some(({ d }) => d.table === FTS && d.deletes.length + d.updates.length > 0)
+      ? target
+          .all(`SELECT rowid AS id, kind, ref FROM "${FTS}"`)
+          .map((row) => [JSON.stringify([row.kind, row.ref]), Number(row.id)] as const)
+      : [],
+  );
+
   // Applied as one file per table and phase, in FK-safe order, so no single request is huge and
   // no step relies on deferred FK checks across D1's internal batching: upserts parent-first
   // (FTS rows deleted just before they are re-inserted), then deletes children-first.
@@ -367,9 +450,9 @@ async function main() {
     if (d.table === FTS && (d.deletes.length || d.updates.length))
       steps.push({
         name: `del-${d.table}`,
-        lines: diffSql({ ...d, inserts: [], updates: [] }, key),
+        lines: diffSql({ ...d, inserts: [], updates: [] }, key, rowids),
       });
-    const up = diffSql({ ...d, deletes: [] }, key);
+    const up = diffSql({ ...d, deletes: [] }, key, d.table === FTS ? rowids : undefined);
     if (up.length) steps.push({ name: `up-${d.table}`, lines: up });
   }
   for (const { d, key, replaceAll } of [...diffs].reverse()) {
@@ -387,68 +470,20 @@ async function main() {
   console.log(
     `plan: ${steps.reduce((n, st) => n + st.lines.length, 0)} statements in ${files.length} steps → ${dir}`,
   );
-  if (!values.apply) return;
-  if (!files.length) return console.log('nothing to apply');
-  if (estimate > Number(values['max-writes'])) {
+  if (!options.apply) return false;
+  if (!files.length) {
+    console.log('nothing to apply');
+    return false;
+  }
+  if (estimate > options.maxWrites) {
     console.error(
-      `refusing: estimate ${estimate} > --max-writes ${values['max-writes']} (split with --tables)`,
+      `refusing: about ${estimate} rows written is more than ${options.maxWrites} (split it with --tables)`,
     );
     process.exit(1);
   }
-  for (const file of files) {
-    let out = '';
-    for (let attempt = 1; ; attempt++) {
-      try {
-        out = wranglerOnce([
-          'd1',
-          'execute',
-          values.db!,
-          '--remote',
-          '--yes',
-          '--config',
-          config,
-          '--file',
-          file,
-        ]);
-        break;
-      } catch (e) {
-        // Each file is one transaction, so a timed-out step is safe to re-run.
-        if (attempt >= 4 || !/timed out|fetch failed/i.test(String(e))) throw e;
-      }
-    }
-    const written = [...out.matchAll(/"rows_written": (\d+)/g)].at(-1)?.[1] ?? '?';
-    console.log(`  applied ${file.split('/').pop()} (${written} rows written)`);
-  }
-  // Refresh precomputed section facets so library pages do not scan 38k rows per request.
-  const facetSql = join(ROOT, 'scripts/ops/rebuild-section-facet-counts.sql');
-  wranglerOnce([
-    'd1',
-    'execute',
-    values.db!,
-    '--remote',
-    '--yes',
-    '--config',
-    config,
-    '--file',
-    facetSql,
-  ]);
-  console.log('  rebuilt section_facet_counts');
-  const typeStatsSql = join(ROOT, 'scripts/ops/rebuild-section-type-stats.sql');
-  wranglerOnce([
-    'd1',
-    'execute',
-    values.db!,
-    '--remote',
-    '--yes',
-    '--config',
-    config,
-    '--file',
-    typeStatsSql,
-  ]);
-  console.log('  rebuilt section_type_stats');
-  console.log(
-    '  next: npm run ops:og-images -- --local-file <snapshot> --out-dir <dir> [--upload] && npm run ops:page-cache -- --local-file <snapshot> --out-dir <dir> [--upload]',
-  );
+  for (const file of files)
+    console.log(`  applied ${file.split('/').pop()} (${target.apply(file)} rows written)`);
+  return true;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)) {

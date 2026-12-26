@@ -33,6 +33,11 @@ const ROUTES = [
   '/sections',
   '/sections/reviews',
   '/teardowns/youngla',
+  '/stack-planner?for=beauty',
+  '/themes/for/beauty',
+  '/apps/for/beauty',
+  '/apps/klaviyo/stores',
+  '/themes/dawn/stores',
   ...process.argv.slice(2),
 ];
 

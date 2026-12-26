@@ -2,9 +2,9 @@
 /**
  * Search that opens over any page: instant results from /api/v1/search, with pictures.
  *
- * Before typing it offers recent searches, the three tools, well-known stores, the most used
- * themes and app jobs. A web address we do not know, or a query with no match, leads to the theme
- * detector.
+ * Before typing it offers the stores, themes and apps last opened, recent searches, the tools,
+ * well-known stores, the most used themes and app jobs. All of that stays in the browser. A web
+ * address we do not know, or a name with no match, leads to the theme detector.
  *
  * Opens on ⌘K / Ctrl+K, on "/" (when not typing in a field) and on the `palette:open` event
  * (the header's search trigger and the home search field dispatch it; we cancel it to say it was
@@ -110,6 +110,7 @@ import { TOOLS } from '~/components/search/tools';
     TOOLS,
     asDomain,
     detectorHref,
+    guessDomain,
     matchTools,
     type Tool,
   } from '~/components/search/tools';
@@ -176,6 +177,10 @@ import { TOOLS } from '~/components/search/tools';
     guide: 'Guides',
   };
   const GLYPH: Partial<Record<Kind, string>> = {
+    store: 'storefront',
+    theme: 'paint-brush',
+    app: 'puzzle-piece',
+    teardown: 'browser',
     'app-category': 'squares-four',
     vendor: 'tag-simple',
     industry: 'storefront',
@@ -189,7 +194,61 @@ import { TOOLS } from '~/components/search/tools';
     icon: t.icon,
   });
   const RECENT_KEY = 'palette:recent';
+  const SEEN_KEY = 'palette:seen';
   const DEBOUNCE = 110;
+
+  /** A page worth going back to: what it is called and what it is. */
+  interface Seen {
+    href: string;
+    title: string;
+    kind: Kind;
+  }
+  const SEEN_KIND: Record<string, { kind: Kind; name: string }> = {
+    stores: { kind: 'store', name: 'Store' },
+    themes: { kind: 'theme', name: 'Theme' },
+    apps: { kind: 'app', name: 'App' },
+    teardowns: { kind: 'teardown', name: 'Teardown' },
+  };
+  const seenKind = (path: string) => {
+    const [, area = '', slug, more] = path.split('/');
+    return slug && !more && !['category', 'categories', 'for'].includes(slug)
+      ? SEEN_KIND[area]
+      : undefined;
+  };
+  const readList = (key: string): unknown[] => {
+    try {
+      const v = JSON.parse(localStorage.getItem(key) ?? '[]');
+      return Array.isArray(v) ? v : [];
+    } catch {
+      return [];
+    }
+  };
+  const writeList = (key: string, list: unknown[]) => {
+    try {
+      if (list.length) localStorage.setItem(key, JSON.stringify(list));
+      else localStorage.removeItem(key);
+    } catch {
+      /* storage blocked: this is a convenience */
+    }
+  };
+  const readSeen = () =>
+    readList(SEEN_KEY).filter(
+      (x): x is Seen =>
+        !!x &&
+        typeof (x as Seen).title === 'string' &&
+        typeof (x as Seen).href === 'string' &&
+        !!seenKind((x as Seen).href),
+    );
+  // Remember this page for the next time the dialog opens.
+  const here = seenKind(location.pathname);
+  const name = document.querySelector('main h1')?.textContent?.trim();
+  if (here && name)
+    writeList(SEEN_KEY, [
+      { href: location.pathname, title: name.slice(0, 90), kind: here.kind },
+      ...readSeen()
+        .filter((s) => s.href !== location.pathname)
+        .slice(0, 6),
+    ]);
 
   const dialog = document.querySelector<HTMLDialogElement>('[data-palette]');
   if (dialog) init(dialog);
@@ -221,35 +280,15 @@ import { TOOLS } from '~/components/search/tools';
     let seq = 0;
 
     // ---------- recent searches (localStorage can be unavailable: always guarded) ----------
-    const readRecent = (): string[] => {
-      try {
-        const v = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
-        return Array.isArray(v)
-          ? v.filter((x): x is string => typeof x === 'string').slice(0, 5)
-          : [];
-      } catch {
-        return [];
-      }
-    };
+    const readRecent = () =>
+      readList(RECENT_KEY)
+        .filter((x): x is string => typeof x === 'string')
+        .slice(0, 4);
     const saveRecent = (q: string) => {
       const t = q.trim();
       if (t.length < 2) return;
-      try {
-        const next = [t, ...readRecent().filter((x) => x.toLowerCase() !== t.toLowerCase())].slice(
-          0,
-          5,
-        );
-        localStorage.setItem(RECENT_KEY, JSON.stringify(next));
-      } catch {
-        /* storage blocked: recents are a convenience */
-      }
-    };
-    const clearRecent = () => {
-      try {
-        localStorage.removeItem(RECENT_KEY);
-      } catch {
-        /* ignore */
-      }
+      const same = t.toLowerCase();
+      writeList(RECENT_KEY, [t, ...readRecent().filter((x) => x.toLowerCase() !== same)]);
     };
 
     // ---------- open / close ----------
@@ -283,6 +322,12 @@ import { TOOLS } from '~/components/search/tools';
       if (event.target === dialog) close();
     });
     $<HTMLButtonElement>('[data-palette-close]').addEventListener('click', close);
+
+    // Reaching for the search button is enough to fetch what the dialog opens with.
+    document.querySelectorAll('[data-palette-open], [data-bnav-search]').forEach((el) => {
+      for (const type of ['pointerenter', 'touchstart', 'focus'])
+        el.addEventListener(type, () => void loadSuggestions(), { once: true, passive: true });
+    });
 
     document.addEventListener('palette:open', (event) => {
       event.preventDefault();
@@ -389,17 +434,20 @@ import { TOOLS } from '~/components/search/tools';
       }
     }
 
+    let asked = false;
     async function loadSuggestions() {
-      if (suggestions) return;
+      if (asked) return;
+      asked = true;
       try {
         const res = await fetch('/api/v1/search?q=&limit=20&kinds=store,theme,app-category', {
           headers: { accept: 'application/json' },
         });
-        if (!res.ok) return;
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         suggestions = ((await res.json()) as { data: { groups: Group[] } }).data.groups;
         if (dialog.open && !input.value.trim()) renderIdle();
       } catch {
-        /* the idle state works without suggestions */
+        // The idle state works without suggestions; ask again next time.
+        asked = false;
       }
     }
 
@@ -425,8 +473,30 @@ import { TOOLS } from '~/components/search/tools';
 
     function renderIdle() {
       const sections: Section[] = [];
+      const clear = (key: string) => ({
+        label: 'Clear',
+        run: () => {
+          writeList(key, []);
+          renderIdle();
+          input.focus();
+        },
+      });
+      const seen = readSeen()
+        .filter((s) => s.href !== location.pathname)
+        .slice(0, 4);
+      if (seen.length)
+        sections.push({
+          label: 'Last opened',
+          rows: seen.map((s) => ({
+            href: s.href,
+            title: s.title,
+            subtitle: seenKind(s.href)!.name,
+            icon: GLYPH[s.kind] ?? 'clock',
+          })),
+          action: clear(SEEN_KEY),
+        });
       const recent = readRecent();
-      if (recent.length) {
+      if (recent.length)
         sections.push({
           label: 'Recent searches',
           rows: recent.map((q) => ({
@@ -435,16 +505,8 @@ import { TOOLS } from '~/components/search/tools';
             icon: 'clock',
             fill: q,
           })),
-          action: {
-            label: 'Clear',
-            run: () => {
-              clearRecent();
-              renderIdle();
-              input.focus();
-            },
-          },
+          action: clear(RECENT_KEY),
         });
-      }
       sections.push({ label: 'Start here', rows: START.map(toolRow) });
       if (suggestions) {
         for (const kind of ['store', 'theme', 'app-category'] as const) {
@@ -496,10 +558,25 @@ import { TOOLS } from '~/components/search/tools';
       );
       if (!total) {
         const helped = sections.length > 0;
+        const guess = helped ? null : guessDomain(q);
+        if (guess)
+          sections.push({
+            label: 'Is it a store?',
+            rows: [
+              {
+                href: detectorHref(guess),
+                title: `Check ${guess}`,
+                subtitle: 'Not in our library, but we can read its theme and apps now',
+                icon: 'storefront',
+              },
+            ],
+          });
         if (!helped)
           sections.push({
             label: 'Try one of these',
-            rows: [...START, ...TOOLS.filter((t) => t.href === '/stores')].map(toolRow),
+            rows: [...START.slice(guess ? 1 : 0), ...TOOLS.filter((t) => t.href === '/stores')].map(
+              toolRow,
+            ),
           });
         render(sections, helped ? q : '');
         if (!helped)
@@ -534,7 +611,7 @@ import { TOOLS } from '~/components/search/tools';
       return {
         href: hit.href,
         title: hit.title,
-        subtitle: hit.subtitle,
+        subtitle: hit.subtitle?.replace(/^Theme not detected, /, '') ?? null,
         kind: hit.kind,
         hit,
       };
@@ -1015,6 +1092,7 @@ import { TOOLS } from '~/components/search/tools';
     white-space: nowrap;
   }
   .palette__list :global(.prow__enter) {
+    display: inline-block;
     visibility: hidden;
     min-width: 24px;
     height: 22px;

@@ -11,13 +11,15 @@ disagree, the component is right; fix this file. It replaces the v2 "product-gra
    shown edge to edge with a hairline ring, never shrunk inside a grey box, never blurred.
 2. **One yellow, one job.** Ticket yellow (`--accent`) marks what a store runs: its theme, an app,
    a section. That is the swing tag, `ui/Tag.astro`, the one bold mark in the design. The same
-   yellow may fill the single most important button on a page. Nothing else is yellow.
+   yellow may fill the single most important button on a page. Nothing else is yellow. Once, on the
+   home page, the tag is as wide as the page (`home/PlanTag.astro`): that is the loudest the site gets.
 3. **One typeface, two widths.** Titles are condensed, bold and tight, like a shop sign. All other
    text is normal width. There is no second face, no monospace label, no all-caps label.
 4. **Say what it is for.** Every page opens with a sentence that tells a first-time visitor what
    they can do here. Every block has a heading that states its finding or its use, not its category.
 5. **Flat and calm.** No card boxes around captures, no soft grey shadows, no gradients, no lift on
-   hover, nothing that fades in on scroll. Lines and space do the grouping.
+   hover, nothing that fades in on scroll. Lines and space do the grouping. Two black bands give the
+   page its rhythm: the page inspector on the home page and the footer.
 
 ### Never
 
@@ -28,11 +30,33 @@ disagree, the component is right; fix this file. It replaces the v2 "product-gra
 - Icon-in-a-circle feature rows, stock art, fake browser buttons, invented numbers or quotes.
 - Copy such as "unlock", "supercharge", "seamless", "powerful", "elevate", "discover".
 
+## The brand
+
+- **The mark** is two price tags hung crosswise, which make a V. Its shape is written down once, in
+  `src/lib/brand-mark.ts`; the logo, the icons, the share cards and the downloads all read it there.
+- `Logo.astro` is the only way to show it in the interface. The footer shows it once more, as wide as
+  the page. `/brand` has the files, the colors and the rules for others.
+- After a change of name or mark: `node scripts/build-og.mjs`, then `npm run ops:og-images -- --public`.
+
+## Motion
+
+Motion answers something the visitor did, and it is the motion of a tag on a string.
+
+- **Swing** (`--ease-swing`, `--dur-swing`): a tag turns on its hole and settles. When a store is
+  picked in the hero, when a section takes over in the inspector, when the plan's total changes, and
+  when the pointer reaches the logo. Nothing swings by itself.
+- **Glide**: a store card moves slowly down the page it shows while the pointer rests on it
+  (`media/client/peek.ts`). In the inspector the page moves with the visitor's own scroll.
+- **Everything else** is `--dur-fast` for color and `--dur-base` for things that open.
+- Pages cross-fade in 160 ms and are fetched while the pointer rests on their link (speculation rules
+  in `BaseLayout.astro`; links that count a click or filter a list are left out).
+- With reduced motion nothing swings, glides or fades.
+
 ## Tokens (`src/styles/tokens.css`)
 
 | Group    | Tokens                                                                                                                                                                                                                                                                                   |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Surfaces | `--bg` page, `--bg-subtle` footer and quiet bands, `--surface` panels and menus, `--surface-2` inputs and quiet fills, `--surface-3` hover on surface-2                                                                                                                                  |
+| Surfaces | `--bg` page, `--bg-subtle` quiet bands, `--surface` panels and menus, `--surface-2` inputs and quiet fills, `--surface-3` hover on surface-2                                                                                                                                             |
 | Lines    | `--line` hairlines, `--line-strong` outlines of controls                                                                                                                                                                                                                                 |
 | Ink      | `--ink` titles, `--ink-2` body, `--ink-3` captions (AA), `--ink-4` disabled and decorative only                                                                                                                                                                                          |
 | Yellow   | `--accent` fill with `--accent-fg` on it, `--accent-hover`, `--accent-soft` a pale wash for a highlighted row. Never yellow text on white                                                                                                                                                |

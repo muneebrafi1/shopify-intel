@@ -1,0 +1,173 @@
+---
+/**
+ * The store's name and what it runs, in one line under the site header once its own header has
+ * scrolled away. Over the page viewer it makes room: that has its own bar, which says the name
+ * there. A shortcut only, so it is out of reach (and unread) while it is out of sight.
+ */
+import Tag from '~/components/ui/Tag.astro';
+
+interface Props {
+  title: string;
+  /** Theme first. */
+  tags: { label: string; value: string; href: string }[];
+  links: { label: string; href: string }[];
+  visit: string;
+}
+const { title, tags, links, visit } = Astro.props;
+---
+
+<div class="sbar" data-store-bar inert>
+  <div class="container sbar__in">
+    <a class="sbar__name" href="#top" data-store-bar-top>
+      {title}
+    </a>
+    <ul class="sbar__tags">
+      {tags.slice(0, 4).map((t) => (
+        <li>
+          <Tag size="sm" label={t.label} href={t.href}>
+            {t.value}
+          </Tag>
+        </li>
+      ))}
+    </ul>
+    <nav class="sbar__links" aria-label={`On this page: ${title}`}>
+      {links.map((l) => (
+        <a href={l.href}>{l.label}</a>
+      ))}
+    </nav>
+    <a class="sbar__visit" href={visit} target="_blank" rel="noopener">
+      Visit
+    </a>
+  </div>
+</div>
+
+<script>
+  const bar = document.querySelector<HTMLElement>('[data-store-bar]');
+  const head = document.querySelector<HTMLElement>('[data-store-head]');
+  if (bar && head) {
+    const edge = () => parseFloat(getComputedStyle(bar).top) || 60;
+    let queued = false;
+    const place = () => {
+      queued = false;
+      const line = edge();
+      const viewer = document.querySelector<HTMLElement>('#plates')?.getBoundingClientRect();
+      const over = !!viewer && viewer.top <= line + 1 && viewer.bottom > line + 100;
+      const on = head.getBoundingClientRect().bottom < line && !over;
+      bar.toggleAttribute('data-on', on);
+      bar.inert = !on;
+      document.querySelector('.viewer__bar')?.toggleAttribute('data-stuck', over);
+    };
+    const queue = () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(place);
+    };
+    document.addEventListener('scroll', queue, { passive: true });
+    window.addEventListener('resize', queue);
+    document.addEventListener('swap:done', queue);
+    place();
+    bar.querySelector('[data-store-bar-top]')?.addEventListener('click', (event) => {
+      event.preventDefault();
+      const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' });
+    });
+  }
+</script>
+
+<style>
+  .sbar {
+    position: fixed;
+    top: var(--header-h);
+    right: 0;
+    left: 0;
+    z-index: var(--z-sticky);
+    background: var(--bg);
+    box-shadow: 0 1px 0 var(--line);
+    visibility: hidden;
+    transform: translateY(-100%);
+    transition:
+      transform var(--dur-base) var(--ease-out),
+      visibility 0s var(--dur-base);
+  }
+  .sbar[data-on] {
+    visibility: visible;
+    transform: none;
+    transition: transform var(--dur-base) var(--ease-out);
+  }
+  .sbar__in {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    height: 48px;
+  }
+  .sbar__name {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    min-width: 0;
+    height: 100%;
+    overflow: hidden;
+    font-size: var(--text-lg);
+    font-stretch: var(--stretch-display);
+    font-weight: var(--weight-display);
+    letter-spacing: var(--tracking-display);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sbar__tags {
+    display: flex;
+    flex: 1 1 0;
+    gap: var(--space-2);
+    min-width: 0;
+    overflow: hidden;
+  }
+  .sbar__tags li {
+    display: flex;
+    flex: none;
+    min-width: 0;
+  }
+  .sbar__links {
+    display: none;
+    gap: var(--space-5);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+  }
+  .sbar__links a {
+    display: inline-flex;
+    align-items: center;
+    height: 48px;
+    color: var(--ink-2);
+  }
+  .sbar__links a:hover {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.25em;
+  }
+  .sbar__visit {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    height: 44px;
+    padding-left: var(--space-2);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.25em;
+  }
+  .sbar__visit:hover {
+    text-decoration-color: currentColor;
+  }
+  @media (max-width: 639px) {
+    .sbar__tags li:nth-child(n + 2) {
+      display: none;
+    }
+  }
+  @media (min-width: 1024px) {
+    .sbar__links {
+      display: flex;
+    }
+  }
+</style>

@@ -1,0 +1,140 @@
+---
+/**
+ * The usual setup around an app: one row per job with the app its stores run most for it, the
+ * share as a number and a bar, and the runner-up where there is one.
+ */
+import AppIcon from '~/components/ui/AppIcon.astro';
+import type { AppDetail } from '~/server/api/v1/types';
+import { pctShort } from './helpers';
+
+type CoInstall = AppDetail['co_installed'][number];
+interface Props {
+  name: string;
+  items: readonly CoInstall[];
+  max?: number;
+  class?: string;
+}
+const { name, items, max = 8, class: className } = Astro.props;
+const byJob = new Map<string, CoInstall[]>();
+for (const c of items) {
+  const key = c.app.category?.slug ?? c.app.slug;
+  byJob.set(key, [...(byJob.get(key) ?? []), c]);
+}
+const rows = [...byJob.values()]
+  .slice(0, max)
+  .map(([first, second]) => ({ first: first!, second }));
+const top = Math.max(...rows.map((r) => r.first.share), 0.01);
+---
+
+<ul class:list={['setup', className]}>
+  {rows.map(({ first, second }) => (
+    <li>
+      {first.app.category ? (
+        <a class="setup__job" href={first.app.category.href}>
+          {first.app.category.name}
+        </a>
+      ) : (
+        <span class="setup__job">Other</span>
+      )}
+      <a class="setup__app" href={first.app.href}>
+        <AppIcon src={first.app.icon_url} name={first.app.short_name} size={32} />
+        <span>{first.app.short_name}</span>
+      </a>
+      <span class="setup__share">
+        <span class="setup__bar" aria-hidden="true">
+          <span style={`width:${Math.max(2, (first.share / top) * 100).toFixed(1)}%`} />
+        </span>
+        {pctShort(first.share)}
+        <span class="visually-hidden"> of {name} stores</span>
+      </span>
+      {second && (
+        <span class="setup__next">
+          then <a href={second.app.href}>{second.app.short_name}</a>, {pctShort(second.share)}
+        </span>
+      )}
+    </li>
+  ))}
+</ul>
+
+<style>
+  .setup {
+    border-top: 1px solid var(--ink);
+  }
+  .setup li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--space-4);
+    padding-bottom: var(--space-3);
+    border-bottom: 1px solid var(--line);
+  }
+  /* The space above the job is part of its link, so it is easy to hit with a thumb. */
+  .setup__job {
+    display: inline-flex;
+    grid-column: 1 / -1;
+    align-items: flex-end;
+    justify-self: start;
+    min-height: 40px;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .setup__job:hover,
+  .setup__next a:hover,
+  .setup__app:hover span:last-child {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .setup__app {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 44px;
+    font-weight: var(--weight-strong);
+  }
+  .setup__share {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+    font-weight: var(--weight-semibold);
+  }
+  .setup__bar {
+    position: relative;
+    width: 72px;
+    height: 8px;
+    background: var(--surface-2);
+  }
+  .setup__bar > span {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: var(--ink);
+  }
+  .setup__next {
+    grid-column: 1 / -1;
+    padding-left: 44px;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .setup__next a {
+    color: var(--ink-2);
+  }
+  @media (min-width: 768px) {
+    .setup li {
+      grid-template-columns: minmax(0, 4fr) minmax(0, 5fr) minmax(0, 5fr) minmax(0, 4fr);
+      padding-block: 6px;
+    }
+    .setup li > * {
+      grid-column: auto;
+    }
+    .setup__job {
+      align-items: center;
+      min-height: 44px;
+      font-size: var(--text-ui);
+    }
+    .setup__bar {
+      width: min(200px, 14vw);
+    }
+    .setup__next {
+      padding-left: 0;
+    }
+  }
+</style>

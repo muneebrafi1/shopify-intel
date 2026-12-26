@@ -10,6 +10,7 @@
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import GuideLinks from '~/components/guides/GuideLinks.astro';
 import { scanDates } from '~/components/guides/evidence';
+import Button from '~/components/ui/Button.astro';
 import PageHeader from '~/components/ui/PageHeader.astro';
 import SectionHeader from '~/components/ui/SectionHeader.astro';
 import Segmented from '~/components/ui/Segmented.astro';
@@ -145,6 +146,25 @@ if (industry) {
       ? 'Take away one of the features or raise the budget.'
       : 'Choose what you sell to see which of them stores like yours run.';
 }
+// Nothing matches: what taking away one of the choices would lead to, the most themes first.
+const waysOn =
+  matches.length > 0
+    ? []
+    : [
+        ...(state.budget ? [{ label: 'any price', budget: undefined, needs: state.needs }] : []),
+        ...state.needs.map((need) => ({
+          label: `without ${NEEDS.find((n) => n.slug === need)!.phrase}`,
+          budget: state.budget,
+          needs: state.needs.filter((n) => n !== need),
+        })),
+      ]
+        .map((w) => ({
+          ...w,
+          href: finderHref(state, { budget: w.budget, needs: w.needs }),
+          count: themes.filter((t) => inBudget(t, w.budget) && hasNeeds(t, w.needs)).length,
+        }))
+        .filter((w) => w.count > 0)
+        .sort((a, b) => b.count - a.count);
 const coverage = industry
   ? (() => {
       const covered = themes.reduce((n, t) => n + uses(t), 0);
@@ -212,7 +232,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   {jsonLd}
   ogImage={shareOgSrc('page', 'theme-finder')}
 >
-  <div class="container tf">
+  <div class="container tf" data-swap="finder">
     <PageHeader
       title={
         industry
@@ -237,6 +257,17 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
               {heading}
             </h2>
             <p class="tf__lead lead">{answer}</p>
+            {waysOn.length > 0 && (
+              <ul class="tf__ways">
+                {waysOn.map((w) => (
+                  <li>
+                    <Button href={w.href} rel="nofollow">
+                      {`${w.count} ${w.count === 1 ? 'theme' : 'themes'} ${w.label === 'any price' ? 'at any price' : w.label}`}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
             {coverage && <p class="tf__coverage">{coverage}</p>}
           </div>
           {shown.length + fallback.length > 0 && <Segmented items={screens} label="Pages shown" />}
@@ -303,6 +334,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
           id="tf-start"
           title="What each kind of store runs"
           description="The paid and the free theme used most in every line of business. Open one for the full list with examples."
+          href="/themes/for"
+          linkLabel="Best themes by industry"
         />
         <IndustryTiles {industries} {themes} {state} />
       </section>
@@ -336,6 +369,10 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   </div>
 </BaseLayout>
 
+<script>
+  import '~/components/ui/client/swap';
+</script>
+
 <style>
   .tf :global(.tf__head) {
     padding-bottom: var(--space-6);
@@ -343,6 +380,24 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   .tf__start,
   .tf__answer {
     margin-top: var(--space-10);
+    transition: opacity var(--dur-base) linear;
+  }
+  .tf[aria-busy='true'] :is(.tf__start, .tf__answer) {
+    opacity: 0.45;
+    transition-delay: 120ms;
+  }
+  /* The answer changed because of a choice: its price tickets swing on their hole, once. */
+  .tf:global([data-swapped]) .tf__list :global(.fr__head .tag) {
+    transform-origin: 11px 50%;
+    animation: tf-swing var(--dur-swing) var(--ease-swing);
+  }
+  @keyframes tf-swing {
+    from {
+      transform: rotate(-9deg);
+    }
+    to {
+      transform: none;
+    }
   }
   @media (min-width: 1024px) {
     .tf__start,
@@ -369,6 +424,17 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   .tf__lead {
     max-width: 62ch;
     margin-top: var(--space-3);
+  }
+  .tf__ways {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-5);
+  }
+  @media (max-width: 639px) {
+    .tf__ways :global(.btn) {
+      height: 44px;
+    }
   }
   .tf__coverage {
     max-width: 72ch;

@@ -2,39 +2,46 @@
 /**
  * /stores/<domain>: "what theme and apps does this store use?".
  * The first screen answers it: the name, one sentence built from the data, swing tags for the
- * theme and key apps, and the store's own page right under them. Then the theme question and the
- * app list job by job, with what it takes to start with the same setup and the store's facts
- * beside them, and stores like it with the reason each one is there.
+ * theme and key apps, and the store's own page right under them. Then what is unusual about it
+ * next to its industry, the theme and the app list job by job, with what it takes to start with
+ * the same setup and the store's facts beside them, stores like it with the reason each one is
+ * there, and the questions people type about it.
  * Unknown and opted-out domains 404 (the API only serves active stores). A store without
- * photos keeps every answer but the viewer, and is not indexed.
+ * photos has no viewer and is not indexed; everything else stays.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
 import Button from '~/components/ui/Button.astro';
 import Facts, { type Fact } from '~/components/ui/Facts.astro';
 import SectionHeader from '~/components/ui/SectionHeader.astro';
+import Questions from '~/components/ui/Questions.astro';
 import StoreMark from '~/components/ui/StoreMark.astro';
 import LocalSave from '~/components/domain/LocalSave.astro';
 import SaveButton from '~/components/domain/SaveButton.astro';
 import ShareLink from '~/components/domain/ShareLink.astro';
-import NotCaptured from '~/components/stores/NotCaptured.astro';
+import CopyText from '~/components/stores/CopyText.astro';
 import SetupCost from '~/components/stores/SetupCost.astro';
 import { setupCost } from '~/components/stores/cost';
 import SetupTags from '~/components/stores/SetupTags.astro';
 import SimilarStores from '~/components/stores/SimilarStores.astro';
 import StackSheet from '~/components/stores/StackSheet.astro';
+import Standout from '~/components/stores/Standout.astro';
+import StoreBar from '~/components/stores/StoreBar.astro';
 import StoreTeardown from '~/components/stores/StoreTeardown.astro';
 import StoreViewer from '~/components/stores/StoreViewer.astro';
 import { industryWord } from '~/components/stores/industries';
 import { SIMILAR_POOL, stackInput } from '~/components/stores/inputs';
 import { parsePlate } from '~/components/stores/plates';
 import { themeKind, themeName } from '~/components/stores/query';
-import { appPrice, joinList, keyApps } from '~/components/stores/words';
+import { storeQuestions } from '~/components/stores/questions';
+import { setupText } from '~/components/stores/setup-text';
+import { standout } from '~/components/stores/standout';
+import { appForJob, appPrice, joinList, keyApps } from '~/components/stores/words';
 import { api, orNotFound } from '~/server/api';
 import { formatDate, formatPrice, pluralize, storeDisplayName } from '~/lib/format';
-import { storeLogoSrc } from '~/lib/icons';
+import { storeLogo, storeLogoSrc } from '~/lib/icons';
 import { refillSimilarStores, SIMILAR_TARGET } from '~/lib/related-rails';
-import { describe, fitting } from '~/lib/seo';
+import { describe, faqPage, fitting } from '~/lib/seo';
 import { shareOgSrc } from '~/lib/share-og';
 import { canonicalStoreDomain } from '~/lib/store-aliases';
 
@@ -55,10 +62,11 @@ if (store.domain !== param) {
 
 const title = storeDisplayName(store.name, store.domain);
 const basePath = store.href;
-const hasPlates = detail.pages.length > 0;
+const pages = detail.pages.filter((p) => p.screenshots.desktop || p.screenshots.mobile);
+const hasPlates = pages.length > 0;
 const { page, device } = parsePlate(
   Astro.url,
-  detail.pages.map((p) => p.page_type.slug),
+  pages.map((p) => p.page_type.slug),
 );
 
 // ---- Everything the answers need besides the store itself ----------------------------------
@@ -100,7 +108,7 @@ const runs = {
   custom: 'a theme of its own',
   none: '',
 }[kind];
-const including = joinList(key.slice(0, 3).map((k) => `${k.app.short_name} ${k.job.use}`.trim()));
+const including = joinList(key.slice(0, 3).map((k) => appForJob(k.app.short_name, k.job.use)));
 const appsPhrase =
   total === 0
     ? ''
@@ -143,6 +151,10 @@ const others = (insights?.themes.items ?? [])
     href: t.theme.href,
   }));
 const whose = word ? `${word} stores` : 'stores';
+const unusual = insights && category ? standout(title, detail, insights, whose) : null;
+/** Its own logo, never a letter in a box: next to the name that says nothing. */
+const logo = storeLogo(store.domain);
+const hasLogo = !!logo && logo.w / logo.h >= 0.5;
 
 // ---- Facts ---------------------------------------------------------------------------------
 let country: string | null = store.country;
@@ -191,6 +203,43 @@ const cost =
         total,
       )
     : null;
+const themeLine =
+  kind === 'known' && known
+    ? `${known.name}${store.theme.version ? ` ${store.theme.version}` : ''}${known.vendor ? ` by ${known.vendor}` : ''}${
+        themePrice?.is_free
+          ? ', free'
+          : themePrice?.cents
+            ? `, ${formatPrice(themePrice.cents)}`
+            : ''
+      }`
+    : kind === 'named'
+      ? theme
+      : kind === 'custom'
+        ? 'custom, not for sale'
+        : 'not shown in its pages';
+const asked = storeQuestions({
+  title,
+  detail,
+  kind,
+  theme,
+  themeCents: themePrice?.cents ?? null,
+  cost,
+  similar,
+  word,
+  hub: category?.href ?? null,
+});
+const themeTitle = {
+  known: `${title} runs on ${theme}`,
+  named: `${title} runs on ${theme}`,
+  custom: `${title} has a theme of its own`,
+  none: `${title} does not show its theme`,
+}[kind];
+const appsTitle =
+  total === 0
+    ? `No apps we recognize on ${title}`
+    : total === 1
+      ? `The one app we found on ${title}`
+      : `The ${total} apps we found on ${title}`;
 
 // ---- SEO -----------------------------------------------------------------------------------
 const site = Astro.site ?? Astro.url;
@@ -215,7 +264,7 @@ const seoTitle =
       : `${title}: its Shopify store, page by page`;
 /** The answer again, short enough to show whole: fewer apps named, then none. */
 const namedApps = (n: number) =>
-  joinList(key.slice(0, n).map((k) => `${k.app.short_name} ${k.job.use}`.trim()));
+  joinList(key.slice(0, n).map((k) => appForJob(k.app.short_name, k.job.use)));
 const runsWhat = kind === 'none' ? '' : ` runs ${kind === 'custom' ? 'a custom theme' : runs}`;
 const inShort = (n: number) =>
   total === 0
@@ -228,7 +277,7 @@ const seoDescription = describe(
     total === 0 ? answer : inShort(0),
   ),
   hasPlates && [
-    `See its ${joinList(detail.pages.slice(0, 3).map((p) => p.page_type.name.toLowerCase()))} pages with every section marked.`,
+    `See its ${joinList(pages.slice(0, 3).map((p) => p.page_type.name.toLowerCase()))} pages with every section marked.`,
     'See its pages with every section marked.',
     'See its pages, section by section.',
   ],
@@ -239,21 +288,37 @@ const crumbs = [
   ...(category ? [{ label: category.name, href: category.href }] : []),
   { label: title },
 ];
-const jsonLd = {
-  '@type': 'WebPage',
-  name: seoTitle,
-  description: answer,
-  url: pageUrl,
-  dateModified: detail.detection.last_seen.slice(0, 10),
-  about: {
-    '@type': 'OnlineStore',
-    name: title,
-    url: store.url,
-    ...(store.country
-      ? { address: { '@type': 'PostalAddress', addressCountry: store.country } }
+const text = setupText({ title, detail, theme: themeLine, facts, cost, url: pageUrl });
+const picture = store.preview && !store.preview.image.is_placeholder ? store.preview.image : null;
+const jsonLd = [
+  {
+    '@type': 'WebPage',
+    name: seoTitle,
+    description: answer,
+    url: pageUrl,
+    dateModified: detail.detection.last_seen.slice(0, 10),
+    about: {
+      '@type': 'OnlineStore',
+      name: title,
+      url: store.url,
+      ...(store.country
+        ? { address: { '@type': 'PostalAddress', addressCountry: store.country } }
+        : {}),
+    },
+    ...(picture
+      ? {
+          primaryImageOfPage: {
+            '@type': 'ImageObject',
+            url: new URL(picture.src, site).href,
+            width: picture.width,
+            height: picture.height,
+            caption: `${title} on ${formatDate(store.preview!.captured_at)}`,
+          },
+        }
       : {}),
   },
-};
+  faqPage(asked),
+];
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 ---
@@ -262,6 +327,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   title={seoTitle}
   description={seoDescription}
   canonical={basePath}
+  markdown={`${basePath}.md`}
   noindex={!hasPlates}
   ogImage={shareOgSrc('store', store.domain)}
   ogImageAlt={`${title}: ${answer}`}
@@ -270,12 +336,12 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   wide
 >
   <div class="container store">
-    <header class="sid">
+    <header class="sid" data-store-head>
       <Breadcrumbs items={crumbs} />
       <div class="sid__row">
         <div class="sid__main">
           <div class="sid__title">
-            <StoreMark domain={store.domain} name={title} size={52} class="sid__mark" />
+            {hasLogo && <StoreMark domain={store.domain} name={title} size={52} />}
             <h1 class="display-md">{title}</h1>
           </div>
           <p class="lead sid__answer">{answer}</p>
@@ -318,20 +384,37 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       )}
     </header>
 
-    {hasPlates ? (
+    <StoreBar
+      title={title}
+      tags={tags}
+      links={[
+        ...(hasPlates ? [{ label: 'Pages', href: '#plates' }] : []),
+        { label: 'Theme', href: '#theme' },
+        { label: 'Apps', href: '#apps' },
+        ...(cost ? [{ label: 'Cost', href: '#cost' }] : []),
+        ...(similar.length > 0 ? [{ label: 'Stores like it', href: '#similar' }] : []),
+      ]}
+      visit={store.url}
+    />
+
+    {hasPlates && (
       <StoreViewer
         basePath={basePath}
         storeLabel={title}
-        pages={detail.pages}
+        pages={pages}
         page={page}
         device={device}
+        theme={kind === 'none' ? null : kind === 'custom' ? 'Custom' : theme}
       />
-    ) : (
-      <NotCaptured
-        storeLabel={title}
-        scannedOn={detail.detection.last_seen}
-        url={store.url}
-        hub={category ? { href: category.href, label: `See ${whose} with photos` } : null}
+    )}
+
+    {unusual && category && (
+      <Standout
+        title={title}
+        data={unusual}
+        here={whose}
+        hub={category.href}
+        class="store__standout"
       />
     )}
 
@@ -339,7 +422,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       <div class="store__main">
         <section id="theme" class="store__block" aria-labelledby="theme-title">
           <h2 id="theme-title" class="h2">
-            What theme does {title} use?
+            {themeTitle}
           </h2>
           <div class="store__text">
             {kind === 'known' && known && (
@@ -406,29 +489,29 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         </section>
 
         <section id="apps" class="store__block" aria-labelledby="apps-title">
-          <h2 id="apps-title" class="h2">
-            What apps does {title} use?
-          </h2>
-          {total > 0 || detail.pixels.length > 0 ? (
-            <>
+          <div class="store__apps-head">
+            <div>
+              <h2 id="apps-title" class="h2">
+                {appsTitle}
+              </h2>
               <p class="store__text">
                 {total > 0
-                  ? `We found ${pluralize(total, 'app')} in its pages on ${formatDate(store.last_seen)}. Apps that only work in the admin leave no trace there, so there may be more.`
-                  : 'We found no apps, only tracking tags. Apps that only work in the admin leave no trace in a store’s pages.'}
+                  ? `Read in its pages on ${formatDate(store.last_seen)}. Apps that only work in the admin leave no trace there, so there may be more.`
+                  : detail.pixels.length > 0
+                    ? 'We found only tracking tags. Apps that only work in the admin leave no trace in a store’s pages.'
+                    : 'Apps that only work in the admin leave no trace in a store’s pages, so it may still use some.'}
               </p>
-              <StackSheet detail={detail} facts={facts} basePath={basePath} class="store__stack" />
-            </>
-          ) : (
-            <p class="store__text">
-              None that we recognize. Apps that only work in the admin leave no trace in a store’s
-              pages, so it may still use some.
-            </p>
+            </div>
+            {total > 0 && <CopyText text={text} label="Copy the setup" />}
+          </div>
+          {(total > 0 || detail.pixels.length > 0) && (
+            <StackSheet detail={detail} facts={facts} basePath={basePath} class="store__stack" />
           )}
         </section>
       </div>
 
       <aside class="store__aside" aria-label="Costs and facts">
-        {cost && <SetupCost id="cost" storeLabel={title} cost={cost} />}
+        {cost && <SetupCost id="cost" storeLabel={title} cost={cost} domain={store.domain} />}
         <section aria-labelledby="facts-title" class="store__facts">
           <h2 id="facts-title" class="store__facts-title">
             Store facts
@@ -459,6 +542,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         <SimilarStores items={similar} category={category} />
       </section>
     )}
+
+    <Questions title={`Questions about ${title}`} questions={asked} class="store__questions" />
   </div>
 </BaseLayout>
 
@@ -553,6 +638,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     }
     .sid__cost a {
       min-height: 44px;
+      padding-block: 6px;
     }
     .sid__actions {
       order: 3;
@@ -593,8 +679,29 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     gap: var(--space-12);
     margin-top: var(--section-y);
   }
+  .store :global(.store__standout),
+  .store :global(.store__questions) {
+    margin-top: var(--section-y);
+  }
+  /* Links land under the store's own bar. */
+  .store :global(:is(#theme, #apps, #cost, #similar, #questions)) {
+    scroll-margin-top: 48px;
+  }
   .store__main {
     min-width: 0;
+  }
+  .store__apps-head {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-4) var(--space-8);
+  }
+  @media (min-width: 640px) {
+    .store__apps-head {
+      flex-direction: row;
+      align-items: flex-end;
+      justify-content: space-between;
+    }
   }
   .store__block + .store__block {
     margin-top: var(--space-14);
@@ -664,7 +771,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     }
     .store__aside {
       position: sticky;
-      top: calc(var(--header-h) + var(--space-6));
+      top: calc(var(--header-h) + 48px + var(--space-6));
       align-self: start;
     }
   }

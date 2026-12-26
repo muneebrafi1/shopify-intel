@@ -108,7 +108,9 @@ test.describe('seo', () => {
     expect(await types('/apps/klaviyo')).toEqual(
       expect.arrayContaining(['BreadcrumbList', 'SoftwareApplication']),
     );
-    expect(await types('/teardowns/lskd')).toEqual(['BreadcrumbList', 'Article']);
+    // Marked up as questions only because they are open on the page.
+    expect(await types('/teardowns/lskd')).toEqual(['BreadcrumbList', 'Article', 'FAQPage']);
+    await expect(page.locator('.qa__q').first()).toBeVisible();
     expect(await types('/theme-detector')).toEqual(
       expect.arrayContaining(['BreadcrumbList', 'WebApplication', 'FAQPage']),
     );

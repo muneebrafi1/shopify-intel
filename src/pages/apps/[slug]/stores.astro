@@ -1,0 +1,450 @@
+---
+/**
+ * /apps/<slug>/stores: every store we found an app on, for people who search for "stores that use
+ * Klaviyo". The app page answers what the app costs and does; this one shows its stores, split by
+ * what they sell (?sells=, not indexed) and paged (?cursor=, not indexed). Page one also says which
+ * themes they run it with, what they pair it with, and answers a few questions. Apps on no store are
+ * 404s; under MIN_APP_GALLERY_STORES the page is noindex because the app page shows those stores.
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import AppIcon from '~/components/ui/AppIcon.astro';
+import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
+import Button from '~/components/ui/Button.astro';
+import Questions from '~/components/ui/Questions.astro';
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import StoreCard from '~/components/domain/StoreCard.astro';
+import PairList from '~/components/apps/PairList.astro';
+import ShareList from '~/components/apps/ShareList.astro';
+import { unbroken } from '~/components/apps/helpers';
+import { jobFor } from '~/components/apps/jobs';
+import SellsFilter from '~/components/industry/SellsFilter.astro';
+import {
+  galleryLead,
+  galleryQuestions,
+  pairsTitle,
+  themesTitle,
+} from '~/components/industry/gallery';
+import { APP_STORES_PAGE, appStoresInput } from '~/components/industry/inputs';
+import { pct, tradeStores, upper } from '~/components/industry/words';
+import { storeThemeTag } from '~/components/stores/query';
+import { api, isApiError, orNotFound } from '~/server/api';
+import type { StoreListItem } from '~/server/api/v1/types';
+import { pluralize } from '~/lib/format';
+import {
+  MIN_APP_GALLERY_STORES,
+  describe,
+  faqPage,
+  fitting,
+  itemList,
+  lowercaseHref,
+} from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
+
+const lower = lowercaseHref(Astro.url);
+if (lower) return Astro.redirect(lower, 301);
+const slug = Astro.params.slug ?? '';
+if (!/^[a-z0-9][a-z0-9._-]*$/.test(slug)) return Astro.rewrite('/404');
+const appRes = await orNotFound(api.getApp({ slug, stores_limit: 24 }));
+if (!appRes) return Astro.rewrite('/404');
+const detail = appRes.data;
+const app = detail.app;
+const path = `${app.href}/stores`;
+if (app.slug !== slug) return Astro.redirect(`${path}${Astro.url.search}`, 301);
+if (app.usage.stores === 0) return Astro.rewrite('/404');
+
+const sp = Astro.url.searchParams;
+const cursor = sp.get('cursor') || undefined;
+const page = cursor ? Math.max(2, Math.min(999, Number.parseInt(sp.get('p') ?? '2', 10) || 2)) : 1;
+const { data: usage } = await api.getAppUsage({ slug: app.slug });
+const wanted = sp.get('sells')?.trim().toLowerCase();
+const industry = usage.industries.find((i) => i.industry.slug === wanted) ?? null;
+if (wanted && !industry) return Astro.redirect(path, 302);
+
+let res;
+try {
+  res = await api.listStores({
+    ...appStoresInput(app.slug),
+    ...(industry ? { category: industry.industry.slug } : {}),
+    ...(cursor ? { cursor } : {}),
+  });
+} catch (e) {
+  if (isApiError(e) && e.status === 400) return Astro.redirect(path, 302);
+  throw e;
+}
+const items: StoreListItem[] = res.data.items;
+if (items.length === 0) return cursor ? Astro.redirect(path, 302) : Astro.rewrite('/404');
+const total = res.meta.pagination?.total ?? items.length;
+const next = res.meta.pagination?.next_cursor ?? null;
+// Photographs before the drawn stand-ins of pages we have not captured yet.
+const pictured = items
+  .filter((s) => s.preview)
+  .sort((x, y) => +x.preview!.image.is_placeholder - +y.preview!.image.is_placeholder);
+const named = items.filter((s) => !s.preview);
+const first = !cursor && !industry;
+
+const hrefFor = (sells?: string, extra: Record<string, string> = {}) => {
+  const q = new URLSearchParams({ ...(sells ? { sells } : {}), ...extra }).toString();
+  return q ? `${path}?${q}` : path;
+};
+const cardLine = (s: StoreListItem) =>
+  !industry && s.category ? s.category.name : pluralize(s.app_count, 'app');
+const from = (page - 1) * APP_STORES_PAGE + 1;
+const range =
+  total > items.length ? `Stores ${from} to ${from + items.length - 1} of ${total}` : null;
+
+// ---- Copy, SEO -------------------------------------------------------------------------------
+const plain = app.short_name;
+const name = unbroken(plain);
+const cat = app.category;
+const job = cat ? jobFor(cat) : null;
+const n = usage.stores;
+const where = industry && tradeStores(industry.industry);
+const heading = where ? `${upper(where)} that use ${name}` : `Stores that use ${name}`;
+const lead = industry
+  ? `${industry.stores} of the ${industry.sample} ${where} we picked by hand run it (${pct(industry.share)}), against ${pct(usage.share)} of all the stores we picked.`
+  : galleryLead(name, usage);
+const own = /shopify/i.test(plain);
+const title = where
+  ? `${heading}: ${pluralize(total, 'example')}`
+  : fitting(
+      60,
+      ...(own ? [] : [`Shopify stores that use ${plain}: ${n} real examples`]),
+      ...(own ? [] : [`Stores that use ${plain}: ${n} Shopify examples`]),
+      `Stores that use ${plain}: ${n} examples`,
+      `Stores that use ${plain}`,
+    );
+const [a, b] = [...usage.industries].sort((x, y) => y.stores - x.stores);
+const description = describe(
+  `${n} real stores that run ${plain}${a && b && b.stores >= 3 ? `, among them ${a.stores} ${tradeStores(a.industry).replace(/ stores$/, '')} and ${b.stores} ${tradeStores(b.industry)}` : ''}.`,
+  [
+    'See their pages on desktop and phone, the theme each one runs and what they pair it with.',
+    'See their pages, their themes and the apps they pair it with.',
+    'See their pages, themes and other apps.',
+  ],
+);
+const crumbs = [
+  { label: 'Apps', href: '/apps' },
+  ...(cat ? [{ label: cat.name, href: cat.href }] : []),
+  { label: plain, href: app.href },
+  { label: 'Stores' },
+];
+const themes = detail.themes.filter((t) => t.stores >= 2).slice(0, 6);
+const pairs = detail.co_installed.filter((c) => c.stores >= 2).slice(0, 6);
+// The title has both short names: "Okendo vs Yotpo Reviews".
+const comparisons = detail.comparisons.slice(0, 3).map((c) => {
+  const [x, y] = c.title.split(' vs ');
+  return {
+    href: c.href,
+    a: { name: x ?? c.a.name, iconUrl: c.a.icon_url },
+    b: { name: y ?? c.b.name, iconUrl: c.b.icon_url },
+  };
+});
+const questions = first ? galleryQuestions(detail, usage, items) : [];
+const jsonLd = [
+  itemList(
+    Astro.site ?? Astro.url,
+    `Stores that use ${plain}`,
+    items.map((s) => ({ name: s.display_name, href: s.href })),
+    { total, offset: (page - 1) * APP_STORES_PAGE },
+  ),
+  ...(questions.length ? [faqPage(questions)] : []),
+];
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+---
+
+<BaseLayout
+  {title}
+  {description}
+  canonical={path}
+  noindex={n < MIN_APP_GALLERY_STORES}
+  {crumbs}
+  {jsonLd}
+  ogImage={shareOgSrc('app', app.slug)}
+  ogImageAlt={`${plain} on real stores`}
+>
+  <div class="container as">
+    <header class="as__head">
+      <Breadcrumbs items={crumbs} />
+      <div class="as__id">
+        <AppIcon src={app.icon_url} name={plain} size={48} eager />
+        <h1 class="display-md">{heading}</h1>
+      </div>
+      <p class="lead as__lead">{lead}</p>
+      <div class="as__go">
+        <Button href={app.href} variant="secondary">
+          What {name} costs
+        </Button>
+        {first && (themes.length >= 3 || pairs.length >= 3) && (
+          <a class="link" href="#together">
+            What they pair it with
+          </a>
+        )}
+      </div>
+    </header>
+
+    <div class:list={['as__body', { 'as__body--plain': usage.industries.length < 2 }]}>
+      {usage.industries.length > 1 && (
+        <SellsFilter {usage} selected={industry?.industry.slug ?? null} hrefFor={hrefFor} />
+      )}
+      <section aria-labelledby="as-stores">
+        <h2 class="visually-hidden" id="as-stores">
+          {range ?? 'The stores'}
+        </h2>
+        <div class="as__grid">
+          {pictured.map((s, i) => (
+            <StoreCard
+              domain={s.domain}
+              name={s.display_name}
+              href={s.href}
+              shot={{ ...s.preview!.image, device: s.preview!.device }}
+              meta={cardLine(s)}
+              theme={storeThemeTag(s)}
+              eager={i < 3}
+              priority={i === 0}
+            />
+          ))}
+        </div>
+        {named.length > 0 && (
+          <div class="as__named">
+            <h3 class="h4">Also running it, without a picture</h3>
+            <ul>
+              {named.map((s) => (
+                <li>
+                  <a href={s.href}>{s.display_name}</a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {(next || cursor) && (
+          <div class="as__paging">
+            {range && <p aria-hidden="true">{range}</p>}
+            {cursor && <Button href={hrefFor(industry?.industry.slug)}>First page</Button>}
+            {next && (
+              <Button
+                href={hrefFor(industry?.industry.slug, { cursor: next, p: String(page + 1) })}
+                rel="next"
+              >
+                Next page
+              </Button>
+            )}
+          </div>
+        )}
+      </section>
+    </div>
+
+    {first && (themes.length >= 3 || pairs.length >= 3) && (
+      <section class="as__block" id="together" aria-labelledby="as-with">
+        <SectionHeader
+          id="as-with"
+          title={`What stores run together with ${name}`}
+          description={`Share of the ${n} stores that use it.`}
+        />
+        <div class="as__two">
+          {pairs.length >= 3 && (
+            <div>
+              <h3 class="as__sub">{pairsTitle(detail)}</h3>
+              <ShareList
+                items={pairs.map((c) => ({
+                  href: c.app.href,
+                  name: c.app.short_name,
+                  sub: c.app.category?.name ?? null,
+                  iconUrl: c.app.icon_url,
+                  share: c.share,
+                }))}
+                icons
+                shareOf={`of stores with ${plain}`}
+                label={`Apps on stores that use ${plain}`}
+              />
+            </div>
+          )}
+          {themes.length >= 3 && (
+            <div>
+              <h3 class="as__sub">{themesTitle(detail)}</h3>
+              <ShareList
+                items={themes.map((t) => ({
+                  href: t.theme.href,
+                  name: t.theme.name,
+                  sub: t.theme.vendor ? `by ${t.theme.vendor}` : null,
+                  share: t.share,
+                }))}
+                shareOf={`of stores with ${plain}`}
+                label={`Themes on stores that use ${plain}`}
+              />
+            </div>
+          )}
+        </div>
+      </section>
+    )}
+
+    {questions.length > 1 && (
+      <div class="as__block">
+        <Questions title={`Questions about who uses ${name}`} questions={questions} />
+      </div>
+    )}
+
+    {first && (comparisons.length > 0 || job) && (
+      <section class="as__block" aria-labelledby="as-next">
+        <SectionHeader
+          id="as-next"
+          title={`Weighing ${name} against another app?`}
+          href={`/alternatives/${app.slug}`}
+          linkLabel={`Alternatives to ${name}`}
+        />
+        {comparisons.length > 0 && (
+          <PairList label={`Comparisons with ${plain}`} items={comparisons} />
+        )}
+        {cat && job && (
+          <p class="as__more">
+            Or see{' '}
+            <a class="link" href={cat.href}>
+              how all {job.plural} compare
+            </a>
+            .
+          </p>
+        )}
+      </section>
+    )}
+
+    <p class="as__note">
+      We picked these stores by hand and count an app when it leaves a trace on their public pages.{' '}
+      <a class="link" href="/methodology">
+        How we check
+      </a>
+    </p>
+  </div>
+</BaseLayout>
+
+<style>
+  .as {
+    padding-bottom: var(--space-20);
+  }
+  .as__head {
+    padding-block: var(--space-6);
+  }
+  .as__id {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    margin-top: var(--space-4);
+  }
+  .as__lead {
+    max-width: 62ch;
+    margin-top: var(--space-3);
+  }
+  .as__go {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-5);
+    margin-top: var(--space-5);
+  }
+  .as__go .link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  @media (min-width: 1024px) {
+    .as__head {
+      padding-block: var(--space-10) var(--space-8);
+    }
+  }
+  .as__body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+  .as__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8) var(--space-6);
+  }
+  @media (min-width: 640px) {
+    .as__grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 900px) {
+    .as__grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      row-gap: var(--space-10);
+    }
+  }
+  @media (min-width: 1152px) {
+    .as__body:not(.as__body--plain) {
+      grid-template-columns: 232px minmax(0, 1fr);
+      gap: var(--space-12);
+      align-items: start;
+    }
+  }
+  .as__named {
+    margin-top: var(--space-10);
+  }
+  .as__named ul {
+    columns: 11rem;
+    column-gap: var(--space-6);
+    margin-top: var(--space-3);
+  }
+  .as__named a {
+    display: block;
+    padding-block: 5px;
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+  }
+  .as__named a:hover {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  @media (pointer: coarse) {
+    .as__named a {
+      padding-block: 12px;
+    }
+  }
+  .as__paging {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-10);
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--line);
+  }
+  .as__paging p {
+    flex: 1;
+    min-width: 12em;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .as__block {
+    margin-top: var(--section-y);
+    scroll-margin-top: var(--space-4);
+  }
+  .as__two {
+    display: grid;
+    gap: var(--space-10) var(--space-16);
+  }
+  @media (min-width: 900px) {
+    .as__two {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .as__sub {
+    margin-bottom: var(--space-3);
+    font-size: var(--text-h4);
+    font-weight: var(--weight-semibold);
+  }
+  .as__more {
+    margin-top: var(--space-5);
+    color: var(--ink-2);
+  }
+  .as__note {
+    max-width: 78ch;
+    margin-top: var(--section-y);
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--line);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.6;
+  }
+</style>

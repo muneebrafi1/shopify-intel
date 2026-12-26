@@ -6,8 +6,10 @@
  * tag that names it and, when an app draws it, the app ("Reviews Okendo"). Beside it (≥1024) a
  * sticky list of the sections follows the scroll; below 1024 the list is one sideways row that
  * sticks under the header. The page itself never scrolls inside another scroller.
- * Hovering either side lights the other. Clicking the page opens it full screen at that section,
- * where it can be zoomed up to its real size. Overlays are HTML positioned in percentages of the
+ * Hovering either side lights the other. The buttons on the list and the left and right arrow
+ * keys step from section to section; a line shows how far down you are. Clicking the page opens
+ * it full screen at that section, where it can be zoomed up to its real size, any section can be
+ * picked, linked to, or compared with the same one on other stores (client/full-page.ts). Overlays are HTML positioned in percentages of the
  * capture, so they work the same for drawn placeholders and real captures.
  *
  * The capture area is always rendered with light tokens (data-theme="light"): store pages are
@@ -36,8 +38,8 @@ export interface FullPageSection {
   x?: number | null;
   w?: number | null;
   app?: { name: string; slug: string; iconUrl?: string | null } | null;
-  /** Link for the section (e.g. its page in the sections library). */
-  href?: string;
+  /** The same section on other stores (its page in the sections library). */
+  others?: string;
 }
 
 interface Props {
@@ -120,9 +122,34 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
 >
   {rail && (
     <nav class="fp__rail" aria-label="Sections on this page">
-      <p class="fp__rail-title">
-        {ordered.length} {ordered.length === 1 ? 'section' : 'sections'} on this page
-      </p>
+      <div class="fp__steps">
+        <p class="fp__rail-title">
+          <span data-fp-count>{ordered.length}</span>{' '}
+          {ordered.length === 1 ? 'section' : 'sections'}
+        </p>
+        {ordered.length > 1 && (
+          <>
+            <button
+              type="button"
+              data-fp-step="-1"
+              aria-label="Previous section"
+              aria-keyshortcuts="ArrowLeft"
+              title="Previous section (left arrow key)"
+            >
+              <Icon name="caret-left" size={16} />
+            </button>
+            <button
+              type="button"
+              data-fp-step="1"
+              aria-label="Next section"
+              aria-keyshortcuts="ArrowRight"
+              title="Next section (right arrow key)"
+            >
+              <Icon name="caret-right" size={16} />
+            </button>
+          </>
+        )}
+      </div>
       <ol class="fp__list">
         {ordered.map((s, i) => (
           <li>
@@ -180,6 +207,7 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
             id={`section-${s.id}`}
             data-region={String(s.id)}
             data-region-name={s.name}
+            data-region-others={s.others}
             style={regionStyle(s)}
           >
             <span class="fp__tag">
@@ -215,12 +243,35 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
   {lightbox && (
     <dialog class="fp-lb" data-fp-lb aria-label={alt}>
       <div class="fp-lb__bar">
-        <p class="fp-lb__which" aria-live="polite">
-          <span class="fp-lb__name" data-fp-lb-name></span>
-          <span class="fp-lb__n num" data-fp-lb-n></span>
-        </p>
+        <div class="fp-lb__which">
+          <label class="fp-lb__pick">
+            <span class="visually-hidden">Section</span>
+            <select data-fp-lb-pick>
+              {ordered.map((s) => (
+                <option value={String(s.id)}>{s.app ? `${s.name}, ${s.app.name}` : s.name}</option>
+              ))}
+            </select>
+            <Icon name="caret-down" size={14} />
+          </label>
+          <span class="fp-lb__n num" data-fp-lb-n aria-live="polite"></span>
+        </div>
         <div class="fp-lb__tools">
-          <button type="button" class="fp-lb__btn" data-fp-zoom-out aria-label="Zoom out">
+          <button
+            type="button"
+            class="fp-lb__btn fp-lb__copy"
+            data-share
+            data-fp-lb-link
+            data-share-title={alt}
+          >
+            <Icon name="link-simple" size={18} />
+            <span data-share-label>Copy link</span>
+          </button>
+          <button
+            type="button"
+            class="fp-lb__btn fp-lb__out"
+            data-fp-zoom-out
+            aria-label="Zoom out"
+          >
             <Icon name="minus" size={18} />
           </button>
           <span class="fp-lb__level num" data-fp-zoom-level>
@@ -269,6 +320,9 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
           <Icon name="caret-left" size={18} />
           <span>Previous section</span>
         </button>
+        <a class="fp-lb__others" data-fp-lb-others href="/sections" hidden>
+          On other stores
+        </a>
         <button type="button" class="fp-lb__step" data-fp-next aria-label="Next section">
           <span>Next section</span>
           <Icon name="caret-right" size={18} />
@@ -279,257 +333,7 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
 </div>
 
 <script>
-  const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  const init = (root: HTMLElement) => {
-    if (root.dataset.fpReady) return;
-    root.dataset.fpReady = '1';
-    const all = <T extends HTMLElement>(sel: string) => [...root.querySelectorAll<T>(sel)];
-    const one = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel);
-
-    const items = new Map(all('[data-target]').map((el) => [el.dataset.target!, el]));
-    const regions = new Map(all('[data-region]').map((el) => [el.dataset.region!, el]));
-    const ids = [...regions.keys()];
-
-    const setHover = (id: string | null) => {
-      regions.forEach((el, key) => el.classList.toggle('is-hover', key === id));
-      items.forEach((el, key) => el.classList.toggle('is-hover', key === id));
-    };
-
-    for (let el = root.parentElement; el && el !== document.body; el = el.parentElement)
-      if (/auto|scroll/.test(getComputedStyle(el).overflowY)) root.classList.add('fp--nested');
-
-    // ---- The fold ---------------------------------------------------------------------------
-    const view = one('.fp__view');
-    const unfold = () => root.classList.add('is-open');
-    if (root.classList.contains('fp--fold') && view) {
-      const checkFold = () => {
-        const canvas = view.firstElementChild as HTMLElement | null;
-        // Nothing worth hiding: show it all.
-        if (canvas && canvas.offsetHeight <= view.offsetHeight * 1.2) unfold();
-      };
-      if (location.hash.startsWith('#section-')) unfold();
-      else checkFold();
-      one('[data-fp-unfold]')?.addEventListener('click', () => {
-        unfold();
-        one('.fp__item')?.focus({ preventScroll: true });
-      });
-      window.addEventListener('hashchange', () => {
-        if (regions.has(location.hash.replace('#section-', ''))) unfold();
-      });
-    }
-
-    // ---- The section list -------------------------------------------------------------------
-    const rail = one('.fp__rail');
-    const list = one('.fp__list');
-    // Keep the current item visible by scrolling only the list's own scroller. (scrollIntoView
-    // would also scroll the page and cancel a smooth scroll in progress.)
-    const revealInRail = (el: HTMLElement) => {
-      const r = el.getBoundingClientRect();
-      if (list && list.scrollWidth > list.clientWidth + 1) {
-        const box = list.getBoundingClientRect();
-        list.scrollLeft += r.left - box.left - (box.width - r.width) / 2;
-      } else if (rail && rail.scrollHeight > rail.clientHeight + 1) {
-        const box = rail.getBoundingClientRect();
-        if (r.top < box.top + 40) rail.scrollTop -= box.top - r.top + 48;
-        else if (r.bottom > box.bottom - 8) rail.scrollTop += r.bottom - box.bottom + 16;
-      }
-    };
-    let currentId: string | null = null;
-    const setCurrent = (id: string) => {
-      if (id === currentId) return;
-      currentId = id;
-      items.forEach((el, key) => {
-        if (key === id) {
-          el.setAttribute('aria-current', 'true');
-          revealInRail(el);
-        } else el.removeAttribute('aria-current');
-      });
-    };
-
-    // While a click scrolls the page, the sections it passes must not become current.
-    let holdUntil = 0;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (performance.now() < holdUntil) return;
-        for (const entry of entries)
-          if (entry.isIntersecting) setCurrent((entry.target as HTMLElement).dataset.region!);
-      },
-      { rootMargin: '-40% 0px -59% 0px' },
-    );
-    regions.forEach((el) => observer.observe(el));
-    document.addEventListener('scrollend', () => (holdUntil = 0));
-
-    const scrollToSection = (id: string) => {
-      const region = regions.get(id);
-      if (!region) return;
-      unfold();
-      holdUntil = performance.now() + 1200;
-      setCurrent(id);
-      region.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' });
-      history.replaceState(null, '', `#section-${id}`);
-    };
-
-    items.forEach((el, id) => {
-      el.addEventListener('mouseenter', () => setHover(id));
-      el.addEventListener('mouseleave', () => setHover(null));
-      el.addEventListener('focus', () => setHover(id));
-      el.addEventListener('blur', () => setHover(null));
-      el.addEventListener('click', (event) => {
-        if (event.metaKey || event.ctrlKey || event.shiftKey) return;
-        event.preventDefault();
-        scrollToSection(id);
-      });
-    });
-    regions.forEach((el, id) => {
-      el.addEventListener('mouseenter', () => setHover(id));
-      el.addEventListener('mouseleave', () => setHover(null));
-    });
-    // Up and down move through the list, like any menu.
-    list?.addEventListener('keydown', (event) => {
-      const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
-      if (!step || event.altKey || event.metaKey || event.ctrlKey) return;
-      const els = [...items.values()];
-      const i = els.indexOf(document.activeElement as HTMLElement);
-      const next = els[i + step];
-      if (i < 0 || !next) return;
-      event.preventDefault();
-      next.focus({ preventScroll: true });
-      revealInRail(next);
-      scrollToSection(next.dataset.target!);
-    });
-
-    // ---- Full screen -----------------------------------------------------------------------
-    const lb = one<HTMLDialogElement>('[data-fp-lb]');
-    const stage = one('[data-fp-lb-stage]');
-    const shot = one('[data-fp-lb-shot]');
-    if (!lb || !stage || !shot) return;
-    const lbRegions = new Map(all('[data-fp-lb-region]').map((el) => [el.dataset.fpLbRegion!, el]));
-    const fullWidth = Number(shot.dataset.fullWidth) || 1440;
-    const zoomIn = one<HTMLButtonElement>('[data-fp-zoom-in]')!;
-    const zoomOut = one<HTMLButtonElement>('[data-fp-zoom-out]')!;
-    const level = one('[data-fp-zoom-level]')!;
-
-    /** Width that fits the stage, and the largest one (the page's real size, or twice the fit). */
-    const fitWidth = () => {
-      const s = getComputedStyle(stage);
-      const inner = stage.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
-      return Math.min(inner, 1240, fullWidth);
-    };
-    const maxWidth = () => Math.max(fullWidth, fitWidth() * 2);
-    let zoomed = false;
-    /** Set the drawn width; the point at (px, py) of the stage stays where it is. */
-    const setWidth = (next: number, px = stage.clientWidth / 2, py = stage.clientHeight / 2) => {
-      const fit = fitWidth();
-      const w = Math.min(maxWidth(), Math.max(fit, next));
-      const before = shot.getBoundingClientRect();
-      const box = stage.getBoundingClientRect();
-      const fx = before.width ? (box.left + px - before.left) / before.width : 0.5;
-      const fy = before.height ? (box.top + py - before.top) / before.height : 0;
-      zoomed = w > fit + 1;
-      shot.style.width = `${w}px`;
-      stage.classList.toggle('is-zoomed', zoomed);
-      const after = shot.getBoundingClientRect();
-      stage.scrollLeft += after.left + fx * after.width - (box.left + px);
-      stage.scrollTop += after.top + fy * after.height - (box.top + py);
-      // aria-disabled, not disabled: a disabled button would drop the keyboard focus.
-      zoomIn.setAttribute('aria-disabled', String(w >= maxWidth() - 1));
-      zoomOut.setAttribute('aria-disabled', String(!zoomed));
-      level.textContent = `${Math.round((w / fullWidth) * 100)}%`;
-    };
-    const zoomBy = (factor: number) => setWidth(shot.getBoundingClientRect().width * factor);
-
-    let lbId: string | null = null;
-    const revealLb = (id: string, smooth = true) => {
-      const region = lbRegions.get(id);
-      if (!region) return;
-      lbId = id;
-      const top =
-        region.getBoundingClientRect().top - shot.getBoundingClientRect().top + shot.offsetTop - 16;
-      stage.scrollTo({
-        top: Math.max(0, top),
-        behavior: smooth && !reduceMotion() ? 'smooth' : 'auto',
-      });
-      lbRegions.forEach((el, key) => el.classList.toggle('is-hover', key === id));
-      one('[data-fp-lb-n]')!.textContent = `${ids.indexOf(id) + 1} of ${ids.length}`;
-      one('[data-fp-lb-name]')!.textContent = regions.get(id)?.dataset.regionName ?? '';
-    };
-    const go = (dir: number) => {
-      const next = ids[Math.min(ids.length - 1, Math.max(0, ids.indexOf(lbId ?? '') + dir))];
-      if (next) revealLb(next);
-    };
-    const openLb = (id?: string) => {
-      const target = id ?? currentId ?? ids[0];
-      if (!lb.open) lb.showModal();
-      setWidth(0);
-      if (target) revealLb(target, false);
-      stage.focus({ preventScroll: true });
-    };
-
-    one('[data-fp-open]')?.addEventListener('click', () => openLb());
-    one('[data-fp-close]')?.addEventListener('click', () => lb.close());
-    zoomIn.addEventListener('click', () => zoomBy(1.5));
-    zoomOut.addEventListener('click', () => zoomBy(1 / 1.5));
-    one('[data-fp-prev]')?.addEventListener('click', () => go(-1));
-    one('[data-fp-next]')?.addEventListener('click', () => go(1));
-    regions.forEach((el, id) => el.addEventListener('click', () => openLb(id)));
-    one('.fp__canvas')?.classList.add('fp__canvas--openable');
-    // A click or tap on the page zooms to its real size there, and back.
-    shot.addEventListener('click', (event) => {
-      const box = stage.getBoundingClientRect();
-      const px = event.clientX - box.left;
-      const py = event.clientY - box.top;
-      if (zoomed) setWidth(0, px, py);
-      else setWidth(maxWidth(), px, py);
-    });
-    lb.addEventListener('click', (event) => {
-      if (event.target === lb) lb.close();
-    });
-    lb.addEventListener('close', () => {
-      const id = lbId;
-      lbId = null;
-      if (id) setCurrent(id);
-      one<HTMLButtonElement>('[data-fp-open]')?.focus({ preventScroll: true });
-    });
-    window.addEventListener('resize', () => {
-      if (lb.open && !zoomed) setWidth(0);
-    });
-    lb.addEventListener('keydown', (event) => {
-      if (event.altKey || event.metaKey || event.ctrlKey) return;
-      const act: Record<string, (() => void) | undefined> = {
-        ArrowRight: zoomed ? undefined : () => go(1),
-        ArrowLeft: zoomed ? undefined : () => go(-1),
-        '+': () => zoomBy(1.5),
-        '=': () => zoomBy(1.5),
-        '-': () => zoomBy(1 / 1.5),
-        '0': () => setWidth(0),
-      };
-      const run = act[event.key];
-      if (!run) return;
-      event.preventDefault();
-      run();
-    });
-
-    // Swipe between sections, only while the page fits (zoomed in, a swipe pans it).
-    let start: { x: number; y: number } | null = null;
-    stage.addEventListener(
-      'touchstart',
-      (event) => {
-        const t = event.touches[0];
-        start = event.touches.length === 1 && t ? { x: t.clientX, y: t.clientY } : null;
-      },
-      { passive: true },
-    );
-    stage.addEventListener('touchend', (event) => {
-      const t = event.changedTouches[0];
-      if (!start || !t || zoomed) return;
-      const dx = t.clientX - start.x;
-      const dy = t.clientY - start.y;
-      start = null;
-      if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1);
-    });
-  };
-  document.querySelectorAll<HTMLElement>('[data-fullpage]').forEach(init);
+  import './client/full-page';
 </script>
 
 <style>
@@ -563,13 +367,26 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
     background: var(--bg);
     box-shadow: 0 1px 0 var(--line);
   }
-  .fp__rail-title {
+  /* How far down the page you are. */
+  .fp__rail::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 -1px;
+    z-index: 1;
+    height: 3px;
+    background: var(--ink);
+    transform: scaleX(var(--fp-done, 0));
+    transform-origin: left;
+    pointer-events: none;
+  }
+  .fp__steps {
     display: none;
   }
   .fp__list {
     display: flex;
     gap: var(--space-1);
-    padding-inline: var(--page-gutter);
+    /* The first name starts where the text of the page starts. */
+    padding-inline: calc(var(--page-gutter) - var(--space-3));
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scrollbar-width: none;
@@ -602,7 +419,7 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
     right: var(--space-3);
     bottom: 0;
     left: var(--space-3);
-    height: 3px;
+    height: 0;
     background: var(--ink);
   }
   .fp__n {
@@ -615,28 +432,58 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
 
   @media (min-width: 1024px) {
     .fp__rail {
-      top: calc(var(--header-h) + var(--fp-offset) + var(--space-5));
-      max-height: calc(100dvh - var(--header-h) - var(--fp-offset) - var(--space-10));
+      top: calc(var(--header-h) + var(--fp-offset) + var(--space-4));
+      display: flex;
+      flex-direction: column;
+      max-height: calc(100dvh - var(--header-h) - var(--fp-offset) - var(--space-8));
       margin: 0;
-      overflow-y: auto;
-      overscroll-behavior: auto;
       background: none;
       box-shadow: none;
-      scrollbar-width: thin;
+    }
+    .fp__steps {
+      position: relative;
+      display: flex;
+      flex: none;
+      align-items: center;
+      height: 40px;
+      margin-bottom: var(--space-2);
+      box-shadow: inset 0 -1px 0 var(--line);
     }
     .fp__rail-title {
-      display: block;
-      padding: 0 0 var(--space-2) var(--space-3);
+      flex: 1;
       color: var(--ink-3);
       font-size: var(--text-sm);
+    }
+    .fp__steps button {
+      display: grid;
+      place-items: center;
+      width: 32px;
+      height: 32px;
+      border-radius: var(--radius-control);
+      color: var(--ink);
+    }
+    .fp__steps button:hover {
+      background: var(--surface-2);
+    }
+    .fp__steps button[aria-disabled='true'] {
+      background: none;
+      color: var(--ink-4);
+      cursor: default;
+    }
+    .fp__rail::after {
+      inset: 37px 0 auto;
     }
     .fp__list {
       flex-direction: column;
       gap: 0;
+      min-height: 0;
       padding: 0;
-      overflow: visible;
+      overflow: hidden auto;
+      overscroll-behavior: auto;
+      scrollbar-width: thin;
     }
     .fp__item {
+      flex-shrink: 0;
       height: auto;
       min-height: 40px;
       padding: 8px var(--space-3);
@@ -704,11 +551,15 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
   .fp--mobile .fp__canvas {
     max-width: 430px;
   }
+  /* The recorded height can be less than the picture's (a blank end was cut off): the rest is cut
+     here too, never squeezed in. */
   .fp__canvas img {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
+    object-fit: cover;
+    object-position: top;
   }
   .fp__canvas .fp__poster {
     bottom: auto;
@@ -776,6 +627,7 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
     pointer-events: none;
   }
   .fp__region.is-hover::before,
+  .fp__region.is-linked::before,
   .fp__region:target::before {
     border-width: 2px;
   }
@@ -835,6 +687,7 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
     opacity: 0;
   }
   .fp__region.is-hover .fp__tag,
+  .fp__region.is-linked .fp__tag,
   .fp__region:target .fp__tag {
     z-index: 3;
     opacity: 1;
@@ -940,7 +793,18 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
     background: var(--bg);
   }
   .fp-lb__bar {
-    border-bottom: 1px solid var(--line);
+    position: relative;
+    box-shadow: 0 1px 0 var(--line);
+    z-index: 1;
+  }
+  .fp-lb__bar::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 -1px;
+    height: 3px;
+    background: var(--ink);
+    transform: scaleX(var(--fp-done, 0));
+    transform-origin: left;
   }
   .fp-lb__foot {
     padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -948,17 +812,47 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
   }
   .fp-lb__which {
     display: flex;
-    align-items: baseline;
-    gap: var(--space-2);
+    align-items: center;
+    gap: var(--space-1);
     min-width: 0;
-    padding-left: var(--space-1);
   }
-  .fp-lb__name {
-    overflow: hidden;
+  /* The name of the section is also the way to any other one. */
+  .fp-lb__pick {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    border-radius: var(--radius-control);
+  }
+  .fp-lb__pick:hover {
+    background: var(--surface-2);
+  }
+  .fp-lb__pick select {
+    appearance: none;
+    height: 44px;
+    max-width: 100%;
+    min-width: 0;
+    padding: 0 32px 0 var(--space-3);
+    border: 0;
+    border-radius: inherit;
+    background: none;
+    color: var(--ink);
+    font: inherit;
     font-size: var(--text-body);
     font-weight: var(--weight-semibold);
     text-overflow: ellipsis;
-    white-space: nowrap;
+    cursor: pointer;
+    field-sizing: content;
+  }
+  .fp-lb__pick option {
+    background: var(--surface);
+    color: var(--ink);
+    font-weight: var(--weight-regular);
+  }
+  .fp-lb__pick > :global(.icon) {
+    position: absolute;
+    right: 12px;
+    pointer-events: none;
   }
   .fp-lb__n {
     flex: none;
@@ -992,11 +886,60 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
   .fp-lb__btn {
     padding: 0;
   }
+  .fp-lb__copy {
+    margin-right: var(--space-2);
+    padding: 0 var(--space-3);
+  }
+  .fp-lb__others {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    min-height: 44px;
+    font-size: var(--text-ui);
+    font-weight: var(--weight-strong);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.25em;
+  }
+  .fp-lb__others[hidden] {
+    display: none;
+  }
+  .fp-lb__others:hover {
+    text-decoration-color: currentColor;
+  }
+  /* Phones: one finger zooms (a tap on the page), so the bar only keeps what a tap cannot do. */
+  @media (max-width: 639px) {
+    .fp-lb__bar {
+      padding: 0 var(--space-1);
+    }
+    .fp-lb__level,
+    .fp-lb:not(.is-zoomed) .fp-lb__out,
+    .fp-lb__copy > [data-share-label],
+    .fp-lb__step > span:not(:global(.icon)) {
+      display: none;
+    }
+    .fp-lb__copy {
+      margin: 0;
+      padding: 0;
+    }
+    .fp-lb__others {
+      display: block;
+      overflow: hidden;
+      font-size: var(--text-sm);
+      line-height: 44px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .fp-lb__step {
+      width: 56px;
+    }
+  }
   .fp-lb__btn:hover,
   .fp-lb__step:hover {
     background: var(--surface-2);
   }
-  .fp-lb__btn[aria-disabled='true'] {
+  .fp-lb :is(.fp-lb__btn, .fp-lb__step)[aria-disabled='true'] {
     color: var(--ink-4);
     background: none;
     cursor: default;
@@ -1026,7 +969,7 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
     cursor: zoom-in;
     container-type: inline-size;
   }
-  .fp-lb__stage.is-zoomed .fp-lb__shot {
+  .fp-lb.is-zoomed .fp-lb__shot {
     cursor: zoom-out;
   }
   .fp-lb__shot img {
@@ -1035,5 +978,7 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
     width: 100%;
     max-width: none;
     height: 100%;
+    object-fit: cover;
+    object-position: top;
   }
 </style>

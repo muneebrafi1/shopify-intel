@@ -352,7 +352,7 @@ export const GUIDES: Partial<Record<SectionType, SectionGuide>> = {
     heading: 'Upsell and cross-sell examples',
     search: 'Shopify upsell and cross-sell section examples',
     intro: 'Bundles, matching items and "you may also like" on product pages.',
-    job: 'A good suggestion does the shopper a favour: the case that fits this phone, the tray that fits this stove. A random row of products asks them to start browsing again, away from the thing they were about to buy.',
+    job: 'A good suggestion does the shopper a favor: the case that fits this phone, the tray that fits this stove. A random row of products asks them to start browsing again, away from the thing they were about to buy.',
     tips: [
       {
         title: 'Suggest what goes with it, not more of the same',

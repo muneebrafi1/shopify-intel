@@ -16,6 +16,10 @@ export const GetInsightsInput = z.object({
     .optional()
     .describe('Store industry slug, e.g. jewelry. Omit for all hand-picked stores.'),
   per_job: z.coerce.number().int().min(1).max(12).default(5).describe('Apps returned per job.'),
+  plans: z
+    .boolean()
+    .default(false)
+    .describe('true = each app also carries its listed monthly plans (apps[].plans).'),
 });
 
 const share = () => z.number().describe('0..1 of the stores in the sample.');
@@ -33,6 +37,18 @@ export const InsightThemeSchema = named(
   }),
 );
 
+export const PlanStepSchema = named(
+  'PlanStep',
+  z.object({
+    name: z.string().describe('Name of the plan on the App Store listing.'),
+    cents: int().describe('USD cents a month; 0 = a free plan a live store can stay on.'),
+    limit: z
+      .string()
+      .nullable()
+      .describe("What caps the plan, as listed, e.g. 'Up to 250 active profiles'."),
+  }),
+);
+
 export const InsightAppSchema = named(
   'InsightApp',
   z.object({
@@ -43,6 +59,10 @@ export const InsightAppSchema = named(
     rating: z.number().nullable(),
     from_cents: int().nullable().describe('Cheapest paid plan per month, when known.'),
     free_plan: z.boolean().nullable(),
+    plans: z
+      .array(PlanStepSchema)
+      .optional()
+      .describe('With plans=true: monthly plans, cheapest first. Empty when none is listed.'),
   }),
 );
 
@@ -94,6 +114,7 @@ export const InsightsSchema = named(
 export type Insights = z.infer<typeof InsightsSchema>;
 export type InsightJob = z.infer<typeof InsightJobSchema>;
 export type InsightApp = z.infer<typeof InsightAppSchema>;
+export type PlanStep = z.infer<typeof PlanStepSchema>;
 export type InsightTheme = z.infer<typeof InsightThemeSchema>;
 export type Industry = z.infer<typeof IndustrySchema>;
 export type GetInsightsInput = z.input<typeof GetInsightsInput>;

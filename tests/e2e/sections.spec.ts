@@ -190,6 +190,7 @@ test.describe('library browsing', () => {
     } else {
       await page.getByRole('button', { name: /Filters/ }).click();
       await page.locator('#filter-sheet a', { hasText: name }).click();
+      await page.getByRole('button', { name: /^Show \d/ }).click();
     }
     await expect(page).toHaveURL(new RegExp(`/sections/${type}$`));
     const narrowed = Number(await page.locator('[data-sgrid]').getAttribute('data-total'));
@@ -222,6 +223,40 @@ test.describe('library browsing', () => {
       'href',
       `/sections/${type}?device=mobile`,
     );
+  });
+
+  test('an industry changes the wall in place, and back undoes it', async ({ page }, info) => {
+    await prepare(page);
+    await typeWith(page, 10, ['hero']);
+    await page.goto('/sections/hero');
+    const wall = page.locator('[data-sgrid]');
+    const all = Number(await wall.getAttribute('data-total'));
+    await page.evaluate(() => ((window as unknown as { kept: boolean }).kept = true));
+    if (isDesktop(info.project.name)) {
+      await page.locator('.fpill summary', { hasText: 'Industry' }).click();
+      await page.locator('.fpill__menu a', { hasText: 'Apparel' }).click();
+    } else {
+      await page.getByRole('button', { name: /Filters/ }).click();
+      await page.locator('#filter-sheet a', { hasText: 'Apparel' }).click();
+      await page.getByRole('button', { name: /^Show \d/ }).click();
+    }
+    await expect(page).toHaveURL(/\/sections\/hero\?industry=apparel$/);
+    await expect(page.locator('.fbar__active')).toContainText('Industry: Apparel');
+    expect(Number(await wall.getAttribute('data-total'))).toBeLessThan(all);
+    const captions = await page.locator('[data-sgrid-cards] .ccard__meta').allTextContents();
+    expect(captions.every((c) => c.trim().startsWith('Apparel'))).toBe(true);
+    // The same document: nothing was loaded again.
+    expect(await page.evaluate(() => (window as unknown as { kept?: boolean }).kept)).toBe(true);
+    // The viewer steps through the new list.
+    await page.locator(CARD_LINKS).first().click();
+    await expect(page.locator('[data-lb-total]')).toHaveText(
+      (await wall.getAttribute('data-total'))!,
+    );
+    await page.keyboard.press('Escape');
+    await expect(page).toHaveURL(/industry=apparel$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/sections\/hero$/);
+    await expect(wall).toHaveAttribute('data-total', String(all));
   });
 
   test('crops keep their own shape and fill each row', async ({ page }, info) => {
@@ -422,8 +457,8 @@ test.describe('section detail', () => {
     await page.keyboard.press('Escape');
     await expect(dialog).not.toBeVisible();
     await expect(page).toHaveURL(new RegExp(`/sections/${type}$`));
-    // Focus returns to the card that opened it.
-    await expect(first).toBeFocused();
+    // Focus goes to the card that was on screen last.
+    await expect(page.locator(CARD_LINKS).nth(1)).toBeFocused();
   });
 });
 
@@ -447,6 +482,11 @@ test.describe('saved', () => {
     await expect(page.locator('.saved__empty.lead')).toBeHidden();
     const items = page.locator('[data-saved-list] .sitem');
     await expect(items).toHaveCount(2);
+    // Saved apps are the start of a plan.
+    await expect(page.getByRole('link', { name: 'Plan around this app' })).toHaveAttribute(
+      'href',
+      '/stack-planner?apps=klaviyo',
+    );
     await page.getByRole('button', { name: 'Apps 1' }).click();
     await expect(items).toHaveCount(1);
     await items.first().hover();

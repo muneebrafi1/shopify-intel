@@ -86,7 +86,7 @@ describe('removal record retention', () => {
 
   it('keeps the capture block and tombstone after the request record is purged', async () => {
     const store = await db.first<{ domain: string }>(
-      'SELECT domain FROM stores WHERE is_curated = 1 LIMIT 1',
+      "SELECT domain FROM stores WHERE is_curated = 1 AND status = 'active' LIMIT 1",
     );
     const domain = store?.domain ?? '';
     const handledAt = new Date(FIXED_NOW.getTime() - 800 * DAY);

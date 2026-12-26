@@ -1,0 +1,89 @@
+---
+/**
+ * The total as a price ticket: the swing tag (ui/Tag) at the size of a shop window. It sways on its
+ * hole when the visitor changes the plan (client/planner.ts restarts the animation).
+ */
+interface Props {
+  /** "$159". */
+  sum: string;
+  size?: 'sm' | 'lg';
+  class?: string;
+}
+const { sum, size = 'lg', class: className } = Astro.props;
+---
+
+<span class:list={['ticket', `ticket--${size}`, className]} data-ticket>
+  <span class="ticket__sum num" data-t="monthly">
+    {sum}
+  </span>
+  <span class="ticket__per">a month</span>
+</span>
+
+<style>
+  .ticket {
+    --cut: 18px;
+    --hole: 11px;
+    --hole-x: 20px;
+    position: relative;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 8px;
+    max-width: 100%;
+    padding: 12px 24px 16px 48px;
+    clip-path: polygon(
+      var(--cut) 0,
+      100% 0,
+      100% 100%,
+      var(--cut) 100%,
+      0 calc(100% - var(--cut)),
+      0 var(--cut)
+    );
+    background: var(--accent);
+    color: var(--accent-fg);
+    transform-origin: calc(var(--hole-x) + var(--hole) / 2) 50%;
+  }
+  .ticket::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: var(--hole-x);
+    width: var(--hole);
+    height: var(--hole);
+    margin-top: calc(var(--hole) / -2);
+    border-radius: 50%;
+    background: rgb(0 0 0 / 0.85);
+  }
+  .ticket__sum {
+    font-size: 3.5rem;
+    font-weight: var(--weight-display);
+    font-stretch: var(--stretch-display);
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+  .ticket__per {
+    font-size: var(--text-body);
+    font-weight: var(--weight-medium);
+    white-space: nowrap;
+  }
+  .ticket--sm {
+    --cut: 10px;
+    --hole: 6px;
+    --hole-x: 11px;
+    gap: 5px;
+    padding: 6px 12px 8px 27px;
+  }
+  .ticket--sm .ticket__sum {
+    font-size: 1.625rem;
+  }
+  .ticket--sm .ticket__per {
+    font-size: var(--text-xs);
+  }
+  .ticket:global(.is-swinging) {
+    animation: ticket-swing var(--dur-swing) var(--ease-swing);
+  }
+  @keyframes ticket-swing {
+    from {
+      transform: rotate(-3.5deg);
+    }
+  }
+</style>

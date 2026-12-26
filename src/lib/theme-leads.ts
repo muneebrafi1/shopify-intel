@@ -17,12 +17,9 @@ export type ThemeLeadShot = {
 
 const leads = (catalog as { leads: Record<string, ThemeLeadShot[]> }).leads;
 const avoid = new Set((catalog as { avoid: string[] }).avoid);
-const storePreviews =
-  (catalog as unknown as { storePreviews?: Record<string, ThemeLeadShot> }).storePreviews ?? {};
 
 export const THEME_LEADS = leads;
 export const THEME_LEAD_AVOID = avoid;
-export const THEME_STORE_PREVIEWS = storePreviews;
 
 type Thumb = {
   id: number;
@@ -50,31 +47,6 @@ function mediaSrc(r2: string, sampleSrc?: string): string {
     if (origin) return `${origin}/media/${clean}`;
   }
   return `/media/${clean}`;
-}
-
-export function applyStorePreview<T extends { domain?: string; preview?: Thumb | null }>(
-  item: T,
-): T {
-  const domain = item.domain;
-  const ov = domain ? storePreviews[domain] : undefined;
-  if (!ov) return item;
-  const sample = item.preview?.image?.src;
-  return {
-    ...item,
-    preview: {
-      id: ov.id,
-      page_type: ov.page_type ?? 'collection',
-      device: ov.device ?? 'desktop',
-      is_placeholder: false,
-      captured_at: ov.captured_at ?? null,
-      image: {
-        src: mediaSrc(ov.r2, sample),
-        width: ov.width,
-        height: ov.height,
-        is_placeholder: false,
-      },
-    },
-  };
 }
 
 export function leadThumbs(slug: string, sampleSrc?: string): Thumb[] {
@@ -129,12 +101,12 @@ function applyThemeStoreGallery<T extends StoreListish>(slug: string, items: T[]
   const place = (s: T): number => {
     const domain = s.domain ?? '';
     const rank = leadRank(slug, domain);
-    return rank === 1000 && avoid.has(domain) && !storePreviews[domain] ? 2000 : rank;
+    return rank === 1000 && avoid.has(domain) ? 2000 : rank;
   };
-  return [...items].sort((a, b) => place(a) - place(b)).map((s) => applyStorePreview(s));
+  return [...items].sort((a, b) => place(a) - place(b));
 }
 
-/** Apply lead captures to listThemes / getTheme, move sale-led tiles to the end of a theme's store list, and run getStore similar through the same avoid/preview lists. Idempotent. The /stores catalog order is handled separately in stores-catalog.ts. */
+/** Apply lead captures to listThemes / getTheme, move sale-led tiles to the end of a theme's store list, and run getStore similar through the same avoid list. Idempotent. The /stores catalog order is handled separately in stores-catalog.ts. */
 export function applyThemeLeadCuration(method: string, payload: unknown, input?: unknown): unknown {
   if (!payload || typeof payload !== 'object') return payload;
   const root = payload as Record<string, unknown>;
@@ -164,13 +136,13 @@ export function applyThemeLeadCuration(method: string, payload: unknown, input?:
   }
 
   if (method === 'getStore' && Array.isArray(data.similar)) {
-    const similar = (data.similar as { store?: StoreListish & { preview?: Thumb | null } }[])
-      .filter((s) => {
-        const domain = s.store?.domain;
-        if (!domain) return true;
-        return !avoid.has(domain) || Boolean(storePreviews[domain]);
-      })
-      .map((s) => (s.store ? { ...s, store: applyStorePreview(s.store) } : s));
+    const similar = (
+      data.similar as { store?: StoreListish & { preview?: Thumb | null } }[]
+    ).filter((s) => {
+      const domain = s.store?.domain;
+      if (!domain) return true;
+      return !avoid.has(domain);
+    });
     const next = { ...data, similar };
     if (root.data && typeof root.data === 'object') {
       return { ...root, data: next };

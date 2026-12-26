@@ -1,0 +1,71 @@
+---
+/** The box that puts a theme in the compare tray. Needs JavaScript, so it is hidden without it. */
+interface Props {
+  slug: string;
+  name: string;
+  /** Only the box, for a table row. */
+  bare?: boolean;
+}
+const { slug, name, bare = false } = Astro.props;
+---
+
+<label class:list={['cpick', { 'cpick--bare': bare }]}>
+  <input
+    type="checkbox"
+    value={slug}
+    data-tray-pick
+    aria-label={`Compare ${name}`}
+    autocomplete="off"
+  />
+  {!bare && <span aria-hidden="true">Compare</span>}
+</label>
+
+<style>
+  .cpick {
+    position: relative;
+    z-index: 1;
+    display: none;
+    align-items: center;
+    gap: var(--space-2);
+    width: fit-content;
+    min-height: 32px;
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+  :global(html.js) .cpick {
+    display: inline-flex;
+  }
+  .cpick:hover {
+    color: var(--ink);
+  }
+  .cpick input {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--btn-bg);
+    cursor: inherit;
+  }
+  .cpick:has(:checked) {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+  }
+  .cpick:has(:disabled) {
+    color: var(--ink-4);
+    cursor: default;
+  }
+  .cpick--bare {
+    justify-content: center;
+    width: 44px;
+    min-height: 44px;
+  }
+  @media (pointer: coarse), (max-width: 639px) {
+    .cpick {
+      min-height: 44px;
+    }
+    .cpick input {
+      width: 22px;
+      height: 22px;
+    }
+  }
+</style>

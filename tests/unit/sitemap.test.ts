@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GUIDES } from '../../src/components/guides/registry.ts';
 import { MIN_TYPE_STORES } from '../../src/lib/section-leads.ts';
+import { MIN_APP_GALLERY_STORES, MIN_INDUSTRY_THEME_STORES } from '../../src/lib/seo.ts';
 import {
   SITEMAP_NAMES,
   buildSitemap,
@@ -34,7 +35,8 @@ async function withDb(run: (db: Db) => Promise<void>) {
 const capture = (db: Db, type: string, stores: number) =>
   db.run(
     `UPDATE screenshots SET is_placeholder = 0 WHERE is_current = 1 AND store_id IN (
-       SELECT DISTINCT store_id FROM sections WHERE section_type = ? AND is_current = 1 LIMIT ?)`,
+       SELECT DISTINCT store_id FROM sections WHERE section_type = ? AND is_current = 1
+         AND store_id IN (SELECT id FROM stores WHERE status = 'active') LIMIT ?)`,
     [type, stores],
   );
 
@@ -105,6 +107,41 @@ describe('XML sitemaps', () => {
       );
       expect(await hubs()).toEqual([`/stores/category/${row!.industry}`]);
       expect(await galleries()).toEqual([`/themes/${row!.theme}/stores`]);
+    }));
+
+  it('lists industry pages with enough evidence, and app galleries from six captured stores', () =>
+    withDb(async (db) => {
+      const known = await db.all<{ slug: string; n: number }>(
+        `SELECT s.category_slug AS slug, COUNT(*) AS n FROM stores s
+         JOIN themes t ON t.id = s.current_theme_id AND t.status = 'active'
+         WHERE s.is_curated = 1 AND s.status = 'active' AND s.current_theme_is_custom = 0
+           AND s.category_slug IS NOT NULL GROUP BY 1`,
+      );
+      const enough = known.filter((k) => k.n >= MIN_INDUSTRY_THEME_STORES);
+      // The limit means something: some industries pass it and some do not.
+      expect(enough.length).toBeGreaterThan(0);
+      const pages = async (name: SitemapName, start: string) =>
+        (await read(db, name)).filter((p) => p.startsWith(start)).sort();
+      expect(await pages('themes', '/themes/for/')).toEqual(
+        enough.map((k) => `/themes/for/${k.slug}`).sort(),
+      );
+      expect(await pages('apps', '/apps/for/')).toContain('/apps/for/jewelry');
+      expect(await read(db, 'core')).toEqual(expect.arrayContaining(['/themes/for', '/apps/for']));
+      // Fewer stores on a known theme than the limit: the page goes, as its noindex does.
+      const slug = enough[0]!.slug;
+      await db.run('UPDATE stores SET current_theme_is_custom = 1 WHERE category_slug = ?', [slug]);
+      expect(await pages('themes', '/themes/for/')).not.toContain(`/themes/for/${slug}`);
+
+      const galleries = async () => (await read(db, 'apps')).filter((p) => p.endsWith('/stores'));
+      expect(await galleries()).toEqual([]);
+      await db.run("UPDATE stores SET is_captured = 1 WHERE status = 'active'");
+      const found = await galleries();
+      expect(found).toContain('/apps/klaviyo/stores');
+      const counts = await db.all<{ slug: string; n: number }>(
+        `SELECT a.slug, st.store_count AS n FROM apps a JOIN app_stats st ON st.app_id = a.id
+         WHERE a.status = 'active'`,
+      );
+      expect(found).toHaveLength(counts.filter((c) => c.n >= MIN_APP_GALLERY_STORES).length);
     }));
 
   it('leaves out app categories and alternatives with too little to compare', () =>

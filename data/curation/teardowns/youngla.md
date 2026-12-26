@@ -40,8 +40,8 @@ notes:
 
 ## What you can take from it
 
-1. **If people know your brand, show the goods.** A returning customer wants to see what is new. YoungLA gives them four rows before anything else.
-2. **Put the sale price on the card, code included.** Nobody has to work out what a percentage off means for this pair of trousers.
+1. **If people know your brand, show the goods.** A returning customer wants to see what is new. YoungLA gives them four rows right after the banner.
+2. **Put the sale price on the card, code included.** Nobody has to work out what a percentage off means for this pair of pants.
 3. **Use tabs instead of two grids.** For him and For her share one block, so the page stays shorter.
 4. **Write the size chart into the page.** A link hides it from the people who need it most.
 
@@ -62,4 +62,4 @@ We found eleven apps when we read the store on 17 November. Ten of them have a p
 - Which of the two loyalty apps, Rise and Rivo, shows points to customers.
 - Where the shipping protection is offered. We do not capture carts.
 - The reviews on the product page. The space for them was empty on our capture.
-- What Trustpilot does here. The review counts we could read carry Loox’s name.
+- What Trustpilot does here. The review counts on the pages carry Loox’s name.

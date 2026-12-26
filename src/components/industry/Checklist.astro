@@ -1,0 +1,249 @@
+---
+/**
+ * What a theme for this trade should have built in: one row per feature with the reason, how many
+ * stores run an app for the same job, and which of the trade's themes list it. A table from 768px;
+ * on phones each feature names the themes that have it.
+ */
+import Icon from '~/components/ui/Icon.astro';
+import { JOBS } from '~/components/apps/jobs';
+import { joinList } from '~/components/stores/words';
+import type { InsightJob } from '~/server/api/v1/types';
+import type { Checklist } from './themes';
+import { feature } from './trades';
+
+interface Props {
+  check: Checklist;
+  jobs: readonly InsightJob[];
+  of: number;
+  /** "jewelry stores" */
+  stores: string;
+  finder: (item: string) => string | null;
+}
+const { check, jobs, of, stores, finder } = Astro.props;
+const { columns, rows, shared } = check;
+/** "26 of 75 run a wishlist or back in stock app": the cost of a theme without it. */
+const byApp = (item: Parameters<typeof feature>[0]) => {
+  const job = jobs.find((j) => j.category.slug === feature(item).job);
+  const one = job && JOBS[job.category.slug]?.one;
+  return job && one && job.stores >= 5 ? { n: job.stores, one, href: job.category.href } : null;
+};
+---
+
+<div class="cl">
+  <table class="cl__table">
+    <caption class="visually-hidden">
+      Features listed on the Shopify Theme Store for the themes{stores}run most
+    </caption>
+    <thead>
+      <tr>
+        <td />
+        {columns.map((c) => (
+          <th scope="col">
+            <a href={c.theme.href}>{c.theme.name}</a>
+          </th>
+        ))}
+      </tr>
+    </thead>
+    <tbody>
+      {rows.map((r) => {
+        const app = byApp(r.need.item);
+        const href = finder(r.need.item);
+        const yes = columns.filter((_, i) => r.has[i]).map((c) => c.theme.name);
+        return (
+          <tr>
+            <th scope="row">
+              <span class="cl__name">{r.label}</span>
+              <span class="cl__why">{r.need.why}</span>
+              <span class="cl__phone">
+                {yes.length ? (
+                  <>
+                    <Icon name="check-bold" size={14} />
+                    {joinList(yes)}
+                  </>
+                ) : (
+                  'None of the themes above'
+                )}
+              </span>
+              {(app || href) && (
+                <span class="cl__app">
+                  {app && (
+                    <>
+                      {app.n} of {of} run <a href={app.href}>{app.one}</a>.{' '}
+                    </>
+                  )}
+                  {href && yes.length > 0 && <a href={href}>Every theme with it</a>}
+                </span>
+              )}
+            </th>
+            {r.has.map((has) => (
+              <td class:list={['cl__cell', { 'cl__cell--no': !has }]}>
+                <Icon name={has ? 'check-bold' : 'minus'} size={18} />
+                <span class="visually-hidden">{has ? 'Yes' : 'Not listed'}</span>
+              </td>
+            ))}
+          </tr>
+        );
+      })}
+    </tbody>
+    <tfoot>
+      <tr>
+        <th scope="row">On this list</th>
+        {columns.map((c) => (
+          <td>
+            {c.has.length} of {c.has.length + c.lacks.length}
+          </td>
+        ))}
+      </tr>
+    </tfoot>
+  </table>
+  {shared.length > 0 && (
+    <p class="cl__shared">
+      {columns.length === 1 ? 'It also has' : 'All of them have'} {joinList(shared)}.
+    </p>
+  )}
+</div>
+
+<style>
+  .cl__table {
+    width: 100%;
+    font-size: var(--text-ui);
+  }
+  .cl__table thead :is(th, td) {
+    padding-bottom: var(--space-3);
+    border-bottom: 1px solid var(--ink);
+    vertical-align: bottom;
+  }
+  .cl__table thead th,
+  .cl__table tfoot td,
+  .cl__cell {
+    width: 104px;
+    text-align: center;
+  }
+  .cl__table thead a {
+    color: var(--ink);
+    font-weight: var(--weight-semibold);
+  }
+  .cl__table a:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .cl__table tbody :is(th, td) {
+    padding-block: var(--space-4);
+    border-bottom: 1px solid var(--line);
+    vertical-align: middle;
+  }
+  .cl__table tbody th {
+    padding-right: var(--space-8);
+    font-weight: var(--weight-regular);
+    text-align: left;
+  }
+  .cl__name {
+    display: block;
+    color: var(--ink);
+    font-size: var(--text-body);
+    font-weight: var(--weight-semibold);
+    line-height: 1.35;
+  }
+  .cl__why {
+    display: block;
+    max-width: 62ch;
+    margin-top: 2px;
+    color: var(--ink-2);
+    line-height: 1.5;
+  }
+  .cl__app {
+    display: block;
+    margin-top: 2px;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.6;
+  }
+  .cl__app a {
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .cl__app a:hover {
+    color: var(--ink);
+    text-decoration-color: currentColor;
+  }
+  .cl__cell :global(svg) {
+    display: inline-block;
+    color: var(--ink);
+  }
+  .cl__cell--no :global(svg) {
+    color: var(--ink-4);
+  }
+  .cl__table tfoot :is(th, td) {
+    padding-top: var(--space-4);
+    color: var(--ink);
+    font-weight: var(--weight-semibold);
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .cl__table tfoot th {
+    text-align: left;
+  }
+  .cl__phone {
+    display: none;
+  }
+  .cl__shared {
+    max-width: 72ch;
+    margin-top: var(--space-5);
+    color: var(--ink-2);
+  }
+  @media (min-width: 768px) and (max-width: 1023px) {
+    .cl__table thead th,
+    .cl__table tfoot td,
+    .cl__cell {
+      width: 82px;
+    }
+    .cl__table tbody th {
+      padding-right: var(--space-4);
+    }
+  }
+  @media (min-width: 1280px) {
+    .cl__table thead th,
+    .cl__table tfoot td,
+    .cl__cell {
+      width: 124px;
+    }
+  }
+  @media (max-width: 767px) {
+    .cl__table,
+    .cl__table tbody,
+    .cl__table tbody tr,
+    .cl__table tbody th {
+      display: block;
+    }
+    .cl__table thead,
+    .cl__table tfoot,
+    .cl__cell {
+      display: none;
+    }
+    .cl__table {
+      border-top: 1px solid var(--ink);
+    }
+    .cl__table tbody th {
+      padding-right: 0;
+    }
+    .cl__phone {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: var(--space-2);
+      color: var(--ink);
+      font-weight: var(--weight-medium);
+      line-height: 1.4;
+    }
+    .cl__phone :global(svg) {
+      flex: none;
+    }
+    .cl__app a {
+      display: inline-block;
+      padding-block: 6px;
+    }
+  }
+</style>

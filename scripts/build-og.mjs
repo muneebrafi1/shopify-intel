@@ -1,13 +1,24 @@
 #!/usr/bin/env node
 /**
  * Brand images, generated from SITE_NAME and SITE_TAGLINE in src/config/site.ts:
- * public/og-default.png (1200×630), favicon.svg/.ico, apple-touch-icon.png, icon-192/512.png.
+ * public/og-default.png (1200×630), favicon.svg/.ico, apple-touch-icon.png, icon-192/512.png,
+ * and public/brand (downloads on /brand). Needs python3 with fonttools for the outlined name.
  * Re-run whenever the brand name, tagline or mark changes: node scripts/build-og.mjs
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
+import {
+  ONE_INK,
+  ON_DARK,
+  ON_LIGHT,
+  ON_YELLOW,
+  markShapes,
+  markSvg,
+  tileSvg,
+} from '../src/lib/brand-mark.ts';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const pub = (name) => join(ROOT, 'public', name);
@@ -19,17 +30,11 @@ if (!brand || !tagline) {
 }
 const esc = (s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
-/** The mark: a price ticket. Keep in sync with src/components/site/Logo.astro. */
-const TICKET =
-  'M7 .5h6a2 2 0 0 1 1.4.6l3 3A2 2 0 0 1 18 5.5v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-12a2 2 0 0 1 .6-1.4l3-3A2 2 0 0 1 7 .5Z';
-const mark = (fill, ink) =>
-  `<path d="${TICKET}" fill="${fill}"/><circle cx="10" cy="4.7" r="1.5" fill="${ink}"/><path d="M5.5 10h9v2.2h-9zM5.5 14H11v2.2H5.5z" fill="${ink}"/>`;
-
-const favicon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">${mark('#fd0', '#000')}</svg>`;
+const favicon = tileSvg({ radius: 12, pad: 7 });
 writeFileSync(pub('favicon.svg'), `${favicon}\n`);
 
-/** App icons sit on yellow so the ticket reads as black on any launcher. */
-const appIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 32 32"><rect x="-6" y="-6" width="32" height="32" fill="#fd0"/>${mark('#000', '#fd0')}</svg>`;
+/** App icons fill the square; launchers round the corners and may crop to a circle. */
+const appIcon = tileSvg({ radius: 0, pad: 14 });
 for (const [name, size] of [
   ['apple-touch-icon.png', 180],
   ['icon-192.png', 192],
@@ -72,11 +77,12 @@ const html = `<!doctype html><meta charset="utf-8"><style>
 *{box-sizing:border-box;margin:0}
 body{width:1200px;height:630px;padding:64px 72px;background:#fd0;color:#000;font-family:S;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden}
 .b{display:flex;align-items:center;gap:16px;font-size:52px;font-weight:700;font-stretch:75%;letter-spacing:-.015em}
-.b svg{width:52px;height:52px}
+.b svg{width:66px;height:54px}
 h1{max-width:980px;font-size:132px;line-height:.9;font-weight:700;font-stretch:75%;letter-spacing:-.02em;text-wrap:balance}
 p{font-size:32px;line-height:1.35;font-weight:500;max-width:900px;white-space:nowrap}
-i{position:absolute;right:72px;top:64px;width:56px;height:56px;border-radius:50%;background:#000}
-</style><i></i><div class="b"><svg viewBox="0 0 20 20">${mark('#000', '#fd0')}</svg>${esc(brand)}</div><h1>${esc(tagline)}</h1><p>See the theme, the apps and every section behind each one.</p>`;
+i{position:absolute;right:-70px;bottom:-120px;width:640px;opacity:.09}
+.b,h1,p{position:relative}
+</style><i>${markSvg(ONE_INK)}</i><div class="b">${markSvg(ON_YELLOW)}${esc(brand)}</div><h1>${esc(tagline)}</h1><p>See the theme, the apps and every section behind each one.</p>`;
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
 await page.setContent(html);
@@ -87,4 +93,49 @@ await sharp(readFileSync(pub('og-default.png')))
   .png({ compressionLevel: 9, palette: true })
   .toBuffer()
   .then((b) => writeFileSync(pub('og-default.png'), b));
-console.log('Generated og-default.png, favicon.svg, favicon.ico, apple-touch-icon.png, icon-*.png');
+// ---- Downloads on /brand: the mark and the logo as drawings and as pictures ----
+const kit = join(ROOT, 'public/brand');
+rmSync(kit, { recursive: true, force: true });
+mkdirSync(kit, { recursive: true });
+const word = execFileSync(
+  'python3',
+  [
+    join(ROOT, 'scripts/fonts/outline.py'),
+    join(ROOT, 'src/styles/fonts/shopfront-sans-latin.woff2'),
+    brand,
+  ],
+  { encoding: 'utf8' },
+);
+const { d: wordPath, width: wordWidth } = JSON.parse(word);
+/** Mark and wordmark side by side; the word is outlined, so no font is needed to open it. */
+const lockup = (ink, color) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${Math.ceil(80 + wordWidth)} 52"><g transform="translate(0 -6)">${markShapes(ink)}</g><path transform="translate(78 50.5)" d="${wordPath}" fill="${color}"/></svg>`;
+const files = {
+  'logo-on-light': lockup(ON_LIGHT, '#000'),
+  'logo-on-dark': lockup(ON_DARK, '#fff'),
+  'logo-on-yellow': lockup(ON_YELLOW, '#000'),
+  'mark-on-light': markSvg(ON_LIGHT),
+  'mark-on-dark': markSvg(ON_DARK),
+  'app-icon': tileSvg({ radius: 14, pad: 11 }),
+};
+for (const [name, svg] of Object.entries(files)) {
+  writeFileSync(join(kit, `${name}.svg`), `${svg}\n`);
+  const width = name.startsWith('logo') ? 1600 : 1024;
+  await sharp(Buffer.from(svg), { density: 1600, limitInputPixels: false })
+    .resize({ width })
+    .png({ compressionLevel: 9, palette: true })
+    .toFile(join(kit, `${name}.png`));
+}
+/** Profile picture (square) and cover for social accounts. */
+await sharp(Buffer.from(tileSvg({ radius: 0, pad: 15 })), { density: 1200 })
+  .resize(800, 800)
+  .png({ palette: true })
+  .toFile(join(kit, 'profile.png'));
+const cover = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 500"><rect width="1500" height="500" fill="#fd0"/><g transform="translate(830 -70) scale(11)" opacity=".1">${markShapes(ONE_INK)}</g><g transform="translate(90 172) scale(3)">${lockup(ON_YELLOW, '#000').replace('<svg ', `<svg width="${80 + wordWidth}" height="52" `)}</g></svg>`;
+await sharp(Buffer.from(cover), { density: 144 })
+  .resize(1500, 500)
+  .png({ palette: true })
+  .toFile(join(kit, 'cover.png'));
+console.log(
+  'Generated og-default.png, favicon.svg, favicon.ico, apple-touch-icon.png, icon-*.png, public/brand',
+);

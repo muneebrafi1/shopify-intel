@@ -724,7 +724,8 @@ const dims = (reasons: readonly Reason[], others: readonly Reason[] = []): strin
   );
 };
 
-function answerFor(
+/** The short answer from the reasons on each side; `same` is what both share. */
+export function answerFor(
   a: string,
   b: string,
   ra: readonly Reason[],

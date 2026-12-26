@@ -9,6 +9,13 @@ import type { AppListItem, AppPlan, AppPricing } from '../../server/api/v1/types
 /** What an app needs before it can win on rating, free plan or price (use needs no minimum). */
 export const MIN_REVIEWS = 50;
 export const MIN_STORES = 5;
+/** The best rated and the free pick have at least this rating, or there is none. */
+export const MIN_PICK_RATING = 4;
+/** Where a job has well rated apps on this many stores, those two picks come from them. */
+export const WELL_USED = 20;
+/** A newer app was listed on the App Store in the last three calendar years. */
+const NEWER_YEARS = 3;
+const WELL_RATED = 4.5;
 
 const money = (cents: number) =>
   `$${(cents / 100).toLocaleString('en-US', {
@@ -51,7 +58,7 @@ export function priceShort(p: AppPricing): string {
   return p.free_plan ? 'Free to install' : PRICE_UNKNOWN;
 }
 
-export type PickKey = 'used' | 'rated' | 'cheapest' | 'free';
+export type PickKey = 'used' | 'rated' | 'free' | 'cheapest' | 'newer';
 export interface Pick {
   key: PickKey;
   app: AppListItem;
@@ -62,52 +69,83 @@ export interface Pick {
 const rated = (a: AppListItem, min: number) =>
   typeof a.rating === 'number' && a.rating > 0 && (a.reviews ?? 0) >= min;
 
-/** The four questions a buyer asks first, answered from the apps of one job. */
+/** The year an app came to the App Store, when that is recent compared with our own count. */
+export function newerSince(a: AppListItem): number | null {
+  const listed = Number(a.launched_on?.slice(0, 4));
+  const counted = Number(a.usage.as_of.slice(0, 4));
+  return listed && counted && listed >= counted - NEWER_YEARS ? listed : null;
+}
+
+/** The questions a buyer asks first, answered from the apps of one job. */
 export function pickAnswers(apps: readonly AppListItem[]): Pick[] {
-  const top = (
-    key: PickKey,
-    list: AppListItem[],
-    by: (a: AppListItem, b: AppListItem) => number,
-  ): Pick[] => {
-    const [app, next] = [...list].sort(
-      (a, b) => by(a, b) || b.usage.stores - a.usage.stores || a.slug.localeCompare(b.slug),
-    );
+  type Order = (a: AppListItem, b: AppListItem) => number;
+  const byUse: Order = (a, b) => b.usage.stores - a.usage.stores || a.slug.localeCompare(b.slug);
+  const proven = (a: AppListItem) =>
+    Number(a.usage.stores >= WELL_USED && (a.rating ?? 0) >= WELL_RATED);
+  const provenFirst: Order = (a, b) => proven(b) - proven(a);
+  const top = (key: PickKey, list: AppListItem[], by: Order): Pick[] => {
+    const [app, next] = [...list].sort((a, b) => by(a, b) || byUse(a, b));
     return app ? [{ key, app, next: next ?? null }] : [];
   };
   const solid = apps.filter((a) => (a.reviews ?? 0) >= MIN_REVIEWS && a.usage.stores >= MIN_STORES);
+  const good = solid.filter((a) => (a.rating ?? 0) >= MIN_PICK_RATING);
+  const used = top(
+    'used',
+    apps.filter((a) => a.usage.stores > 0),
+    () => 0,
+  );
   return [
-    ...top(
-      'used',
-      apps.filter((a) => a.usage.stores > 0),
-      () => 0,
-    ),
+    ...used,
     ...top(
       'rated',
-      solid.filter((a) => rated(a, MIN_REVIEWS)),
-      (a, b) => b.rating! - a.rating! || b.reviews! - a.reviews!,
+      good,
+      (a, b) => provenFirst(a, b) || b.rating! - a.rating! || b.reviews! - a.reviews!,
     ),
     ...top(
       'free',
-      solid.filter((a) => hasFreePlan(a.pricing)),
-      () => 0,
+      good.filter((a) => hasFreePlan(a.pricing)),
+      (a, b) => provenFirst(a, b) || b.rating! - a.rating!,
     ),
     ...top(
       'cheapest',
       solid.filter((a) => paidFrom(a.pricing) !== null),
       (a, b) => paidFrom(a.pricing)! - paidFrom(b.pricing)!,
     ),
+    ...top(
+      'newer',
+      solid.filter((a) => newerSince(a) && a.rating! >= WELL_RATED && a.slug !== used[0]?.app.slug),
+      () => 0,
+    ),
   ];
 }
 
-/** Picks grouped by the app that won them, so one app that leads everywhere is named once. */
-export function groupPicks(picks: readonly Pick[]): { app: AppListItem; picks: Pick[] }[] {
-  const out = new Map<string, { app: AppListItem; picks: Pick[] }>();
-  for (const p of picks) {
-    const g = out.get(p.app.slug) ?? { app: p.app, picks: [] };
-    g.picks.push(p);
-    out.set(p.app.slug, g);
-  }
-  return [...out.values()];
+export interface BoardPick {
+  app: AppListItem;
+  /** Why it is on the board: "Most used", "Free pick, rated 5.0". */
+  why: string;
+}
+const RUNNER_UP = ['Second most used', 'Third most used'];
+/** Three apps that say most about a job: the leader, the free pick, a newer one or the runner-up. */
+export function boardPicks(apps: readonly AppListItem[], max = 3): BoardPick[] {
+  const by = new Map(pickAnswers(apps).map((p) => [p.key, p]));
+  const leader = by.get('used')?.app;
+  if (!leader) return [];
+  const free = by.get('free')?.app;
+  const newer = by.get('newer')?.app;
+  const out: BoardPick[] = [
+    { app: leader, why: free?.slug === leader.slug ? 'Most used, and the free pick' : 'Most used' },
+  ];
+  const add = (app: AppListItem | undefined, why: string) => {
+    if (app && out.length < max && !out.some((o) => o.app.slug === app.slug))
+      out.push({ app, why });
+  };
+  if (free) add(free, `Free pick, rated ${free.rating!.toFixed(1)}`);
+  if (newer) add(newer, `New since ${newerSince(newer)}`);
+  const rest = apps
+    .filter((a) => a.usage.stores > 0)
+    .sort((a, b) => b.usage.stores - a.usage.stores || a.slug.localeCompare(b.slug));
+  for (const a of rest) add(a, RUNNER_UP[(a.category_rank ?? 0) - 2] ?? 'Also used');
+  return out;
 }
 
 /** How `alt` differs from `app` in one line: price first, then rating or use. */

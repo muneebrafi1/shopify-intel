@@ -1,9 +1,9 @@
 ---
 /**
- * /stores/category/<industry>: what the hand-picked stores in one industry run. It opens with the
- * answer in two or three sentences and the usual setup as swing tags, then where the industry
- * differs from the rest, the themes it picks (each on real stores), the apps per job, and every
- * store. Pages after the first (?cursor=) only hold more stores and are not indexed.
+ * /stores/category/<industry>: what the hand-picked stores in one industry run. It opens with what
+ * sets them apart, the theme they use most and the usual setup as swing tags, with the figures
+ * behind it beside them. Then a few stores to look at first, the themes (each on real stores), the
+ * apps per job, every store, and the questions people type about this kind of store. Pages after the first (?cursor=) only hold more stores and are not indexed.
  * Every sentence is built from getInsights, listIndustryStacks and listStores; counts stand next
  * to shares because the samples are small (45 to 138 stores).
  */
@@ -13,14 +13,18 @@ import { scanDates } from '~/components/guides/evidence';
 import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
 import Button from '~/components/ui/Button.astro';
 import PageHeader from '~/components/ui/PageHeader.astro';
+import Questions from '~/components/ui/Questions.astro';
 import SectionHeader from '~/components/ui/SectionHeader.astro';
 import Differences from '~/components/stores/Differences.astro';
 import IndustryApps from '~/components/stores/IndustryApps.astro';
 import IndustryThemes from '~/components/stores/IndustryThemes.astro';
 import SetupTags from '~/components/stores/SetupTags.astro';
 import IndustryTiles from '~/components/stores/IndustryTiles.astro';
+import StoreRow from '~/components/stores/StoreRow.astro';
 import StoreGrid from '~/components/stores/StoreGrid.astro';
+import { industryQuestions } from '~/components/stores/questions';
 import {
+  industryFinding,
   industryWord,
   jobDifferences,
   pickLeads,
@@ -31,7 +35,8 @@ import { ASKED_FIRST, inWords, jobWords, joinList } from '~/components/stores/wo
 import { api, isApiError, orNotFound } from '~/server/api';
 import type { StoreListItem } from '~/server/api/v1/types';
 import { pluralize } from '~/lib/format';
-import { describe, fitting, itemList, lowercaseHref } from '~/lib/seo';
+import { isShowableStore } from '~/lib/related-rails';
+import { describe, faqPage, fitting, itemList, lowercaseHref } from '~/lib/seo';
 import { shareOgSrc } from '~/lib/share-og';
 
 const lower = lowercaseHref(Astro.url);
@@ -100,14 +105,6 @@ const differences = jobDifferences(data);
 const top = data.themes.items[0];
 const tied = data.themes.items.filter((t) => t.stores === top?.stores);
 const { free, paid, identified } = data.themes;
-const lean =
-  identified < 5
-    ? null
-    : paid >= identified * 0.6
-      ? `Of the ${identified} whose theme has a price we know, ${paid} paid for it.`
-      : free >= identified * 0.6
-        ? `Of the ${identified} whose theme has a price we know, ${free} use a free one.`
-        : `Free and paid themes are close to even here: ${free} and ${paid}.`;
 /** The most used apps for a job: one, or two when they are level. */
 const jobTop = (job: string) => {
   const apps = data.jobs.find((x) => x.category.slug === job)?.apps ?? [];
@@ -115,15 +112,30 @@ const jobTop = (job: string) => {
   return apps[0] && apps[0].stores >= 3 && level.length <= 2 ? level : [];
 };
 const [email] = jobTop('email-and-sms');
-const reviews = jobTop('reviews');
 const { median, overall_median } = data.apps_per_store;
 const gap = Math.round(median - overall_median);
 const apps = Number.isInteger(median) ? `${median}` : `${median - 0.5} or ${median + 0.5}`;
 const typical = `A typical store runs ${apps} apps we can detect${
   gap === 0
-    ? ', about the same as across all our stores'
+    ? ', as many as across all our stores'
     : `, ${inWords(Math.abs(gap))} ${gap > 0 ? 'more' : 'fewer'} than across all our stores`
 }.`;
+const finding = industryFinding(data, Here);
+// A few to open first: the best of them, with a real page and no sale banner on it when we can.
+const startWith = [...items]
+  .filter((s) => s.preview)
+  .sort(
+    (a, b) =>
+      Number(a.app_count === 0) - Number(b.app_count === 0) ||
+      Number(a.preview!.image.is_placeholder) - Number(b.preview!.image.is_placeholder) ||
+      Number(isShowableStore(b.domain)) - Number(isShowableStore(a.domain)),
+  )
+  .slice(0, 4)
+  .map((store) => ({
+    store,
+    meta: store.app_count > 0 ? pluralize(store.app_count, 'app') : 'No apps detected',
+  }));
+const asked = industryQuestions(data, here, `${/^[aeiou]/.test(word) ? 'an' : 'a'} ${word} store`);
 // The usual setup: the most used app for each job that at least a quarter of the stores fill,
 // when at least a tenth of them agree on it.
 const usual = ASKED_FIRST.flatMap((slug) => {
@@ -169,12 +181,15 @@ const crumbs = [
   { label: industry.name, href: canonical },
   ...(cursor ? [{ label: `Page ${p}` }] : []),
 ];
-const jsonLd = itemList(
-  site,
-  `Shopify ${here}`,
-  items.map((s) => ({ name: s.display_name, href: s.href })),
-  { total: n, offset },
-);
+const jsonLd = [
+  itemList(
+    site,
+    `Shopify ${here}`,
+    items.map((s) => ({ name: s.display_name, href: s.href })),
+    { total: n, offset },
+  ),
+  ...(cursor ? [] : [faqPage(asked)]),
+];
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 ---
 
@@ -182,6 +197,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   title={title}
   description={description}
   canonical={canonical}
+  markdown={`${canonical}.md`}
   crumbs={crumbs}
   jsonLd={jsonLd}
   ogImage={shareOgSrc('industry', slug)}
@@ -199,35 +215,17 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
             <Breadcrumbs items={crumbs} />
             <h1 class="display-md hub__title">The best {here} and what they run on</h1>
             <p class="lead hub__lead">
+              {finding && `${finding} `}
               {top && tied.length === 1 && (
                 <>
                   <a href={top.theme.href}>{top.theme.name}</a>
-                  {` is the theme we see most on ${here}: ${top.stores} of ${n} use it. `}
+                  {` is the theme we see most: ${top.stores} of ${n} use it. `}
                 </>
               )}
               {top &&
                 tied.length > 1 &&
                 tied.length <= 3 &&
-                `${joinList(tied.map((t) => t.theme.name))} are the themes we see most on ${here}, on ${top.stores} of ${n} each. `}
-              {lean}{' '}
-              {email && (
-                <>
-                  <a href={email.app.href}>{email.app.short_name}</a>
-                  {` does the email for ${email.stores}`}
-                  {reviews.length > 0 && ', and '}
-                  {reviews.map((r, i) => (
-                    <>
-                      {i > 0 && ' and '}
-                      <a href={r.app.href}>{r.app.short_name}</a>
-                    </>
-                  ))}
-                  {reviews.length === 1 &&
-                    ` is the reviews app we see most, on ${reviews[0]!.stores}`}
-                  {reviews.length === 2 &&
-                    ` are the reviews apps we see most, on ${reviews[0]!.stores} each`}
-                  {'. '}
-                </>
-              )}
+                `${joinList(tied.map((t) => t.theme.name))} are the themes we see most, on ${top.stores} of ${n} each. `}
               {typical}
             </p>
             {setup.length > 1 && (
@@ -252,6 +250,18 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
             />
           )}
         </header>
+
+        {startWith.length >= 3 && (
+          <section class="hub__first" aria-labelledby="first-title">
+            <SectionHeader
+              id="first-title"
+              title="Start with these"
+              href="#stores"
+              linkLabel={`All ${n} stores`}
+            />
+            <StoreRow items={startWith} cols={4} />
+          </section>
+        )}
 
         <section id="themes" class="hub__block" aria-labelledby="themes-title">
           <SectionHeader
@@ -280,8 +290,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
                 .
               </p>
             )}
-            <Button href={`/theme-finder?sells=${slug}`} variant="primary">
-              Find a theme for your store
+            <Button href={`/themes/for/${slug}`} variant="primary">
+              Best themes for {here}
             </Button>
           </div>
         </section>
@@ -291,10 +301,10 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
             id="apps-title"
             title={`Apps ${here} run, by job`}
             description={`The most used apps for each job, counted on these ${n} stores. Prices are the lowest listed on the Shopify App Store.`}
-            href="/apps"
-            linkLabel="Compare all apps"
+            href={`/apps/for/${slug}`}
+            linkLabel={`Best apps for ${here}`}
           />
-          <IndustryApps jobs={data.jobs} sample={n} />
+          <IndustryApps jobs={data.jobs} sample={n} main={6} />
         </section>
       </>
     )}
@@ -320,6 +330,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         nextHref={nextHref}
         firstHref={cursor ? canonical : null}
         eager={cursor ? 3 : 0}
+        cap={cursor ? undefined : 12}
       />
       {rest.length > 0 && (
         <div class="hub__names">
@@ -348,6 +359,14 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
           leads={pickLeads(leads.data.items)}
         />
       </section>
+    )}
+
+    {!cursor && (
+      <Questions
+        title={`Questions about ${here}`}
+        questions={asked}
+        class="hub__block hub__questions"
+      />
     )}
 
     {!cursor && (
@@ -445,7 +464,11 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       grid-template-columns: minmax(0, 1fr);
     }
   }
-  .hub__block {
+  .hub__first {
+    margin-top: var(--space-12);
+  }
+  .hub__block,
+  .hub :global(.hub__questions) {
     margin-top: var(--section-y);
     scroll-margin-top: var(--space-4);
   }

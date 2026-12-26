@@ -13,9 +13,12 @@ import { topThumbKey } from '../../lib/media.ts';
 import { MIN_TYPE_STORES } from '../../lib/section-leads.ts';
 import {
   MIN_ALTERNATIVES_STORES,
+  MIN_APP_GALLERY_STORES,
   MIN_CATEGORY_APPS,
   MIN_CATEGORY_STORES,
   MIN_GALLERY_STORES,
+  MIN_INDUSTRY_APP_STORES,
+  MIN_INDUSTRY_THEME_STORES,
   MOVED_APP_CATEGORIES,
 } from '../../lib/seo.ts';
 import { canonicalStoreDomain } from '../../lib/store-aliases.ts';
@@ -36,19 +39,23 @@ const DATA_PATHS = [
   '/stores',
   '/stores/category',
   '/themes',
+  '/themes/for',
   '/apps',
+  '/apps/for',
   '/apps/categories',
   '/sections',
   '/teardowns',
   '/guides',
+  '/data',
   '/theme-detector',
   '/theme-finder',
+  '/stack-planner',
   '/compare',
   '/alternatives',
 ] as const;
 const DOC_PATHS = ['/methodology', '/affiliate-disclosure', '/privacy', '/terms'] as const;
 /** No honest date of change is kept for these. */
-const PLAIN_PATHS = ['/about', '/developers', '/opt-out'] as const;
+const PLAIN_PATHS = ['/about', '/brand', '/developers', '/opt-out'] as const;
 
 const xmlEscape = (value: string): string =>
   value
@@ -155,9 +162,26 @@ async function storeUrls(db: Db): Promise<SitemapUrl[]> {
   ];
 }
 
+/**
+ * "Best themes for <industry>" and "best apps for <industry>": industries with enough hand-picked
+ * stores, for themes only those on a theme we have a profile for.
+ */
+const industriesWith = (db: Db, kind: 'themes' | 'apps') =>
+  db.all<{ slug: string }>(
+    `SELECT s.category_slug AS slug FROM stores s ${
+      kind === 'themes'
+        ? "JOIN themes t ON t.id = s.current_theme_id AND t.status = 'active' AND s.current_theme_is_custom = 0"
+        : ''
+    }
+     WHERE s.is_curated = 1 AND s.status = 'active' AND s.category_slug IS NOT NULL
+     GROUP BY s.category_slug
+     HAVING COUNT(*) >= ${kind === 'themes' ? MIN_INDUSTRY_THEME_STORES : MIN_INDUSTRY_APP_STORES}
+     ORDER BY COUNT(*) DESC, s.category_slug`,
+  );
+
 /** Theme pages and their galleries, with the home pages of the stores that run them. */
 async function themeUrls(db: Db): Promise<SitemapUrl[]> {
-  const [day, themes, shots] = await Promise.all([
+  const [day, themes, shots, industries] = await Promise.all([
     dataDay(db),
     db.all<{ slug: string; checked: string | null; picked: number; captured: number }>(
       `SELECT t.slug, t.store_checked_at AS checked, COUNT(st.id) AS picked,
@@ -178,8 +202,9 @@ async function themeUrls(db: Db): Promise<SitemapUrl[]> {
          WHERE t.status = 'active'
        ) WHERE place <= 12 ORDER BY slug, place`,
     ),
+    industriesWith(db, 'themes'),
   ]);
-  return themes.flatMap((t) => {
+  const pages = themes.flatMap((t) => {
     const gallery = t.captured > 0 && t.picked >= MIN_GALLERY_STORES;
     const images = shots
       .filter((s) => s.slug === t.slug)
@@ -193,11 +218,12 @@ async function themeUrls(db: Db): Promise<SitemapUrl[]> {
       ...(gallery ? [{ path: `${hrefs.theme(t.slug)}/stores`, lastmod: day, images }] : []),
     ];
   });
+  return [...industries.map((i) => ({ path: `/themes/for/${i.slug}`, lastmod: day })), ...pages];
 }
 
-/** App categories with enough to compare, then every app we saw on a store. */
+/** App categories with enough to compare, industries, then every app we saw and its stores. */
 async function appUrls(db: Db): Promise<SitemapUrl[]> {
-  const [day, categories, apps] = await Promise.all([
+  const [day, categories, apps, industries] = await Promise.all([
     dataDay(db),
     db.all<{ slug: string }>(
       `SELECT ac.slug FROM app_categories ac
@@ -208,17 +234,28 @@ async function appUrls(db: Db): Promise<SitemapUrl[]> {
               WHERE sa.removed_at IS NULL) >= ${MIN_CATEGORY_STORES}
        ORDER BY ac.position, ac.slug`,
     ),
-    db.all<{ slug: string; checked_on: string | null }>(
-      `SELECT a.slug, a.checked_on FROM apps a JOIN app_stats st ON st.app_id = a.id
+    db.all<{ slug: string; checked_on: string | null; stores: number; captured: number }>(
+      `SELECT a.slug, a.checked_on, st.store_count AS stores,
+         EXISTS (SELECT 1 FROM store_apps sa JOIN stores s ON s.id = sa.store_id
+           WHERE sa.app_id = a.id AND sa.removed_at IS NULL AND s.status = 'active'
+             AND s.is_curated = 1 AND s.is_captured = 1) AS captured
+       FROM apps a JOIN app_stats st ON st.app_id = a.id
        WHERE a.status = 'active' AND st.store_count > 0
        ORDER BY st.store_count DESC, a.slug`,
     ),
+    industriesWith(db, 'apps'),
   ]);
   return [
     ...categories
       .filter((c) => !(c.slug in MOVED_APP_CATEGORIES))
       .map((c) => ({ path: hrefs.appCategory(c.slug), lastmod: day })),
-    ...apps.map((a) => ({ path: hrefs.app(a.slug), lastmod: latest(day, a.checked_on) })),
+    ...industries.map((i) => ({ path: `/apps/for/${i.slug}`, lastmod: day })),
+    ...apps.flatMap((a) => [
+      { path: hrefs.app(a.slug), lastmod: latest(day, a.checked_on) },
+      ...(a.captured && a.stores >= MIN_APP_GALLERY_STORES
+        ? [{ path: `${hrefs.app(a.slug)}/stores`, lastmod: day }]
+        : []),
+    ]),
   ];
 }
 

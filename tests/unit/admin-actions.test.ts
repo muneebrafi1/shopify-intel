@@ -63,7 +63,7 @@ async function addRemoval(
 /** A curated store with screenshots; give two of them real R2 keys and one a crop. */
 async function storeWithMedia() {
   const store = await db.first<{ id: number; domain: string }>(
-    `SELECT s.id, s.domain FROM stores s WHERE s.is_curated = 1
+    `SELECT s.id, s.domain FROM stores s WHERE s.is_curated = 1 AND s.status = 'active'
      AND EXISTS (SELECT 1 FROM teardowns t WHERE t.store_id = s.id) LIMIT 1`,
   );
   if (!store) throw new Error('seed has no curated store with a teardown');

@@ -1,0 +1,106 @@
+---
+/** Three real stores of the trade by how many apps they run: a light, a typical and a heavy one. */
+import Shot from '~/components/media/Shot.astro';
+import SetupTags from '~/components/stores/SetupTags.astro';
+import { jobWords } from '~/components/stores/words';
+import { pluralize } from '~/lib/format';
+import type { SetUp } from './apps';
+
+interface Props {
+  setups: readonly SetUp[];
+}
+const { setups } = Astro.props;
+---
+
+<ul class="sets">
+  {setups.map(({ role, store: s }) => {
+    const more = s.app_count - s.top_apps.length;
+    return (
+      <li class="set">
+        <Shot
+          src={s.preview!.image.src}
+          width={s.preview!.image.width}
+          height={s.preview!.image.height}
+          device={s.preview!.device}
+          ratio="4 / 3"
+          href={s.href}
+          alt={`${s.display_name} home page`}
+          peek
+        />
+        <div class="set__head">
+          <h3 class="set__name">
+            <a href={s.href}>{s.display_name}</a>
+          </h3>
+          <p class="set__n">
+            {role}: {pluralize(s.app_count, 'app')}
+          </p>
+        </div>
+        <SetupTags
+          tags={s.top_apps.map((a) => ({
+            label: jobWords(a.category).tag,
+            value: a.short_name,
+            href: a.href,
+          }))}
+        />
+        {more > 0 && (
+          <p class="set__more">
+            <a class="link" href={s.href}>
+              {more === 1 ? 'See the other one' : `See the other ${more}`}
+            </a>
+          </p>
+        )}
+      </li>
+    );
+  })}
+</ul>
+
+<style>
+  .sets {
+    display: grid;
+    gap: var(--space-10) var(--space-6);
+  }
+  @media (min-width: 768px) {
+    .sets {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  .set {
+    display: grid;
+    gap: var(--space-3);
+    align-content: start;
+    min-width: 0;
+  }
+  .set__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 var(--space-3);
+  }
+  .set__name {
+    font-size: var(--text-body);
+    font-weight: var(--weight-semibold);
+  }
+  .set__name a:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .set__n {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .set__more {
+    font-size: var(--text-ui);
+  }
+  .set__more a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+  }
+  @media (pointer: coarse) {
+    .set__more a {
+      min-height: 44px;
+    }
+  }
+</style>

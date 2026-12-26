@@ -38,6 +38,7 @@ export const TOOLS_NAV = [
     hint: 'Which theme and apps does a store run?',
   },
   { href: '/theme-finder', label: 'Theme finder', hint: 'Which theme fits what you sell?' },
+  { href: '/stack-planner', label: 'Stack planner', hint: 'What will your apps cost a month?' },
 ] as const;
 
 export const API_VERSION = 'v1';

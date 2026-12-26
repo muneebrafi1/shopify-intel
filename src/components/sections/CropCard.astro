@@ -15,8 +15,10 @@ import { pageLabel, sectionName, themeName } from './library';
 
 interface Props {
   section: SectionCard;
-  /** `type`: "Hero, home page" (mixed lists). `page`: "Home page" (a list of one type). */
+  /** `type`: "Hero, jewelry" (mixed lists). `page`: "Jewelry" (a list of one type). */
   label?: 'type' | 'page';
+  /** The page this type is usually on: only another one is worth a mention. */
+  mainPage?: string | undefined;
   sayDevice?: boolean;
   level?: 2 | 3 | 4;
   /** Frame ratio; defaults to the crop's own shape. */
@@ -28,6 +30,7 @@ interface Props {
 const {
   section: s,
   label = 'type',
+  mainPage,
   sayDevice = true,
   level = 3,
   ratio,
@@ -38,7 +41,15 @@ const {
 const H = `h${level}` as 'h2' | 'h3' | 'h4';
 const page = pageLabel(s.page_type);
 const phone = s.device === 'mobile';
-const what = label === 'type' ? s.type.name : page;
+const industry = s.category?.name;
+const what =
+  label === 'type'
+    ? [s.type.name, industry?.toLowerCase()]
+    : [industry, industry && s.page_type === mainPage ? null : page];
+const caption = what
+  .filter((part) => !!part)
+  .map((part, i) => (i ? part!.charAt(0).toLowerCase() + part!.slice(1) : part))
+  .join(', ');
 // One yellow tag: the app that draws the section, otherwise the theme it belongs to.
 const ticket = s.app
   ? { text: s.app.short_name, title: `Drawn by the ${s.app.short_name} app` }
@@ -61,6 +72,8 @@ const menuLike = ['header', 'breadcrumbs', 'filters'].includes(s.type.slug);
 <article
   class:list={['ccard', `ccard--${s.device}`, { 'ccard--strip': strip }, className]}
   data-ccard
+  data-title={`${s.type.name} on ${s.store.display_name}`}
+  data-where={`${page}, ${phone ? 'phone' : 'desktop'}`}
 >
   <div class="ccard__shot">
     <SectionCrop
@@ -87,8 +100,8 @@ const menuLike = ['header', 'breadcrumbs', 'filters'].includes(s.type.slug);
         </a>
       </H>
       <p class="ccard__meta">
-        {what}
-        {phone && sayDevice && ' on a phone'}
+        {caption}
+        {phone && sayDevice && ', phone'}
         {s.app && s.theme && <span class="ccard__theme">, {themeName(s.theme)}</span>}
       </p>
     </div>

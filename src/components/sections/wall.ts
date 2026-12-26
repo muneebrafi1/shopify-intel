@@ -119,8 +119,10 @@ export function collage<T extends SectionCard>(
     if (shape === 'tall') return r > 1.1;
     return r > 4.2 || r < 1.1;
   };
-  const score = (s: T) => (odd(s) ? 2 : 0) + (seen.has(s.store.domain) ? 1 : 0);
-  const ordered = pool
+  // One odd crop next to two good ones spoils the card: they are only used when there is no other.
+  const good = pool.filter((s) => !odd(s));
+  const score = (s: T) => (seen.has(s.store.domain) ? 1 : 0);
+  const ordered = (good.length > 0 ? good : pool)
     .map((s, i) => ({ s, i }))
     .sort((a, b) => score(a.s) - score(b.s) || a.i - b.i)
     .map((x) => x.s);
@@ -139,8 +141,6 @@ export function collage<T extends SectionCard>(
   } else {
     // Two tall crops on a big card stay wide enough to read.
     picks = ordered.slice(0, lead && shape === 'tall' ? 2 : 3);
-    // One odd crop next to two good ones spoils the card.
-    if (picks.length === 3 && odd(picks[2]!) && !odd(picks[1]!)) picks = picks.slice(0, 2);
   }
   picks.forEach((s) => seen.add(s.store.domain));
   return { shape, picks, ratio: middle };

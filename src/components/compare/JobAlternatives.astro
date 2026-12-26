@@ -1,0 +1,164 @@
+---
+/**
+ * One job on /alternatives: what to look at instead of its most used app, then the alternatives
+ * page of every other app for the job, by name. Global styles, because the page has two hundred
+ * links and scoped ones would add an attribute to each.
+ */
+import AppIcon from '~/components/ui/AppIcon.astro';
+import { pickAnswers, priceShort } from '~/components/apps/picks';
+import type { AppListItem } from '~/server/api/v1/types';
+
+interface Props {
+  slug: string;
+  name: string;
+  href: string | null;
+  /** The apps stores really use, most used first, with price and rating. */
+  apps: readonly AppListItem[];
+  /** Alternatives pages to link. */
+  links: { href: string; name: string }[];
+  /** Name picks for the leader. */
+  picks?: boolean;
+}
+const { slug, name, href, apps, links, picks = true } = Astro.props;
+const leader = apps[0];
+const from = (a: AppListItem) => a.pricing.from_cents || 0;
+const rest = apps.slice(1);
+const by = new Map(pickAnswers(rest).map((p) => [p.key, p.app]));
+const reasons: { why: string; app: AppListItem; fact: string }[] = [];
+if (leader && picks) {
+  const add = (why: string, app: AppListItem | undefined, fact: string) => {
+    if (app && !reasons.some((r) => r.app.slug === app.slug)) reasons.push({ why, app, fact });
+  };
+  const cheap = by.get('cheapest');
+  const free = by.get('free');
+  const rated = by.get('rated');
+  if (cheap && from(leader) && from(cheap) < from(leader))
+    add('Lower price', cheap, priceShort(cheap.pricing));
+  if (rated && (rated.rating ?? 0) > (leader.rating ?? 0))
+    add('Higher rating', rated, `${rated.rating!.toFixed(1)} of 5`);
+  if (free) add('Free plan', free, priceShort(free.pricing));
+  if (reasons.length < 2)
+    add('Next most used', rest[0], rest[0] ? `on ${rest[0].usage.stores} stores` : '');
+}
+const others =
+  leader && picks ? links.filter((l) => l.href !== `/alternatives/${leader.slug}`) : links;
+---
+
+<section class="jalt" aria-labelledby={`job-${slug}`}>
+  <h2 class="h3" id={`job-${slug}`}>
+    {href ? <a href={href}>{name}</a> : name}
+  </h2>
+  {leader && picks && (
+    <>
+      <a class="jalt-lead" href={`/alternatives/${leader.slug}`}>
+        <AppIcon src={leader.icon_url} name={leader.short_name} size={32} />
+        <span>
+          Instead of <b>{leader.short_name}</b>
+        </span>
+      </a>
+      <dl>
+        {reasons.slice(0, 2).map((r) => (
+          <div>
+            <dt>{r.why}</dt>
+            <dd>
+              <a href={r.app.href}>{r.app.short_name}</a>
+              <span>{r.fact}</span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </>
+  )}
+  {others.length > 0 && (
+    <p>
+      {leader && picks && <span>Alternatives to</span>}
+      {others.map((l) => (
+        <a href={l.href}>{l.name}</a>
+      ))}
+    </p>
+  )}
+</section>
+
+<style is:global>
+  .jalt h2 {
+    padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--ink);
+  }
+  .jalt h2 a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-block: -8px;
+  }
+  .jalt a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .jalt-lead {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 56px;
+  }
+  .jalt-lead b {
+    font-weight: var(--weight-semibold);
+  }
+  .jalt dl {
+    margin-bottom: var(--space-3);
+  }
+  .jalt dl > div {
+    display: grid;
+    grid-template-columns: 8.5rem minmax(0, 1fr);
+    align-items: baseline;
+    gap: var(--space-3);
+    border-top: 1px solid var(--line);
+  }
+  .jalt dt {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .jalt dd {
+    margin: 0;
+    padding-block: 11px;
+    line-height: 1.45;
+  }
+  .jalt dd a {
+    position: relative;
+    margin-right: var(--space-2);
+    font-weight: var(--weight-strong);
+  }
+  .jalt dd a::before {
+    position: absolute;
+    inset: -11px 0;
+    content: '';
+  }
+  .jalt dd span {
+    display: inline-block;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .jalt p {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-4);
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--line);
+    color: var(--ink-3);
+  }
+  .jalt p a {
+    padding-block: 5px;
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.25em;
+  }
+  .jalt p a:hover {
+    text-decoration-color: currentColor;
+  }
+  @media (max-width: 639px) {
+    .jalt p a {
+      padding-block: 11px;
+    }
+  }
+</style>

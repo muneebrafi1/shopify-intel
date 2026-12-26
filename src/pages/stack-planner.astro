@@ -1,0 +1,554 @@
+---
+/**
+ * /stack-planner: "Which apps do I need for my store, and what will they cost me a month?"
+ *
+ * The page opens with an answer: the jobs stores cover most, the app most of them use for each and
+ * its listed price, added up. ?for=<industry> narrows it, ?store=<domain> starts from what a store
+ * runs, and ?apps=…&theme=… is a plan somebody made (components/planner/plan.ts). Without
+ * JavaScript the list is a form: it comes back here as `form=1` and is sent on to the same short
+ * address the script writes. Every variation canonicalises to /stack-planner.
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import GuideLinks from '~/components/guides/GuideLinks.astro';
+import { scanDates } from '~/components/guides/evidence';
+import PageHeader from '~/components/ui/PageHeader.astro';
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import Chip from '~/components/ui/Chip.astro';
+import Questions from '~/components/ui/Questions.astro';
+import Bar from '~/components/planner/Bar.astro';
+import CostTable from '~/components/planner/CostTable.astro';
+import JobRow from '~/components/planner/JobRow.astro';
+import StartStores from '~/components/planner/StartStores.astro';
+import Summary, { type ThemeOption } from '~/components/planner/Summary.astro';
+import {
+  COMMON,
+  addressApps,
+  averageJobs,
+  chosen,
+  fromApps,
+  fromForm,
+  formApps,
+  jobPrices,
+  knownApps,
+  plannerJobs,
+  samePicks,
+  suggested,
+  swapped,
+} from '~/components/planner/build';
+import { PLANNER_INSIGHTS, PLANNER_PAIRS, PLANNER_STORES } from '~/components/planner/inputs';
+import { PATH, dollars, planHref, readApps, totals } from '~/components/planner/plan';
+import { TITLE, questions } from '~/components/planner/words';
+import { industryStores } from '~/components/home/copy';
+import { SITE_NAME } from '~/config/site';
+import { formatCount, formatDate } from '~/lib/format';
+import { describe, faqPage } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
+import { api, orNotFound } from '~/server/api';
+
+const sp = Astro.url.searchParams;
+const allRes = await api.getInsights(PLANNER_INSIGHTS);
+const all = allRes.data;
+
+const domain = (sp.get('store') ?? '').trim().toLowerCase();
+const from = /^[a-z0-9.-]{3,253}$/.test(domain) ? await orNotFound(api.getStore({ domain })) : null;
+const store = from?.data.store ?? null;
+const wanted = sp.get('for')?.trim().toLowerCase() ?? store?.category?.slug;
+const industry = all.industries.find((i) => i.slug === wanted) ?? null;
+
+const [here, pairs, storeList] = await Promise.all([
+  industry
+    ? api.getInsights({ ...PLANNER_INSIGHTS, category: industry.slug }).then((r) => r.data)
+    : all,
+  api.listComparisons(PLANNER_PAIRS).then((r) => r.data.items),
+  api
+    .listStores(industry ? { ...PLANNER_STORES, category: industry.slug } : PLANNER_STORES)
+    .then((r) => r.data.items),
+]);
+
+// Apps named in the address belong in the plan even when they are not among the most used.
+const named = from
+  ? from.data.apps.groups.flatMap((g) => g.apps.map((a) => ({ slug: a.slug, cents: null })))
+  : sp.has('form')
+    ? formApps(sp)
+    : readApps(sp.get('apps') ?? '');
+const known = knownApps(here, all);
+const missing = named.map((a) => a.slug).filter((slug) => !known.has(slug));
+const extra = missing.length
+  ? (await api.listApps({ slugs: missing.slice(0, 40), limit: 100, facets: false })).data.items
+  : [];
+const jobs = plannerJobs(here, all, pairs, new Set(named.map((a) => a.slug)), extra);
+
+const average = averageJobs(here.jobs);
+const start = suggested(jobs, average);
+const picks = sp.has('form')
+  ? fromForm(jobs, sp)
+  : store || sp.has('apps')
+    ? fromApps(jobs, named)
+    : start;
+
+const themes: ThemeOption[] = [
+  ...here.themes.items.map((t) => ({ ...t, local: true })),
+  ...all.themes.items
+    .filter((t) => !here.themes.items.some((x) => x.theme.slug === t.theme.slug))
+    .map((t) => ({ ...t, local: false })),
+].flatMap(({ theme, price, local }) =>
+  price.cents === null
+    ? []
+    : [{ slug: theme.slug, name: theme.name, href: theme.href, cents: price.cents, local }],
+);
+const themeSlug = store ? store.theme.theme?.slug : sp.get('theme');
+const theme = themes.find((t) => t.slug === themeSlug) ?? null;
+
+const address = (p: typeof picks) =>
+  planHref({ industry: industry?.slug ?? null, apps: addressApps(jobs, p), theme: theme?.slug });
+if (sp.has('form')) return Astro.redirect(address(picks), 302);
+
+const plan = chosen(jobs, picks);
+const lines = plan.map(({ app, cents }) => ({ ...app, cents }));
+const sums = totals(lines, theme?.cents ?? 0);
+const low = swapped(jobs, picks, 'low');
+const used = swapped(jobs, picks, 'used');
+const sumOf = (p: typeof picks) =>
+  dollars(totals(chosen(jobs, p).map(({ app, cents }) => ({ ...app, cents }))).monthly);
+const changed = !samePicks(picks, start) || !!theme;
+
+const stores = industry ? industryStores(industry) : 'stores';
+const Stores = stores.charAt(0).toUpperCase() + stores.slice(1);
+const sample = here.sample.stores;
+const common = jobs.filter((j) => j.share >= COMMON);
+const rare = jobs.filter((j) => j.share < COMMON);
+const rareOpen = rare.some((j) => picks[j.slug]?.on);
+const begin = industry ? `${PATH}?for=${industry.slug}` : PATH;
+
+const examples = storeList
+  .filter((s) => s.preview && !s.preview.is_placeholder && s.app_count >= 3)
+  .filter((s) => s.domain !== store?.domain)
+  .slice(0, 4);
+const prices = jobPrices(all).filter((j) => j.middle !== null);
+const allJobs = industry ? plannerJobs(all, all, pairs) : jobs;
+const faq = questions(all, allJobs, prices, averageJobs(all.jobs));
+const priceDate = allRes.meta.sources['shopify-app-store']?.as_of;
+
+// ---- SEO -------------------------------------------------------------------------------------
+const site = Astro.site ?? Astro.url;
+const description = describe(
+  'See which Shopify apps stores like yours run, what each one costs and your monthly total.',
+  `Counted on ${formatCount(all.sample.stores)} real stores.`,
+  'Free, no account.',
+);
+const jsonLd = [
+  {
+    '@type': 'WebApplication',
+    name: `${SITE_NAME} stack planner`,
+    alternateName: 'Shopify app cost calculator',
+    url: new URL(PATH, site).href,
+    description,
+    applicationCategory: 'BusinessApplication',
+    operatingSystem: 'Any',
+    browserRequirements: 'Works in any browser, with or without JavaScript',
+    isAccessibleForFree: true,
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+  },
+  faqPage(faq),
+];
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+---
+
+<BaseLayout
+  title={TITLE}
+  {description}
+  canonical={PATH}
+  crumbs={[{ label: 'Apps', href: '/apps' }, { label: 'Stack planner' }]}
+  {jsonLd}
+  ogImage={shareOgSrc('page', 'stack-planner')}
+>
+  <div class="container sp">
+    <PageHeader
+      title="Plan your store’s apps and what they cost"
+      description="Start from the apps stores like yours run."
+      class="sp__head"
+    />
+
+    <div class="sp__sells" role="group" aria-labelledby="sp-sells">
+      <p class="sp__q" id="sp-sells">
+        What do you sell?
+      </p>
+      <div class="sp__chips" data-planner-sells>
+        <Chip href={PATH} selected={!industry}>
+          All stores
+        </Chip>
+        {all.industries.map((i) => (
+          <Chip href={`${PATH}?for=${i.slug}`} selected={i === industry}>
+            {i.name}
+          </Chip>
+        ))}
+      </div>
+    </div>
+
+    <form
+      class="sp__tool"
+      method="get"
+      action={PATH}
+      data-planner
+      data-for={industry?.slug}
+      data-title={`App plan for ${industry ? `${/^[aeiou]/.test(stores) ? 'an' : 'a'} ${stores.replace(/stores$/, 'store')}` : 'my store'}`}
+    >
+      <input type="hidden" name="form" value="1" />
+      {industry && <input type="hidden" name="for" value={industry.slug} />}
+
+      <div class="sp__list">
+        <div class="sp__intro">
+          <div>
+            <h2 class="h2">
+              {store
+                ? `What ${store.display_name} runs, with prices`
+                : `${Stores} have apps for about ${average} jobs`}
+            </h2>
+            <p class="sp__say">
+              {store ? (
+                <>
+                  {plan.length === 1 ? 'The app' : `The ${plan.length} apps`} we found on{' '}
+                  <a class="link" href={store.href}>
+                    its pages
+                  </a>
+                  {plan.length < store.app_count ? ', one for each job' : ''}, at their lowest
+                  listed price. Not what {store.display_name} pays: many plans grow with a store’s
+                  orders.
+                </>
+              ) : (
+                <>
+                  The top {average} are ticked, each with the app used most.
+                  <span class="sp__how"> Swap any of them and the total follows.</span>
+                </>
+              )}
+            </p>
+          </div>
+          <div class="starts" role="group" aria-label="Choose an app for every ticked job">
+            <button
+              type="submit"
+              name="start"
+              value="used"
+              aria-pressed={plan.length > 0 && samePicks(picks, used) ? 'true' : 'false'}
+            >
+              Most used <span data-start="used">{sumOf(used)}</span>
+            </button>
+            <button
+              type="submit"
+              name="start"
+              value="low"
+              aria-pressed={plan.length > 0 && samePicks(picks, low) ? 'true' : 'false'}
+            >
+              Lowest price <span data-start="low">{sumOf(low)}</span>
+            </button>
+          </div>
+        </div>
+        <p class="sp__last" data-last hidden></p>
+
+        <div class="sp__rows">
+          <ul>
+            {common.map((job) => (
+              <JobRow
+                job={job}
+                pick={picks[job.slug]!}
+                {sample}
+                everywhere={all.sample.stores}
+                industry={industry?.slug}
+              />
+            ))}
+          </ul>
+          {rare.length > 0 && (
+            <details class="sp__rare" open={rareOpen}>
+              <summary>
+                {rare.length} more jobs, each covered by fewer than 1 in 5 {stores}
+              </summary>
+              <ul>
+                {rare.map((job) => (
+                  <JobRow
+                    job={job}
+                    pick={picks[job.slug]!}
+                    {sample}
+                    everywhere={all.sample.stores}
+                    industry={industry?.slug}
+                  />
+                ))}
+              </ul>
+            </details>
+          )}
+          <p class="sp__reset" data-reset hidden={!changed}>
+            <a class="link" href={begin}>
+              Back to the suggested plan
+            </a>
+          </p>
+        </div>
+        <Bar totals={sums} />
+      </div>
+
+      <div class="sp__side">
+        <Summary
+          totals={sums}
+          {themes}
+          {theme}
+          {stores}
+          {average}
+          finderHref={industry ? `/theme-finder?sells=${industry.slug}` : '/theme-finder'}
+        />
+      </div>
+    </form>
+
+    {examples.length > 1 && (
+      <section class="sp__block" aria-labelledby="sp-from">
+        <SectionHeader
+          id="sp-from"
+          title="Or start from a store you like"
+          description="Take over the apps we found on it, with their prices, and change what you want."
+          href={industry ? industry.href : '/stores'}
+          linkLabel={industry ? `All ${stores}` : 'All stores'}
+        />
+        <StartStores stores={examples} />
+      </section>
+    )}
+
+    <CostTable
+      class="sp__block"
+      jobs={prices}
+      perJob={PLANNER_INSIGHTS.per_job}
+      title="What Shopify apps cost, by what they do"
+    />
+
+    <Questions class="sp__block" title="Questions about app costs" questions={faq} />
+
+    <GuideLinks
+      title="Guides to choosing apps"
+      slugs={[
+        'most-used-shopify-apps',
+        'shopify-app-stack-by-industry',
+        'how-to-choose-a-shopify-theme',
+      ]}
+    />
+
+    <p class="sp__foot">
+      Counted on {formatCount(all.sample.stores)} stores we picked by hand and read {scanDates(all)}
+      . They lean to well-known brands. We see apps that leave a trace on the pages of a store, not
+      ones that only work in its back office. Prices are from the Shopify App Store
+      {priceDate && `, last read ${formatDate(priceDate)}`}, in US dollars.{' '}
+      <a class="link" href="/methodology">
+        How we check
+      </a>
+    </p>
+  </div>
+</BaseLayout>
+
+<script>
+  import '~/components/planner/client/planner';
+</script>
+
+<style>
+  .sp :global(.sp__head) {
+    padding-bottom: var(--space-5);
+  }
+  .sp__sells {
+    display: grid;
+    gap: var(--space-2) var(--space-6);
+    padding-block: var(--space-3);
+    border-block: 1px solid var(--line);
+  }
+  .sp__q {
+    font-weight: var(--weight-semibold);
+  }
+  .sp__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  @media (max-width: 1023px) {
+    .sp__chips {
+      flex-wrap: nowrap;
+      margin-inline: calc(var(--page-gutter) * -1);
+      padding: 2px var(--page-gutter);
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      scrollbar-width: none;
+    }
+    .sp__chips::-webkit-scrollbar {
+      display: none;
+    }
+    /* The choice stays in sight: it leads the row. */
+    .sp__chips :global(.chip--selected) {
+      order: -1;
+    }
+    .sp__chips :global(.chip:focus-visible) {
+      outline-offset: -2px;
+    }
+  }
+  @media (min-width: 1024px) {
+    .sp__sells {
+      grid-template-columns: 160px minmax(0, 1fr);
+      padding-block: var(--space-4);
+    }
+    .sp__q {
+      padding-top: 7px;
+    }
+  }
+
+  .sp__tool {
+    display: grid;
+    gap: var(--space-8);
+    margin-top: var(--space-5);
+  }
+  /* The bar comes to rest where the summary begins, and the summary covers it. */
+  @media (max-width: 1023px) {
+    .sp__side {
+      position: relative;
+      z-index: calc(var(--z-sticky) + 1);
+      margin: calc(-60px - var(--space-8)) calc(var(--page-gutter) * -1) 0;
+      padding: var(--space-6) var(--page-gutter) 0;
+      background: var(--bg);
+    }
+  }
+  @media (min-width: 1024px) {
+    .sp__tool {
+      grid-template-columns: minmax(0, 1fr) 312px;
+      gap: var(--space-8);
+      align-items: start;
+      margin-top: var(--space-8);
+    }
+    .sp__side {
+      position: sticky;
+      top: calc(var(--header-h) + var(--space-5));
+    }
+  }
+  @media (min-width: 1280px) {
+    .sp__tool {
+      grid-template-columns: minmax(0, 1fr) 360px;
+      gap: var(--space-14);
+    }
+  }
+  .sp__list {
+    min-width: 0;
+  }
+  .sp__intro {
+    display: grid;
+    gap: var(--space-3);
+    padding-bottom: var(--space-3);
+    border-bottom: 1px solid var(--ink);
+  }
+  .sp__say {
+    max-width: 72ch;
+    margin-top: var(--space-1-5);
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+  }
+  @media (max-width: 639px) {
+    .sp__how {
+      display: none;
+    }
+  }
+  .sp__rows {
+    container: planner / inline-size;
+  }
+
+  .starts {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+    padding: 2px;
+    border-radius: calc(var(--radius-control) + 2px);
+    background: var(--surface-2);
+  }
+  .starts button {
+    display: inline-flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 6px;
+    height: 40px;
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-control);
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    line-height: 40px;
+    white-space: nowrap;
+  }
+  .starts button span {
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+  .starts button:hover {
+    color: var(--ink);
+  }
+  .starts button[aria-pressed='true'] {
+    background: var(--raised);
+    box-shadow: 0 0 0 1px var(--line-strong);
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+  }
+  @media (min-width: 1200px) {
+    .sp__intro {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: end;
+      gap: var(--space-8);
+    }
+    .starts button {
+      height: 36px;
+      line-height: 36px;
+    }
+  }
+
+  .sp__last {
+    padding-block: var(--space-3);
+    border-bottom: 1px solid var(--line);
+    font-size: var(--text-sm);
+  }
+  .sp__rare summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-height: 56px;
+    border-bottom: 1px solid var(--line);
+    font-weight: var(--weight-strong);
+    list-style: none;
+    cursor: pointer;
+  }
+  .sp__rare summary::-webkit-details-marker {
+    display: none;
+  }
+  .sp__rare summary::after {
+    content: '';
+    flex: none;
+    width: 8px;
+    height: 8px;
+    margin-right: 4px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: translateY(-2px) rotate(45deg);
+    transition: transform var(--dur-base) var(--ease-out);
+  }
+  .sp__rare[open] summary::after {
+    transform: translateY(2px) rotate(-135deg);
+  }
+  .sp__rare summary:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .sp__reset a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: var(--text-sm);
+  }
+
+  .sp :global(.sp__block) {
+    margin-top: var(--section-y);
+  }
+  .sp__foot {
+    max-width: 88ch;
+    margin-top: var(--space-12);
+    padding-block: var(--space-6) var(--space-12);
+    border-top: 1px solid var(--line);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.55;
+  }
+</style>

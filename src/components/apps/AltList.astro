@@ -1,38 +1,52 @@
 ---
 /**
- * Other apps for the same job, one row each: icon, name, one line on how it differs from the app
- * on this page (difference() in ./picks: price first, then rating or use), its rating and price,
- * and a link to the head-to-head page when that pair has one.
+ * Other apps for the same job, one row each: when to pick it (what it is ahead on, from
+ * compare/alternatives.ts), what you would give up, its rating and price, and the head-to-head
+ * page when that pair has one.
  */
 import AppIcon from '~/components/ui/AppIcon.astro';
 import Rating from '~/components/ui/Rating.astro';
+import { runTogether, type Option } from '~/components/compare/alternatives';
 import { RATING_UNKNOWN } from '~/lib/listing';
 import type { AppListItem } from '~/server/api/v1/types';
 import { difference, priceShort } from './picks';
 
-export interface Alternative {
-  app: AppListItem;
-  /** Curated /compare page for this pair, or null when there is none (other pairs 404). */
-  compareHref: string | null;
-}
 interface Props {
   app: AppListItem;
-  items: Alternative[];
+  items: readonly Option[];
   ratingSource?: string;
   class?: string;
 }
 const { app, items, ratingSource, class: className } = Astro.props;
+/** Being better known, or better documented, is no reason of its own. */
+const thin = new Set(['use', 'rated', 'known-price']);
+const rows = items.flatMap((o) =>
+  o.app ? [{ o, alt: o.app, why: o.better.find((r) => !thin.has(r.key)) }] : [],
+);
 ---
 
 <ul class:list={['alts', className]} aria-label={`Alternatives to ${app.short_name}`}>
-  {items.map(({ app: alt, compareHref }) => (
+  {rows.map(({ o, alt, why }) => (
     <li class="alt">
       <AppIcon src={alt.icon_url} name={alt.short_name} size={48} class="alt__icon" />
       <div class="alt__main">
         <h3 class="alt__name">
           <a href={alt.href}>{alt.short_name}</a>
         </h3>
-        <p class="alt__diff">{difference(app, alt)}</p>
+        {runTogether(o, app.usage.stores) ? (
+          <p class="alt__diff">
+            Mostly run next to {app.short_name}: {o.sharedStores.toLocaleString('en-US')} of the{' '}
+            {Math.min(o.stores, app.usage.stores).toLocaleString('en-US')} stores on{' '}
+            {o.stores <= app.usage.stores ? alt.short_name : app.short_name} have both.
+          </p>
+        ) : why ? (
+          <p class="alt__diff">
+            If you want <strong>{why.want}</strong>.{' '}
+            {o.still && <span class="alt__still">{o.still}</span>}
+          </p>
+        ) : (
+          <p class="alt__diff">{difference(app, alt)}</p>
+        )}
       </div>
       <div class="alt__facts">
         {alt.rating ? (
@@ -42,8 +56,8 @@ const { app, items, ratingSource, class: className } = Astro.props;
         )}
         <span class="alt__price">{priceShort(alt.pricing)}</span>
       </div>
-      {compareHref && (
-        <a href={compareHref} class="alt__compare link">
+      {o.compareHref && (
+        <a href={o.compareHref} class="alt__compare link">
           Compare
           <span class="visually-hidden">{`${app.short_name} with ${alt.short_name}`}</span>
         </a>
@@ -54,7 +68,7 @@ const { app, items, ratingSource, class: className } = Astro.props;
 
 <style>
   .alts {
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--ink);
   }
   .alt {
     position: relative;
@@ -89,7 +103,15 @@ const { app, items, ratingSource, class: className } = Astro.props;
   }
   .alt__diff {
     margin-top: 2px;
+    max-width: 72ch;
     color: var(--ink-2);
+  }
+  .alt__diff strong {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+  }
+  .alt__still {
+    color: var(--ink-3);
   }
   .alt__facts {
     grid-area: facts;
@@ -123,7 +145,7 @@ const { app, items, ratingSource, class: className } = Astro.props;
   }
   @media (min-width: 1024px) {
     .alt {
-      grid-template-columns: 48px minmax(0, 1fr) 320px 88px;
+      grid-template-columns: 48px minmax(0, 1fr) 300px 88px;
       grid-template-areas: 'icon main facts compare';
       align-items: center;
     }

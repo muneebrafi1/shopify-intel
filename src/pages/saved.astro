@@ -220,6 +220,19 @@ const picks = await api
     return li;
   }
 
+  /** What a saved pair of themes or a few saved apps are good for. */
+  function nextStep(kind: SavedKind, items: Item[]) {
+    const [a, b] = items;
+    if (kind === 'theme' && a && b)
+      return { label: `Compare ${a.name} and ${b.name}`, href: `/compare?a=${a.id}&b=${b.id}` };
+    if (kind === 'app' && a)
+      return {
+        label: items.length === 1 ? 'Plan around this app' : 'See what these cost together',
+        href: `/stack-planner?apps=${items.map((i) => i.id).join(',')}`,
+      };
+    return null;
+  }
+
   /** Everything, under a heading for each kind; sections also by type once there are a few. */
   function draw(into: HTMLElement, items: Item[], removable: boolean) {
     const blocks = KINDS.flatMap(({ kind, many }) => {
@@ -229,7 +242,15 @@ const picks = await api
       const title = el('h2', 'h2', many);
       title.id = `${removable ? 'mine' : 'shared'}-${kind}`;
       block.setAttribute('aria-labelledby', title.id);
-      block.appendChild(title);
+      const head = el('div', 'sgroup__head');
+      head.appendChild(title);
+      const next = nextStep(kind, mine);
+      if (next) {
+        const a = el('a', 'link', next.label);
+        a.href = next.href;
+        head.appendChild(a);
+      }
+      block.appendChild(head);
       const types = [...new Set(mine.map((i) => i.group || ''))];
       const split = kind === 'section' && types.length > 1 && mine.length > 4;
       for (const type of split ? types : [null]) {
@@ -516,6 +537,23 @@ const picks = await api
   }
   .saved :global(.sgroup + .sgroup) {
     margin-top: var(--space-14);
+  }
+  .saved :global(.sgroup__head) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-6);
+  }
+  .saved :global(.sgroup__head .link) {
+    font-weight: var(--weight-medium);
+  }
+  @media (pointer: coarse) {
+    .saved :global(.sgroup__head .link) {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+    }
   }
   .saved :global(.sgroup__type) {
     margin-top: var(--space-6);

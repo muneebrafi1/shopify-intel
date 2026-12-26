@@ -1,0 +1,86 @@
+---
+/**
+ * How tall a section usually is, drawn next to one screen: a computer and a phone at the same
+ * scale. The numbers stand under the drawings; the questions beside it say the same in words.
+ */
+import type { SectionTypeDetail } from '~/server/api/v1/types';
+import { fmt } from './library';
+
+interface Props {
+  devices: SectionTypeDetail['devices'];
+  /** "hero sections" */
+  many: string;
+}
+const { devices, many } = Astro.props;
+const SCREEN = { desktop: { w: 1440, h: 900 }, mobile: { w: 390, h: 844 } } as const;
+const figures = devices
+  .filter((d) => d.count >= 4)
+  .map((d) => ({ d, phone: d.device === 'mobile', screen: SCREEN[d.device] }));
+---
+
+{figures.length > 0 && (
+  <figure class="tall">
+    <div class="tall__row">
+      {figures.map(({ d, phone, screen }) => (
+        <div
+          class:list={['scr', { 'scr--phone': phone }]}
+          style={`--w:${screen.w};--h:${screen.h};--s:${d.height.p50}`}
+        >
+          <span class="scr__section" />
+          <span class="scr__screen" />
+          <span class="scr__label num">{fmt(d.height.p50)} px</span>
+        </div>
+      ))}
+    </div>
+    <figcaption>The usual height of {many}, in gray. The outline is one screen.</figcaption>
+  </figure>
+)}
+
+<style>
+  .tall {
+    margin: 0;
+  }
+  figcaption {
+    margin-top: var(--space-3);
+    max-width: 34ch;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  /* Both drawings share one scale: 1px here is 7px on the page. */
+  .tall__row {
+    --k: 0.14px;
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-6);
+  }
+  .scr {
+    position: relative;
+    flex: none;
+    width: calc(var(--w) * var(--k));
+    height: calc(max(var(--h), var(--s)) * var(--k) + 28px);
+  }
+  .scr__section,
+  .scr__screen {
+    position: absolute;
+    inset: 0 0 auto;
+  }
+  .scr__section {
+    height: max(4px, calc(var(--s) * var(--k)));
+    border-radius: var(--radius-sm);
+    background: var(--ink-4);
+  }
+  .scr__screen {
+    height: calc(var(--h) * var(--k));
+    border: 2px solid var(--ink);
+    border-radius: var(--radius-md);
+  }
+  .scr__label {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    line-height: 20px;
+    white-space: nowrap;
+  }
+</style>

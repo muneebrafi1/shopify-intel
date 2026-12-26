@@ -1,0 +1,36 @@
+# Opens every store and capture on the live site and reports blank, broken or repeated pictures
+# and stores without apps (scripts/ops/check-live.mjs). Reads public pages only, needs no secrets.
+# Run it from Actions → Check live site → Run workflow, or push a branch named check-live/<date>.
+name: Check live site
+
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Site to check
+        default: https://vitrine-preview.iammuneebrafi.workers.dev
+  push:
+    branches: ['check-live/**']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check stores and captures
+        env:
+          BASE: ${{ inputs.base || 'https://vitrine-preview.iammuneebrafi.workers.dev' }}
+        run: node scripts/ops/check-live.mjs --base "$BASE" --out live-report.tsv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: live-report
+          path: live-report.tsv

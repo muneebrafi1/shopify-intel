@@ -170,6 +170,7 @@ export function buildSeed(
   // The site lists and counts the stores we picked by hand, and no others, so every number can be
   // checked by opening the stores behind it. The rest of the scan stays in the database, hidden.
   // A store scanned under two addresses counts once: its second address is hidden and redirects.
+  // quality.json takes a store off the site again when its shop or its captures are not good enough.
   const scannedDomains = new Set(detections.map((d) => d.domain));
   const isAlias = (domain: string): boolean =>
     scannedDomains.has(inputs.storeAliases[domain] ?? '');
@@ -177,7 +178,10 @@ export function buildSeed(
     ...inputs.curatedStores.map((s) => normalizeDomain(s.domain) ?? s.domain),
     ...inputs.storeCuration.stores.map((s) => s.domain),
   ]);
-  const isListed = (domain: string): boolean => pickedDomains.has(domain) && !isAlias(domain);
+  const isListed = (domain: string): boolean =>
+    pickedDomains.has(domain) && !isAlias(domain) && !(domain in inputs.quality.hidden);
+  /** Place in the hand-made list of the finest stores: they lead every list of stores. */
+  const bestRank = new Map(inputs.quality.best.map((domain, i) => [domain, i]));
   const listedDetections = detections.filter((d) => isListed(d.domain));
   const scannedTotal = listedDetections.length;
   /** The last day on which a listed store was read. */
@@ -554,7 +558,7 @@ export function buildSeed(
     storeRows.push({
       id,
       domain: d.domain,
-      name: edit?.name ?? null,
+      name: inputs.storeNames[d.domain] ?? edit?.name ?? null,
       url: curated?.url ?? null,
       country: edit?.country ?? null,
       currency: curated?.currency ?? d.currency,
@@ -567,6 +571,8 @@ export function buildSeed(
       last_seen: seen,
       created_at: seen,
       updated_at: seen,
+      is_featured: bestRank.has(d.domain) ? 1 : 0,
+      design_score: bestRank.has(d.domain) ? 2000 - (bestRank.get(d.domain) ?? 0) : 0,
     });
     storeThemeRows.push({
       id,

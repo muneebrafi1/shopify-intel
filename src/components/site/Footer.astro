@@ -1,11 +1,13 @@
 ---
 /**
- * Global footer: what the site is in one sentence, the two tools, then link columns whose
- * labels say what is behind them. Bottom row: legal entity and the Shopify disclaimer.
+ * Global footer, on black: a last way to check a store, link columns whose labels say what is
+ * behind them, and the brand standing full width on the bottom edge. Legal line above it: the
+ * entity and the Shopify disclaimer.
  */
 import { LEGAL_ENTITY, SITE_NAME, TOOLS_NAV } from '~/config/site';
 import { PRO_ENABLED } from '~/config/flags';
-import Logo from './Logo.astro';
+import { BACK_TAG, FRONT_TAG, HOLES, MARK_VIEWBOX } from '~/lib/brand-mark';
+import Button from '~/components/ui/Button.astro';
 import ThemeSwitch from '~/components/ui/ThemeSwitch.astro';
 
 interface Props {
@@ -13,6 +15,7 @@ interface Props {
   wide?: boolean;
 }
 const { wide = false } = Astro.props;
+const container = wide ? 'container--wide' : 'container';
 
 const COLUMNS = [
   {
@@ -21,7 +24,9 @@ const COLUMNS = [
       { href: '/stores', label: 'Stores' },
       { href: '/themes', label: 'Themes' },
       { href: '/apps', label: 'Apps' },
-      { href: '/apps/categories', label: 'App categories' },
+      { href: '/themes/for', label: 'Themes by industry' },
+      { href: '/apps/for', label: 'Apps by industry' },
+      { href: '/apps/categories', label: 'Apps by job' },
       { href: '/sections', label: 'Page sections' },
       { href: '/saved', label: 'Saved' },
     ],
@@ -40,6 +45,7 @@ const COLUMNS = [
       { href: '/guides', label: 'Guides' },
       { href: '/teardowns', label: 'Store teardowns' },
       { href: '/methodology', label: 'How we check stores' },
+      { href: '/data', label: 'Download the data' },
       { href: '/developers', label: 'API and MCP server' },
       ...(PRO_ENABLED ? [{ href: '/pro', label: 'Pro' }] : []),
     ],
@@ -48,6 +54,7 @@ const COLUMNS = [
     title: 'About',
     links: [
       { href: '/about', label: 'About' },
+      { href: '/brand', label: 'Logo and brand' },
       { href: '/affiliate-disclosure', label: 'Affiliate disclosure' },
       { href: '/opt-out', label: 'Remove my store' },
       { href: '/privacy', label: 'Privacy' },
@@ -56,90 +63,161 @@ const COLUMNS = [
   },
 ];
 const year = new Date().getFullYear();
+const onDetector = Astro.url.pathname === '/theme-detector';
 ---
 
-<footer class="footer">
-  <div class:list={['footer__grid', wide ? 'container--wide' : 'container']}>
-    <div class="footer__brand">
-      <a href="/" aria-label={`${SITE_NAME}, home`} class="footer__logo">
-        <Logo />
-      </a>
+<footer class="footer" data-theme="dark">
+  <div class:list={['footer__top', container]}>
+    <div class="footer__say">
       <p class="footer__line">
-        Real Shopify stores, page by page, with the theme and apps behind each one.
+        Seen a store you like?
+        <br />
+        See what it runs on.
       </p>
-      <ThemeSwitch class="footer__theme" />
+      {!onDetector && (
+        <form class="footer__check" action="/theme-detector" method="get">
+          <label class="visually-hidden" for="footer-url">
+            Store address
+          </label>
+          <input
+            class="footer__input"
+            id="footer-url"
+            name="url"
+            type="text"
+            inputmode="url"
+            autocomplete="url"
+            autocapitalize="off"
+            autocorrect="off"
+            spellcheck="false"
+            placeholder="Store address"
+            required
+          />
+          <Button type="submit" variant="accent" size="lg" class="footer__go">
+            Check it
+          </Button>
+        </form>
+      )}
     </div>
-    {COLUMNS.map((col) => (
-      <nav class="footer__col" aria-label={col.title}>
-        <h2 class="footer__title">{col.title}</h2>
-        <ul>
-          {col.links.map((link) => (
-            <li>
-              <a href={link.href}>{link.label}</a>
-            </li>
-          ))}
-        </ul>
-      </nav>
-    ))}
+    <div class="footer__cols">
+      {COLUMNS.map((col) => (
+        <nav class="footer__col" aria-label={col.title}>
+          <h2 class="footer__title">{col.title}</h2>
+          <ul>
+            {col.links.map((link) => (
+              <li>
+                <a href={link.href}>{link.label}</a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      ))}
+    </div>
   </div>
-  <div class:list={['footer__legal', wide ? 'container--wide' : 'container']}>
+  <div class:list={['footer__legal', container]}>
     <p>
-      © {year} {LEGAL_ENTITY}
+      © {year} {LEGAL_ENTITY}. Not affiliated with Shopify Inc.
     </p>
-    <p class="footer__disclaimer">Not affiliated with Shopify Inc.</p>
+    <ThemeSwitch class="footer__theme" />
+  </div>
+  <div class:list={['footer__sign', container]}>
+    <a
+      class="footer__big"
+      href="/"
+      aria-label={`${SITE_NAME}, home`}
+      style={`--letters:${SITE_NAME.length}`}
+    >
+      <svg class="footer__mark" viewBox={MARK_VIEWBOX} aria-hidden="true">
+        <g class="footer__back">
+          <path d={BACK_TAG} fill="currentColor"></path>
+          <circle {...HOLES.back} r={HOLES.r} fill="var(--footer-bg)"></circle>
+        </g>
+        <g class="footer__front">
+          <path d={FRONT_TAG} fill="var(--accent)"></path>
+          <circle {...HOLES.front} r={HOLES.r} fill="#000"></circle>
+        </g>
+      </svg>
+      <span class="footer__word" aria-hidden="true">
+        {SITE_NAME}
+      </span>
+    </a>
   </div>
 </footer>
 
 <style>
   .footer {
+    --footer-bg: var(--bg);
     margin-top: var(--space-16);
-    border-top: 1px solid var(--line);
-    background: var(--bg-subtle);
+    overflow: hidden;
+    background: var(--footer-bg);
     color: var(--ink-2);
     font-size: var(--text-ui);
   }
+  :global(html[data-theme='dark']) .footer {
+    --footer-bg: var(--bg-subtle);
+  }
   @media (max-width: 1023px) {
     .footer {
-      padding-bottom: calc(var(--space-8) + var(--bnav-h, 0px));
+      padding-bottom: var(--bnav-h, 0px);
     }
     .footer__col a,
     .footer__legal {
       scroll-margin-bottom: calc(var(--bnav-h, 0px) + var(--space-4));
     }
   }
-  @media (min-width: 1024px) {
-    .footer {
-      margin-top: var(--space-24);
-    }
+  .footer__top {
+    display: grid;
+    gap: var(--space-10);
+    padding-block: var(--space-12) var(--space-10);
   }
-  .footer__grid {
+  .footer__line {
+    color: var(--ink);
+    font-size: var(--text-display-md);
+    font-weight: var(--weight-display);
+    font-stretch: var(--stretch-display);
+    letter-spacing: var(--tracking-display);
+    line-height: 1.05;
+  }
+  .footer__check {
+    display: flex;
+    max-width: 420px;
+    margin-top: var(--space-5);
+    border-radius: var(--radius-control);
+    background: var(--surface-2);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+  .footer__check:focus-within {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .footer__input {
+    flex: 1;
+    min-width: 0;
+    height: 52px;
+    padding: 0 var(--space-4);
+    border: 0;
+    border-radius: inherit;
+    background: none;
+    color: var(--ink);
+    font-size: var(--text-body);
+  }
+  .footer__input:focus-visible {
+    outline: none;
+  }
+  .footer__input::placeholder {
+    color: var(--ink-3);
+    opacity: 1;
+  }
+  .footer__check :global(.footer__go) {
+    flex: none;
+    height: 44px;
+    margin: 4px;
+    --btn-px: 18px;
+    border-radius: 4px;
+  }
+  .footer__cols {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-8) var(--space-6);
-    padding-block: var(--space-8);
-  }
-  .footer__brand {
-    grid-column: 1 / -1;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-4);
-    max-width: 320px;
-  }
-  .footer__logo {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    padding: 4px;
-    margin: -4px;
-    border-radius: var(--radius-control);
-  }
-  .footer__brand :global(.footer__theme) {
-    margin-top: var(--space-1);
-  }
-  .footer__line {
-    color: var(--ink-2);
-    text-wrap: pretty;
   }
   .footer__title {
     margin-bottom: var(--space-2);
@@ -181,44 +259,80 @@ const year = new Date().getFullYear();
   }
   .footer__legal {
     display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    padding-block: var(--space-5) var(--space-8);
-    border-top: 1px solid var(--line);
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3) var(--space-6);
+    padding-block: var(--space-4);
+    /* The hairline spans the content width, not the gutters. */
+    background: linear-gradient(var(--line), var(--line)) top / calc(100% - 2 * var(--page-gutter))
+      1px no-repeat;
     color: var(--ink-3);
     font-size: var(--text-sm);
     line-height: 1.5;
   }
-  /* The hairline spans the content width, not the gutters. */
-  .footer__legal {
-    border-top: 0;
-    background: linear-gradient(var(--line), var(--line)) top / calc(100% - 2 * var(--page-gutter))
-      1px no-repeat;
+  /* The name as wide as the page, standing on its bottom edge. The size follows its length. */
+  .footer__sign {
+    container-type: inline-size;
+  }
+  .footer__big {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-top: var(--space-4);
+    font-size: calc(100cqi / (var(--letters) * 0.3 + 1.02));
+    color: var(--ink);
+  }
+  .footer__mark {
+    flex: none;
+    width: 0.84em;
+    height: auto;
+    overflow: visible;
+  }
+  .footer__word {
+    font-weight: var(--weight-display);
+    font-stretch: var(--stretch-display);
+    letter-spacing: -0.02em;
+    line-height: 0.74;
+    white-space: nowrap;
+  }
+  .footer__back {
+    transform-origin: 12px 16px;
+  }
+  .footer__front {
+    transform-origin: 52px 16px;
+  }
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .footer__big:hover .footer__back {
+      animation: footer-back var(--dur-swing) var(--ease-swing);
+    }
+    .footer__big:hover .footer__front {
+      animation: footer-front var(--dur-swing) var(--ease-swing);
+    }
+  }
+  @keyframes footer-back {
+    from {
+      transform: rotate(9deg);
+    }
+  }
+  @keyframes footer-front {
+    from {
+      transform: rotate(-9deg);
+    }
   }
   @media (min-width: 768px) {
-    .footer__grid {
-      grid-template-columns: minmax(0, 1.7fr) repeat(4, minmax(0, 1fr));
-      padding-block: var(--space-12) var(--space-10);
-    }
-    .footer__brand {
-      grid-column: auto;
-      padding-right: var(--space-6);
-    }
-    .footer__legal {
-      flex-direction: row;
-      align-items: center;
-      gap: var(--space-6);
-    }
-    .footer__disclaimer {
-      margin-left: auto;
-    }
-  }
-  @media (min-width: 768px) and (max-width: 1023px) {
-    .footer__grid {
+    .footer__cols {
       grid-template-columns: repeat(4, minmax(0, 1fr));
     }
-    .footer__brand {
-      grid-column: 1 / -1;
+  }
+  @media (min-width: 1024px) {
+    .footer {
+      margin-top: var(--space-24);
+    }
+    .footer__top {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      gap: var(--space-16);
+      padding-block: var(--space-16) var(--space-14);
     }
   }
 </style>

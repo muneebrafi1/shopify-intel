@@ -5,6 +5,7 @@
  * a table. The site lists one set of stores, the ones we picked; the page sends old `?scope=`
  * links to the same address without it (see currentHref).
  */
+import { OTHER_THEMES } from '~/components/industry/trades';
 import { displayThemeName } from '~/lib/format';
 
 export const STORE_SORTS = [
@@ -143,7 +144,16 @@ export const themeName = (t: {
  * none: we could not read it.
  */
 export type ThemeKind = 'known' | 'named' | 'custom' | 'none';
+/**
+ * The name of a starting point or of somebody's own build, not of a theme one can buy: "Themekit
+ * template theme", "Shopify Starter Theme", "BAO Boilerplate", "Hyperice Theme". No theme we know
+ * on the Theme Store has one of these words in its name.
+ */
+const BUILD_NAME =
+  /\b(starter|skeleton|boilerplate|template|custom(ized)?|agency|shopify|redesign|rebuild|development|vite)\b|\S \b(theme|base|foundation|framework)\b|_theme|\b20[12]\d\b|\bwww\.|\.com?\b|\brefs\/| - SA$|^o\/S |^(base|vanilla|creative|next|x|theme name|coming soon|by association only)$/i;
+export const isBuildName = (name: string): boolean => BUILD_NAME.test(name);
 const letters = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+const words = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/);
 export function themeKind(store: {
   domain: string;
   display_name: string;
@@ -152,18 +162,16 @@ export function themeKind(store: {
   if (store.theme.theme) return 'known';
   const name = themeName(store.theme);
   if (name === 'Theme not detected') return 'none';
-  if (name === 'Custom theme') return 'custom';
+  if (name === 'Custom theme' || isBuildName(name)) return 'custom';
   const own = [store.display_name, store.domain.split('.')[0]!].map(letters);
-  return own.some((n) => n.length >= 4 && letters(name).includes(n)) ? 'custom' : 'named';
+  if (own.some((n) => n.length >= 4 && letters(name).includes(n))) return 'custom';
+  // "Partake (dev)" on Partake Foods. A theme one can get keeps its name: "Local" on Local Eclectic.
+  const [first = ''] = words(store.display_name);
+  const named = first.length >= 5 && words(name).includes(first);
+  return named && !OTHER_THEMES.has(name.toLowerCase()) ? 'custom' : 'named';
 }
 
-/** The theme for a swing tag from the theme info alone: null when we could not tell. */
-export const themeTag = (t: Parameters<typeof themeName>[0]): string | null => {
-  const name = themeName(t);
-  return name === 'Theme not detected' ? null : name;
-};
-
-/** The same for a whole store, which also spots a theme named after the store itself. */
+/** The theme for a swing tag, or null when we could not tell. A theme named after its store is its own. */
 export const storeThemeTag = (store: Parameters<typeof themeKind>[0]): string | null => {
   const kind = themeKind(store);
   return kind === 'none' ? null : kind === 'custom' ? 'Custom theme' : themeName(store.theme);

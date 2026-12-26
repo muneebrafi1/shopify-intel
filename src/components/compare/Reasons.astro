@@ -1,0 +1,153 @@
+---
+/**
+ * The first screen of an alternatives page: one pick for each reason to leave, with the fact that
+ * decides it and the next two in line. Columns from 1024px; on phones short rows, so every reason
+ * is in view at once.
+ */
+import AppIcon from '~/components/ui/AppIcon.astro';
+import ThemeMark from '~/components/ui/ThemeMark.astro';
+import type { LookingFor, Option } from './alternatives';
+
+interface Props {
+  items: readonly LookingFor[];
+}
+const { items } = Astro.props;
+const to = (o: Option) => o.compareHref ?? o.href;
+---
+
+<section class="why" aria-label="Pick by reason" style={`--n:${items.length}`}>
+  {items.map(({ key, title, now, picks }) => {
+    const [first, ...rest] = picks;
+    const { option: o, fact } = first!;
+    return (
+      <div class="why__one" data-reason={key}>
+        <h2 class="why__title">{title}</h2>
+        <p class="why__now">{now}</p>
+        <a class="why__pick" href={to(o)}>
+          {o.theme ? (
+            <ThemeMark slug={o.slug} name={o.name} size={40} />
+          ) : (
+            <AppIcon src={o.app?.icon_url ?? null} name={o.name} size={40} eager />
+          )}
+          <span>
+            <strong>{o.name}</strong>
+            <small>{fact}</small>
+          </span>
+        </a>
+        {rest.length > 0 && (
+          <p class="why__rest">
+            Then{' '}
+            {rest.map((p, i) => (
+              <>
+                <a class="link" href={to(p.option)} title={p.fact}>
+                  {p.option.name}
+                </a>
+                {i < rest.length - 1 ? ' and ' : ''}
+              </>
+            ))}
+          </p>
+        )}
+      </div>
+    );
+  })}
+</section>
+
+<style>
+  .why {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: var(--space-6);
+    border-top: 1px solid var(--ink);
+  }
+  .why__one {
+    min-width: 0;
+    padding-block: var(--space-3);
+    border-bottom: 1px solid var(--line);
+  }
+  .why__title {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-regular);
+    letter-spacing: 0;
+  }
+  .why__now {
+    display: none;
+  }
+  .why__pick {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 52px;
+  }
+  .why__pick > span:last-child {
+    display: grid;
+    min-width: 0;
+  }
+  .why__pick strong {
+    font-size: 1.5rem;
+    font-weight: var(--weight-display);
+    font-stretch: var(--stretch-display);
+    letter-spacing: var(--tracking-display);
+    line-height: 1.1;
+    overflow-wrap: anywhere;
+  }
+  .why__pick:hover strong {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.14em;
+  }
+  .why__pick small {
+    color: var(--ink);
+    font-size: var(--text-ui);
+    line-height: 1.35;
+  }
+  .why__pick small::first-letter {
+    text-transform: uppercase;
+  }
+  .why__rest {
+    padding-left: 52px;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.7;
+  }
+  @media (min-width: 640px) {
+    .why {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: var(--space-8);
+    }
+    .why__one {
+      padding-block: var(--space-5);
+    }
+    .why__title {
+      color: var(--ink);
+      font-size: var(--text-h4);
+      font-weight: var(--weight-semibold);
+    }
+    .why__now {
+      display: block;
+      margin-block: 2px var(--space-3);
+      color: var(--ink-3);
+    }
+  }
+  @media (min-width: 1024px) {
+    .why {
+      grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+      column-gap: 0;
+      margin-top: var(--space-8);
+      border-bottom: 1px solid var(--line);
+    }
+    .why__one {
+      display: grid;
+      grid-template-rows: auto minmax(2.9em, auto) auto auto;
+      align-content: start;
+      padding: var(--space-5) var(--space-5) var(--space-6);
+      border-bottom: 0;
+    }
+    .why__one:first-child {
+      padding-left: 0;
+    }
+    .why__one + .why__one {
+      border-left: 1px solid var(--line);
+    }
+  }
+</style>

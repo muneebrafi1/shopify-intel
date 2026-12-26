@@ -8,6 +8,7 @@ import { identify } from '../crawl/robots.ts';
 import type { Browser, BrowserContextOptions, Page } from '@playwright/test';
 import type { RawSection } from './classify.ts';
 import sharp from 'sharp';
+import { measureBlank } from './blank.ts';
 
 export type CaptureDevice = 'desktop' | 'mobile';
 
@@ -55,7 +56,14 @@ export interface PageCapture {
   title: string;
 }
 
-export type CaptureFailure = 'not-shopify' | 'password' | 'challenge' | 'http' | 'empty';
+export type CaptureFailure =
+  | 'not-shopify'
+  | 'password'
+  | 'challenge'
+  | 'http'
+  | 'empty'
+  /** Big parts stayed blank, also on the second, slower try. */
+  | 'half-loaded';
 
 export class CaptureError extends Error {
   readonly reason: CaptureFailure;
@@ -185,8 +193,15 @@ async function dismissOverlays(page: Page) {
       const cs = getComputedStyle(el);
       if (cs.position !== 'fixed' && cs.position !== 'absolute' && cs.position !== 'sticky')
         continue;
-      const inHeader = !!el.closest('.shopify-section-group-header-group, header');
       const r = el.getBoundingClientRect();
+      // The store's own header, also when the theme builds it from plain divs: a full-width bar at
+      // the top with several links in it. Hiding it leaves a blank strip and no logo.
+      const inHeader =
+        !!el.closest('.shopify-section-group-header-group, header, [id*="header" i]') ||
+        (r.top <= 160 &&
+          r.height < vh * 0.35 &&
+          r.width >= vw * 0.8 &&
+          el.querySelectorAll('a[href]').length >= 3);
       const z = Number.parseInt(cs.zIndex, 10) || 0;
       const text = (el.innerText || '').slice(0, 400);
       // Location / geo sheets are often position:absolute and sit over the first fold.
@@ -249,39 +264,77 @@ async function compositeFirstFold(full: Buffer, fold: Buffer): Promise<Buffer> {
     .toBuffer();
 }
 
-/** Scrolls to the bottom in viewport steps so lazy images and scroll animations fire. */
-async function loadLazyContent(page: Page, maxHeight: number) {
-  await page.evaluate(async (limit) => {
-    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-    document
-      .querySelectorAll('img[loading="lazy"]')
-      .forEach((img) => img.setAttribute('loading', 'eager'));
-    let y = 0;
-    while (y < Math.min(document.documentElement.scrollHeight, limit + 2000)) {
-      y += Math.round(window.innerHeight * 0.8);
-      window.scrollTo(0, y);
-      await sleep(220);
-    }
-    window.scrollTo(0, 0);
-    // Hero videos and slideshows often go blank after the scroll pass; show a still frame
-    // and give them a moment to paint before we screenshot from the top.
-    document.querySelectorAll('video').forEach((v) => {
-      try {
-        v.pause();
-        if (v.readyState >= 1 && v.currentTime < 0.05) v.currentTime = 0.15;
-      } catch {
-        /* autoplay / CORS can refuse a seek */
+/**
+ * Some themes scroll a box inside the page instead of the page. The page then measures one screen
+ * and the picture ends there, so the box is opened up first.
+ */
+async function openInnerScroller(page: Page) {
+  await page.evaluate(() => {
+    const vh = window.innerHeight;
+    if (document.documentElement.scrollHeight > vh * 1.2) return;
+    const boxes = Array.from(document.querySelectorAll<HTMLElement>('body, body *')).filter(
+      (el) => el.scrollHeight > vh * 1.5 && el.clientHeight >= vh * 0.6 && el.clientWidth > 300,
+    );
+    for (const box of boxes) {
+      for (let el: HTMLElement | null = box; el; el = el.parentElement) {
+        el.style.setProperty('height', 'auto', 'important');
+        el.style.setProperty('max-height', 'none', 'important');
+        el.style.setProperty('overflow', 'visible', 'important');
       }
-    });
-    await sleep(1200);
-    const pending = Array.from(document.images).filter((i) => !i.complete);
-    await Promise.race([
-      Promise.all(
-        pending.map((i) => new Promise((r) => i.addEventListener('loadend', r, { once: true }))),
-      ),
-      sleep(8000),
-    ]);
-  }, maxHeight);
+    }
+  });
+}
+
+/**
+ * Goes down the page the way a reader does: a bit more than half a screen at a time, staying until
+ * the pictures in view have arrived. Sections that only build themselves in view (reviews, videos,
+ * customer photos) need that pause; without it they stay empty in the picture.
+ */
+async function loadLazyContent(page: Page, maxHeight: number, patience = 1) {
+  await page.evaluate(
+    async ({ limit, patience }) => {
+      const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+      document
+        .querySelectorAll('img[loading="lazy"], iframe[loading="lazy"]')
+        .forEach((el) => el.setAttribute('loading', 'eager'));
+      const waiting = () =>
+        Array.from(document.images).some((img) => {
+          const r = img.getBoundingClientRect();
+          const inView = r.width > 40 && r.height > 40 && r.bottom > 0 && r.top < innerHeight;
+          return inView && !(img.complete && img.naturalWidth > 0);
+        });
+      const settle = async () => {
+        await sleep(750 * patience);
+        for (let waited = 0; waiting() && waited < 2500 * patience; waited += 150) await sleep(150);
+      };
+      const step = Math.round(window.innerHeight * 0.6);
+      const end = () => Math.min(document.documentElement.scrollHeight, limit + 2000);
+      for (let y = step; y < end(); y += step) {
+        window.scrollTo(0, y);
+        await settle();
+      }
+      window.scrollTo(0, 0);
+      // Hero videos and slideshows often go blank after the scroll pass; show a still frame
+      // and give them a moment to paint before we screenshot from the top.
+      document.querySelectorAll('video').forEach((v) => {
+        try {
+          v.pause();
+          if (v.readyState >= 1 && v.currentTime < 0.05) v.currentTime = 0.15;
+        } catch {
+          /* autoplay / CORS can refuse a seek */
+        }
+      });
+      await sleep(1200);
+      const pending = Array.from(document.images).filter((i) => !i.complete);
+      await Promise.race([
+        Promise.all(
+          pending.map((i) => new Promise((r) => i.addEventListener('loadend', r, { once: true }))),
+        ),
+        sleep(8000),
+      ]);
+    },
+    { limit: maxHeight, patience },
+  );
 }
 
 /** Box of a sub-element in document CSS px. */
@@ -532,7 +585,14 @@ async function captureTiles(page: Page, height: number, profile: DeviceProfile) 
   while (y < height && tiles.length < maxTiles) {
     const actual = await page.evaluate(async (target) => {
       window.scrollTo(0, target);
-      await new Promise((r) => setTimeout(r, 450));
+      const waiting = () =>
+        Array.from(document.images).some((img) => {
+          const r = img.getBoundingClientRect();
+          const inView = r.width > 40 && r.height > 40 && r.bottom > 0 && r.top < innerHeight;
+          return inView && !(img.complete && img.naturalWidth > 0);
+        });
+      for (let waited = 0; waited < 1050 || (waiting() && waited < 4000); waited += 150)
+        await new Promise((r) => setTimeout(r, 150));
       return Math.round(window.scrollY);
     }, y);
     if (actual <= last) break; // the page cannot scroll further
@@ -600,6 +660,7 @@ export async function capturePage(
     if (!probe.shopify) throw new CaptureError('not-shopify', 'no window.Shopify on the page');
 
     await dismissOverlays(page);
+    await openInnerScroller(page);
     await page.waitForTimeout(800);
     // Take the first viewport now, before the lazy-scroll pass. Slideshows, hero videos, and
     // background images often go blank once the page has been scrolled to the bottom and back.
@@ -620,22 +681,42 @@ export async function capturePage(
     if (fullHeight < 300) throw new CaptureError('empty', `page is ${fullHeight}px tall`);
     const height = Math.min(fullHeight, profile.maxHeight);
     const sections = await readSections(page);
-    const shot = opts.stitch
-      ? { tiles: await captureTiles(page, height, profile) }
-      : {
-          png: await compositeFirstFold(
-            await page.screenshot({
-              fullPage: true,
-              clip: { x: 0, y: 0, width: profile.viewport.width, height },
-              // 'disabled' freezes CSS slideshows at opacity 0, so first folds go blank.
-              animations: 'allow',
-              caret: 'hide',
-              type: 'png',
-              timeout: 60_000,
-            }),
-            firstFold,
-          ),
-        };
+    const onePicture = async () =>
+      compositeFirstFold(
+        await page.screenshot({
+          fullPage: true,
+          clip: { x: 0, y: 0, width: profile.viewport.width, height },
+          // 'disabled' freezes CSS slideshows at opacity 0, so first folds go blank.
+          animations: 'allow',
+          caret: 'hide',
+          type: 'png',
+          timeout: 60_000,
+        }),
+        firstFold,
+      );
+    let shot: { png?: Buffer; tiles?: Array<{ y: number; png: Buffer }> } = {};
+    if (!opts.stitch) {
+      // A band of nearly a screen is a section that never drew. Try once more, slower; when that
+      // does not help either, the caller takes the page screen by screen (`stitch`).
+      const limit = profile.viewport.height * 0.85;
+      let png = await onePicture();
+      let blank = await measureBlank(png, profile.viewport.width);
+      if (blank.band > limit) {
+        await loadLazyContent(page, profile.maxHeight, 2);
+        await dismissOverlays(page);
+        const second = await onePicture();
+        const again = await measureBlank(second, profile.viewport.width);
+        if (again.band < blank.band) [png, blank] = [second, again];
+        if (blank.band > limit)
+          throw new CaptureError(
+            'half-loaded',
+            `${blank.band}px blank from ${blank.start}px down (page ${height}px)`,
+          );
+      }
+      shot = { png };
+    } else {
+      shot = { tiles: await captureTiles(page, height, profile) };
+    }
     return {
       url: page.url(),
       ...shot,

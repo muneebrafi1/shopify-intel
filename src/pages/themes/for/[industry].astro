@@ -1,0 +1,342 @@
+---
+/**
+ * /themes/for/<industry>: "which theme do stores that sell what I sell run?" The answer in two
+ * sentences, three themes to look at first on real stores of the trade, then every theme we found
+ * there, a checklist of what this trade needs built in, where the other stores stand (their own or
+ * another theme), and questions people search for. All of it is counted; thin trades say so and
+ * are not indexed (MIN_INDUSTRY_THEME_STORES).
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
+import Button from '~/components/ui/Button.astro';
+import Chip from '~/components/ui/Chip.astro';
+import PageHeader from '~/components/ui/PageHeader.astro';
+import Questions from '~/components/ui/Questions.astro';
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import StoreCard from '~/components/domain/StoreCard.astro';
+import SplitBar from '~/components/guides/SplitBar.astro';
+import { scanDates } from '~/components/guides/evidence';
+import Checklist from '~/components/industry/Checklist.astro';
+import ThemePicks from '~/components/industry/ThemePicks.astro';
+import ThemeRanking from '~/components/industry/ThemeRanking.astro';
+import TradeNav from '~/components/industry/TradeNav.astro';
+import { tradeThemesInput } from '~/components/industry/inputs';
+import {
+  checklist,
+  checklistFinding,
+  otherThemes,
+  standing,
+  tradeAnswer,
+  tradePicks,
+  tradeQuestions,
+  tradeThemes,
+} from '~/components/industry/themes';
+import { NEEDS, feature } from '~/components/industry/trades';
+import { aTradeStore, tradeStores, upper } from '~/components/industry/words';
+import { INDUSTRY_PAGE } from '~/components/stores/inputs';
+import { finderHref, NEEDS as FINDER_NEEDS } from '~/components/themes/finder/state';
+import { api, orNotFound } from '~/server/api';
+import type { ThemeExample } from '~/server/api/v1/types';
+import { pluralize } from '~/lib/format';
+import { isShowableStore } from '~/lib/related-rails';
+import {
+  MIN_INDUSTRY_THEME_STORES,
+  describe,
+  faqPage,
+  fitting,
+  itemList,
+  lowercaseHref,
+} from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
+
+const lower = lowercaseHref(Astro.url);
+if (lower) return Astro.redirect(lower, 301);
+const slug = Astro.params.industry ?? '';
+if (!/^[a-z0-9][a-z0-9-]{0,60}$/.test(slug)) return Astro.rewrite('/404');
+const insights = await orNotFound(api.getInsights({ category: slug }));
+if (!insights?.data.industry) return Astro.rewrite('/404');
+const data = insights.data;
+const industry = data.industry!;
+const of = data.sample.stores;
+const stores = tradeStores(industry);
+const path = `/themes/for/${slug}`;
+
+const [list, stacks, pairs, sample] = await Promise.all([
+  api.listThemes(tradeThemesInput(slug)),
+  api.listIndustryStacks({}).catch(() => null),
+  api.listComparisons({ kind: 'theme', limit: 200 }).catch(() => null),
+  api.listStores({ ...INDUSTRY_PAGE, category: slug }).catch(() => null),
+]);
+const rows = tradeThemes(list.data.items, slug);
+const known = rows.reduce((n, r) => n + r.stores, 0);
+const thin = known < MIN_INDUSTRY_THEME_STORES;
+const kinds = stacks?.data.industries.find((i) => i.industry?.slug === slug)?.themes ?? null;
+
+// ---- Real stores: one per pick, then a row of others, a different theme each time round --------
+const used = new Set<string>();
+const shown = (x: ThemeExample) => x.desktop ?? x.mobile;
+const best = (examples: readonly ThemeExample[]) =>
+  [...examples]
+    .filter((x) => shown(x) && !used.has(x.store.domain))
+    .sort(
+      (a, b) =>
+        Number(shown(a)!.is_placeholder) - Number(shown(b)!.is_placeholder) ||
+        Number(!!b.desktop) - Number(!!a.desktop) ||
+        Number(isShowableStore(b.store.domain)) - Number(isShowableStore(a.store.domain)),
+    )[0];
+const picks = tradePicks(rows, stores).map((p) => {
+  const x = best(p.item.theme.evidence!.examples);
+  if (x) used.add(x.store.domain);
+  return { ...p, example: x ? { store: x.store, shot: shown(x)! } : null };
+});
+const cards: { x: ThemeExample; theme: string }[] = [];
+for (let round = 0; round < 3 && cards.length < 6; round++)
+  for (const r of rows) {
+    if (cards.length >= 6) break;
+    const x = best(r.theme.evidence!.examples);
+    if (!x) continue;
+    used.add(x.store.domain);
+    cards.push({ x, theme: r.theme.name });
+  }
+cards.sort((a, b) => Number(shown(a.x)!.is_placeholder) - Number(shown(b.x)!.is_placeholder));
+const gallery = cards.slice(0, cards.length >= 6 ? 6 : cards.length >= 3 ? 3 : 0);
+
+// ---- Copy ------------------------------------------------------------------------------------
+const check = checklist(rows, slug);
+const checks = NEEDS[slug]?.length ?? 0;
+const stand = kinds && standing(kinds, of, stores, otherThemes(sample?.data.items ?? []));
+const answer = tradeAnswer(rows, of, stores);
+const caution = thin
+  ? ` Only ${known} of the ${of} run a theme we have a profile for, so read this as examples, not as a pattern.`
+  : '';
+const storesHref = (theme: string) => `/stores?theme=${theme}&category=${slug}`;
+const finderNeed = (item: string) => FINDER_NEEDS.find((n) => n.item === item);
+const start = { sells: slug, needs: [], screens: 'desktop' as const };
+const finder = (item: string) => {
+  const need = finderNeed(item);
+  return need ? finderHref(start, { needs: [need.slug] }) : null;
+};
+const narrow = [
+  { label: 'Free', href: finderHref(start, { budget: 'free' }) },
+  { label: 'Up to $400', href: finderHref(start, { budget: '400' }) },
+  ...(NEEDS[slug] ?? [])
+    .flatMap((n) => {
+      const href = finder(n.item);
+      return href ? [{ label: feature(n.item).label, href }] : [];
+    })
+    .slice(0, 4),
+];
+const questions = tradeQuestions({
+  rows,
+  check,
+  kinds,
+  industry,
+  of,
+  pairs: pairs?.data.items ?? [],
+});
+const others = data.industries
+  .filter((i) => i.slug !== slug)
+  .map((i) => {
+    const top = stacks?.data.industries.find((s) => s.industry?.slug === i.slug)?.themes.top[0];
+    return {
+      href: `/themes/for/${i.slug}`,
+      label: upper(tradeStores(i)),
+      note: top ? `${top.theme.name}, ${top.stores} of ${i.stores}` : pluralize(i.stores, 'store'),
+    };
+  });
+
+// ---- SEO -------------------------------------------------------------------------------------
+const site = Astro.site ?? Astro.url;
+const title = fitting(
+  60,
+  `Best Shopify themes for ${stores}: what ${of} stores run`,
+  `Best Shopify themes for ${stores}: ${of} checked`,
+  `Best Shopify themes for ${stores}`,
+);
+const lead = rows[0];
+const description = describe(
+  lead
+    ? `We checked ${of} ${stores}. ${lead.theme.name} is on ${lead.stores}${rows[1] ? `, ${rows[1].theme.name} on ${rows[1].stores}` : ''}.`
+    : `The themes ${of} hand-picked ${stores} run.`,
+  [
+    'See prices, real examples and which themes have the features this trade needs.',
+    'See prices, real examples and the features each theme has.',
+    'See prices and real examples.',
+  ],
+);
+const crumbs = [
+  { label: 'Themes', href: '/themes' },
+  { label: 'By industry', href: '/themes/for' },
+  { label: industry.name },
+];
+const jsonLd = [
+  itemList(
+    site,
+    `Shopify themes ${stores} run, most used first`,
+    rows.map((r) => ({ name: r.theme.name, href: r.theme.href })),
+  ),
+  ...(questions.length ? [faqPage(questions)] : []),
+];
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+---
+
+<BaseLayout
+  {title}
+  {description}
+  canonical={path}
+  noindex={thin}
+  {crumbs}
+  {jsonLd}
+  ogImage={shareOgSrc('industry', `${slug}-themes`)}
+  ogImageAlt={`Themes ${stores} run`}
+>
+  <div class="container tt">
+    <PageHeader title={`Best themes for ${stores}`} description={`${answer}${caution}`}>
+      <Breadcrumbs slot="top" items={crumbs} />
+      <Button slot="actions" href={`/theme-finder?sells=${slug}`} variant="primary">
+        Match one to your budget
+      </Button>
+    </PageHeader>
+
+    {picks.length > 0 && <ThemePicks {picks} {storesHref} />}
+
+    {rows.length > 0 && (
+      <section class="tt__block" id="ranking" aria-labelledby="ranking-title">
+        <SectionHeader
+          id="ranking-title"
+          title={
+            rows.length === 1
+              ? `The one theme we know on ${stores}`
+              : `The ${rows.length} themes we found on ${stores}`
+          }
+          description={`Counted on ${of} hand-picked stores, scanned ${scanDates(data)}.`}
+        />
+        <ThemeRanking {rows} {of} {stores} {checks} {storesHref} />
+        <div class="tt__narrow">
+          <p id="narrow">Show only the ones that fit</p>
+          <ul aria-labelledby="narrow">
+            {narrow.map((n) => (
+              <li>
+                <Chip href={n.href}>{n.label}</Chip>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+    )}
+
+    {check.rows.length > 0 && check.columns.length > 1 && (
+      <section class="tt__block" id="checklist" aria-labelledby="checklist-title">
+        <SectionHeader
+          id="checklist-title"
+          title={`What a theme for ${aTradeStore(industry)} should have built in`}
+          description={`What is missing usually takes an app. ${checklistFinding(check)}`}
+        />
+        <Checklist {check} jobs={data.jobs} {of} {stores} {finder} />
+      </section>
+    )}
+
+    {gallery.length > 0 && (
+      <section class="tt__block" aria-labelledby="gallery-title">
+        <SectionHeader
+          id="gallery-title"
+          title={`More ${stores}, and the theme behind each`}
+          href={`/stores/category/${slug}`}
+          linkLabel={`All ${of} ${stores}`}
+        />
+        <div class="grid grid--shots tt__grid">
+          {gallery.map(({ x, theme }) => (
+            <StoreCard
+              domain={x.store.domain}
+              name={x.store.display_name}
+              href={x.store.href}
+              shot={{ ...shown(x)!.image, device: shown(x)!.device }}
+              meta={pluralize(x.app_count, 'app')}
+              theme={theme}
+            />
+          ))}
+        </div>
+      </section>
+    )}
+
+    {stand && (
+      <section class="tt__block tt__stand" aria-labelledby="stand-title">
+        <SectionHeader id="stand-title" title={stand.title} description={stand.text} />
+        <SplitBar title={`The theme behind ${of} ${stores}`} parts={stand.parts} />
+      </section>
+    )}
+
+    <div class="tt__block">
+      <Questions title={`Questions about themes for ${stores}`} questions={questions} />
+    </div>
+
+    <TradeNav
+      title="Themes for other kinds of store"
+      description="The most used theme in each, and how many stores run it."
+      items={others}
+      href="/themes/for"
+      linkLabel="Compare all industries"
+    />
+
+    <p class="tt__note">
+      Prices, reviews and features are the ones each maker lists on the Shopify Theme Store. Not
+      sure about the apps yet? See{' '}
+      <a class="link" href={`/apps/for/${slug}`}>
+        the apps {stores} run
+      </a>{' '}
+      or{' '}
+      <a class="link" href={`/stores/category/${slug}`}>
+        all {of} {stores} we picked
+      </a>
+      .{' '}
+      <a class="link" href="/methodology">
+        How we detect themes
+      </a>
+    </p>
+  </div>
+</BaseLayout>
+
+<style>
+  .tt {
+    padding-bottom: var(--space-20);
+  }
+  .tt__block {
+    margin-top: var(--section-y);
+    scroll-margin-top: var(--space-4);
+  }
+  .tt__narrow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3) var(--space-4);
+    margin-top: var(--space-6);
+  }
+  .tt__narrow p {
+    color: var(--ink);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-strong);
+  }
+  .tt__narrow ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .tt__grid {
+    row-gap: var(--space-10);
+  }
+  /* On a phone three pictures are enough; the link above the row leads to the rest. */
+  @media (max-width: 639px) {
+    .tt__grid > :global(:nth-child(n + 4)) {
+      display: none;
+    }
+  }
+  .tt__note {
+    max-width: 78ch;
+    margin-top: var(--section-y);
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--line);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.6;
+  }
+</style>

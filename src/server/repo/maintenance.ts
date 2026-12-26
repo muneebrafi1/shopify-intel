@@ -116,7 +116,7 @@ const THEME_APP_USAGE = [
 ];
 
 /**
- * Up to 8 similar stores per store. Score = shared apps + 3 if the same (non-custom) theme.
+ * Up to 6 similar stores per store, what the pages show. Score = shared apps + 3 if the same (non-custom) theme.
  * Pairs need a score of at least 2 (one shared app alone is not similarity).
  */
 const STORE_SIMILAR = [
@@ -158,7 +158,7 @@ const STORE_SIMILAR = [
     JOIN active o ON o.id = p.other_store_id
   )
   SELECT store_id, other_store_id, same_theme, shared_apps, score
-  FROM ranked WHERE rn <= 8 AND score >= 2`,
+  FROM ranked WHERE rn <= 6 AND score >= 2`,
 ];
 
 /** Other words people use for a section, so "menu" finds the header. Letters and spaces only. */

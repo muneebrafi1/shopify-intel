@@ -51,6 +51,32 @@ describe('content update for an existing database', () => {
     expect(row?.title).not.toBe('Old title');
   });
 
+  it('brings a store back once quality.json stops hiding it, but never one that asked to go', async () => {
+    const [ours, theirs, admins] = (
+      await db.all<{ domain: string }>(
+        "SELECT domain FROM stores WHERE status = 'active' AND is_curated = 1 ORDER BY id LIMIT 3",
+      )
+    ).map((r) => r.domain);
+    const { value } = (await db.first<{ value: string }>(
+      "SELECT value FROM meta WHERE key = 'quality_hidden'",
+    ))!;
+    const before = JSON.stringify([...(JSON.parse(value) as string[]), ours, theirs]);
+    db.raw.exec(`
+      UPDATE stores SET status = 'hidden' WHERE domain IN ('${ours}', '${admins}');
+      UPDATE stores SET status = 'opted_out', opted_out_at = '2026-12-01' WHERE domain = '${theirs}';
+      UPDATE meta SET value = '${before}' WHERE key = 'quality_hidden';
+    `);
+    db.raw.exec(buildContentSql(ROOT));
+    const status = async (domain: string) =>
+      (await db.first<{ status: string }>(`SELECT status FROM stores WHERE domain = '${domain}'`))
+        ?.status;
+    expect(await status(ours!)).toBe('active');
+    expect(await status(theirs!)).toBe('opted_out');
+    expect(await status(admins!)).toBe('hidden');
+    db.raw.exec(`UPDATE stores SET status = 'active', opted_out_at = NULL
+      WHERE domain IN ('${theirs}', '${admins}')`);
+  }, 60_000);
+
   it('gives the data a new version', async () => {
     const version = await db.first<{ value: string }>(
       `SELECT value FROM meta WHERE key = 'data_version'`,

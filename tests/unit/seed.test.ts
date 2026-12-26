@@ -4,11 +4,11 @@ import { createApiClient } from '../../src/server/api/v1/client.ts';
 import { affiliateRedirect } from '../../src/server/repo/affiliate.ts';
 import { FIXED_NOW, ROOT, seedResult, seededDb, testDeps } from './helpers/db.ts';
 import {
-  CURATED,
   HIDDEN,
   DETECTIONS,
-  PLACEHOLDER_SHOTS,
+  PLANNED,
   SCANNED,
+  THEMES,
   appStores,
   themeStores,
 } from './helpers/counts.ts';
@@ -26,12 +26,12 @@ describe('seed builder', () => {
     expect(report.appStoreCounts.klaviyo).toBe(appStores('klaviyo'));
     expect(report.themeStoreCounts.dawn).toBe(themeStores('dawn'));
     expect(report.counts.stores).toBe(SCANNED + HIDDEN);
-    expect(report.counts.themes).toBe(20);
+    expect(report.counts.themes).toBe(THEMES.length);
   });
 
   it('plans 6 placeholder screenshots per curated store with realistic heights', () => {
     const { report } = seedResult();
-    expect(report.shotHeights).toHaveLength(PLACEHOLDER_SHOTS);
+    expect(report.shotHeights).toHaveLength(PLANNED * 6);
     for (const h of report.shotHeights) {
       const [min, max] = h.device === 'desktop' ? [1000, 8000] : [2000, 11000];
       expect(h.height, `${h.domain} ${h.page} ${h.device}`).toBeGreaterThanOrEqual(min);
@@ -58,7 +58,7 @@ describe('seed builder', () => {
        JOIN sections b ON b.screenshot_id = g.screenshot_id AND b.section_type = 'buy-box'
        WHERE g.section_type = 'product-gallery' AND g.device = 'desktop'`,
     );
-    expect(rows).toHaveLength(CURATED);
+    expect(rows).toHaveLength(PLANNED);
     for (const r of rows) expect([r.g, r.gh]).toEqual([r.b, r.bh]);
     db.close();
   });

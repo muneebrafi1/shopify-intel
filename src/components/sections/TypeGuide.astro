@@ -1,5 +1,9 @@
 ---
-/** The short guide on a section type page: what the section is for, then what to get right. */
+/**
+ * The short guide on a section type page: what the section is for, then the checklist. The button
+ * copies the list as plain text for a brief or a ticket; it only shows when a script can do that.
+ */
+import CopyText from '~/components/stores/CopyText.astro';
 import type { SectionGuide } from './guides';
 
 interface Props {
@@ -8,14 +12,21 @@ interface Props {
   class?: string;
 }
 const { guide, id = 'guide', class: className } = Astro.props;
+const text = [
+  `Checklist for ${guide.one}`,
+  ...guide.tips.map((tip) => `[ ] ${tip.title}. ${tip.body}`),
+].join('\n');
 ---
 
 <section class:list={['tguide', className]} aria-labelledby={id}>
-  <div class="tguide__job">
-    <h2 id={id} class="h2">
-      What {guide.one} has to do
-    </h2>
-    <p class="tguide__lead">{guide.job}</p>
+  <div class="tguide__top">
+    <div>
+      <h2 id={id} class="h2">
+        What {guide.one} has to do
+      </h2>
+      <p class="tguide__lead">{guide.job}</p>
+    </div>
+    <CopyText text={text} label="Copy the checklist" class="tguide__copy" />
   </div>
   <ul class="tguide__tips" role="list" aria-label="What to get right">
     {guide.tips.map((tip) => (
@@ -28,48 +39,62 @@ const { guide, id = 'guide', class: className } = Astro.props;
 </section>
 
 <style>
-  .tguide {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-8);
-  }
   .tguide h2 {
     scroll-margin-top: calc(var(--header-h) + 72px);
   }
+  .tguide__top {
+    display: grid;
+    gap: var(--space-5);
+  }
+  .tguide__top > :global(.tguide__copy) {
+    justify-self: start;
+  }
   .tguide__lead {
-    margin-top: var(--space-4);
-    max-width: 46ch;
+    margin-top: var(--space-3);
+    max-width: 62ch;
     color: var(--ink-2);
     font-size: var(--text-lead);
     line-height: 1.55;
   }
+  .tguide__tips {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: var(--space-10);
+    margin-top: var(--space-6);
+  }
   .tguide__tips > li {
-    padding-block: var(--space-5);
+    padding-block: var(--space-4) var(--space-6);
     border-top: 1px solid var(--line);
   }
-  .tguide__tips > li:last-child {
-    border-bottom: 1px solid var(--line);
+  .tguide__tips > li:first-child {
+    border-top-color: var(--ink);
   }
   .tguide__tips p {
-    margin-top: var(--space-1);
+    margin-top: var(--space-2);
     max-width: 62ch;
     color: var(--ink-2);
     font-size: var(--text-body);
     line-height: var(--leading-relaxed);
+    text-wrap: pretty;
   }
-  @media (min-width: 1024px) {
-    .tguide {
-      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-      gap: var(--space-16);
-      align-items: start;
+  @media (min-width: 768px) {
+    .tguide__top {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: end;
     }
-    .tguide__job {
-      position: sticky;
-      top: calc(var(--header-h) + 88px);
+    .tguide__tips {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .tguide__tips > li:first-child {
-      padding-top: 0;
-      border-top: 0;
+    .tguide__tips > li:nth-child(-n + 2) {
+      border-top-color: var(--ink);
+    }
+  }
+  @media (min-width: 1200px) {
+    .tguide__tips {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .tguide__tips > li:nth-child(-n + 3) {
+      border-top-color: var(--ink);
     }
   }
 </style>

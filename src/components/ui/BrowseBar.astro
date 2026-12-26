@@ -355,7 +355,7 @@ const hidden = Object.entries(search?.hidden ?? {}).filter(
 
   // Staged sheet: a tap loads the page it links to and swaps in that page's sheet; closing the
   // sheet goes to the last page chosen.
-  document.querySelectorAll<HTMLDialogElement>('.fsheet[data-staged]').forEach((sheet) => {
+  const stage = (sheet: HTMLDialogElement) => {
     const body = sheet.querySelector<HTMLElement>('.fsheet__body')!;
     const show = sheet.querySelector<HTMLElement>('.fsheet__show')!;
     let chosen = location.href;
@@ -394,9 +394,15 @@ const hidden = Object.entries(search?.hidden ?? {}).filter(
       }
     });
     sheet.addEventListener('close', () => {
-      if (chosen !== location.href) location.assign(chosen);
+      if (chosen === location.href) return;
+      // A page that changes in place takes it from here (ui/client/swap.ts).
+      const go = new CustomEvent('browse:go', { bubbles: true, cancelable: true, detail: chosen });
+      if (sheet.dispatchEvent(go)) location.assign(chosen);
     });
-  });
+  };
+  const stageAll = () =>
+    document.querySelectorAll<HTMLDialogElement>('.fsheet[data-staged]').forEach(stage);
+  stageAll();
 
   // Bring the selected pill into view: the row scrolls sideways on phones and with many pills.
   // Run again once fonts and styles have settled, since pill widths change with them.
@@ -414,7 +420,7 @@ const hidden = Object.entries(search?.hidden ?? {}).filter(
   window.addEventListener('load', revealPill, { once: true });
 
   // Stuck state: a 1px sentinel above the bar leaves the viewport under the header.
-  document.querySelectorAll<HTMLElement>('.fbar').forEach((bar) => {
+  const watchStuck = (bar: HTMLElement) => {
     if (!('IntersectionObserver' in window)) return;
     const sentinel = document.createElement('div');
     sentinel.setAttribute('aria-hidden', 'true');
@@ -427,6 +433,16 @@ const hidden = Object.entries(search?.hidden ?? {}).filter(
       },
       { rootMargin: `-${Math.round(header) + 1}px 0px 0px 0px` },
     ).observe(sentinel);
+  };
+  document.querySelectorAll<HTMLElement>('.fbar').forEach(watchStuck);
+
+  // The bar came back new after a change in place.
+  document.addEventListener('swap:done', (event) => {
+    const root = event.target as HTMLElement;
+    if (!root.querySelector('.fbar')) return;
+    root.querySelectorAll<HTMLElement>('.fbar').forEach(watchStuck);
+    stageAll();
+    revealPill();
   });
 </script>
 

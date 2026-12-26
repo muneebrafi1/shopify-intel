@@ -8,6 +8,7 @@
 import { thumbCropHeight, thumbUrl } from '~/lib/media';
 import { formatCount, formatPercent } from '~/lib/format';
 import type { ThemeListItem } from '~/server/api/v1/types';
+import ComparePick from './ComparePick.astro';
 import { rankLabel } from './params';
 import { pickedBy, priceText, seenIn } from './copy';
 
@@ -50,6 +51,9 @@ const thumb = (t: ThemeListItem) => {
         </th>
         <th scope="col" class="ttable__l is-num">
           Built-in features
+        </th>
+        <th scope="col" class="ttable__pick">
+          Compare
         </th>
       </tr>
     </thead>
@@ -100,6 +104,9 @@ const thumb = (t: ThemeListItem) => {
                 : 'Not read'}
             </td>
             <td class="ttable__l is-num ttable__quiet">{features?.get(t.slug) || '—'}</td>
+            <td class="ttable__pick">
+              <ComparePick slug={t.slug} name={t.name} bare />
+            </td>
           </tr>
         );
       })}
@@ -125,6 +132,15 @@ const thumb = (t: ThemeListItem) => {
     width: 48px;
     color: var(--ink-3);
     font-size: var(--text-sm);
+  }
+  /* Needs JavaScript, like the boxes in it. */
+  .ttable__pick {
+    display: none;
+    width: 84px;
+    text-align: center;
+  }
+  :global(html.js) .ttable__pick {
+    display: table-cell;
   }
   .ttable__theme {
     display: flex;
@@ -215,6 +231,13 @@ const thumb = (t: ThemeListItem) => {
     }
     .ttable__stores span {
       display: none;
+    }
+    .ttable__pick {
+      width: 56px;
+      padding-inline: 0;
+    }
+    thead .ttable__pick {
+      font-size: 0;
     }
   }
 </style>

@@ -33,7 +33,10 @@ plain facts.
 | Stores                                                       | Active, with pages to show       | A store we only detected has little to read        |
 | Industries                                                   | All                              |                                                    |
 | Themes, and `/themes/<x>/stores`                             | All; galleries from 6 stores     | The theme page already shows the first stores      |
+| `/themes/for/<industry>`                                     | From 15 stores on a known theme  | A ranking on a handful of stores is no answer      |
 | Apps                                                         | Seen on one store or more        | Never seen: only a copy of the App Store listing   |
+| `/apps/<x>/stores`                                           | From 6 stores                    | The app page already shows them                    |
+| `/apps/for/<industry>`                                       | From 30 stores in the industry   | Shares of a small sample swing too much            |
 | App categories                                               | From 3 apps and 5 stores         | Nothing to compare                                 |
 | Comparisons                                                  | All                              |                                                    |
 | Alternatives                                                 | Themes; apps on 5 stores or more | Below that, neighbours share up to 77% of the text |
@@ -51,6 +54,44 @@ them ahead of time.
 addresses with two filters at once (endless combinations). AI crawlers are allowed on purpose: we
 want to be quoted with a link. `/llms.txt` tells them what the site is and how to cite it. A build
 with `PUBLIC_NOINDEX=1` blocks everything.
+
+## For assistants and other programs
+
+Everything here is built from the same API answers as the pages (`src/server/markdown`,
+`src/server/open-data`), so it cannot say something else.
+
+- **Pages as text**: every store, theme, app, comparison, alternatives, section type, teardown,
+  industry, app category and guide page has a markdown version at its address plus `.md`
+  (`/stores/youngla.com.md`). It opens with the answer, then the facts with their dates, how they
+  were counted and which page to cite. It sends `X-Robots-Tag: noindex` and a `Link` header with
+  the page as canonical, so Google keeps the page. Pages name it with
+  `<link rel="alternate" type="text/markdown">`: pass `markdown` to `BaseLayout`. In a builder,
+  write with the `mark` tag: it escapes every value that comes from data.
+- **`/llms.txt`** says what is here and where; **`/llms-full.txt`** adds the main numbers and links
+  to every text version (about 50 KB, the limit in the tests is 200 KB).
+- **`/data`** offers six tables of totals as CSV and JSON, with `Dataset` markup. Totals only: a
+  file never lists stores. The wording on reuse follows "Reusing our data" on `/terms`; change both.
+- **`/feed.xml`** (Atom) lists guides and teardowns with the dates of their text.
+- **Crawlers**: `src/pages/robots.txt.ts` names the assistants' crawlers in three groups: search,
+  visits on behalf of a person, and training. All are allowed, by the owner's decision. To close
+  one group, take it out of the shared list and give it a group of its own with `Disallow: /`.
+
+### IndexNow
+
+Bing, Yandex and others accept a message with the addresses that changed. Google does not take part.
+
+1. Make a key once: `openssl rand -hex 16`. Set it with `npx wrangler secret put INDEXNOW_KEY`. The
+   site then answers `/<key>.txt` with it. The key is public by design, but keep it out of the repo.
+2. After a deploy or a data update, look at what would be sent, then send it:
+
+   ```bash
+   npm run ops:indexnow -- --base https://<domain>
+   INDEXNOW_KEY=<key> npm run ops:indexnow -- --base https://<domain> --submit
+   ```
+
+It compares the live sitemaps with the copy it kept in `.data/indexnow/` after the last sending. New,
+changed and removed pages are sent. `--since 2026-12-01` sends what changed from that day on. It
+refuses a preview build and a site that does not serve the key.
 
 ## Check it
 
@@ -79,6 +120,7 @@ dead link, duplicate title). Warnings are things to look at. `tests/unit/seo.tes
    indexing of `/`, `/theme-detector`, `/theme-finder`, `/guides` and two industry pages.
 6. Bing Webmaster Tools: import the property from Search Console. Bing also feeds other assistants.
 7. Run the audit with `--all` against the live domain.
+8. Set the IndexNow key and send the first message (above).
 
 ### What to watch
 

@@ -9,9 +9,10 @@ interface Props {
   looks: Record<Side, Look[]>;
 }
 const { heads, looks } = Astro.props;
+const n = Math.max(1, looks.a.length, looks.b.length);
 ---
 
-<div class="shots">
+<div class="shots" style={`--n:${n}`}>
   {(['a', 'b'] as const).map((side, i) => (
     <div>
       <h3 class="h4">{heads[i]}</h3>
@@ -20,7 +21,6 @@ const { heads, looks } = Astro.props;
           <li>
             <Picture look={look} mobileRatio={look.mobile ? '3 / 4' : '4 / 3'} />
             <a href={look.store.href}>{look.store.display_name}</a>
-            {look.isPlaceholder && <span>Layout sketch</span>}
           </li>
         ))}
       </ul>
@@ -67,7 +67,7 @@ const { heads, looks } = Astro.props;
       gap: var(--space-6);
     }
     ul {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(var(--n), minmax(0, 1fr));
     }
   }
   @media (min-width: 1024px) {

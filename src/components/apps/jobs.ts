@@ -633,12 +633,3 @@ export function jobFor(cat: { slug: string; name: string }): Job {
 }
 
 export const sentenceCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
-/**
- * The apps shown on the job board, in one deterministic order: the page and the page cache
- * (scripts/ops/rebuild-page-cache.ts) have to ask for the same list.
- */
-export const boardSlugs = (
-  cats: readonly { slug: string; top_apps: readonly { slug: string }[] }[],
-): string[] =>
-  [...new Set(cats.flatMap((c) => c.top_apps.slice(0, 3).map((a) => a.slug)))].slice(0, 100).sort();

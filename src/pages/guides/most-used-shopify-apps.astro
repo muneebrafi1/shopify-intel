@@ -5,7 +5,16 @@ import Copy from '~/components/guides/Copy.astro';
 import GuideLayout from '~/components/guides/GuideLayout.astro';
 import { latest, sampleLine } from '~/components/guides/evidence';
 import { THEMES_INPUT } from '~/components/guides/inputs';
-import { appPrice, jobInText, join, ofStores, pct, quantile, word } from '~/components/guides/text';
+import {
+  appPrice,
+  capital,
+  jobInText,
+  join,
+  ofStores,
+  pct,
+  quantile,
+  word,
+} from '~/components/guides/text';
 import { formatCount } from '~/lib/format';
 import { api } from '~/server/api';
 
@@ -153,6 +162,50 @@ const builtIn = [
   .sort((a, b) => b.n - a.n);
 const popups = job('popups-and-social-proof');
 
+const startable = ['email-and-sms', 'reviews'].flatMap((slug) => {
+  const free = job(slug)?.apps.find((a) => a.free_plan);
+  return free ? [free.app.short_name] : [];
+});
+const questions = [
+  {
+    q: 'How many apps does a typical Shopify store have?',
+    a: `${capital(word(median))} that can be seen from outside, in the middle of the ${formatCount(total)} stores we checked. Half of them run between ${word(low)} and ${word(high)}. Apps that only work in the admin come on top of that.`,
+  },
+  ...(top
+    ? [
+        {
+          q: 'What is the most used Shopify app?',
+          a: `${top.app.short_name}, for email. It is on ${pct(top.share)} of the stores we checked${next ? `, and the next one, ${next.app.short_name}, on ${pct(next.share)}` : ''}.`,
+          href: top.app.href,
+          linkLabel: `Price and rating of ${top.app.short_name}`,
+        },
+      ]
+    : []),
+  ...((job('reviews')?.apps.length ?? 0) >= 3
+    ? [
+        {
+          q: 'Which reviews app do most Shopify stores use?',
+          a: `There is no single winner. ${join(
+            job('reviews')!
+              .apps.slice(0, 3)
+              .map((a) => `${a.app.short_name} (${a.stores} stores)`),
+          )} lead, and ${pct(share('reviews'))} of all stores have one.`,
+          href: '/apps/categories/reviews',
+          linkLabel: 'Compare reviews apps',
+        },
+      ]
+    : []),
+  ...(startable.length === 2
+    ? [
+        {
+          q: 'Which apps should a new store install first?',
+          a: `Email, then reviews: the two jobs most stores have an app for, whatever they sell. ${join(startable)} both list a free plan, so you can start without a monthly bill. After that, add an app when you can name the problem it solves.`,
+          href: '/stack-planner',
+          linkLabel: 'Plan your own set of apps',
+        },
+      ]
+    : []),
+];
 const toc = [
   { id: 'how-many', label: 'How many apps stores run' },
   { id: 'jobs', label: 'The apps, job by job' },
@@ -168,7 +221,13 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   toc={toc}
   sample={sampleLine(stacks)}
   dataDate={latest(stacks.sample.scanned_to, meta.data_as_of)}
+  questions={questions}
   actions={[
+    {
+      href: '/stack-planner',
+      label: 'Plan your apps',
+      text: 'Say what you sell, pick an app for each job, and see the monthly bill add up.',
+    },
     {
       href: '/theme-detector',
       label: 'See the apps on any store',
@@ -178,11 +237,6 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       href: '/apps',
       label: 'All apps by job',
       text: 'Price, rating and the stores that run each one.',
-    },
-    {
-      href: '/compare',
-      label: 'Compare two apps',
-      text: 'Klaviyo or Omnisend, Loox or Judge.me, and more.',
     },
   ]}
 >

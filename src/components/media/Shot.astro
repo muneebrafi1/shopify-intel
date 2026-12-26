@@ -3,10 +3,11 @@
  * Screenshot tile: the top of a full-page capture, edge to edge in its frame with a hairline
  * ring. The capture runs off the bottom on purpose: the page keeps going. Captures are always
  * light store pages; the ring keeps them off the background in both themes.
+ * `peek`: with a mouse, resting on the tile glides down the whole page (client/peek.ts).
  * `flush`: no corners or ring (when the parent already draws the frame).
  */
 import type { Device } from '~/lib/taxonomy';
-import { thumbCropHeight, thumbUrl } from '~/lib/media';
+import { isPlaceholderSrc, thumbCropHeight, thumbUrl } from '~/lib/media';
 
 interface Props {
   src: string;
@@ -28,6 +29,8 @@ interface Props {
   sizes?: string;
   /** Sit flush inside a parent frame (Card media well): no radius, no border. */
   flush?: boolean;
+  /** Glide down the full page while the pointer rests on it. */
+  peek?: boolean;
   class?: string;
 }
 
@@ -43,6 +46,7 @@ const {
   ratio,
   tag,
   flush = false,
+  peek = false,
   class: className,
 } = Astro.props;
 const cropH = thumbCropHeight(width, height, device);
@@ -55,6 +59,7 @@ const Tag = href ? 'a' : 'div';
   class:list={['shot', `shot--${device}`, { 'shot--flush': flush }, className]}
   style={ratio ? `--ratio:${ratio}` : undefined}
   data-shot
+  data-peek={peek && !isPlaceholderSrc(src) && height > width ? src : undefined}
 >
   <img
     class:list={['shot__img', { 'is-ready': eager || priority }]}
@@ -70,6 +75,10 @@ const Tag = href ? 'a' : 'div';
   {tag && <span class="shot__tag">{tag}</span>}
   <slot />
 </Tag>
+
+<script>
+  import './client/peek';
+</script>
 
 <style>
   .shot {
@@ -149,6 +158,25 @@ const Tag = href ? 'a' : 'div';
       opacity: 1;
       transition: none;
     }
+  }
+  /* The whole page, laid over the tile while the pointer rests on it. */
+  .shot :global(.shot__whole) {
+    position: absolute;
+    inset: 0 0 auto;
+    width: 100%;
+    height: auto;
+    background: var(--capture-bg);
+    opacity: 0;
+    transition:
+      opacity 160ms linear,
+      transform 500ms var(--ease-out);
+  }
+  .shot :global(.shot__whole.is-on) {
+    opacity: 1;
+    transform: translateY(var(--peek-to));
+    transition:
+      opacity 160ms linear,
+      transform var(--peek-time) linear 120ms;
   }
   a.shot:hover::after {
     box-shadow: inset 0 0 0 2px var(--ink);

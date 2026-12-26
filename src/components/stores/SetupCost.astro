@@ -10,9 +10,11 @@ interface Props {
   id: string;
   storeLabel: string;
   cost: SetupCost;
+  /** Opens the stack planner with this store's apps. */
+  domain?: string;
   class?: string;
 }
-const { id, storeLabel, cost, class: className } = Astro.props;
+const { id, storeLabel, cost, domain, class: className } = Astro.props;
 ---
 
 <section id={id} class:list={['cost', className]} aria-labelledby={`${id}-title`}>
@@ -33,11 +35,15 @@ const { id, storeLabel, cost, class: className } = Astro.props;
     {cost.partial && 'Where we have no price, we leave it out of the total. '}
     Many apps charge more as orders or contacts grow, so this is not what {storeLabel} pays.
   </p>
+  {domain && (
+    <a class="link cost__plan" href={`/stack-planner?store=${domain}`}>
+      Swap apps and see your own total
+    </a>
+  )}
 </section>
 
 <style>
   .cost {
-    scroll-margin-top: calc(var(--header-h) + var(--space-4));
     padding: var(--space-5);
     border-radius: var(--radius-card);
     background: var(--bg-subtle);
@@ -74,6 +80,14 @@ const { id, storeLabel, cost, class: className } = Astro.props;
   .cost__rows dd {
     font-weight: var(--weight-strong);
     text-align: right;
+  }
+  .cost__plan {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-top: var(--space-1);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-strong);
   }
   .cost__note {
     margin-top: var(--space-3);

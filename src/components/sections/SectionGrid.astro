@@ -15,6 +15,7 @@ interface Props {
   total: number;
   /** What each card says: its section type (library) or its page (type page). */
   label?: 'type' | 'page';
+  mainPage?: string | undefined;
   /** Say which device a crop is from (off when they are all from one). */
   sayDevice?: boolean;
   /** Plural noun for the count, e.g. "hero sections". */
@@ -34,6 +35,7 @@ const {
   items,
   total,
   label = 'type',
+  mainPage,
   sayDevice = true,
   noun = 'sections',
   page,
@@ -72,6 +74,7 @@ const to = from + items.length - 1;
     <SectionWall
       sections={items}
       label={label}
+      mainPage={mainPage}
       sayDevice={sayDevice}
       eager={page === 1 ? eager : 0}
       data-sgrid-cards
@@ -169,39 +172,14 @@ const to = from + items.length - 1;
     void loadMore(link).then(done);
   });
 
-  // Prefetch a section's detail page on hover or keyboard focus, so next/prev feels instant.
-  const prefetched = new Set<string>();
-  const canPrefetch = () =>
-    !matchMedia('(prefers-reduced-data: reduce)').matches &&
-    !(
-      'connection' in navigator &&
-      (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
-    );
-  const prefetch = (href: string) => {
-    if (!href || prefetched.has(href) || !canPrefetch()) return;
-    prefetched.add(href);
-    const link = document.createElement('link');
-    link.rel = 'prefetch';
-    link.href = href;
-    link.as = 'document';
-    document.head.appendChild(link);
+  // A picture that does not arrive takes its card with it: an empty frame helps nobody.
+  const drop = (img: EventTarget | null) => {
+    if (img instanceof HTMLImageElement) img.closest('.wall__item, .tcard__crop')?.remove();
   };
-  document.addEventListener(
-    'pointerenter',
-    (event) => {
-      const a = (event.target as HTMLElement).closest?.(
-        '[data-ccard-link]',
-      ) as HTMLAnchorElement | null;
-      if (a) prefetch(a.href);
-    },
-    true,
-  );
-  document.addEventListener('focusin', (event) => {
-    const a = (event.target as HTMLElement).closest?.(
-      '[data-ccard-link]',
-    ) as HTMLAnchorElement | null;
-    if (a) prefetch(a.href);
-  });
+  document.addEventListener('error', (event) => drop(event.target), true);
+  document
+    .querySelectorAll<HTMLImageElement>('.wall__item img, .tcard__crop img')
+    .forEach((img) => img.complete && !img.naturalWidth && img.currentSrc && drop(img));
 </script>
 
 <style>

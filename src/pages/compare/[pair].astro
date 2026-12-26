@@ -5,8 +5,8 @@
  * 301s to the canonical slug; unknown, identical or mixed (app + theme) pairs are 404s too.
  *
  * Order: the short answer → both sides face to face (themes: the same page on a real store on
- * each) → "Pick X if you want" with the numbers → only the rows that differ → how each looks on
- * real stores → who runs which → plans → every fact → where to go next.
+ * each) → "Pick X if you want" with the numbers → the rows that differ, every other fact folded
+ * under them → how each looks on real stores → who runs which → plans → questions → what next.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import GuideLinks from '~/components/guides/GuideLinks.astro';
@@ -14,7 +14,9 @@ import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
 import SectionHeader from '~/components/ui/SectionHeader.astro';
 import AppIcon from '~/components/ui/AppIcon.astro';
 import ThemeMark from '~/components/ui/ThemeMark.astro';
+import Questions from '~/components/ui/Questions.astro';
 import ShareLink from '~/components/domain/ShareLink.astro';
+import PageBar from '~/components/apps/PageBar.astro';
 import AppLooks from '~/components/compare/AppLooks.astro';
 import AppSides from '~/components/compare/AppSides.astro';
 import Diptych from '~/components/compare/Diptych.astro';
@@ -29,11 +31,12 @@ import WhoRuns from '~/components/compare/WhoRuns.astro';
 import { api, isApiError } from '~/server/api';
 import type { ComparisonDetail, ResponseMeta } from '~/server/api/v1/types';
 import { formatCount, formatDate } from '~/lib/format';
-import { describe, fitting, itemList, lowercaseHref } from '~/lib/seo';
+import { describe, faqPage, fitting, itemList, lowercaseHref } from '~/lib/seo';
 import { shareOgSrc } from '~/lib/share-og';
 import { allFacts, differences, featureGap } from '~/components/compare/differences';
 import { appLooks, moreStores, themeStage } from '~/components/compare/looks';
 import { appPair, pairNames, themePair } from '~/components/compare/pair-line';
+import { pairQuestions } from '~/components/compare/questions';
 import { verdict } from '~/components/compare/verdict';
 import { joinAnd } from '~/components/compare/words';
 import { unbroken } from '~/components/apps/helpers';
@@ -94,6 +97,8 @@ const title = `${a.name} vs ${b.name}`;
 const v = verdict(cmp);
 const diffs = differences(cmp);
 const gap = featureGap(cmp);
+const questions = pairQuestions(cmp, v);
+const everything = allFacts(cmp);
 const looks = apps ? appLooks(apps.a, apps.b) : null;
 const sharedFeatures = themes
   ? (() => {
@@ -115,6 +120,8 @@ const onStage = new Set(
 const more = themes
   ? { a: moreStores(themes.a, onStage), b: moreStores(themes.b, onStage) }
   : { a: [], b: [] };
+// The same number on both sides, so neither looks like the lesser one.
+const shown = Math.min(more.a.length, more.b.length);
 
 // ---- Where the numbers come from --------------------------------------------------------------
 const read = apps
@@ -173,17 +180,29 @@ const description = describe(
   'When to pick which, and what each one costs.',
 );
 const crumbs = [{ label: 'Compare', href: '/compare' }, { label: title }];
-const jsonLd = itemList(
-  Astro.site ?? Astro.url,
-  title,
-  sides.map((s) => ({ name: s.fullName, href: s.href })),
-);
+const jsonLd = [
+  itemList(
+    Astro.site ?? Astro.url,
+    title,
+    sides.map((s) => ({ name: s.fullName, href: s.href })),
+  ),
+  ...(questions.length ? [faqPage(questions)] : []),
+];
+const parts = [
+  { id: 'verdict', label: 'The short answer' },
+  { id: 'differences', label: 'Differences' },
+  ...(looks && looks.mode !== 'empty' ? [{ id: 'looks', label: 'On real stores' }] : []),
+  { id: 'who', label: 'Who runs which' },
+  ...(isApp ? [{ id: 'pricing', label: 'Plans' }] : []),
+  ...(questions.length ? [{ id: 'questions', label: 'Questions' }] : []),
+];
 ---
 
 <BaseLayout
   title={pageTitle}
   description={description}
   canonical={cmp.href}
+  markdown={`${cmp.href}.md`}
   crumbs={crumbs}
   jsonLd={jsonLd}
   ogImage={shareOgSrc('compare', pair)}
@@ -228,21 +247,34 @@ const jsonLd = itemList(
       </p>
     </div>
 
-    {diffs.length > 0 && (
-      <section class="cmp__block" id="differences" aria-labelledby="diff-title">
-        <SectionHeader
-          id="diff-title"
-          title="Where they differ"
-          description="Only the facts that are not the same on both. The better side is ticked."
-        />
-        <PairTable caption={`Differences between ${title}`} names={names} rows={diffs} />
-        {v.same.length > 0 && (
-          <p class="cmp__same">
-            <strong>The same on both:</strong> they {joinAnd(v.same)}.
-          </p>
-        )}
-      </section>
-    )}
+    <PageBar class="cmp__bar" name={title} items={parts} />
+
+    <section class="cmp__block" id="differences" aria-labelledby="diff-title">
+      {diffs.length > 0 ? (
+        <>
+          <SectionHeader
+            id="diff-title"
+            title="Where they differ"
+            description="Only the facts that are not the same on both. The better side is ticked."
+          />
+          <PairTable caption={`Differences between ${title}`} names={names} rows={diffs} />
+          {v.same.length > 0 && (
+            <p class="cmp__same">
+              <strong>The same on both:</strong> they {joinAnd(v.same)}.
+            </p>
+          )}
+          <details class="cmp__all" id="facts">
+            <summary>Show every fact we hold on both</summary>
+            <PairTable caption={`All facts on ${title}`} names={names} rows={everything} dense />
+          </details>
+        </>
+      ) : (
+        <>
+          <SectionHeader id="diff-title" title="Every fact we hold on both" />
+          <PairTable caption={`All facts on ${title}`} names={names} rows={everything} dense />
+        </>
+      )}
+    </section>
 
     {gap && (
       <div class="cmp__block">
@@ -256,14 +288,17 @@ const jsonLd = itemList(
       </div>
     )}
 
-    {more.a.length > 0 && more.b.length > 0 && (
+    {shown > 0 && (
       <section class="cmp__block" aria-labelledby="more-title">
         <SectionHeader
           id="more-title"
           title="More stores on each"
           description="Home pages from other brands, to see how far each theme stretches."
         />
-        <StoreShots heads={[`On ${names[0]}`, `On ${names[1]}`]} looks={more} />
+        <StoreShots
+          heads={[`On ${names[0]}`, `On ${names[1]}`]}
+          looks={{ a: more.a.slice(0, shown), b: more.b.slice(0, shown) }}
+        />
       </section>
     )}
 
@@ -289,10 +324,7 @@ const jsonLd = itemList(
       </section>
     )}
 
-    <section class="cmp__block" id="facts" aria-labelledby="facts-title">
-      <SectionHeader id="facts-title" title="Every fact we hold on both" />
-      <PairTable caption={`All facts on ${title}`} names={names} rows={allFacts(cmp)} dense />
-    </section>
+    <Questions title={`${names[0]} or ${names[1]}: common questions`} questions={questions} />
 
     <section class="cmp__block" aria-labelledby="next-title">
       <SectionHeader
@@ -347,7 +379,32 @@ const jsonLd = itemList(
 
 <style>
   .cmp {
+    --under: calc(var(--header-h) + 48px);
     padding-block: var(--space-6) var(--section-y);
+  }
+  .cmp :global(.cmp__bar) {
+    margin-top: var(--space-10);
+  }
+  .cmp :global(.qa) {
+    margin-top: var(--section-y);
+  }
+  .cmp__all summary {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-top: var(--space-3);
+    font-weight: var(--weight-strong);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.25em;
+    list-style: none;
+    cursor: pointer;
+  }
+  .cmp__all summary::-webkit-details-marker {
+    display: none;
+  }
+  .cmp__all[open] summary {
+    text-decoration-color: transparent;
   }
   .cmp__title {
     display: flex;
@@ -387,7 +444,6 @@ const jsonLd = itemList(
   }
   .cmp__block {
     margin-top: var(--section-y);
-    scroll-margin-top: calc(var(--header-h) + var(--space-4));
   }
   .cmp__same {
     max-width: 78ch;

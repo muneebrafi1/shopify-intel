@@ -5,16 +5,25 @@
  * a line. Phones: the window, zoomed in, with the note right under it.
  */
 import CaptureFrame from '~/components/guides/CaptureFrame.astro';
+import { GUIDES } from '~/components/sections/guides';
 import { inline } from './markdown';
 import type { Spot } from './spots';
 
 interface Props {
   spot: Spot;
   storeName: string;
+  /** The page in the store viewer. */
+  pageHref: string;
+  /** Stores with an example of this kind of section, to compare with. */
+  examples?: number;
 }
-const { spot, storeName } = Astro.props;
+const { spot, storeName, pageHref, examples = 0 } = Astro.props;
 const { n, note, shot, view, where } = spot;
 const map = [...shot.sections].sort((a, b) => a.rect.y - b.rect.y);
+const kind = note.section_type;
+const many = GUIDES[kind.slug]?.many ?? `${kind.name.toLowerCase()} sections`;
+const place =
+  note.section && !shot.is_placeholder ? `${pageHref}#section-${note.section.id}` : null;
 const part = (v: number) => `${((v / shot.height) * 100).toFixed(2)}%`;
 ---
 
@@ -56,7 +65,15 @@ const part = (v: number) => `${((v / shot.height) * 100).toFixed(2)}%`;
     <span class="spot__n">{n}</span>
     <h4>{note.title}</h4>
     <p class="spot__body" set:html={inline(note.body)} />
-    <p class="spot__where">{where}</p>
+    <p class="spot__where">
+      {where}
+      {place && <a href={place}>See it on the page</a>}
+      {examples >= 5 && (
+        <a href={`/sections/${kind.slug}`}>
+          Compare with {examples.toLocaleString('en-US')} {many}
+        </a>
+      )}
+    </p>
   </div>
 </li>
 
@@ -113,9 +130,28 @@ const part = (v: number) => `${((v / shot.height) * 100).toFixed(2)}%`;
     text-decoration-color: currentColor;
   }
   .spot__where {
-    margin-top: var(--space-2);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-4);
+    margin-top: var(--space-3);
     color: var(--ink-3);
     font-size: var(--text-sm);
+  }
+  .spot__where a {
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.2em;
+  }
+  .spot__where a:hover {
+    color: var(--ink);
+    text-decoration-color: currentColor;
+  }
+  @media (pointer: coarse) {
+    .spot__where a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+    }
   }
 
   @media (min-width: 900px) {

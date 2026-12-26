@@ -22,6 +22,8 @@ interface Props {
   showTheme?: boolean;
   /** Tiles to load right away; the first is the LCP image. */
   eager?: number;
+  /** Phones: show this many first, with a button for the rest (a long list below other blocks). */
+  cap?: number | undefined;
   class?: string;
 }
 const {
@@ -33,8 +35,10 @@ const {
   showCategory = false,
   showTheme = true,
   eager = 4,
+  cap,
   class: className,
 } = Astro.props;
+const capped = !!cap && items.length > cap;
 const left = Math.max(0, total - offset - items.length);
 const step = Math.min(items.length, left);
 const meta = (s: StoreListItem) => {
@@ -45,10 +49,11 @@ const meta = (s: StoreListItem) => {
 };
 ---
 
-<div class:list={['sgrid', className]} data-store-grid>
+<div class:list={['sgrid', { 'sgrid--cap': capped }, className]} data-store-grid>
   <div class="sgrid__list" data-store-grid-list>
     {items.map((s, i) => (
       <StoreCard
+        class={capped && i >= cap! ? 'sgrid__late' : undefined}
         domain={s.domain}
         name={s.display_name}
         href={s.href}
@@ -60,6 +65,13 @@ const meta = (s: StoreListItem) => {
       />
     ))}
   </div>
+  {capped && (
+    <p class="sgrid__open">
+      <Button variant="secondary" size="lg" data-grid-open>
+        Show {items.length - cap!} more
+      </Button>
+    </p>
+  )}
   {(nextHref || firstHref) && (
     <div class="sgrid__foot" data-store-grid-foot>
       {nextHref && step > 0 && (
@@ -88,34 +100,7 @@ const meta = (s: StoreListItem) => {
 </div>
 
 <script>
-  // Add the next stores under these ones; the link still works on its own.
-  document.querySelectorAll<HTMLElement>('[data-store-grid]').forEach((root) => {
-    root.addEventListener('click', async (event) => {
-      const link = (event.target as HTMLElement).closest<HTMLAnchorElement>('a[data-grid-more]');
-      if (!link || event.metaKey || event.ctrlKey || event.shiftKey) return;
-      event.preventDefault();
-      link.setAttribute('aria-busy', 'true');
-      try {
-        const res = await fetch(link.href, { headers: { Accept: 'text/html' } });
-        if (!res.ok) throw new Error(String(res.status));
-        const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
-        const list = root.querySelector('[data-store-grid-list]');
-        const cards = doc.querySelectorAll('[data-store-grid] [data-store-grid-list] > *');
-        if (!list || cards.length === 0) throw new Error('no stores');
-        const added = [...cards].map((card) => document.importNode(card, true) as HTMLElement);
-        for (const card of added) list.appendChild(card);
-        const shown = root.querySelector('[data-grid-shown]');
-        if (shown) shown.textContent = list.children.length.toLocaleString('en-US');
-        const next = doc.querySelector('[data-store-grid] a[data-grid-more]');
-        if (next) link.replaceWith(document.importNode(next, true));
-        else link.remove();
-        // Keyboard and screen reader users continue at the first new store.
-        added[0]?.querySelector<HTMLElement>('a')?.focus({ preventScroll: true });
-      } catch {
-        window.location.href = link.href;
-      }
-    });
-  });
+  import './client/more';
 </script>
 
 <style>
@@ -156,8 +141,21 @@ const meta = (s: StoreListItem) => {
     opacity: 0.6;
     pointer-events: none;
   }
+  .sgrid__open {
+    display: none;
+  }
   @media (max-width: 559px) {
     .sgrid__foot :global([data-grid-more]) {
+      width: 100%;
+    }
+    :global(html.js) .sgrid--cap:not([data-open]) :is(:global(.sgrid__late), .sgrid__foot) {
+      display: none;
+    }
+    :global(html.js) .sgrid--cap:not([data-open]) .sgrid__open {
+      display: block;
+      margin-top: var(--space-8);
+    }
+    .sgrid__open :global(.btn) {
       width: 100%;
     }
   }

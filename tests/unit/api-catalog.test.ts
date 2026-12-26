@@ -1,7 +1,18 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { ApiError } from '../../src/server/api/v1/errors.ts';
 import { get, setup } from './helpers/db.ts';
-import { CURATED, PLACEHOLDER_SHOTS, SCANNED, appStores, themeStores } from './helpers/counts.ts';
+import themeLeads from '../../data/curation/theme-leads.json' with { type: 'json' };
+import {
+  BEST,
+  CURATED,
+  DETECTIONS,
+  PLACEHOLDER_SHOTS,
+  SCANNED,
+  THEMES,
+  appStores,
+  isListed,
+  themeStores,
+} from './helpers/counts.ts';
 
 const { db, api, http } = setup();
 afterAll(() => db.close());
@@ -58,7 +69,8 @@ describe('stores', () => {
   it('lists with facets and stable keyset pagination', async () => {
     const first = await api.listStores({ scope: 'all', limit: 24 });
     expect(first.meta.pagination?.total).toBe(SCANNED);
-    expect(first.data.items[0]?.domain).toBe('youngla.com');
+    // The finest stores lead, in the order they were put in (data/curation/quality.json).
+    expect(first.data.items.slice(0, BEST.length).map((s) => s.domain)).toEqual(BEST.slice(0, 24));
     expect(first.data.facets.curated).toBe(CURATED);
     const seen = new Set(first.data.items.map((s) => s.domain));
     let cursor = first.meta.pagination?.next_cursor ?? null;
@@ -95,7 +107,8 @@ describe('stores', () => {
     expect(meta.canonical).toBe('/stores/youngla.com');
     expect(data.store.name).toBe('YoungLA');
     expect(data.theme.current.label).toBe('Prestige 9.3.0');
-    expect(data.apps.total).toBe(11);
+    const scan = DETECTIONS.find((d) => d.domain === 'youngla.com');
+    expect(data.apps.total).toBe(new Set(scan?.apps).size);
     const loox = data.apps.groups.flatMap((g) => g.apps).find((a) => a.slug === 'loox');
     expect(loox?.seen_in.map((s) => s.slug)).toContain('reviews');
     expect(data.pixels).toEqual([{ slug: 'northbeam', name: 'Northbeam' }]);
@@ -138,11 +151,14 @@ describe('themes', () => {
     expect(prestige?.price.cents).toBe(40000);
     // Three curated stores: one desktop home capture each.
     expect(prestige?.previews.map((p) => p.device)).toEqual(['desktop', 'desktop', 'desktop']);
-    expect(data.facets.price_bands.find((b) => b.value === 'free')?.count).toBe(2);
+    const freeThemes = THEMES.filter((t) => t.price === 'Free').map((t) => t.slug);
+    expect(data.facets.price_bands.find((b) => b.value === 'free')?.count).toBe(freeThemes.length);
     const free = await api.listThemes({ price: 'free' });
-    expect(free.data.items.map((t) => t.slug).sort()).toEqual(['dawn', 'horizon']);
+    expect(free.data.items.map((t) => t.slug).sort()).toEqual(freeThemes.sort());
     const maestrooo = await api.listThemes({ vendor: 'maestrooo' });
-    expect(maestrooo.meta.pagination?.total).toBe(3);
+    expect(maestrooo.meta.pagination?.total).toBe(
+      THEMES.filter((t) => t.vendor === 'Maestrooo').length,
+    );
   });
 
   it('uses the affiliate redirect for the CTA when a link exists', async () => {
@@ -176,9 +192,17 @@ describe('themes', () => {
     expect(data.stores.total).toBe(themeStores('prestige'));
     expect(data.stores.items).toHaveLength(5);
     expect(data.stores.next_cursor).not.toBeNull();
-    expect(data.curated_stores[0]?.store.domain).toBe('ranavat.com');
+    // The store picked by hand for this theme leads (data/curation/theme-leads.json).
+    expect(data.curated_stores[0]?.store.domain).toBe(
+      themeLeads.leads.prestige.find((s) => isListed(s.domain))?.domain,
+    );
     expect(data.curated_stores[0]?.pages).toHaveLength(3);
-    expect(data.versions.find((v) => v.version === '9.3.0')?.stores).toBe(1);
+    const onVersion = await db.first<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM store_themes st JOIN themes t ON t.id = st.theme_id
+       WHERE t.slug = 'prestige' AND st.version = '9.3.0' AND st.replaced_at IS NULL
+         AND st.store_id IN (SELECT id FROM stores WHERE status = 'active')`,
+    );
+    expect(data.versions.find((v) => v.version === '9.3.0')?.stores).toBe(onVersion?.n);
     expect(data.top_apps[0]?.stores).toBeGreaterThan(0);
     expect(data.sections.items.length).toBeGreaterThan(0);
     expect(data.similar.map((s) => s.theme.slug)).toEqual(

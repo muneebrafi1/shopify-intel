@@ -1,25 +1,32 @@
 ---
 /**
  * /teardowns/<slug>: one store taken apart. What you can take from it first, then the captured
- * pages spot by spot with a note beside each, then what the store runs and what we could not see.
+ * pages spot by spot with a note beside each, then what the store runs, what that costs to start
+ * with, what we could not see, and the one to read next.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
 import SectionHeader from '~/components/ui/SectionHeader.astro';
 import AppIcon from '~/components/ui/AppIcon.astro';
 import Button from '~/components/ui/Button.astro';
+import Questions from '~/components/ui/Questions.astro';
 import Tag from '~/components/ui/Tag.astro';
 import Shot from '~/components/media/Shot.astro';
 import TeardownCard from '~/components/domain/TeardownCard.astro';
+import CopyText from '~/components/stores/CopyText.astro';
 import SpotNote from '~/components/teardowns/SpotNote.astro';
+import { neighbors } from '~/components/teardowns/groups';
+import { teardownQuestions } from '~/components/teardowns/questions';
 import { spotPages } from '~/components/teardowns/spots';
 import { renderMarkdown } from '~/components/teardowns/markdown';
 import { guideBySlug, guideHref } from '~/components/guides/registry';
 
 import { api, orNotFound } from '~/server/api';
-import { detectedName } from '~/components/stores/words';
-import { formatDate } from '~/lib/format';
-import { describe, fitting, lowercaseHref, organization } from '~/lib/seo';
+import { setupCost } from '~/components/stores/cost';
+import { stackInput } from '~/components/stores/inputs';
+import { appPrice, detectedName } from '~/components/stores/words';
+import { formatDate, formatPrice } from '~/lib/format';
+import { describe, faqPage, fitting, lowercaseHref, organization } from '~/lib/seo';
 import { shareOgSrc } from '~/lib/share-og';
 
 const lower = lowercaseHref(Astro.url);
@@ -31,23 +38,25 @@ if (!res) return Astro.rewrite('/404');
 const { teardown, store: detail, notes } = res.data;
 const store = detail.store;
 const name = store.display_name;
-const { data: list } = await api.listTeardowns({});
-const others = [...list.items]
-  .filter((t) => t.slug !== teardown.slug)
-  .sort(
-    (a, b) =>
-      Number(b.theme?.slug === store.theme.theme?.slug && !!b.theme) -
-        Number(a.theme?.slug === store.theme.theme?.slug && !!a.theme) ||
-      (b.published_at ?? '').localeCompare(a.published_at ?? '') ||
-      b.note_count - a.note_count,
-  )
-  .slice(0, 3);
+const stack = stackInput(detail);
+const [list, types, apps, themes] = await Promise.all([
+  api.listTeardowns({}),
+  api.listSectionTypes({}).catch(() => null),
+  stack.slugs.length ? api.listApps(stack).catch(() => null) : null,
+  api.listThemes({ sort: 'usage', limit: 48 }).catch(() => null),
+]);
+const { prev, next } = neighbors(list.data.items, teardown.slug);
 
 // The lessons open the page; everything else in the article follows the annotated captures.
 const LESSONS = /^##\s+What you can take from it\s*$/m;
 const [before = '', after = ''] = teardown.body_md.split(LESSONS);
 const cut = after.search(/^##\s/m);
-const lessons = after ? renderMarkdown(cut < 0 ? after : after.slice(0, cut)).html : '';
+const lessonsMd = cut < 0 ? after : after.slice(0, cut);
+const lessons = after ? renderMarkdown(lessonsMd).html : '';
+const lessonsText = `What to take from ${name}\n${lessonsMd
+  .trim()
+  .replace(/\*\*/g, '')
+  .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')}`;
 const article = renderMarkdown(after ? `${before}\n${cut < 0 ? '' : after.slice(cut)}` : before);
 
 const pages = spotPages(notes, detail);
@@ -59,6 +68,27 @@ const checked = formatDate(detail.detection.last_seen);
 const photographed = pages.map((p) => p.shot.captured_at).find(Boolean) ?? null;
 const unmatched = detail.apps.unresolved.slugs.map(detectedName);
 const groups = detail.apps.groups.filter((g) => g.apps.length > 0);
+// What it takes to start with the same: listed prices only, and it says what it leaves out.
+const facts = new Map((apps?.data.items ?? []).map((a) => [a.slug, a]));
+const themeCents = theme
+  ? (themes?.data.items.find((t) => t.slug === theme.slug)?.price.cents ?? null)
+  : null;
+const priced = [...facts.values()].filter((a) => appPrice(a.pricing) !== null).length;
+const cost =
+  priced >= 3
+    ? setupCost(
+        {
+          name: theme ? `${theme.name} theme` : 'Theme',
+          cents: themeCents,
+          note: theme ? 'Price not listed' : 'Not for sale',
+        },
+        [...facts.values()],
+        detail.apps.total,
+      )
+    : null;
+const questions = teardownQuestions({ detail, name, cost });
+/** How many examples of a section type there are to compare with. */
+const examples = new Map((types?.data.items ?? []).map((t) => [t.slug as string, t.stores]));
 const guides = [
   'shopify-homepage-examples',
   'shopify-product-page-examples',
@@ -77,21 +107,24 @@ const modified = [
   .pop();
 const crumbs = [{ label: 'Teardowns', href: '/teardowns' }, { label: name }];
 const card = shareOgSrc('teardown', teardown.slug);
-const jsonLd = {
-  '@type': 'Article',
-  headline: teardown.title,
-  ...(teardown.dek ? { description: teardown.dek } : {}),
-  ...(teardown.published_at
-    ? { datePublished: teardown.published_at, dateModified: modified ?? teardown.published_at }
-    : {}),
-  author: { ...organization(site), url: new URL('/about', site).href },
-  publisher: organization(site),
-  mainEntityOfPage: pageUrl,
-  image: [card ?? '/og-default.png', ...(photo ? [photo] : [])].map(
-    (src) => new URL(src, site).href,
-  ),
-  about: { '@type': 'OnlineStore', name, url: store.url },
-};
+const jsonLd = [
+  {
+    '@type': 'Article',
+    headline: teardown.title,
+    ...(teardown.dek ? { description: teardown.dek } : {}),
+    ...(teardown.published_at
+      ? { datePublished: teardown.published_at, dateModified: modified ?? teardown.published_at }
+      : {}),
+    author: { ...organization(site), url: new URL('/about', site).href },
+    publisher: organization(site),
+    mainEntityOfPage: pageUrl,
+    image: [card ?? '/og-default.png', ...(photo ? [photo] : [])].map(
+      (src) => new URL(src, site).href,
+    ),
+    about: { '@type': 'OnlineStore', name, url: store.url },
+  },
+  ...(questions.length > 0 ? [faqPage(questions)] : []),
+];
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 ---
 
@@ -110,11 +143,19 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     `${name}’s Shopify store, page by page.`,
   ])}
   canonical={teardown.href}
+  markdown={`${teardown.href}.md`}
   ogType="article"
   ogImage={card}
   crumbs={crumbs}
   jsonLd={jsonLd}
 >
+  <link
+    slot="head"
+    rel="alternate"
+    type="application/atom+xml"
+    title="Guides and teardowns"
+    href="/feed.xml"
+  />
   <article class="td">
     <header class="container td__head">
       <Breadcrumbs items={crumbs} />
@@ -128,6 +169,10 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
               <time datetime={teardown.published_at}>{formatDate(teardown.published_at)}</time>
             )}
             {photographed && <span>{`Pages photographed ${formatDate(photographed)}`}</span>}
+            <a href={store.url} target="_blank" rel="noopener nofollow">
+              {store.domain}
+              <span class="visually-hidden"> (opens in a new tab)</span>
+            </a>
           </p>
         </div>
         {cover && (
@@ -157,7 +202,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         <h2 id="take-title" class="h2">
           What you can take from it
         </h2>
-        <div set:html={lessons} />
+        <div class="td__lessonlist" set:html={lessons} />
+        <CopyText text={lessonsText} label="Copy the lessons" class="td__copy" />
       </section>
     )}
 
@@ -184,7 +230,12 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
             </div>
             <ol class="td__spots">
               {p.spots.map((s) => (
-                <SpotNote spot={s} storeName={name} />
+                <SpotNote
+                  spot={s}
+                  storeName={name}
+                  pageHref={p.href}
+                  examples={examples.get(s.note.section_type.slug) ?? 0}
+                />
               ))}
             </ol>
           </div>
@@ -201,18 +252,40 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         <dl>
           <div>
             <dt>Theme</dt>
-            <dd>{theme ? <a href={theme.href}>{store.theme.label}</a> : store.theme.label}</dd>
+            <dd>
+              {theme ? (
+                <a href={theme.href}>
+                  <span>
+                    {store.theme.label}
+                    {themeCents !== null && (
+                      <span class="td__price">
+                        {themeCents === 0 ? 'Free' : `${formatPrice(themeCents)} once`}
+                      </span>
+                    )}
+                  </span>
+                </a>
+              ) : (
+                (store.theme.name ?? store.theme.label)
+              )}
+            </dd>
           </div>
           {groups.map((g) => (
             <div>
               <dt>{g.category ? g.category.name : 'Other'}</dt>
               <dd>
-                {g.apps.map((a) => (
-                  <a href={a.href}>
-                    <AppIcon src={a.icon_url} name={a.short_name} size={20} />
-                    <span>{a.short_name}</span>
-                  </a>
-                ))}
+                {g.apps.map((a) => {
+                  const fact = facts.get(a.slug);
+                  const price = fact ? appPrice(fact.pricing) : null;
+                  return (
+                    <a href={a.href}>
+                      <AppIcon src={a.icon_url} name={a.short_name} size={20} />
+                      <span>
+                        {a.short_name}
+                        {price && <span class="td__price">{price}</span>}
+                      </span>
+                    </a>
+                  );
+                })}
               </dd>
             </div>
           ))}
@@ -231,6 +304,17 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
               <dd>{detail.pixels.map((p) => p.name).join(', ')}</dd>
             </div>
           )}
+          {cost && (
+            <div class="td__total">
+              <dt>To start with the same</dt>
+              <dd>
+                {cost.total}
+                <span class="td__why">
+                  {`Lowest listed prices${cost.partial ? ', without the parts whose price we do not have' : ''}. Not what ${name} pays.`}
+                </span>
+              </dd>
+            </div>
+          )}
         </dl>
         <p class="td__checked">
           {`Checked ${checked}. `}
@@ -242,50 +326,52 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       </aside>
     </div>
 
+    <Questions
+      class="container td__qa"
+      title={`How ${name} lays out its store`}
+      questions={questions}
+    />
+
     <section class="container td__next" aria-labelledby="next-title">
-      <div>
-        <h2 id="next-title" class="h2">
-          Do this to another store
-        </h2>
-        <p>Paste any address and see its theme and apps.</p>
-        <Button href="/theme-detector" variant="accent" size="lg">
-          Check a store
-        </Button>
-      </div>
-      <div>
-        <h2 class="h2">Guides that go with this</h2>
-        <ul>
-          {guides.map((g) => (
-            <li>
-              <a href={guideHref(g.slug)}>{g.title}</a>
-              <span>{g.summary}</span>
-            </li>
-          ))}
-        </ul>
+      <SectionHeader
+        id="next-title"
+        title="Read another one"
+        href="/teardowns"
+        linkLabel={`All ${list.data.items.length} teardowns`}
+      />
+      <div class="td__pair">
+        {[
+          { t: next, label: 'Next' },
+          { t: prev, label: 'Previous' },
+        ].map(
+          ({ t, label }) =>
+            t && (
+              <div>
+                <p class="td__which">{label}</p>
+                <TeardownCard
+                  slug={t.slug}
+                  title={t.title}
+                  dek={t.dek}
+                  storeLabel={t.store.display_name}
+                  theme={t.theme?.name}
+                  shot={t.cover && !t.cover.is_placeholder ? t.cover.image : t.cover?.image}
+                />
+              </div>
+            ),
+        )}
+        <div class="td__guides">
+          <p class="td__which">The same questions, across every store</p>
+          <ul>
+            {guides.map((g) => (
+              <li>
+                <a href={guideHref(g.slug)}>{g.title}</a>
+                <span>{g.summary}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
     </section>
-
-    {others.length > 0 && (
-      <section class="container td__others" aria-labelledby="more-title">
-        <SectionHeader
-          id="more-title"
-          title="More stores taken apart"
-          href="/teardowns"
-          linkLabel="All teardowns"
-        />
-        <div class="grid grid--shots">
-          {others.map((t) => (
-            <TeardownCard
-              slug={t.slug}
-              title={t.title}
-              storeLabel={t.store.display_name}
-              theme={t.theme?.name}
-              shot={t.cover?.image}
-            />
-          ))}
-        </div>
-      </section>
-    )}
   </article>
 </BaseLayout>
 
@@ -344,9 +430,12 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   .td__lessons {
     margin-top: var(--space-12);
   }
-  .td__lessons > div {
+  .td__lessonlist {
     margin-top: var(--space-5);
     border-top: 2px solid var(--ink);
+  }
+  .td__lessons :global(.td__copy) {
+    margin-top: var(--space-5);
   }
   .td__lessons :global(ol) {
     display: grid;
@@ -374,6 +463,18 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     text-underline-offset: 0.2em;
   }
   @media (min-width: 768px) {
+    .td__lessons {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: end;
+    }
+    .td__lessonlist {
+      grid-column: 1 / -1;
+    }
+    .td__lessons :global(.td__copy) {
+      grid-area: 1 / 2;
+      margin: 0;
+    }
     .td__lessons :global(ol) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -480,7 +581,23 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     margin: 0;
     color: var(--ink);
   }
+  .td__byline a {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.2em;
+  }
+  .td__price {
+    display: block;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-regular);
+  }
+  .td__total dd {
+    font-weight: var(--weight-semibold);
+  }
   .td__why {
+    font-weight: var(--weight-regular);
     color: var(--ink-3);
     font-size: var(--text-sm);
   }
@@ -523,56 +640,64 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     }
   }
 
-  .td__next {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-12);
+  .td :global(.td__qa) {
     margin-top: var(--space-20);
   }
-  .td__next > div {
-    padding-top: var(--space-6);
-    border-top: 2px solid var(--ink);
+  .td__next {
+    margin-top: var(--space-20);
   }
-  .td__next > div > p {
-    margin-block: var(--space-3) var(--space-5);
-    color: var(--ink-2);
-    font-size: var(--text-body);
+  .td__pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-12) var(--space-8);
   }
-  .td__next ul {
-    margin-top: var(--space-2);
+  .td__which {
+    margin-bottom: var(--space-3);
+    color: var(--ink-3);
+    font-size: var(--text-ui);
   }
-  .td__next li {
+  .td__guides ul {
+    border-top: 1px solid var(--line);
+  }
+  .td__guides li {
     position: relative;
     display: grid;
     gap: 2px;
     padding-block: var(--space-3);
     border-bottom: 1px solid var(--line);
   }
-  .td__next li a {
-    font-size: var(--text-h4);
+  .td__guides li a {
+    font-size: var(--text-body);
     font-weight: var(--weight-semibold);
-    line-height: 1.3;
+    line-height: 1.35;
   }
-  .td__next li a::after {
+  .td__guides li a::after {
     content: '';
     position: absolute;
     inset: 0;
   }
-  .td__next li:hover a {
+  .td__guides li:hover a {
     text-decoration: underline;
     text-underline-offset: 0.2em;
   }
-  .td__next li span {
+  .td__guides li span {
     color: var(--ink-3);
-    font-size: var(--text-ui);
+    font-size: var(--text-sm);
   }
-  @media (min-width: 1024px) {
-    .td__next {
-      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-      gap: var(--space-16);
+  @media (min-width: 640px) {
+    .td__pair {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .td__guides {
+      grid-column: 1 / -1;
     }
   }
-  .td__others {
-    margin-top: var(--space-20);
+  @media (min-width: 1100px) {
+    .td__pair {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .td__guides {
+      grid-column: auto;
+    }
   }
 </style>

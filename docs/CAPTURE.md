@@ -8,6 +8,7 @@ npm run setup                       # once: local D1 with the placeholder plan
 npm run capture                     # all curated stores × 4 pages × desktop 1440 + mobile 390
 npm run capture -- --only youngla.com,thesill.com --devices desktop
 npm run capture -- --pages product,cart --stitch   # some pages, force stitched mode
+npm run capture -- --list docs/grokbot/retake.csv   # only the pages in a list (domain,page,device)
 npm run capture -- --resume         # skip pages already captured with the current rules
 nohup npm run capture -- --resume > .data/capture.log 2>&1 &   # long runs: background + log
 npm run capture:ingest              # stop `astro dev` first; restart it afterwards
@@ -28,7 +29,12 @@ again after it (no new capture needed: it re-reads the manifest; R2 objects are 
    - consent banners and store popups: known accept/close buttons are clicked, known widgets
      (chat, Klaviyo/Privy/Attentive popups, cookie banners) and other fixed overlays outside the
      theme header are hidden;
-   - scrolls the page in steps so lazy images and scroll animations load, waits for images;
+   - goes down the page a bit more than half a screen at a time and waits until the pictures in view
+     have arrived, so reviews, videos and customer photos build themselves; opens pages that scroll
+     inside a box;
+   - **checks the picture** (`scripts/capture/blank.ts`): when nearly a screen is one flat color, the
+     page is taken again more slowly, then screen by screen; a page that is still blank for almost two
+     screens is refused (`half-loaded`) and the old picture stays;
    - **stitched mode** for stores listed in `data/curation/capture.json` (`stitch`) or with
      `--stitch`: the page is shot one viewport at a time while scrolling and the tiles are
      composited (sharp). Fixed and sticky elements are hidden after the first tile so the header
@@ -134,3 +140,19 @@ npm run ops:og-images -- \
 A successful upload adds the cards to `data/curation/share-cards.json`. Pages use a card only when
 it is in that list and show `/og-default.png` otherwise, so commit the file and run this before
 `ops:page-cache`, before deploy.
+
+## 10. Putting new captures on the live site
+
+The live database is newer than any local one: names, hidden stores and app lists are corrected there.
+So send the picture tables only, and only for the stores you captured:
+
+```bash
+node scripts/ops/d1-sync.ts --config <wrangler config> --tables pages,screenshots,sections --stores a.com,b.com
+# read the plan, then the same with --apply
+```
+
+Upload the objects first, each capture with its `.top.webp`. A picture that was taken down is listed by
+its file in `data/curation/quality.json`; a new capture has a new file name, so it shows by itself. A
+store under `hidden` there stays hidden, and takes no pictures, until its line is deleted and deployed.
+Then run Actions → **Check live site**: it opens every store and picture and lists what is broken.
+Names, texts, hidden stores and counts go live with **Deploy preview** (`scripts/ops/live-update.ts`).

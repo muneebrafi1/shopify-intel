@@ -1,61 +1,53 @@
 ---
 /**
  * /compare: pick two and get an answer, or start from a question someone else already asked.
- * Only curated popular pairs have a page (owner decision: no thin long-tail pages). The picker
- * submits GET /compare?a=&b= with names or slugs: curated pairs redirect to their page; any other
- * real pair gets the facts we hold on both, right here (404, not indexed).
+ * Only popular pairs have a page of their own (owner decision: no thin long-tail pages). The picker
+ * submits GET /compare?a=&b= with names or slugs: such a pair goes to its page; any other two get a
+ * quick comparison right here, by the same rules, not indexed. An address of a pair without a page
+ * (/compare/x-vs-y) shows the same answer as a 404.
  *
- * Each job shows the three pairs of its most used apps; the rest of its pairs are in the page too,
- * behind "Show all". ?kind=app|theme and ?group=<apps-category|themes> narrow the list.
+ * Each job shows the three pairs of its most used apps and links the rest by name, so every
+ * comparison is one step from here. ?kind=theme and ?group=<apps-category> narrow the list in place.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import PageHeader from '~/components/ui/PageHeader.astro';
 import SectionHeader from '~/components/ui/SectionHeader.astro';
+import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
 import Chip from '~/components/ui/Chip.astro';
 import ChipRow from '~/components/ui/ChipRow.astro';
 import Icon from '~/components/ui/Icon.astro';
-import AppIcon from '~/components/ui/AppIcon.astro';
-import ThemeMark from '~/components/ui/ThemeMark.astro';
-import ComparePicker, { type PickerOption } from '~/components/compare/ComparePicker.astro';
-import PairRow from '~/components/compare/PairRow.astro';
+import Questions from '~/components/ui/Questions.astro';
+import ComparePicker from '~/components/compare/ComparePicker.astro';
+import PairIndex, { type Entry } from '~/components/compare/PairIndex.astro';
 import PairTable from '~/components/compare/PairTable.astro';
+import VerdictBlock from '~/components/compare/Verdict.astro';
 import { api, isApiError } from '~/server/api';
 import type { AppListItem, ComparisonLink, ThemeListItem } from '~/server/api/v1/types';
 import { formatCount } from '~/lib/format';
 import { thumbUrl } from '~/lib/media';
-import { itemList } from '~/lib/seo';
+import { faqPage, itemList, type Question } from '~/lib/seo';
 import { shareOgSrc } from '~/lib/share-og';
+import { byJob, usedApps } from '~/components/apps/data';
 import { jobFor } from '~/components/apps/jobs';
 import { jobQuestion } from '~/components/compare/jobs';
 import { appPair, pairNames, themePair } from '~/components/compare/pair-line';
-import { quickFacts } from '~/components/compare/quick-facts';
+import { quickFacts, quickVerdict } from '~/components/compare/quick';
 
 const params = Astro.url.searchParams;
+const asked = params.has('a') || params.has('b');
 
 // ---- Data -------------------------------------------------------------------------------------
-const [{ data: list }, firstApps, { data: themeList }] = await Promise.all([
+// Naming any two apps needs all of them; the page itself only the ones that stores really use.
+const [{ data: list }, apps, { data: themeList }] = await Promise.all([
   api.listComparisons({ limit: 200 }),
-  api.listApps({ limit: 100, sort: 'usage' }),
+  usedApps(asked ? 0 : undefined),
   api.listThemes({ limit: 100, sort: 'usage' }),
 ]);
-const apps: AppListItem[] = [...firstApps.data.items];
-let cursor = firstApps.meta.pagination?.next_cursor ?? null;
-while (cursor && apps.length < 1000) {
-  const next = await api.listApps({ limit: 100, sort: 'usage', cursor });
-  apps.push(...next.data.items);
-  cursor = next.meta.pagination?.next_cursor ?? null;
-}
 const themes: ThemeListItem[] = themeList.items;
 const appBy = new Map(apps.map((a) => [a.slug, a]));
 const themeBy = new Map(themes.map((t) => [t.slug, t]));
 const links = list.items;
 const scanned = apps[0]?.usage.denominator ?? 0;
-
-const pairs: Record<string, string[]> = {};
-for (const c of links) {
-  (pairs[c.a.slug] ??= []).push(c.b.slug);
-  (pairs[c.b.slug] ??= []).push(c.a.slug);
-}
 
 // ---- The picker's answer ------------------------------------------------------------------------
 type Picked = { kind: 'app'; item: AppListItem } | { kind: 'theme'; item: ThemeListItem };
@@ -90,7 +82,7 @@ const typed = {
 };
 let error: string | null = null;
 let unpaired: { a: Picked; b: Picked } | null = null;
-if (params.has('a') || params.has('b')) {
+if (asked) {
   const [pa, pb] = [resolve(typed.a), resolve(typed.b)];
   // Aliases and retired slugs are only known to the API.
   const [sa, sb] = [pa?.item.slug ?? norm(typed.a), pb?.item.slug ?? norm(typed.b)];
@@ -119,15 +111,32 @@ if (params.has('a') || params.has('b')) {
       else error = 'Compare two apps or two themes, not one of each.';
     }
   }
-  // A pair without a page is "not found"; a malformed pick is a bad request.
-  Astro.response.status = unpaired ? 404 : 400;
+  // An address that names a pair without a page is not found; a pick that makes no sense is a bad
+  // request; two that can be compared get their answer.
+  const own = new URL(Astro.originPathname, Astro.url).pathname === '/compare';
+  Astro.response.status = !unpaired ? 400 : own ? 200 : 404;
 }
 const shortName = (p: Picked) => (p.kind === 'app' ? p.item.short_name : p.item.name);
+const side = (p: Picked) => ({
+  name: shortName(p),
+  href: p.item.href,
+  cta: p.item.cta,
+  ctaLabel:
+    p.kind === 'theme'
+      ? 'Try it on the Theme Store'
+      : /^https:\/\/apps\.shopify\.com\//.test(p.item.cta?.href ?? '')
+        ? 'Open on the App Store'
+        : 'Visit its site',
+  tagline: p.kind === 'app' ? p.item.tagline : null,
+});
+const answer = unpaired && quickVerdict(unpaired.a.item, unpaired.b.item);
 const quick =
-  unpaired && unpaired.a.kind === unpaired.b.kind
+  unpaired && answer
     ? {
         names: [shortName(unpaired.a), shortName(unpaired.b)] as [string, string],
-        sides: [unpaired.a, unpaired.b],
+        verdict: answer,
+        a: side(unpaired.a),
+        b: side(unpaired.b),
         rows: quickFacts(unpaired.a.item, unpaired.b.item),
         others: links
           .filter((c) =>
@@ -140,11 +149,6 @@ const quick =
     : null;
 
 // ---- Groups: themes, then one per job, busiest first --------------------------------------------
-interface Entry {
-  link: ComparisonLink;
-  question: string;
-  line: string;
-}
 const entry = (link: ComparisonLink): Entry => {
   const [xa, xb] = [appBy.get(link.a.slug), appBy.get(link.b.slug)];
   if (xa && xb) return { link, ...appPair(xa, xb, link) };
@@ -217,12 +221,12 @@ const themesOnly = kind === 'theme' || /^themes/.test(groupParam);
 const chips = jobGroups.filter((g, i) => i < 8 || g.key === group);
 const showThemes = themeEntries.length > 0 && !group && kind !== 'app';
 const showJobs = themesOnly ? [] : jobGroups.filter((g) => !group || g.key === group);
-/** The first three of a list, unless that hides only one or the list is the whole page. */
+/** The first three of a list as rows, the others by name, unless the list is the whole page. */
 const FIRST = 3;
 const split = (entries: Entry[], whole = false) =>
-  whole || entries.length <= FIRST + 1
-    ? { first: entries, rest: [] }
-    : { first: entries.slice(0, FIRST), rest: entries.slice(FIRST) };
+  whole
+    ? { rows: entries, more: [] }
+    : { rows: entries.slice(0, FIRST), more: entries.slice(FIRST) };
 
 // Three pairs with pictures, each side a different store where one theme comes back.
 const seen = new Map<string, number>();
@@ -246,35 +250,57 @@ const featured = themeEntries.slice(0, 3).map((e) => ({
 }));
 const restThemes = split(themeEntries.slice(3), themesOnly);
 
-const options: PickerOption[] = [
-  ...apps.slice(0, 20).map(appOption),
-  ...themes.map((t) => ({
-    slug: t.slug,
-    name: t.name,
-    kind: 'theme' as const,
-    icon: null,
-    meta: t.vendor ? `Theme by ${t.vendor}` : 'Theme',
-  })),
-  ...apps.slice(20).map(appOption),
-];
-function appOption(a: AppListItem): PickerOption {
-  return {
-    slug: a.slug,
-    name: a.short_name,
-    kind: 'app',
-    icon: a.icon_url,
-    meta: a.category?.name ?? 'App',
-  };
-}
+// ---- Questions ---------------------------------------------------------------------------------
+const jobs3 = byJob(apps);
+const email = jobs3.get('email-and-sms')?.[0];
+const [dawn] = [...themes].sort((x, y) => y.usage.stores - x.usage.stores);
+const questions: Question[] =
+  asked || kind || group
+    ? []
+    : [
+        {
+          q: 'How do I choose between two Shopify apps?',
+          a: 'Start from the job, not the feature list. Check what the free plan covers at your order volume, what the next plan costs, how merchants rate it, and which of the two stores like yours run. Every comparison here answers those four in that order.',
+        },
+        ...(email
+          ? [
+              {
+                q: 'What is the most used Shopify app?',
+                a: `On the ${formatCount(scanned)} stores we picked by hand it is ${email.short_name}, found on ${formatCount(email.usage.stores)} of them.`,
+                href: email.href,
+                linkLabel: `${email.short_name} in detail`,
+              },
+            ]
+          : []),
+        ...(dawn
+          ? [
+              {
+                q: 'What is the most used Shopify theme?',
+                a: `${dawn.name}, on ${formatCount(dawn.usage.stores)} of the ${formatCount(scanned)} stores we checked. Many large stores run a theme built only for them.`,
+                href: dawn.href,
+                linkLabel: `${dawn.name} in detail`,
+              },
+            ]
+          : []),
+        {
+          q: 'Can I compare two apps that are not listed here?',
+          a: `Yes. Name any two apps or any two themes at the top of the page and you get when to pick which, with price, rating and the number of stores that run each.`,
+        },
+      ];
+
+/** Suggested before the full list of names has arrived, and without JavaScript. */
+const names = [...new Set(links.flatMap((c) => pairNames(c)).sort((x, y) => x.localeCompare(y)))];
 
 // ---- SEO --------------------------------------------------------------------------------------
-const jsonLd = itemList(
-  Astro.site ?? Astro.url,
-  'Comparisons of Shopify apps and themes',
-  links.slice(0, 40).map((c) => ({ name: c.title, href: c.href })),
-  { total: links.length },
-);
-const asked = params.has('a') || params.has('b');
+const jsonLd = [
+  itemList(
+    Astro.site ?? Astro.url,
+    'Comparisons of Shopify apps and themes',
+    links.slice(0, 40).map((c) => ({ name: c.title, href: c.href })),
+    { total: links.length },
+  ),
+  ...(questions.length ? [faqPage(questions)] : []),
+];
 Astro.response.headers.set(
   'Cache-Control',
   asked ? 'no-store' : 'public, max-age=60, s-maxage=600',
@@ -282,7 +308,11 @@ Astro.response.headers.set(
 ---
 
 <BaseLayout
-  title="Compare Shopify apps and themes: which one to pick"
+  title={
+    quick
+      ? `${quick.names.join(' vs ')}: a quick comparison`
+      : 'Compare Shopify apps and themes: which one to pick'
+  }
   description={`${links.length} comparisons of Shopify apps and themes on price, ratings and real stores. Pick two, and see which one fits you and why.`}
   canonical="/compare"
   crumbs={[{ label: 'Compare' }]}
@@ -291,194 +321,184 @@ Astro.response.headers.set(
 >
   <div class="container cmpi">
     <PageHeader
-      title="Compare two apps or two themes"
-      description="Name both and get a straight answer: when to pick which, what each costs, and the stores that run it."
+      title={quick ? quick.names.join(' vs ') : 'Compare two apps or two themes'}
+      description={
+        quick
+          ? quick.verdict.answer
+          : 'Name both and get a straight answer: when to pick which, what each costs, and the stores that run it.'
+      }
     >
-      <div class="cmpi__find">
-        <ComparePicker
-          options={options}
-          pairs={pairs}
-          a={unpaired ? shortName(unpaired.a) : typed.a}
-          b={unpaired ? shortName(unpaired.b) : typed.b}
-          error={error}
+      {quick && (
+        <Breadcrumbs
+          slot="top"
+          items={[{ label: 'Compare', href: '/compare' }, { label: quick.names.join(' vs ') }]}
         />
-      </div>
+      )}
+      {!quick && (
+        <div class="cmpi__find">
+          <ComparePicker names={names} a={typed.a} b={typed.b} error={error} />
+        </div>
+      )}
     </PageHeader>
 
     {quick && (
-      <section class="cmpi__quick" role="status" aria-labelledby="quick-title">
-        <h2 class="h2" id="quick-title">
-          There’s no comparison page for {quick.names[0]} and {quick.names[1]}
-        </h2>
-        <p class="cmpi__quick-lead">
-          We write one for the most used apps and themes in each job. Here is what we hold on these
-          two.
-        </p>
+      <section class="cmpi__quick" role="status" aria-label="Quick comparison">
+        {/* Different jobs: which one is "better" means nothing. */}
+        {quick.verdict.shape !== 'jobs' && (
+          <VerdictBlock verdict={quick.verdict} a={quick.a} b={quick.b} />
+        )}
         <PairTable
           caption={`Facts on ${quick.names[0]} and ${quick.names[1]}`}
           names={quick.names}
           rows={quick.rows}
         />
-        <ul class="cmpi__quick-links">
-          {quick.sides.map((p, i) => (
-            <li>
-              {p.kind === 'app' ? (
-                <AppIcon src={p.item.icon_url} name={quick.names[i]!} size={32} />
-              ) : (
-                <ThemeMark slug={p.item.slug} name={p.item.name} size={32} />
-              )}
-              <span>
-                <a href={p.item.href}>{quick.names[i]} in detail</a>
-                <a href={`/alternatives/${p.item.slug}`}>Its alternatives</a>
-              </span>
-            </li>
-          ))}
-        </ul>
-        {quick.others.length > 0 && (
-          <p class="cmpi__quick-others">
-            Comparisons we do have with one of them:{' '}
-            {quick.others.map((c, i) => (
-              <>
-                <a class="link" href={c.href}>
-                  {pairNames(c).join(' vs ')}
-                </a>
-                {i < quick.others.length - 1 ? ', ' : '.'}
-              </>
-            ))}
-          </p>
-        )}
-      </section>
-    )}
-
-    <nav class="cmpi__jump" aria-label="Comparisons by job">
-      <ChipRow>
-        <Chip href="/compare" selected={!kind && !group && !themesOnly}>
-          Everything
-        </Chip>
-        <Chip href="/compare?kind=theme" selected={themesOnly}>
-          Themes
-        </Chip>
-        {chips.map((g) => (
-          <Chip href={`/compare?group=${g.key}`} selected={group === g.key}>
-            {g.name}
-          </Chip>
-        ))}
-      </ChipRow>
-    </nav>
-
-    {showThemes && (
-      <section class="cmpi__themes" aria-labelledby="themes-title">
-        <SectionHeader
-          id="themes-title"
-          title="Which theme should I pick?"
-          description="The themes our stores use most, against each other and against the others from the same maker."
-          href="/theme-finder"
-          linkLabel="Find a theme for what you sell"
-        />
-        <ul class="cmpi__featured">
-          {featured.map((e, n) => (
-            <li>
-              <div class="cmpi__shots">
-                {e.shots.map((s, i) =>
-                  s ? (
-                    <img
-                      src={s.src}
-                      alt={`A store on ${e.names[i]}, home page`}
-                      width={s.w}
-                      height={s.h}
-                      loading={n === 0 ? 'eager' : 'lazy'}
-                      decoding="async"
-                    />
-                  ) : (
-                    <span />
-                  ),
-                )}
-              </div>
-              <h3>
-                <a class="stretched-link" href={e.link.href}>
-                  {e.question}
-                </a>
-              </h3>
-              <p>{e.line}</p>
-            </li>
-          ))}
-        </ul>
-        {[restThemes.first, restThemes.rest].map((entries, i) => {
-          const rows = (
-            <ul class="cmpi__rows">
-              {entries.map((e) => (
+        <p class="cmpi__quick-note">
+          A quick comparison from the main facts. We write a full one, with every plan, the stores
+          on each and what they look like in use, for the pairs people weigh most.
+        </p>
+        <div class="cmpi__next">
+          {quick.others.length > 0 && (
+            <div>
+              <h2 class="h4">Full comparisons with one of them</h2>
+              <ul>
+                {quick.others.map((c) => (
+                  <li>
+                    <a class="link" href={c.href}>
+                      {pairNames(c).join(' vs ')}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <div>
+            <h2 class="h4">More on each</h2>
+            <ul>
+              {[quick.a, quick.b].map((x) => (
                 <li>
-                  <PairRow link={e.link} question={e.question} line={e.line} />
+                  <a class="link" href={x.href}>
+                    {x.name} in detail
+                  </a>
+                </li>
+              ))}
+              {[quick.a, quick.b].map((x) => (
+                <li>
+                  <a class="link" href={x.href.replace(/^\/(apps|themes)\//, '/alternatives/')}>
+                    {x.name} alternatives
+                  </a>
                 </li>
               ))}
             </ul>
-          );
-          return entries.length === 0 ? null : i === 0 ? (
-            rows
-          ) : (
-            <details class="cmpi__rest">
-              <summary>Show all {themeEntries.length} theme comparisons</summary>
-              {rows}
-            </details>
-          );
-        })}
+          </div>
+        </div>
+        <h2 class="h2 cmpi__again">Compare two others</h2>
+        <ComparePicker names={names} a={quick.names[0]} b={quick.names[1]} />
       </section>
     )}
 
-    {showJobs.length > 0 && (
-      <div class:list={['cmpi__jobs', { 'cmpi__jobs--one': showJobs.length === 1 }]}>
-        {showJobs.map((g) => {
-          const { first, rest } = split(g.entries, showJobs.length === 1);
-          return (
-            <section class="cmpi__job" aria-labelledby={g.key}>
-              <details open data-job>
-                <summary>
-                  <h2 class="h3" id={g.key}>
-                    {g.question}
-                  </h2>
-                  {g.lead && <span class="cmpi__lead">{g.lead}</span>}
-                  <Icon name="caret-down" size={18} class="cmpi__caret" />
-                </summary>
-                <ul>
-                  {first.map((e) => (
-                    <li>
-                      <PairRow link={e.link} question={e.question} line={e.line} />
-                    </li>
-                  ))}
-                </ul>
-                {rest.length > 0 && (
-                  <details class="cmpi__rest">
-                    <summary>
-                      Show all {g.entries.length} comparisons
-                      <span class="visually-hidden"> of {g.plural}</span>
-                    </summary>
-                    <ul>
-                      {rest.map((e) => (
-                        <li>
-                          <PairRow link={e.link} question={e.question} line={e.line} />
-                        </li>
+    {!quick && (
+      <div data-swap="pairs" data-swap-top=".cmpi__jump">
+        <nav class="cmpi__jump" aria-label="Comparisons by job">
+          <ChipRow>
+            <Chip href="/compare" selected={!kind && !group && !themesOnly}>
+              Everything
+            </Chip>
+            <Chip href="/compare?kind=theme" selected={themesOnly}>
+              Themes
+            </Chip>
+            {chips.map((g) => (
+              <Chip href={`/compare?group=${g.key}`} selected={group === g.key}>
+                {g.name}
+              </Chip>
+            ))}
+          </ChipRow>
+        </nav>
+
+        {showThemes && (
+          <section class="cmpi__themes" aria-labelledby="themes-title">
+            <SectionHeader
+              id="themes-title"
+              title="Which theme should I pick?"
+              description="The themes our stores use most, against each other and against the others from the same maker."
+              href="/theme-finder"
+              linkLabel="Find a theme for what you sell"
+            />
+            <ul class="cmpi__featured">
+              {featured.map((e, n) => (
+                <li>
+                  {e.shots.every(Boolean) && (
+                    <div class="cmpi__shots">
+                      {e.shots.map((s, i) => (
+                        <img
+                          src={s!.src}
+                          alt={`A store on ${e.names[i]}, home page`}
+                          width={s!.w}
+                          height={s!.h}
+                          loading={n === 0 ? 'eager' : 'lazy'}
+                          decoding="async"
+                        />
                       ))}
-                    </ul>
+                    </div>
+                  )}
+                  <h3>
+                    <a class="stretched-link" href={e.link.href}>
+                      {e.question}
+                    </a>
+                  </h3>
+                  <p>{e.line}</p>
+                </li>
+              ))}
+            </ul>
+            <div class="cmpi__rows">
+              <PairIndex rows={restThemes.rows} more={restThemes.more} />
+            </div>
+          </section>
+        )}
+
+        {showJobs.length > 0 && (
+          <div class:list={['cmpi__jobs', { 'cmpi__jobs--one': showJobs.length === 1 }]}>
+            {showJobs.map((g) => {
+              const { rows, more } = split(g.entries, showJobs.length === 1);
+              return (
+                <section class="cmpi__job" aria-labelledby={g.key}>
+                  <details open data-job>
+                    <summary>
+                      <h2 class="h3" id={g.key}>
+                        {g.question}
+                      </h2>
+                      {g.lead && <span class="cmpi__lead">{g.lead}</span>}
+                      <Icon name="caret-down" size={18} class="cmpi__caret" />
+                    </summary>
+                    <PairIndex rows={rows} more={more} />
+                    {g.href && (
+                      <a class="cmpi__all" href={g.href}>
+                        All {g.plural}
+                      </a>
+                    )}
                   </details>
-                )}
-                {g.href && (
-                  <a class="cmpi__all" href={g.href}>
-                    All {g.plural}
-                  </a>
-                )}
-              </details>
-            </section>
-          );
-        })}
+                </section>
+              );
+            })}
+          </div>
+        )}
       </div>
     )}
-    {/* Phones: 24 questions, the first three open. Runs before paint, so nothing jumps. */}
-    {showJobs.length > 3 && <script is:inline>
-      if (matchMedia('(max-width: 639px)').matches)
-        document.querySelectorAll('[data-job]').forEach(function (d, i) {
-          d.open = i < 3;
-        });
-    </script>}
+    {/* Phones: twenty questions, the first three open. Runs before paint, so nothing jumps. */}
+    <script is:inline>
+      (function () {
+        var fold = function () {
+          var jobs = document.querySelectorAll('[data-job]');
+          if (jobs.length > 3 && matchMedia('(max-width: 639px)').matches)
+            jobs.forEach(function (d, i) {
+              d.open = i < 3;
+            });
+        };
+        fold();
+        document.addEventListener('swap:done', fold);
+      })();
+    </script>
+
+    <Questions title="Before you choose" questions={questions} />
 
     <p class="cmpi__basis">
       Not sure what to compare it with?{' '}
@@ -491,6 +511,10 @@ Astro.response.headers.set(
   </div>
 </BaseLayout>
 
+<script>
+  import '~/components/ui/client/swap';
+</script>
+
 <style>
   .cmpi {
     padding-bottom: var(--section-y);
@@ -499,46 +523,36 @@ Astro.response.headers.set(
     margin-top: var(--space-6);
   }
   .cmpi__quick {
-    margin-bottom: var(--space-10);
-    padding-top: var(--space-6);
+    margin-bottom: var(--space-12);
     border-top: 1px solid var(--line);
   }
-  .cmpi__quick-lead {
-    max-width: 62ch;
-    margin-block: var(--space-2) var(--space-4);
-    color: var(--ink-2);
+  .cmpi__quick-note {
+    max-width: 74ch;
+    margin-top: var(--space-4);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
   }
-  .cmpi__quick-links {
+  .cmpi__next {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-4);
-    margin-top: var(--space-5);
+    gap: var(--space-6) var(--space-8);
+    margin-top: var(--space-8);
   }
-  .cmpi__quick-links li {
+  .cmpi__next ul {
     display: flex;
-    gap: var(--space-3);
+    flex-wrap: wrap;
+    gap: 0 var(--space-5);
+    margin-top: var(--space-1);
   }
-  .cmpi__quick-links span:last-child {
-    display: grid;
-    gap: 0;
-    min-width: 0;
-  }
-  .cmpi__quick-links a {
+  .cmpi__next li a {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
-    font-weight: var(--weight-strong);
-    text-decoration: underline;
-    text-decoration-color: var(--ink-4);
-    text-underline-offset: 0.25em;
   }
-  .cmpi__quick-links a:hover {
-    text-decoration-color: currentColor;
+  .cmpi__again {
+    margin-block: var(--space-10) var(--space-5);
   }
-  .cmpi__quick-others {
-    margin-top: var(--space-4);
-    color: var(--ink-2);
-    line-height: 1.7;
+  .cmpi :global(.qa) {
+    margin-top: var(--section-y);
   }
   .cmpi__jump {
     padding-block: var(--space-3) var(--space-2);
@@ -589,13 +603,7 @@ Astro.response.headers.set(
     font-size: var(--text-ui);
   }
   .cmpi__rows {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0 var(--space-8);
-    margin-top: var(--space-8);
-  }
-  .cmpi__rows li,
-  .cmpi__job li {
+    margin-top: var(--space-6);
     border-top: 1px solid var(--line);
   }
   .cmpi__jobs {
@@ -615,37 +623,11 @@ Astro.response.headers.set(
     list-style: none;
     cursor: pointer;
   }
-  .cmpi__job summary::-webkit-details-marker,
-  .cmpi__rest summary::-webkit-details-marker {
+  .cmpi__job summary::-webkit-details-marker {
     display: none;
   }
-  .cmpi__rest summary {
-    display: flex;
-    align-items: center;
-    min-height: 48px;
+  .cmpi__job :global(.pix) {
     border-top: 1px solid var(--line);
-    font-size: var(--text-ui);
-    font-weight: var(--weight-strong);
-    text-decoration: underline;
-    text-decoration-color: var(--ink-4);
-    text-underline-offset: 0.25em;
-    list-style: none;
-    cursor: pointer;
-  }
-  .cmpi__rest summary:hover {
-    text-decoration-color: currentColor;
-  }
-  /* Out of sight once open, but still there, so keyboard focus is not lost. */
-  .cmpi__rest {
-    position: relative;
-  }
-  .cmpi__rest[open] summary {
-    position: absolute;
-    min-height: 0;
-    clip-path: inset(50%);
-  }
-  .cmpi__rest .cmpi__rows {
-    margin-top: 0;
   }
   .cmpi__job :global(.cmpi__caret) {
     position: absolute;
@@ -661,9 +643,6 @@ Astro.response.headers.set(
     margin-top: 4px;
     color: var(--ink-3);
     font-size: var(--text-ui);
-  }
-  .cmpi__job ul:not(:has(+ .cmpi__rest)) {
-    border-bottom: 1px solid var(--line);
   }
   .cmpi__all {
     display: inline-flex;
@@ -690,9 +669,6 @@ Astro.response.headers.set(
     .cmpi__jobs:not(.cmpi__jobs--one) .cmpi__job:has([data-job][open]) {
       padding-bottom: var(--space-4);
     }
-    .cmpi__jobs:not(.cmpi__jobs--one) .cmpi__job ul {
-      border-bottom: 0;
-    }
   }
   .cmpi__basis {
     max-width: 78ch;
@@ -709,20 +685,25 @@ Astro.response.headers.set(
     .cmpi__job :global(.cmpi__caret) {
       display: none;
     }
+    /* Always in threes, so no pair is left alone on a second row. */
     .cmpi__featured {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: var(--space-8) var(--space-6);
     }
-    .cmpi__rows,
     .cmpi__jobs:not(.cmpi__jobs--one) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .cmpi__rows :global(.pix) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: var(--space-8);
+    }
+    .cmpi__next {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
   @media (min-width: 1024px) {
-    .cmpi__featured {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-    .cmpi__rows,
+    .cmpi__rows :global(.pix),
     .cmpi__jobs:not(.cmpi__jobs--one) {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }

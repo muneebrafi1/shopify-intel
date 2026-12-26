@@ -1,7 +1,9 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { listingTopics, planCounts, priceModel, topicGap } from '../../src/lib/listing.ts';
 import { differences } from '../../src/components/compare/differences.ts';
-import { lookingFor, options } from '../../src/components/compare/alternatives.ts';
+import { bestFree, lookingFor, options } from '../../src/components/compare/alternatives.ts';
+import { pairQuestions } from '../../src/components/compare/questions.ts';
+import { quickFacts, quickVerdict } from '../../src/components/compare/quick.ts';
 import {
   appReasons,
   leadsEverywhere,
@@ -228,7 +230,64 @@ describe('verdicts on real pairs', () => {
   }, 60_000);
 });
 
+describe('questions about a pair', () => {
+  it('answers each curated pair in whole sentences, without repeating a question', async () => {
+    const { data } = await api.listComparisons({ limit: 200 });
+    for (const link of data.items) {
+      const { data: cmp } = await api.getComparison({ pair: link.slug });
+      const list = pairQuestions(cmp, verdict(cmp));
+      expect(list.length, link.slug).toBeGreaterThanOrEqual(2);
+      expect(new Set(list.map((q) => q.q)).size, link.slug).toBe(list.length);
+      for (const { q, a } of list) {
+        expect(q, link.slug).toMatch(/\?$/);
+        expect(a, `${link.slug}: ${q}`).toMatch(/[.”]$/);
+        expect(a, `${link.slug}: ${q}`).not.toMatch(
+          /undefined|null|NaN|\s{2}|\.\.|if you want \.|for \./,
+        );
+      }
+    }
+  }, 60_000);
+
+  it('says which of the two is cheaper and which is used more', async () => {
+    const { data: cmp } = await api.getComparison({ pair: 'judgeme-vs-loox' });
+    const text = pairQuestions(cmp, verdict(cmp))
+      .map((q) => `${q.q} ${q.a}`)
+      .join('\n');
+    expect(text).toContain('Judge.me has the lower paid price: $15 a month against $49.99.');
+    expect(text).toMatch(/Which is used more, Judge\.me or Loox\? Judge\.me\./);
+  });
+});
+
+describe('any two, without a page of their own', () => {
+  const item = async (slug: string) =>
+    (await api.listApps({ slugs: [slug], limit: 1 })).data.items[0]!;
+  it('compares two apps for one job by the same rules as a full page', async () => {
+    const [a, b] = [await item('fera'), await item('judgeme')];
+    const v = quickVerdict(a, b)!;
+    expect(v.a.map((r) => r.key)).toContain('price');
+    expect(v.b.map((r) => r.want)).toContain('a free plan to start on');
+    expect(quickFacts(a, b).map((r) => r.label)).toContain('Price');
+  });
+  it('says when the two do different jobs', async () => {
+    const v = quickVerdict(await item('judgeme'), await item('klaviyo'))!;
+    expect(v.shape).toBe('jobs');
+    expect(v.answer).toContain('Judge.me is a reviews app, Klaviyo is an email or SMS app');
+  });
+  it('does not mix an app with a theme', async () => {
+    const theme = (await api.listThemes({ limit: 1 })).data.items[0]!;
+    expect(quickVerdict(await item('judgeme'), theme)).toBeNull();
+  });
+});
+
 describe('alternatives', () => {
+  it('offers a free start that is close, well rated and in use', async () => {
+    const { data } = await api.getAlternatives({ slug: 'recharge' });
+    expect(bestFree(data, options(data))?.slug).toBe('appstlesubscriptions');
+    const { data: klaviyo } = await api.getAlternatives({ slug: 'klaviyo' });
+    const free = bestFree(klaviyo, options(klaviyo))!;
+    expect(free.listedUnder).toBe('Email marketing');
+  });
+
   it('sorts the reasons someone may be looking, from facts about the original', async () => {
     const { data } = await api.getAlternatives({ slug: 'recharge' });
     const looking = lookingFor(data, options(data));

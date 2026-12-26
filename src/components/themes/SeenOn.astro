@@ -67,6 +67,7 @@ const what = pageName(state.page).toLowerCase();
   aria-labelledby="seen-title"
   data-page={state.page}
   data-device={state.device}
+  data-swap="seen-on"
 >
   <SectionHeader
     id="seen-title"
@@ -127,6 +128,10 @@ const what = pageName(state.page).toLowerCase();
   )}
 </section>
 
+<script>
+  import '~/components/ui/client/swap';
+</script>
+
 <style>
   .seen__bar {
     display: flex;
@@ -186,6 +191,12 @@ const what = pageName(state.page).toLowerCase();
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }
+  /* Two columns: no store left alone in the last row. */
+  @media (min-width: 640px) and (max-width: 1023px) {
+    .seen__panel--desktop:not(.seen__panel--n1) > :global(:nth-child(odd):last-child) {
+      display: none;
+    }
+  }
   .seen__none {
     grid-column: 1 / -1;
     color: var(--ink-3);
@@ -193,10 +204,35 @@ const what = pageName(state.page).toLowerCase();
   .seen :global(.seen__all) {
     margin-top: var(--space-8);
   }
+  .seen__panel {
+    transition: opacity var(--dur-base) linear;
+  }
+  .seen[aria-busy='true'] .seen__panel {
+    opacity: 0.45;
+    transition-delay: 120ms;
+  }
   @media (max-width: 639px) {
-    /* Six stores are enough on a phone; the button leads to all of them. */
-    .seen__panel > :global(:nth-child(n + 7)) {
+    /* Phones: one row to swipe through, with the edge of the next store in sight. */
+    .seen__panel:not(.seen__panel--n1, .seen__panel--n0) {
+      grid-auto-columns: 82%;
+      grid-auto-flow: column;
+      grid-template-columns: none;
+      margin-inline: calc(var(--page-gutter) * -1);
+      padding: 4px var(--page-gutter);
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      scroll-padding-inline: var(--page-gutter);
+      scroll-snap-type: x mandatory;
+      scrollbar-width: none;
+    }
+    .seen__panel--mobile:not(.seen__panel--n1, .seen__panel--n0) {
+      grid-auto-columns: 46%;
+    }
+    .seen__panel::-webkit-scrollbar {
       display: none;
+    }
+    .seen__panel > :global(*) {
+      scroll-snap-align: start;
     }
     .seen :global(.seen__all) {
       width: 100%;

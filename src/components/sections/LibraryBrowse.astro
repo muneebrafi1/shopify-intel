@@ -1,9 +1,12 @@
 ---
 /**
- * The browse block shared by /sections and /sections/<type>: the sticky browse bar (search,
- * section types, page/theme/app filters, device switch), an optional search notice, the results
- * and the lightbox. The device switch stays in the bar at every width. Below 1024px the search field
+ * The browse block shared by /sections and /sections/<type>: the section types in a row of their
+ * own (it scrolls away under the header), then the bar that stays: search, filters, the number of
+ * examples and the device switch; then the results and the lightbox. Below 1024px the search field
  * steps aside: site search is in the bottom bar.
+ *
+ * Every filter is a plain link. With JavaScript, links to the same page change this block in place
+ * (ui/client/swap.ts); links to another type load that page.
  */
 import BrowseBar, { type FilterGroup } from '~/components/ui/BrowseBar.astro';
 import Segmented, { type SegmentedItem } from '~/components/ui/Segmented.astro';
@@ -33,6 +36,8 @@ interface Props {
   waysOut: { label: string; href: string }[];
   /** A sentence above the wall, when it shows something else than asked for. */
   note?: string | null;
+  /** On a type page: the page this section is usually on, so cards only name another one. */
+  mainPage?: string | undefined;
   class?: string;
 }
 const {
@@ -51,17 +56,20 @@ const {
   unmatched,
   waysOut,
   note,
+  mainPage,
   class: className,
 } = Astro.props;
 ---
 
-<div class:list={['lib', className]}>
+<div class:list={['lib', className]} data-swap="sections">
   <BrowseBar
     class="lib__bar"
     groups={groups}
     pills="type"
     total={total}
     noun={noun}
+    showTotal
+    staged
     clearHref={clearHref}
     search={{
       value: search.value,
@@ -75,7 +83,7 @@ const {
     <slot name="lead" />
     {unmatched && (
       <Notice class="lib__notice" title={`Nothing in the library matches “${unmatched}”`}>
-        Search looks for a section type, theme, app or store name.{' '}
+        Search looks for a section type, industry, theme, app or store name.{' '}
         <a href={`/search?q=${encodeURIComponent(unmatched)}`}>Search the whole site</a>
       </Notice>
     )}
@@ -89,6 +97,7 @@ const {
       items={items}
       total={total}
       label={label}
+      mainPage={mainPage}
       noun={noun}
       sayDevice={!devices.some((d) => d.selected && d.value !== 'all')}
       page={page}
@@ -98,16 +107,34 @@ const {
       clearHref={clearHref}
     />
   </div>
-  <SectionLightbox />
 </div>
+<p class="visually-hidden" aria-live="polite" data-lib-live></p>
+<SectionLightbox />
+
+<script>
+  import '~/components/ui/client/swap';
+
+  document.addEventListener('swap:done', (event) => {
+    const total = (event.target as HTMLElement).querySelector('.fbar__total')?.textContent;
+    const live = document.querySelector('[data-lib-live]');
+    if (live && total) live.textContent = total.trim();
+    document.dispatchEvent(new CustomEvent('saved:sync'));
+  });
+</script>
 
 <style>
   .lib__results {
     margin-top: var(--space-4);
     scroll-margin-top: calc(var(--header-h) + 72px);
+    transition: opacity var(--dur-base) var(--ease-out);
   }
   .lib__results:focus {
     outline: none;
+  }
+  /* Dim the old answer only when the new one takes a moment. */
+  .lib[aria-busy='true'] .lib__results {
+    opacity: 0.4;
+    transition-delay: 120ms;
   }
   .lib :global(.lib__notice) {
     margin-bottom: var(--space-6);
@@ -116,20 +143,42 @@ const {
     text-decoration: underline;
     text-underline-offset: 0.2em;
   }
+  /* The types get the first row to themselves. Once the bar sticks, that row sits behind the
+     header and only the filters stay. */
+  .lib :global(.lib__bar) {
+    --pill-row: 48px;
+    top: calc(var(--header-h) - var(--pill-row));
+  }
+  .lib :global(.fbar__row) {
+    flex-wrap: wrap;
+    row-gap: var(--space-3);
+  }
+  .lib :global(.fbar__pills) {
+    order: -1;
+    flex: 1 0 100%;
+  }
+  @media (pointer: coarse), (max-width: 639px) {
+    .lib :global(.lib__bar) {
+      --pill-row: 56px;
+    }
+  }
   @media (max-width: 1023px) {
     .lib :global(.fbar__search) {
       display: none;
     }
   }
+  @media (max-width: 479px) {
+    .lib :global(.fbar__total) {
+      display: none;
+    }
+  }
   @media (min-width: 1024px) {
     .lib :global(.fbar__search) {
-      flex: 0 0 clamp(180px, 17vw, 250px);
+      flex: 0 0 clamp(200px, 19vw, 280px);
     }
-    .lib :global(.fbar__pills) {
-      flex: 1 1 0;
-    }
-    .lib :global(.fbar__right) {
-      flex: none;
+    .lib :global(.fbar__search input[type='search']) {
+      height: 36px;
+      font-size: var(--text-sm);
     }
     .lib__results {
       margin-top: var(--space-6);

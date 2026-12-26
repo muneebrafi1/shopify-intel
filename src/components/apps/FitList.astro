@@ -1,0 +1,75 @@
+---
+/** "A good fit if…" and "Think twice if…", each point with the number behind it (see ./fit). */
+import type { Fit } from './fit';
+
+interface Props {
+  fit: Fit;
+  class?: string;
+}
+const { fit, class: className } = Astro.props;
+const sides = [
+  { key: 'yes', title: 'A good fit if', points: fit.yes },
+  { key: 'but', title: 'Think twice if', points: fit.but },
+].filter((s) => s.points.length > 0);
+---
+
+<div class:list={['fit', { 'fit--one': sides.length === 1 }, className]}>
+  {sides.map((s) => (
+    <div class="fit__side" data-fit={s.key}>
+      <h3 class="fit__title">{s.title}</h3>
+      <ul>
+        {s.points.map((p) => (
+          <li>
+            <p class="fit__when">{p.when}</p>
+            <p class="fit__why">{p.why}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  ))}
+</div>
+
+<style>
+  .fit {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8);
+  }
+  .fit__title {
+    padding-bottom: var(--space-3);
+    border-bottom: 1px solid var(--ink);
+    font-size: var(--text-h4);
+  }
+  .fit li {
+    padding-block: var(--space-4);
+    border-bottom: 1px solid var(--line);
+  }
+  .fit__when {
+    font-size: var(--text-body);
+    font-weight: var(--weight-semibold);
+    line-height: 1.35;
+  }
+  .fit__when::first-letter {
+    text-transform: uppercase;
+  }
+  .fit__why {
+    margin-top: 2px;
+    max-width: 62ch;
+    color: var(--ink-2);
+  }
+  @media (min-width: 768px) {
+    .fit:not(.fit--one) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-14);
+    }
+    /* One side only: its points sit next to each other. */
+    .fit--one ul {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      column-gap: var(--space-8);
+    }
+    .fit--one li {
+      border-bottom: 0;
+    }
+  }
+</style>

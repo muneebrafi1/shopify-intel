@@ -1,0 +1,167 @@
+---
+/**
+ * What the usual set costs: the most used app for each common job with its lowest paid plan, and
+ * an app of the same stores that has a free plan. Adds up under the list, unknown prices named.
+ */
+import { jobWords } from '~/components/stores/words';
+import { costTotal, type Cost } from './apps';
+
+interface Props {
+  cost: Cost;
+}
+const { cost } = Astro.props;
+---
+
+<table class="cost">
+  <caption class="visually-hidden">Lowest paid plan and free option for each job</caption>
+  <thead>
+    <tr>
+      <th scope="col">Job</th>
+      <th scope="col">App they use most</th>
+      <th scope="col">Free plan from</th>
+      <th scope="col" class="cost__p">
+        Lowest paid plan
+      </th>
+    </tr>
+  </thead>
+  <tbody>
+    {cost.rows.map((r) => (
+      <tr>
+        <th scope="row">{jobWords(r.job.category).title}</th>
+        <td>
+          <a href={r.app.app.href}>{r.app.app.short_name}</a>
+        </td>
+        <td data-label="Free plan from">
+          {r.free ? (
+            r.free.app.slug === r.app.app.slug ? (
+              'The same app'
+            ) : (
+              <a href={r.free.app.href}>{r.free.app.short_name}</a>
+            )
+          ) : (
+            <span class="cost__none">None of their top three</span>
+          )}
+        </td>
+        <td class:list={['cost__p', { cost__none: r.cents === null }]}>{r.price}</td>
+      </tr>
+    ))}
+  </tbody>
+  <tfoot>
+    <tr>
+      <th scope="row" colspan="2">
+        Together
+      </th>
+      <td data-label="Free to start">
+        {cost.freeJobs} of {cost.rows.length} jobs
+      </td>
+      <td class="cost__p">{costTotal(cost)}</td>
+    </tr>
+  </tfoot>
+</table>
+
+<style>
+  .cost {
+    width: 100%;
+    font-size: var(--text-ui);
+    font-variant-numeric: tabular-nums;
+  }
+  .cost :is(th, td) {
+    padding: var(--space-3) var(--space-4) var(--space-3) 0;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: baseline;
+  }
+  .cost :is(th, td):last-child {
+    padding-right: 0;
+  }
+  .cost thead th {
+    padding-top: 0;
+    border-bottom-color: var(--ink);
+    color: var(--ink-3);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+  }
+  .cost tbody th {
+    color: var(--ink-2);
+    font-weight: var(--weight-regular);
+  }
+  .cost tbody a {
+    color: var(--ink);
+    font-weight: var(--weight-medium);
+  }
+  .cost a:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .cost .cost__p {
+    color: var(--ink);
+    text-align: right;
+    white-space: nowrap;
+  }
+  .cost .cost__none {
+    color: var(--ink-3);
+  }
+  .cost tfoot :is(th, td) {
+    padding-block: var(--space-4);
+    border-bottom: 0;
+    color: var(--ink);
+    font-weight: var(--weight-semibold);
+  }
+  .cost tfoot .cost__p {
+    font-size: var(--text-h3);
+    font-stretch: var(--stretch-display);
+    font-weight: var(--weight-display);
+    letter-spacing: var(--tracking-display);
+  }
+  @media (max-width: 639px) {
+    .cost thead {
+      display: none;
+    }
+    .cost,
+    .cost :is(tbody, tfoot) {
+      display: block;
+    }
+    .cost {
+      border-top: 1px solid var(--ink);
+    }
+    .cost tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 2px var(--space-4);
+      padding-block: var(--space-3);
+      border-bottom: 1px solid var(--line);
+    }
+    .cost tfoot tr {
+      border-bottom: 0;
+    }
+    .cost :is(th, td) {
+      display: block;
+      padding: 0;
+      border: 0;
+    }
+    .cost tbody th {
+      grid-column: 1 / -1;
+      color: var(--ink-3);
+      font-size: var(--text-sm);
+    }
+    .cost td:nth-of-type(2),
+    .cost tfoot td:first-of-type {
+      grid-row: 3;
+      grid-column: 1 / -1;
+      color: var(--ink-2);
+      font-size: var(--text-sm);
+    }
+    .cost [data-label]::before {
+      content: attr(data-label) ': ';
+      color: var(--ink-3);
+      font-weight: var(--weight-regular);
+    }
+    .cost tfoot :is(th, td) {
+      padding: 0;
+    }
+    .cost tfoot td:first-of-type {
+      grid-row: 2;
+    }
+  }
+</style>

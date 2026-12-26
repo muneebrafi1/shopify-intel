@@ -79,6 +79,37 @@ const shown = [leader, second!, topPaid].map((t) => ({
 }));
 const cover = shown[0]?.stores[0]?.desktop;
 
+const freshFree = free.find((t) => t !== leader);
+const questions = [
+  {
+    q: 'What is the most popular Shopify theme?',
+    a: `${leader.name}. It runs on ${leader.curated_store_count} of the ${formatCount(total)} stores we checked, ahead of ${second!.name} with ${second!.curated_store_count}. The most used paid theme is ${topPaid.name}, on ${topPaid.curated_store_count} stores.`,
+    href: leader.href,
+    linkLabel: `Stores on ${leader.name}`,
+  },
+  {
+    q: 'What theme do big Shopify brands use?',
+    a: `Most often one you cannot buy. ${formatCount(kinds.one_off)} of the ${formatCount(total)} stores, ${pct(kinds.one_off / total)}, run a theme that no other store we checked has, which usually means it was built or renamed for them. ${formatCount(priced)} run a theme with a price on it.`,
+    href: '/stores',
+    linkLabel: 'See what each store runs',
+  },
+  ...(leader.price.is_free && freshFree && leader.reviews
+    ? [
+        {
+          q: `Is ${leader.name} still a good choice?`,
+          a: `It can be: more of the stores we picked run it than any other theme. But only ${leader.reviews.positive_pct}% of its ${formatCount(leader.reviews.count)} Theme Store reviews are positive, so look at ${freshFree.name}, the other free theme we follow, before you decide.`,
+          href: `/compare/${[leader.slug, freshFree.slug].sort().join('-vs-')}`,
+          linkLabel: `${leader.name} or ${freshFree.name}`,
+        },
+      ]
+    : []),
+  {
+    q: 'How much does a Shopify theme cost?',
+    a: `Nothing, or $${prices[0]} to $${prices[prices.length - 1]} once. ${usual} of the ${paid.length} paid themes we follow cost between $300 and $420. You pay per store, not per month.`,
+    href: '/themes',
+    linkLabel: 'Every theme with its price',
+  },
+];
 const toc = [
   { id: 'in-use', label: 'What they look like in use' },
   { id: 'reading', label: 'How far to trust it' },
@@ -95,6 +126,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   toc={toc}
   sample={sampleLine(stacks)}
   dataDate={latest(stacks.sample.scanned_to, meta.data_as_of)}
+  questions={questions}
   image={ogCaptureSrc(cover)}
   actions={[
     {
@@ -230,7 +262,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   <section id="industry">
     <h2>{`${leader.name} leads in ${leads.length} of ${industries.length} industries`}</h2>
     <Copy
-      text={`${shares.length ? `It shares first place in ${join(shares.map((i) => `${i.name.toLowerCase()} (with ${join(i.first.filter((t) => !isLeader(t)).map((t) => t.theme.name))})`))}. ` : ''}${others.length ? `Other themes lead in ${join(others.map((i) => `${i.name.toLowerCase()} (${join(i.first.map((t) => t.theme.name))})`))}. ` : ''}These are small groups: first place can mean fewer than ten stores. Use the table to find live examples in your line of business, not as proof that a theme suits it.`}
+      text={`${shares.length ? `It shares first place in ${join(shares.map((i) => `${i.name.toLowerCase()} (with ${join(i.first.filter((t) => !isLeader(t)).map((t) => t.theme.name))})`))}. ` : ''}${others.length ? `Other themes lead in ${join(others.map((i) => `${i.name.toLowerCase()} (${join(i.first.map((t) => t.theme.name))})`))}. ` : ''}These are small groups: first place can mean fewer than ten stores. Use the table to find live examples in your line of business, not as proof that a theme suits it. [Themes by industry](/themes/for) shows each group with pictures.`}
     />
     <div class="table-wrap g-block">
       <table class="table industry">

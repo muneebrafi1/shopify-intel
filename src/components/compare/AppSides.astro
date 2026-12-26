@@ -7,9 +7,23 @@ import AppIcon from '~/components/ui/AppIcon.astro';
 import Rating from '~/components/ui/Rating.astro';
 import Tag from '~/components/ui/Tag.astro';
 import type { ComparisonDetail } from '~/server/api/v1/types';
-import { formatCount, formatDate } from '~/lib/format';
+import { formatCount, formatDate, formatPrice } from '~/lib/format';
 import { PRICE_UNKNOWN, RATING_UNKNOWN } from '~/lib/listing';
 import { appPriceTicket } from './verdict';
+import { joinAnd } from './words';
+
+/** "Free, $15 and $119 a month": every plan the listing shows, at a glance. */
+const ladder = (plans: NonNullable<ComparisonDetail['apps']>['a']['app']['plans']) => {
+  const prices = [
+    ...new Set(
+      plans.flatMap((p) =>
+        p.price_cents === 0 ? 0 : p.price_cents && p.period === 'month' ? p.price_cents : [],
+      ),
+    ),
+  ].sort((x, y) => x - y);
+  if (prices.length < 2) return null;
+  return `${joinAnd(prices.map((c) => (c === 0 ? 'Free' : formatPrice(c))))} a month`;
+};
 
 interface Props {
   cmp: ComparisonDetail;
@@ -21,6 +35,7 @@ const sides = (['a', 'b'] as const).map((side) => {
     side,
     app,
     name: app.short_name,
+    plans: ladder(app.plans),
     ticket: appPriceTicket({
       model: cmp.price_models?.[side] ?? 'unknown',
       fromCents: app.pricing.from_cents,
@@ -30,7 +45,7 @@ const sides = (['a', 'b'] as const).map((side) => {
 ---
 
 <div class="sides">
-  {sides.map(({ side, app, name, ticket }) => (
+  {sides.map(({ side, app, name, ticket, plans }) => (
     <div class={`sides__one sides__one--${side}`}>
       <AppIcon src={app.icon_url} name={name} size={56} vt={`app-${app.slug}`} eager />
       <div class="sides__text">
@@ -55,6 +70,7 @@ const sides = (['a', 'b'] as const).map((side) => {
         <p class="sides__fact">
           On {formatCount(app.usage.stores)} of {formatCount(app.usage.denominator)} stores
         </p>
+        {plans && <p class="sides__fact">Plans: {plans}</p>}
       </div>
     </div>
   ))}

@@ -17,7 +17,7 @@ notes:
     device: desktop
     section_type: video
     title: 'A pause between two rows of products'
-    body: 'After the best sellers comes one large scene with a line of text and a button. Two tiles follow, then the holiday gifts and the categories. We filed this block as a video; our capture can only show a still.'
+    body: 'After the best sellers comes one large scene with a line of text and a button. Two tiles follow, then the holiday gifts and the categories. The scene is a video on the store. Our capture shows one frame of it.'
   - n: 3
     page_type: product
     device: desktop
@@ -34,7 +34,7 @@ notes:
 
 ## What you can take from it
 
-1. **Put the subscription next to the normal price.** One time is $16, by subscription $14.96, with three short reasons under it. On a computer both are in view before you press the button.
+1. **Put the subscription next to the normal price.** A single stick is $16, and $14.96 by subscription, with three short reasons under it. On a computer both are in view before you press the button.
 2. **Use pictures for things people cannot smell.** Each of the seven scents is a small photo of the stick in its own color.
 3. **Offer the match first and the rest later.** Close under the button is a perfume in the same scent. The wider row waits until after the reviews.
 

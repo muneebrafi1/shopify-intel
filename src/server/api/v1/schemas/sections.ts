@@ -21,6 +21,7 @@ export const ListSectionsInput = z.object({
   theme: z.string().optional().describe('Theme slug.'),
   app: z.string().optional().describe('App slug.'),
   store: z.string().optional().describe('Store domain.'),
+  category: z.string().optional().describe('Store category (industry) slug.'),
   ids: z
     .array(int().positive())
     .max(60)
@@ -108,6 +109,7 @@ export const ListSectionsOutput = z.object({
     devices: z.array(FacetSchema),
     themes: z.array(FacetSchema),
     apps: z.array(FacetSchema),
+    categories: z.array(FacetSchema).optional().describe('Industries of the stores.'),
   }),
   section_type: SectionTypeInfoSchema.nullable().describe('Set when filtering by one type.'),
 });

@@ -4,7 +4,6 @@
  * page only. Idempotent. Does not change themed or filtered lists.
  */
 import catalog from '../../data/curation/stores-catalog.json' with { type: 'json' };
-import { applyStorePreview } from './theme-leads.ts';
 
 const leadOrder = (catalog as { leadOrder: string[] }).leadOrder;
 const demote = new Set((catalog as { demote: string[] }).demote);
@@ -36,7 +35,7 @@ function isMainCatalog(input?: unknown): boolean {
   return true;
 }
 
-type StoreListish = Parameters<typeof applyStorePreview>[0];
+type StoreListish = { domain?: string };
 
 export function applyStoresCatalogCuration(
   method: string,
@@ -47,20 +46,8 @@ export function applyStoresCatalogCuration(
   const root = payload as Record<string, unknown>;
   const data = (root.data ?? root) as Record<string, unknown> | undefined;
   if (!data || typeof data !== 'object' || !Array.isArray(data.items)) return payload;
-  // Every browse grid (catalog, category, app filters) shows the hand-picked non-sale
-  // capture for stores whose home is a sale banner. Search results keep the raw preview.
-  const q = input && typeof input === 'object' ? (input as ListInput).q : undefined;
-  const swapped =
-    typeof q === 'string' && q.trim()
-      ? (data.items as StoreListish[])
-      : (data.items as StoreListish[]).map((s) => applyStorePreview(s));
-  if (!isMainCatalog(input)) {
-    if (root.data && typeof root.data === 'object') {
-      return { ...root, data: { ...(root.data as object), items: swapped } };
-    }
-    return { ...root, items: swapped };
-  }
-  const items = swapped;
+  if (!isMainCatalog(input)) return payload;
+  const items = data.items as StoreListish[];
   const leads: StoreListish[] = [];
   const rest: StoreListish[] = [];
   const down: StoreListish[] = [];

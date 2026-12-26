@@ -16,6 +16,7 @@ import {
   APP_REF_COLS,
   appRef,
   bool,
+  industryRef,
   jsonIds,
   pageTypeRef,
   parseHints,
@@ -57,7 +58,16 @@ export function toThumb(r: ThumbRow, ctx: Ctx): ScreenshotThumb {
   };
 }
 
-/** Current home/desktop screenshot per store (the list preview). */
+/**
+ * The picture a store is shown with: its home page on a desktop, or the best other page while that
+ * capture is missing or taken down (data/curation/quality.json).
+ */
+export const PREVIEW_WHERE = `sh.is_current = 1 AND sh.device = 'desktop'
+       AND sh.page_type IN ('home', 'collection', 'product')`;
+export const PREVIEW_ORDER = `sh.is_placeholder,
+       CASE sh.page_type WHEN 'home' THEN 0 WHEN 'collection' THEN 1 ELSE 2 END`;
+
+/** That picture for each store. */
 export async function homePreviews(
   ctx: Ctx,
   storeIds: readonly number[],
@@ -65,9 +75,8 @@ export async function homePreviews(
   if (storeIds.length === 0) return new Map();
   const rows = await ctx.db.all<ThumbRow>(
     `SELECT ${THUMB_COLS} FROM screenshots sh
-     WHERE sh.store_id IN (SELECT value FROM json_each(?)) AND sh.is_current = 1
-       AND sh.page_type = 'home' AND sh.device = 'desktop'
-     ORDER BY sh.is_placeholder, sh.id`,
+     WHERE sh.store_id IN (SELECT value FROM json_each(?)) AND ${PREVIEW_WHERE}
+     ORDER BY ${PREVIEW_ORDER}, sh.id`,
     [jsonIds(storeIds)],
   );
   const out = new Map<number, ScreenshotThumb>();
@@ -107,6 +116,7 @@ export const SECTION_CARD_COLS = `s.id, s.section_type, s.page_type, s.device, s
   sh.id AS shot_id, sh.width AS shot_width, sh.height AS shot_height, sh.r2_key AS shot_r2_key,
   sh.is_placeholder AS shot_is_placeholder,
   st.domain AS store_domain, st.name AS store_name, st.is_curated AS store_is_curated,
+  st.category_slug AS store_category,
   t.slug AS theme_slug, t.name AS theme_name, t.vendor AS theme_vendor,
   ${APP_REF_COLS}`;
 
@@ -130,6 +140,7 @@ export interface SectionCardRow extends Omit<AppRefRow, 'app_slug' | 'app_name'>
   store_domain: string;
   store_name: string | null;
   store_is_curated: number;
+  store_category: string | null;
   theme_slug: string | null;
   theme_name: string | null;
   theme_vendor: string | null;
@@ -163,6 +174,7 @@ export function toSectionCard(r: SectionCardRow, ctx: Ctx): SectionCard {
       ),
     },
     store: storeRef({ domain: r.store_domain, name: r.store_name, is_curated: r.store_is_curated }),
+    category: industryRef(r.store_category),
     theme:
       r.theme_slug && r.theme_name
         ? themeRef({ slug: r.theme_slug, name: r.theme_name, vendor: r.theme_vendor })

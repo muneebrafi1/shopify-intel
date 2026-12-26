@@ -36,7 +36,7 @@ notes:
 
 1. **In a sale, let people filter by discount.** Someone who came for the 50 percent finds it in one click.
 2. **Show the member price on the card.** A program that lives on its own page is easy to miss. Here you see what you would save on almost every product.
-3. **Give a set the reviews of what is in it.** A gift box rarely has many of its own. Say which product each review is about, as this store does, so it stays honest.
+3. **Give a set the reviews of what is in it.** A gift box rarely has many of its own. Say which product each review is about, as this store does, and nobody is misled.
 
 ## The theme
 

@@ -1,0 +1,609 @@
+---
+/**
+ * One job of the plan: how many stores cover it, the app chosen for it, that app's monthly price,
+ * and the other apps to swap in. Ticked and unticked look different through :has(), so the row is
+ * right without JavaScript too; client/planner.ts keeps the app, price and plan list in step.
+ */
+import AppIcon from '~/components/ui/AppIcon.astro';
+import Icon from '~/components/ui/Icon.astro';
+import { jobWords, share as percent } from '~/components/stores/words';
+import type { Choice, PlannerJob } from './build';
+import { COST_NOTES } from './notes';
+import { listed, money, priceLine, priceShort, stepAt, stepLabel, type Pick } from './plan';
+
+interface Props {
+  job: PlannerJob;
+  pick: Pick;
+  /** Stores counted: in this industry, and in all. */
+  sample: number;
+  everywhere: number;
+  industry?: string | undefined;
+}
+const { job, pick, sample, everywhere, industry } = Astro.props;
+const app = job.choices.find((c) => c.slug === pick.app) ?? job.choices[0]!;
+const step = stepAt(app, pick.cents);
+const top = job.choices[0]!;
+const words = jobWords(job);
+const others = job.choices.filter((c) => c !== app).map((c) => c.name);
+const id = `job-${job.slug}`;
+
+const seen = (c: Choice) =>
+  c.stores > 0
+    ? `On ${c.stores} of ${sample} stores`
+    : `On ${c.overall} of all ${everywhere} stores`;
+/** Under the chosen app: how common it is, and what most of them run instead. */
+const about = (c: Choice) =>
+  c === top && c.stores > 0
+    ? `Most used, ${c.stores} of ${sample}`
+    : top.stores > 0
+      ? `${c.stores > 0 ? `On ${c.stores} of ${sample}` : seen(c)}. ${top.name}: ${top.stores}`
+      : seen(c);
+const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+/** What the script needs to put this app in the row. */
+const facts = (c: Choice) =>
+  JSON.stringify({
+    name: c.name,
+    href: c.href,
+    about: about(c),
+    install: c.install,
+    steps: c.steps.map((s) => [s.name, s.cents, s.limit]),
+  });
+const storesHref = `/stores?${industry ? `category=${industry}&` : ''}app=${app.slug}`;
+const noPrice = app.install ? 'Free to install' : 'Price not listed';
+---
+
+<li class="job" data-job={job.slug} data-title={job.name}>
+  <input
+    class="job__on"
+    type="checkbox"
+    id={id}
+    name="on"
+    value={job.slug}
+    checked={pick.on}
+    aria-describedby={`${id}-share`}
+    autocomplete="off"
+  />
+  <p class="job__share" id={`${id}-share`}>
+    <strong>{percent(job.share * sample, sample)}</strong>
+    <span class="job__of">
+      of stores<span class="visually-hidden"> have an app for this</span>
+    </span>
+  </p>
+  <div class="job__what">
+    <h3 class="job__name">
+      <label for={id}>{job.name}</label>
+    </h3>
+    {words.does && <p class="job__does">{words.does}</p>}
+  </div>
+
+  <p class="job__off">
+    Mostly {top.name}, {lowerFirst(priceLine(top))}
+  </p>
+
+  <div class="job__app">
+    <span class="job__icon" data-icon>
+      <AppIcon src={app.icon} name={app.name} size={36} />
+    </span>
+    <div class="job__app-text">
+      <a class="job__app-name" href={app.href} data-name>
+        {app.name}
+      </a>
+      <p class="job__about" data-about>
+        {about(app)}
+      </p>
+    </div>
+  </div>
+
+  <div class="job__price">
+    <p class:list={['job__sum', { 'job__sum--none': !step }]} data-sum>
+      {step ? money(step.cents) : noPrice}
+    </p>
+    <p class="job__limit" data-limit>
+      {step?.limit ?? ''}
+    </p>
+  </div>
+
+  {job.choices.length > 1 && (
+    <details class="job__swap">
+      <summary>
+        <span class="job__swap-label">
+          Swap<span data-others> for {listed(others, 'or')}</span>
+        </span>
+        <Icon name="caret-down" size={14} />
+      </summary>
+      <div class="swap">
+        <fieldset>
+          <legend class="visually-hidden">App for {job.name.toLowerCase()}</legend>
+          {job.choices.map((c) => (
+            <div class="opt">
+              <label class="opt__pick">
+                <input
+                  type="radio"
+                  name={`app:${job.slug}`}
+                  value={c.slug}
+                  checked={c === app}
+                  data-app={facts(c)}
+                  autocomplete="off"
+                />
+                <AppIcon src={c.icon} name={c.name} size={28} />
+                <span class="opt__text">
+                  <span class="opt__name">{c.name}</span>
+                  <span class="opt__price">{priceShort(c)}</span>
+                </span>
+                <span class="opt__seen">
+                  <span>{seen(c)}</span>
+                  {c.rating && <span>Rated {c.rating.toFixed(1)}</span>}
+                </span>
+              </label>
+              <a class="opt__more" href={c.href}>
+                Details<span class="visually-hidden"> of {c.name}</span>
+              </a>
+            </div>
+          ))}
+        </fieldset>
+        {COST_NOTES[job.slug] && <p class="swap__note">{COST_NOTES[job.slug]}</p>}
+        <p class="swap__links">
+          {job.compare && (
+            <a href={job.compare.href}>
+              Compare {job.compare.a} and {job.compare.b}
+            </a>
+          )}
+          <a href={storesHref} rel="nofollow" data-stores>
+            Stores that run {app.name}
+          </a>
+          <a href={job.href}>
+            All apps for {job.name === 'SEO and speed' ? job.name : lowerFirst(job.name)}
+          </a>
+        </p>
+      </div>
+    </details>
+  )}
+  <span class="job__plan" hidden={app.steps.length < 2} data-plan>
+    <select name={`plan:${job.slug}`} aria-label={`Plan for ${job.name}`} autocomplete="off">
+      {app.steps.map((s) => (
+        <option value={s.cents} selected={s.cents === step?.cents}>
+          {stepLabel(s)}
+        </option>
+      ))}
+    </select>
+    <Icon name="caret-down" size={12} />
+  </span>
+</li>
+
+<style>
+  /* Two lines per job: what it is, who does it and what that costs; then the two controls, swap
+     the app and change the plan. An opened swap list pushes the next job down. */
+  .job {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+    grid-template-areas:
+      'on what share'
+      '. app price'
+      '. more more';
+    align-items: start;
+    column-gap: var(--space-3);
+    padding-block: var(--space-4) var(--space-1);
+    border-bottom: 1px solid var(--line);
+  }
+  .job__on {
+    grid-area: on;
+    position: relative;
+    display: grid;
+    place-content: center;
+    width: 24px;
+    height: 24px;
+    margin: 0;
+    border-radius: var(--radius-xs);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1.5px var(--ink-3);
+    appearance: none;
+    cursor: pointer;
+    transition: background-color var(--dur-fast) var(--ease-out);
+  }
+  /* The corner of the row is the target, not only the box. */
+  .job__on::before {
+    content: '';
+    position: absolute;
+    inset: -12px -10px -12px calc(var(--page-gutter) * -1);
+  }
+  .job__on::after {
+    content: '';
+    width: 12px;
+    height: 7px;
+    border: solid var(--btn-fg);
+    border-width: 0 0 2.25px 2.25px;
+    opacity: 0;
+    transform: translateY(-2px) rotate(-45deg);
+  }
+  .job__on:hover {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .job__on:checked {
+    background: var(--btn-bg);
+    box-shadow: none;
+  }
+  .job__on:checked::after {
+    opacity: 1;
+  }
+
+  .job__share {
+    display: flex;
+    grid-area: share;
+    align-items: baseline;
+    justify-self: end;
+    gap: 5px;
+  }
+  .job__share strong,
+  .job__sum {
+    font-size: 1.375rem;
+    font-weight: var(--weight-display);
+    font-stretch: var(--stretch-display);
+    line-height: 24px;
+    letter-spacing: var(--tracking-display);
+    white-space: nowrap;
+  }
+  .job__of {
+    color: var(--ink-3);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+  }
+  .job__what {
+    grid-area: what;
+    min-width: 0;
+  }
+  .job__name {
+    font-size: var(--text-h4);
+    line-height: 24px;
+  }
+  .job__name label {
+    cursor: pointer;
+  }
+  .job__does {
+    display: none;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+  }
+
+  .job__app {
+    grid-area: app;
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr);
+    gap: var(--space-3);
+    align-items: start;
+    margin-top: 10px;
+  }
+  .job__icon {
+    display: flex;
+    padding-top: 2px;
+  }
+  .job__app-text {
+    min-width: 0;
+  }
+  .job__app-name {
+    display: block;
+    font-size: var(--text-body);
+    font-weight: var(--weight-semibold);
+    line-height: 1.3;
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .job__app-name:hover {
+    text-decoration-color: currentColor;
+  }
+  .job__about {
+    margin-top: 1px;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+  }
+
+  .job__price {
+    grid-area: price;
+    max-width: 118px;
+    margin-top: 10px;
+    text-align: right;
+  }
+  .job__sum--none {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    font-stretch: 100%;
+    letter-spacing: 0;
+  }
+  .job__limit {
+    color: var(--ink-3);
+    font-size: var(--text-xs);
+    line-height: 1.35;
+    text-wrap: balance;
+  }
+  .job__limit:empty {
+    display: none;
+  }
+
+  /* ---- Controls ---- */
+  .job__swap {
+    grid-area: more;
+    min-width: 0;
+  }
+  .job__swap summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+    list-style: none;
+    cursor: pointer;
+  }
+  .job:has(.job__plan:not([hidden])) .job__swap summary {
+    padding-right: 138px;
+  }
+  .job__swap summary::-webkit-details-marker {
+    display: none;
+  }
+  .job__swap-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .job__swap summary:hover .job__swap-label {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .job__swap summary :global(.icon) {
+    transition: transform var(--dur-base) var(--ease-out);
+  }
+  .job__swap[open] summary :global(.icon) {
+    transform: rotate(180deg);
+  }
+  .job__plan {
+    position: relative;
+    grid-area: more;
+    justify-self: end;
+    max-width: 130px;
+  }
+  /* 44px to touch, 30px to see. */
+  .job__plan select {
+    display: block;
+    max-width: 100%;
+    height: 44px;
+    padding: 0 24px 0 9px;
+    overflow: hidden;
+    border: solid transparent;
+    border-width: 7px 0;
+    border-radius: 4px / 11px;
+    background: var(--surface-2) padding-box;
+    color: var(--ink);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    appearance: none;
+    cursor: pointer;
+    field-sizing: content;
+  }
+  .job__plan select:hover {
+    background-color: var(--surface-3);
+  }
+  .job__plan select:focus-visible {
+    outline-offset: -6px;
+  }
+  .job__plan option {
+    background: var(--surface);
+    color: var(--ink);
+  }
+  .job__plan :global(.icon) {
+    position: absolute;
+    top: 16px;
+    right: 7px;
+    pointer-events: none;
+  }
+
+  /* ---- Unticked: the job stays readable, everything about the app becomes one line ---- */
+  .job__off {
+    display: none;
+    grid-row: app;
+    grid-column: app-start / price-end;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+  }
+  .job:not(:has(.job__on:checked)) {
+    padding-block: var(--space-3);
+  }
+  .job:not(:has(.job__on:checked))
+    :is(.job__app, .job__price, .job__swap, .job__plan, .job__does, .job__of) {
+    display: none;
+  }
+  .job:not(:has(.job__on:checked)) .job__off {
+    display: block;
+  }
+  .job:not(:has(.job__on:checked)) :is(.job__name, .job__share strong) {
+    color: var(--ink-3);
+    font-weight: var(--weight-medium);
+  }
+
+  /* ---- The apps to choose from ---- */
+  .swap {
+    padding-bottom: var(--space-3);
+  }
+  .swap fieldset {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-top: 1px solid var(--ink);
+  }
+  .opt {
+    position: relative;
+    border-bottom: 1px solid var(--line);
+  }
+  .opt:has(input:checked) {
+    background: var(--surface-2);
+  }
+  .opt__pick {
+    display: grid;
+    grid-template-columns: 20px 28px minmax(0, 1fr);
+    align-items: center;
+    gap: 0 var(--space-3);
+    min-width: 0;
+    padding: 9px var(--space-2) 9px var(--space-3);
+    cursor: pointer;
+  }
+  .opt__pick:hover .opt__name {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .opt__pick input {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--ink);
+  }
+  .opt__text {
+    display: grid;
+    min-width: 0;
+  }
+  .opt__name {
+    overflow: hidden;
+    margin-right: 68px;
+    color: var(--ink);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-semibold);
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .opt__price,
+  .opt__seen {
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+  }
+  .opt__seen {
+    grid-column: 3;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-3);
+    color: var(--ink-3);
+  }
+  .opt__more {
+    position: absolute;
+    top: 0;
+    right: 0;
+    display: flex;
+    align-items: center;
+    height: 44px;
+    padding-inline: var(--space-3);
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .opt__more:hover {
+    color: var(--ink);
+    text-decoration-color: currentColor;
+  }
+  .opt__more:focus-visible {
+    outline-offset: -2px;
+  }
+  .swap__note {
+    margin-top: var(--space-3);
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+  }
+  .swap__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-5);
+    margin-top: var(--space-1);
+    font-size: var(--text-sm);
+  }
+  .swap__links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .swap__links a:hover {
+    text-decoration-color: currentColor;
+  }
+
+  /* ---- Wide enough for one line per job: tick, share, job, app, price ---- */
+  @container planner (min-width: 560px) {
+    .job {
+      grid-template-columns: 24px 60px minmax(0, 1fr) minmax(0, 1.25fr) 124px;
+      grid-template-areas:
+        'on share what app price'
+        '. . what more more';
+      column-gap: var(--space-4);
+      padding-block: var(--space-4) var(--space-1);
+    }
+    .job__on::before {
+      inset: -12px -10px;
+    }
+    .job__share {
+      flex-direction: column;
+      align-items: flex-start;
+      justify-self: start;
+      gap: 0;
+    }
+    .job__does {
+      display: block;
+    }
+    .job__app,
+    .job__price {
+      max-width: none;
+      margin-top: 0;
+    }
+    .swap {
+      padding-top: var(--space-1);
+    }
+    .job:has(.job__on:checked) .job__what {
+      padding-bottom: var(--space-3);
+    }
+    .job__off {
+      line-height: 24px;
+    }
+  }
+  @container planner (min-width: 800px) {
+    .job {
+      grid-template-columns: 24px 64px minmax(0, 1fr) minmax(0, 1.2fr) 190px;
+      column-gap: var(--space-5);
+      padding-block: var(--space-5) var(--space-1);
+    }
+    .job__share strong,
+    .job__sum:not(.job__sum--none) {
+      font-size: 1.625rem;
+    }
+    .job__swap summary {
+      padding-left: 48px;
+    }
+    .opt__pick {
+      grid-template-columns: 20px 28px minmax(0, 1fr) auto;
+      padding-right: 76px;
+    }
+    .opt__name {
+      margin-right: 0;
+    }
+    .opt__more {
+      height: 100%;
+    }
+    .opt__seen {
+      grid-column: auto;
+      flex-direction: column;
+      text-align: right;
+    }
+  }
+</style>

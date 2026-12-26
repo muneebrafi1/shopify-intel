@@ -1,10 +1,15 @@
 ---
+import AppIcon from '~/components/ui/AppIcon.astro';
+import ThemeMark from '~/components/ui/ThemeMark.astro';
+
 /** The comparisons people ask for, as questions, each with the one fact that separates the two. */
 export interface Question {
   a: string;
   b: string;
   href: string;
   line: string;
+  icons?: (string | null)[];
+  themes?: string[];
 }
 interface Props {
   items: Question[];
@@ -28,6 +33,15 @@ const { items } = Astro.props;
   <ul class="dec__list">
     {items.map((q) => (
       <li class="dec__item">
+        <span class="dec__pair" aria-hidden="true">
+          {[q.a, q.b].map((name, i) =>
+            q.themes ? (
+              <ThemeMark slug={q.themes[i]!} name={name} size={40} />
+            ) : (
+              <AppIcon src={q.icons?.[i] ?? null} name={name} size={40} />
+            ),
+          )}
+        </span>
         <a class="dec__q" href={q.href}>
           {q.a} or {q.b}?
         </a>
@@ -59,6 +73,14 @@ const { items } = Astro.props;
     position: relative;
     padding-block: var(--space-4);
     border-top: 1px solid var(--line);
+  }
+  .dec__pair {
+    display: flex;
+    margin-bottom: var(--space-2);
+  }
+  .dec__pair > :global(* + *) {
+    margin-left: -8px;
+    box-shadow: 0 0 0 3px var(--bg);
   }
   .dec__q {
     font-size: 1.625rem;
@@ -95,14 +117,17 @@ const { items } = Astro.props;
     }
     .dec__item {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      gap: var(--space-6);
-      align-items: baseline;
+      grid-template-columns: 76px minmax(0, 1fr) minmax(0, 1fr);
+      gap: var(--space-5);
+      align-items: center;
       padding-block: var(--space-5);
     }
     .dec__item:first-child {
       padding-top: 6px;
       border-top: 0;
+    }
+    .dec__pair {
+      margin: 0;
     }
     .dec__line {
       margin-top: 0;

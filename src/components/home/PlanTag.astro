@@ -1,0 +1,216 @@
+---
+/**
+ * The stack planner's way in: one price tag as wide as the page, with a real plan written on it.
+ * The six jobs most stores have an app for, the app they use most, and what that adds up to.
+ */
+import AppIcon from '~/components/ui/AppIcon.astro';
+import Button from '~/components/ui/Button.astro';
+import { averageJobs, chosen, plannerJobs, suggested } from '~/components/planner/build';
+import { PATH, dollars, money, priceLine, totals } from '~/components/planner/plan';
+import { formatCount } from '~/lib/format';
+import type { Insights } from '~/server/api/v1/types';
+
+interface Props {
+  /** getInsights(PLANNER_INSIGHTS): every industry, with the apps' plans. */
+  all: Insights;
+}
+const { all } = Astro.props;
+const jobs = plannerJobs(all, all, []);
+const plan = chosen(jobs, suggested(jobs, averageJobs(all.jobs)));
+const sums = totals(plan.map(({ app, cents }) => ({ ...app, cents })));
+const priceOf = ({ app, cents }: (typeof plan)[number]) =>
+  cents === null
+    ? priceLine(app)
+    : cents === 0
+      ? priceLine(app).startsWith('Free plan')
+        ? 'Free to start'
+        : 'Free'
+      : `${money(cents)} a month`;
+---
+
+{plan.length > 0 && (
+  <section class="pt" aria-labelledby="pt-title" data-theme="light">
+    <div class="pt__tag">
+      <div class="pt__main">
+        <h2 class="pt__title" id="pt-title">
+          What will your apps cost?
+        </h2>
+        <p class="pt__text">
+          The average store has apps for {plan.length} jobs. With the ones stores pick most, you
+          start at <strong>{dollars(sums.monthly)} a month</strong>
+          {sums.grown > sums.monthly && (
+            <>
+              {' '}
+              and pay about <strong>{dollars(sums.grown)}</strong> once the free plans run out
+            </>
+          )}
+          . Swap any app and see your own total.
+        </p>
+        <form class="pt__form" action={PATH} method="get">
+          <label class="pt__label" for="pt-for">
+            What do you sell?
+          </label>
+          <div class="pt__row">
+            <select class="pt__select" id="pt-for" name="for">
+              {all.industries.map((i) => (
+                <option value={i.slug}>{i.name}</option>
+              ))}
+            </select>
+            <Button type="submit" variant="primary" size="lg">
+              Plan my apps
+            </Button>
+          </div>
+        </form>
+      </div>
+      <ul
+        class="pt__list"
+        aria-label={`A plan with the most used apps on ${formatCount(all.sample.stores)} stores`}
+      >
+        {plan.map((p) => (
+          <li class="pt__line">
+            <AppIcon src={p.app.icon} name={p.app.name} size={36} />
+            <span class="pt__app">
+              <a href={p.app.href}>{p.app.name}</a>
+              <span>{p.job.name}</span>
+            </span>
+            <span class="pt__price">{priceOf(p)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+)}
+
+<style>
+  .pt {
+    --cut: clamp(26px, 4vw, 56px);
+    --hole: clamp(14px, 1.7vw, 24px);
+    color: var(--accent-fg);
+  }
+  .pt__tag {
+    position: relative;
+    display: grid;
+    gap: var(--space-8);
+    padding: calc(var(--cut) + 28px) var(--space-5) var(--space-8);
+    background: var(--accent);
+    /* Phones: the tag hangs from the top, hole above the title. */
+    clip-path: polygon(
+      var(--cut) 0,
+      calc(100% - var(--cut)) 0,
+      100% var(--cut),
+      100% 100%,
+      0 100%,
+      0 var(--cut)
+    );
+  }
+  .pt__tag::before {
+    content: '';
+    position: absolute;
+    top: 20px;
+    left: 50%;
+    width: var(--hole);
+    height: var(--hole);
+    margin-left: calc(var(--hole) / -2);
+    border-radius: 50%;
+    background: var(--ink);
+  }
+  .pt__title {
+    max-width: 7em;
+    font-size: var(--text-display-lg);
+    font-weight: var(--weight-display);
+    font-stretch: var(--stretch-display);
+    letter-spacing: var(--tracking-display);
+    line-height: 1;
+  }
+  .pt__text {
+    max-width: 30em;
+    margin-top: var(--space-4);
+    font-size: var(--text-lead);
+    line-height: 1.5;
+  }
+  .pt__form {
+    margin-top: var(--space-6);
+  }
+  .pt__label {
+    display: block;
+    margin-bottom: var(--space-2);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-strong);
+  }
+  .pt__row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .pt__select {
+    flex: 1 1 200px;
+    max-width: 280px;
+    height: 48px;
+    padding: 0 40px 0 14px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: var(--bg)
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='1.6'%3E%3Cpath d='m2.5 4.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E")
+      right 14px center / 12px no-repeat;
+    color: var(--ink);
+    font-size: var(--text-body);
+    appearance: none;
+  }
+  .pt__select:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+  .pt__line {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding-block: 11px;
+    border-top: 1px solid rgb(0 0 0 / 0.22);
+  }
+  .pt__line:last-child {
+    border-bottom: 1px solid rgb(0 0 0 / 0.22);
+  }
+  .pt__app {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    line-height: 1.35;
+  }
+  .pt__app a {
+    font-weight: var(--weight-strong);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .pt__app span {
+    font-size: var(--text-sm);
+  }
+  .pt__price {
+    flex: none;
+    font-weight: var(--weight-strong);
+  }
+  @media (min-width: 1024px) {
+    .pt__tag {
+      grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+      align-items: center;
+      gap: var(--space-16);
+      padding: var(--space-14) var(--space-14) var(--space-14) calc(var(--cut) + var(--hole) + 52px);
+      clip-path: polygon(
+        var(--cut) 0,
+        100% 0,
+        100% 100%,
+        var(--cut) 100%,
+        0 calc(100% - var(--cut)),
+        0 var(--cut)
+      );
+    }
+    .pt__tag::before {
+      top: 50%;
+      left: calc(var(--cut) * 0.72);
+      margin: calc(var(--hole) / -2) 0 0;
+    }
+    .pt__title {
+      font-size: 4.5rem;
+    }
+  }
+</style>

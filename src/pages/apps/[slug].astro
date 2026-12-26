@@ -1,27 +1,26 @@
 ---
 /**
- * /apps/<slug>: "is it any good, and what does it cost?" The first screen answers with what the
- * app does, price, rating, how many stores run it and its rank for the job, next to a real page
- * where it shows (its section outlined, or a store that runs it, with a yellow tag). Then where it
- * appears, its plans side by side, the stores that run it by name, alternatives with one line of
- * difference each, what else those stores run, and the listing facts with dates.
+ * /apps/<slug>: "should I install this?" The first screen says what the app does, its price, its
+ * rating, how many of our stores run it and which kind, and the one main alternative with the
+ * reason to prefer it, next to a real page where it shows. Then: is it right for you, where it
+ * appears, its plans, the stores that run it, what your line of business runs instead, the other
+ * apps for the job, the usual setup around it, the questions people ask, and the sources.
  *
  * Alias slugs 301 to the canonical slug; unknown slugs are 404s. Apps we know little about get a
  * short page: every block drops out when it has nothing to say.
- * URL state: ?device=mobile (captures), ?p=<n> (stores).
+ * URL state: ?device=mobile (captures).
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import GuideLinks from '~/components/guides/GuideLinks.astro';
-import { describe, itemList, lowercaseHref } from '~/lib/seo';
+import { describe, faqPage, itemList, lowercaseHref } from '~/lib/seo';
 import { shareOgSrc } from '~/lib/share-og';
 import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
 import AppIcon from '~/components/ui/AppIcon.astro';
 import Button from '~/components/ui/Button.astro';
 import Icon from '~/components/ui/Icon.astro';
-import Pagination from '~/components/ui/Pagination.astro';
+import Questions from '~/components/ui/Questions.astro';
 import SectionHeader from '~/components/ui/SectionHeader.astro';
 import Segmented from '~/components/ui/Segmented.astro';
-import StoreMark from '~/components/ui/StoreMark.astro';
 import Tag from '~/components/ui/Tag.astro';
 import Shot from '~/components/media/Shot.astro';
 import AffiliateCta from '~/components/domain/AffiliateCta.astro';
@@ -29,40 +28,45 @@ import LocalSave from '~/components/domain/LocalSave.astro';
 import SaveButton from '~/components/domain/SaveButton.astro';
 import ShareLink from '~/components/domain/ShareLink.astro';
 import StoreCard from '~/components/domain/StoreCard.astro';
-import AltList, { type Alternative } from '~/components/apps/AltList.astro';
+import AltList from '~/components/apps/AltList.astro';
 import CaptureCard from '~/components/apps/CaptureCard.astro';
+import FitList from '~/components/apps/FitList.astro';
+import TradeLinks from '~/components/industry/TradeLinks.astro';
+import Industries from '~/components/apps/Industries.astro';
+import PageBar from '~/components/apps/PageBar.astro';
 import PinnedCapture from '~/components/apps/PinnedCapture.astro';
 import Plans from '~/components/apps/Plans.astro';
-import ShareList from '~/components/apps/ShareList.astro';
+import Setup from '~/components/apps/Setup.astro';
 import { api, orNotFound } from '~/server/api';
-import type { AppStoreRow, StoreListItem } from '~/server/api/v1/types';
+import type { StoreListItem } from '~/server/api/v1/types';
 import type { Device } from '~/lib/taxonomy';
-import { formatDate, pluralize } from '~/lib/format';
+import { formatDate, formatPrice, pluralize } from '~/lib/format';
 import { pinFitsTopThumb } from '~/lib/media';
-import { themeTag } from '~/components/stores/query';
+import { isShowableStore } from '~/lib/related-rails';
+import { storeThemeTag } from '~/components/stores/query';
 import { jobFor, sentenceCase } from '~/components/apps/jobs';
-import { priceAnswer, priceShort } from '~/components/apps/picks';
+import { appFit, strongIn, usual } from '~/components/apps/fit';
+import { difference, pickAnswers, priceAnswer, priceShort } from '~/components/apps/picks';
+import { appQuestions } from '~/components/apps/questions';
 import {
   appStoreSource,
-  intParam,
   listNames,
   pageName,
   pctShort,
   sectionViewerHref,
-  sliceFromCursorList,
   unbroken,
   urlWith,
 } from '~/components/apps/helpers';
+import { byRivalry, options, runTogether } from '~/components/compare/alternatives';
 import { industryWord } from '~/components/compare/words';
 import { PRICE_UNKNOWN, RATING_UNKNOWN } from '~/lib/listing';
 
-const STORES_PAGE = 24;
 const lowercase = lowercaseHref(Astro.url);
 if (lowercase) return Astro.redirect(lowercase, 301);
 const slug = Astro.params.slug ?? '';
 if (!/^[a-z0-9][a-z0-9._-]*$/.test(slug)) return Astro.rewrite('/404');
 
-const res = await orNotFound(api.getApp({ slug, stores_limit: STORES_PAGE }));
+const res = await orNotFound(api.getApp({ slug, stores_limit: 24 }));
 if (!res) return Astro.rewrite('/404');
 const { data: detail, meta } = res;
 const app = detail.app;
@@ -73,41 +77,35 @@ if (app.slug !== slug) {
 
 const url = Astro.url;
 const device: Device = url.searchParams.get('device') === 'mobile' ? 'mobile' : 'desktop';
-const storesPage = intParam(url.searchParams.get('p'));
-const storesTotal = detail.stores.total;
-const storesPages = Math.max(1, Math.ceil(storesTotal / STORES_PAGE));
-if (storesPage > storesPages) return Astro.redirect(urlWith(url, { p: null }) + '#stores', 302);
+const cat = app.category;
 
-let storeRows: AppStoreRow[] = detail.stores.items;
-if (storesPage > 1) {
-  storeRows = (
-    await sliceFromCursorList(
-      async (limit, cursor) => {
-        const r = await api.listAppStores({ slug: app.slug, limit, cursor });
-        return {
-          items: r.data.items,
-          next: r.meta.pagination?.next_cursor ?? null,
-          total: r.meta.pagination?.total ?? null,
-        };
-      },
-      (storesPage - 1) * STORES_PAGE,
-      STORES_PAGE,
-    )
-  ).items;
-}
-
-// Captured stores running it (their home pages), who runs it, and other apps for the job.
-const [shotStores, usage, alternatives, categories] = await Promise.all([
+// Captured stores running it, who runs it, the other apps for the job and what each trade chose.
+const [shotStores, usage, alternatives, jobApps, jobDetail] = await Promise.all([
   api
     .listStores({ app: app.slug, captured: true, limit: 12, facets: false })
-    .then((r) => r.data.items.filter((s) => s.preview))
+    .then((r) =>
+      r.data.items.filter(
+        (s) => s.preview && !s.preview.image.is_placeholder && isShowableStore(s.domain),
+      ),
+    )
     .catch((): StoreListItem[] => []),
   api
     .getAppUsage({ slug: app.slug })
     .then((r) => r.data)
     .catch(() => null),
   api.getAlternatives({ slug: app.slug, kind: 'app' }).catch(() => null),
-  api.listAppCategories({}).catch(() => null),
+  cat
+    ? api
+        .listApps({ category: cat.slug, sort: 'usage', limit: 100 })
+        .then((r) => r.data.items)
+        .catch(() => [])
+    : [],
+  cat
+    ? api
+        .getAppCategory({ slug: cat.slug })
+        .then((r) => r.data)
+        .catch(() => null)
+    : null,
 ]);
 
 // ---- The answers ----
@@ -115,13 +113,12 @@ const n = (x: number) => x.toLocaleString('en-US');
 const plainName = app.short_name;
 const name = unbroken(plainName);
 const full = app.name !== plainName ? app.name : null;
-const cat = app.category;
 const job = cat ? jobFor(cat) : null;
-const catInfo = categories?.data.items.find((c) => c.slug === cat?.slug);
 const listingRead = Boolean(app.checked_on);
 const hasRating = typeof app.rating === 'number' && app.rating > 0;
 const price = priceAnswer(app.pricing);
 const scanned = app.usage.denominator;
+const storesTotal = detail.stores.total;
 const listed = app.app_store_url !== null;
 
 // One plain sentence: the job, then the listing's own line. "A reviews app: collect unlimited…"
@@ -146,6 +143,11 @@ interface Answer {
 const unknownNote = listed
   ? 'we could not read it from its App Store page'
   : 'we know no App Store page for it';
+const rankLine =
+  app.category_rank && job && jobApps.length > 1
+    ? `, number ${app.category_rank} of ${n(jobApps.length)} ${job.plural}`
+    : '';
+const [home] = strongIn(usage, 1);
 const answers: Answer[] = [
   {
     label: 'Price',
@@ -161,17 +163,17 @@ const answers: Answer[] = [
   },
   {
     label: 'Stores running it',
-    value: n(app.usage.stores),
-    note: `${pctShort(app.usage.share)} of the ${n(scanned)} we checked`,
+    value: `${n(app.usage.stores)} of ${n(scanned)}`,
+    note: `${pctShort(app.usage.share)} of those we checked${rankLine}`,
     href: app.usage.stores > 0 ? '#stores' : undefined,
   },
-  ...(cat && job && app.category_rank && catInfo && catInfo.app_count > 1
+  ...(home
     ? [
         {
-          label: 'Rank by use',
-          value: `#${app.category_rank}`,
-          note: `of ${n(catInfo.app_count)} ${job.plural}`,
-          href: cat.href,
+          label: 'Most common in',
+          value: home.industry.name,
+          note: `${pctShort(home.share)} of these stores run it`,
+          href: '#industries',
         },
       ]
     : []),
@@ -187,10 +189,27 @@ const ctaLabel = app.cta
       : app.cta.label
   : null;
 
+// ---- The other apps for the job, and the one to look at first ----
+const others = alternatives
+  ? byRivalry(options(alternatives.data), app.usage.stores).slice(0, 5)
+  : [];
+const rival = others.find((o) => !runTogether(o, app.usage.stores)) ?? null;
+/** Reasons that only say the other one is better known, or that we know more about it. */
+const thin = new Set(['use', 'rated', 'known-price']);
+const strongest = rival?.better.find((r) => !thin.has(r.key));
+const rivalWhy = !rival?.app
+  ? ''
+  : strongest
+    ? `Pick it instead if you want ${strongest.want}.`
+    : rival.better.length > 0
+      ? difference(app, rival.app)
+      : `Next in use, on ${pluralize(rival.stores, 'store')}. ${difference(app, rival.app)}`;
+const fit = job ? appFit(app, job, jobApps, usage, jobDetail) : { yes: [], but: [] };
+const showFit = fit.yes.length + fit.but.length >= 2;
+
 // ---- On real pages ----
-const all = [...detail.seen_on.sections].sort(
-  (a, b) => Number(a.is_placeholder) - Number(b.is_placeholder),
-);
+// Only photographs: a drawn layout proves nothing about an app.
+const all = detail.seen_on.sections.filter((s) => !s.is_placeholder);
 const byDevice = {
   desktop: all.filter((s) => s.device === 'desktop'),
   mobile: all.filter((s) => s.device === 'mobile'),
@@ -220,62 +239,41 @@ const pagesLine = usage?.pages.length
       usage.pages
         .slice(0, 3)
         .map((p) => `the ${p.name.toLowerCase()} page of ${pluralize(p.stores, 'store')}`),
-    )}.`
+    )}. The part it draws is outlined.`
   : 'The part of the page it draws is outlined.';
 /** The page for that kind of section exists once we have photographed one. */
-const surfacePage =
-  surface && all.some((s) => s.type.slug === surface.slug && !s.is_placeholder) ? surface : null;
-const allSections = surfacePage
-  ? `${surfacePage.href}?app=${encodeURIComponent(app.slug)}`
-  : `/sections?app=${encodeURIComponent(app.slug)}`;
-const cards = fullRows(shotStores.filter((s) => s.domain !== leadStore?.domain).slice(0, 6));
+const surfacePage = surface && all.some((s) => s.type.slug === surface.slug) ? surface : null;
 
 /** "Dawn theme", "Custom theme"; null when we could not tell. */
-const themeLabel = (t: Parameters<typeof themeTag>[0]) => {
-  const label = themeTag(t);
+const themeLabel = (s: Parameters<typeof storeThemeTag>[0]) => {
+  const label = storeThemeTag(s);
   return label && (/theme$/i.test(label) ? label : `${label} theme`);
 };
 
 // ---- Who runs it ----
+const cards = fullRows(shotStores.filter((s) => s.domain !== leadStore?.domain).slice(0, 6));
+const showCards = cards.length >= 3 ? cards : [];
+const pictured = new Set(showCards.map((s) => s.domain));
+const NAMES = 12;
+const names = detail.stores.items.filter((r) => !pictured.has(r.store.domain)).slice(0, NAMES);
+const more = storesTotal > showCards.length + names.length;
 const industries = (usage?.industries ?? []).filter((i) => i.sample >= 15 && i.stores >= 3);
+const showIndustries = industries.length >= 4 && usage !== null && jobDetail !== null;
 const above = industries.filter((i) => i.share > (usage?.share ?? 0)).slice(0, 2);
-const whoLine = [
-  `Found on ${n(storesTotal)} of the ${n(scanned)} stores we checked.`,
-  usage && above.length > 0 && industries.length >= 3
-    ? `Most common among ${listNames(above.map((i) => `${industryWord(i.industry.slug, i.industry.name)} stores (${pctShort(i.share)})`))}, against ${pctShort(usage.share)} of all stores we checked.`
-    : '',
-]
-  .filter(Boolean)
-  .join(' ');
+const themesLine = detail.themes.filter((t) => t.stores >= 3).slice(0, 3);
+const setup = detail.co_installed.filter(
+  (c) => c.stores >= 2 && c.app.category?.slug !== cat?.slug,
+);
 
-// ---- Other apps ----
-const altItems = alternatives?.data.items ?? [];
-const alts: Alternative[] = (
-  altItems.length
-    ? altItems.flatMap((i) =>
-        i.app ? [{ app: i.app, compareHref: i.compare_available ? i.compare_href : null }] : [],
-      )
-    : detail.alternatives.map((a) => ({ app: a, compareHref: null }))
-)
-  .filter((a) => a.app.usage.stores > 0)
-  .slice(0, 5);
-const compareFirst = alts.find((a) => a.compareHref) ?? null;
-const compareHref = compareFirst?.compareHref ?? detail.comparisons[0]?.href ?? null;
-
-const coInstalled = detail.co_installed
-  .filter((c) => c.stores >= 2)
-  .slice(0, 8)
-  .map((c) => ({
-    href: c.app.href,
-    name: c.app.short_name,
-    sub: c.app.category?.name ?? null,
-    iconUrl: c.app.icon_url,
-    share: c.share,
-  }));
-const themes = detail.themes
-  .filter((t) => t.stores >= 2)
-  .slice(0, 8)
-  .map((t) => ({ href: t.theme.href, name: t.theme.name, sub: t.theme.vendor, share: t.share }));
+// ---- What is usual for the job ----
+const norm = usual(jobApps);
+const planNote = norm.price
+  ? ` For comparison: half of the ${n(norm.prices)} ${job!.plural} with a listed price start at ${formatPrice(Math.round(norm.price))} a month or less.`
+  : '';
+const freeRival =
+  pickAnswers(jobApps.filter((a) => a.slug !== app.slug)).find((p) => p.key === 'free')?.app ??
+  null;
+const questions = appQuestions({ detail, usage, job, rivals: others, free: freeRival });
 
 // ---- Facts with dates ----
 const { features } = app;
@@ -307,6 +305,24 @@ const sources = [
   `Stores: our own count on ${n(scanned)} stores we picked by hand, ${formatDate(app.usage.as_of)}. We can only count stores where the app leaves a trace on public pages.`,
 ];
 
+// ---- The parts of the page ----
+const has = {
+  // One or two pictures say no more than the one beside the title.
+  where: places.length >= (shownDevice === 'desktop' ? 3 : 2),
+  plans: app.plans.length > 0,
+  stores: storesTotal > 0,
+  setup: setup.length >= 3,
+};
+const parts = [
+  ...(showFit ? [{ id: 'fit', label: 'Is it for you?' }] : []),
+  ...(has.where ? [{ id: 'where', label: 'On real pages' }] : []),
+  ...(has.plans ? [{ id: 'plans', label: 'Price' }] : []),
+  ...(has.stores ? [{ id: 'stores', label: 'Stores' }] : []),
+  ...(others.length ? [{ id: 'alternatives', label: 'Alternatives' }] : []),
+  ...(has.setup ? [{ id: 'setup', label: 'Used with' }] : []),
+  ...(questions.length ? [{ id: 'questions', label: 'Questions' }] : []),
+];
+
 // ---- Page meta ----
 const crumbs = [
   { label: 'Apps', href: '/apps' },
@@ -323,7 +339,7 @@ const description = describe(
   `${plainName} is ${job ? job.one : 'an app'} for Shopify${hasRating ? `, rated ${app.rating!.toFixed(1)} from ${n(app.reviews ?? 0)} App Store reviews` : ''}.`,
   price && `${priceShort(app.pricing)}.`,
   app.usage.stores > 0 && [
-    `See the ${pluralize(app.usage.stores, 'store')} we found running it${alts.length ? ', and the closest alternatives' : ''}.`,
+    `See the ${pluralize(app.usage.stores, 'store')} we found running it${others.length ? ', and the closest alternatives' : ''}.`,
     `See the ${pluralize(app.usage.stores, 'store')} we found running it.`,
   ],
   [
@@ -362,10 +378,17 @@ const softwareLd: Record<string, unknown> = {
 const storesLd = itemList(
   base,
   `Stores running ${plainName}`,
-  storeRows.slice(0, 20).map((row) => ({ name: row.store.display_name, href: row.store.href })),
-  { total: storesTotal, offset: (storesPage - 1) * STORES_PAGE },
+  [
+    ...showCards.map((s) => ({ name: s.display_name, href: s.href })),
+    ...names.map((r) => ({ name: r.store.display_name, href: r.store.href })),
+  ],
+  { total: storesTotal },
 );
-const jsonLd = [softwareLd, ...(storesTotal > 0 ? [storesLd] : [])];
+const jsonLd = [
+  softwareLd,
+  ...(storesTotal > 0 ? [storesLd] : []),
+  ...(questions.length ? [faqPage(questions)] : []),
+];
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 ---
@@ -374,6 +397,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   title={title}
   description={description}
   canonical={app.href}
+  markdown={`${app.href}.md`}
   noindex={app.usage.stores === 0}
   crumbs={crumbs}
   ogImage={shareOgSrc('app', slug)}
@@ -426,11 +450,6 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
               class="head__cta"
             />
           ) : null}
-          {compareHref && (
-            <Button href={compareHref} size="lg" class="head__compare">
-              {compareFirst ? `Compare with ${compareFirst.app.short_name}` : 'Compare'}
-            </Button>
-          )}
           <div class="head__small">
             <LocalSave
               kind="app"
@@ -445,6 +464,21 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
             <SaveButton itemType="app" itemId={app.slug} size="md" class="head__save" />
           </div>
         </div>
+
+        {rival && (
+          <aside class="rival" aria-label="Main alternative">
+            <AppIcon src={rival.app?.icon_url ?? null} name={rival.name} size={40} />
+            <div class="rival__text">
+              <p class="rival__name">
+                Main alternative: <a href={rival.href}>{rival.name}</a>
+              </p>
+              <p class="rival__why">{rivalWhy}</p>
+            </div>
+            <a class="rival__go link" href={rival.compareHref ?? `/alternatives/${app.slug}`}>
+              {rival.compareHref ? 'Compare the two' : 'All alternatives'}
+            </a>
+          </aside>
+        )}
       </div>
 
       {lead && (
@@ -453,7 +487,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
             section={lead}
             label={lead.type.name}
             app={name}
-            alt={`${name}: ${lead.type.name.toLowerCase()} section on ${lead.store.display_name}, ${pageName(lead.page_type).toLowerCase()} page${lead.is_placeholder ? ' (layout preview)' : ''}`}
+            alt={`${name}: ${lead.type.name.toLowerCase()} section on ${lead.store.display_name}, ${pageName(lead.page_type).toLowerCase()} page`}
             ratio={LEAD_RATIO}
             href={sectionViewerHref(lead)}
             eager
@@ -479,6 +513,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
               href={leadStore.href}
               ratio="4 / 3"
               priority
+              peek
             />
             <Tag label={cat?.name ?? 'App'} size="lg" class="head__tag">
               {name}
@@ -489,14 +524,37 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
               {leadStore.display_name}
             </a>{' '}
             runs {name}
-            {themeLabel(leadStore.theme) ? `. ${themeLabel(leadStore.theme)}.` : '.'}
+            {themeLabel(leadStore) ? `. ${themeLabel(leadStore)}.` : '.'}
           </figcaption>
         </figure>
       )}
     </header>
 
-    {places.length > 0 && (
-      <section class="block" id="where" aria-labelledby="where-title">
+    {parts.length >= 4 && (
+      <PageBar
+        class="app__bar"
+        name={plainName}
+        icon={app.icon_url}
+        note={price ? priceShort(app.pricing) : null}
+        items={parts}
+      >
+        {app.cta && !app.cta.is_affiliate && (
+          <Button href={app.cta.href} size="sm" external class="app__get">
+            {ctaLabel}
+          </Button>
+        )}
+      </PageBar>
+    )}
+
+    {showFit && (
+      <section class="block" id="fit" aria-labelledby="fit-title">
+        <SectionHeader title={`Is ${name} right for your store?`} id="fit-title" />
+        <FitList fit={fit} />
+      </section>
+    )}
+
+    {has.where && (
+      <section class="block" id="where" data-swap="where" aria-labelledby="where-title">
         <SectionHeader
           title={`Where ${name} shows up on the page`}
           id="where-title"
@@ -532,111 +590,109 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
                 href={sectionViewerHref(s)}
                 label={s.type.name}
                 app={name}
-                alt={`${name}: ${s.type.name.toLowerCase()} section on ${s.store.display_name}, ${pageName(s.page_type).toLowerCase()} page (${s.device}${s.is_placeholder ? ', layout preview' : ''})`}
+                alt={`${name}: ${s.type.name.toLowerCase()} section on ${s.store.display_name}, ${pageName(s.page_type).toLowerCase()} page (${s.device})`}
                 title={s.store.display_name}
                 meta={`${pageName(s.page_type)} page${s.theme ? `, ${s.theme.name} theme` : ''}`}
-                icon={{ kind: 'store', domain: s.store.domain, name: s.store.name }}
               />
             </li>
           ))}
         </ul>
-        {detail.seen_on.section_total > places.length + 1 && (
+        {surfacePage && (
           <p class="block__foot">
-            <a href={allSections} class="link">
-              More {surfacePage ? `${surfacePage.name.toLowerCase()} ` : ''}sections by {name}
+            <a href={`${surfacePage.href}?app=${encodeURIComponent(app.slug)}`} class="link">
+              More {surfacePage.name.toLowerCase()} sections by {name}
             </a>
           </p>
         )}
       </section>
     )}
 
-    {app.plans.length > 0 && (
+    {has.plans && (
       <section class="block" id="plans" aria-labelledby="plans-title">
         <SectionHeader
           title={`What ${name} costs`}
           id="plans-title"
-          description={`Plans and prices in US dollars as listed on the ${appStoreSource(app.checked_on)}.`}
+          description={`Prices in US dollars from the ${appStoreSource(app.checked_on)}.${planNote}`}
         />
         <Plans plans={app.plans} />
       </section>
     )}
 
-    {storesTotal > 0 && (
+    {has.stores && (
       <section class="block" id="stores" aria-labelledby="stores-title">
-        <SectionHeader title={`Stores that run ${name}`} id="stores-title" description={whoLine} />
-        {storesPage === 1 && cards.length >= 3 && (
+        <SectionHeader
+          title={`Stores that run ${name}`}
+          id="stores-title"
+          description={`Found on ${n(storesTotal)} of the ${n(scanned)} stores we checked. Open one to see its pages and everything else it runs.`}
+          href={more ? `${app.href}/stores` : undefined}
+          linkLabel={`All ${n(storesTotal)} stores`}
+        />
+        {showCards.length > 0 && (
           <div class="grid grid--shots stores__cards">
-            {cards.map((s) => (
+            {showCards.map((s) => (
               <StoreCard
                 domain={s.domain}
                 name={s.display_name}
                 href={s.href}
                 shot={s.preview ? { ...s.preview.image, device: s.preview.device } : null}
-                meta={themeLabel(s.theme) ?? s.domain}
+                meta={themeLabel(s) ?? s.domain}
               />
             ))}
           </div>
         )}
-        <div class:list={['who', { 'who--split': industries.length >= 4 }]}>
-          <div class="who__names">
-            <h3 class="who__title">By name, best known first</h3>
-            <ul class="names" aria-label={`Stores running ${name}`}>
-              {storeRows.map((row) => (
-                <li>
-                  <a href={row.store.href} class="names__link">
-                    <span class="names__mark">
-                      <StoreMark domain={row.store.domain} name={row.store.name} size={24} />
-                    </span>
-                    <span class="names__text">
-                      <span class="names__name">{row.store.display_name}</span>
-                      <span class="names__sub">{themeLabel(row.theme) ?? row.store.domain}</span>
-                    </span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-            <Pagination
-              class="names__pager"
-              page={storesPage}
-              pageSize={STORES_PAGE}
-              total={storesTotal}
-              noun="stores"
-              hrefFor={(p) => `${urlWith(url, { p: p > 1 ? String(p) : null }, true)}#stores`}
-            />
-          </div>
-          {industries.length >= 4 && usage && (
-            <div class="who__industries">
-              <h3 class="who__title">Share of stores by line of business</h3>
-              <ShareList
-                items={industries.slice(0, 8).map((i) => ({
-                  href: i.industry.href,
-                  name: i.industry.name,
-                  share: i.share,
-                }))}
-                shareOf={`of these stores run ${name}`}
-                label={`Industries where ${name} is most common`}
-                mark={usage.share}
-              />
-              <p class="who__note">
-                The line marks {pctShort(usage.share)}, the share across all {n(usage.sample)}{' '}
-                stores.
-              </p>
-            </div>
-          )}
-        </div>
+        {names.length > 0 && (
+          <ul
+            class="names"
+            aria-label={`${showCards.length ? 'More stores' : 'Stores'} running ${name}`}
+          >
+            {names.map((row) => (
+              <li>
+                <a href={row.store.href} class="names__link">
+                  <span class="names__name">{row.store.display_name}</span>
+                  <span class="names__sub">
+                    {themeLabel({ ...row.store, theme: row.theme }) ?? row.store.domain}
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+        {more && (
+          <p class="block__foot">
+            <a href={`${app.href}/stores`} class="link">
+              See all {n(storesTotal)} stores that run {name}
+            </a>
+          </p>
+        )}
       </section>
     )}
 
-    {alts.length > 0 && (
+    {showIndustries && (
+      <section class="block" id="industries" aria-labelledby="industries-title">
+        <SectionHeader
+          title="What stores like yours run"
+          id="industries-title"
+          description={`${
+            above.length
+              ? `${name} is most common among ${listNames(above.map((i) => `${industryWord(i.industry.slug, i.industry.name)} stores`))}. `
+              : ''
+          }The mark on each bar is its share across all ${n(usage!.sample)} stores, ${pctShort(usage!.share)}.`}
+        />
+        <Industries slug={app.slug} name={name} usage={usage!} category={jobDetail!} />
+        <TradeLinks kind="apps" industries={usage!.industries.map((i) => i.industry)} max={3} />
+      </section>
+    )}
+
+    {others.length > 0 && (
       <section class="block" id="alternatives" aria-labelledby="alts-title">
         <SectionHeader
           title={`Closest alternatives to ${name}`}
           id="alts-title"
-          description={job ? `The most used ${job.plural}, and how each one differs.` : undefined}
+          description={job ? `The other ${job.plural}, with what each one is ahead on.` : undefined}
           href={`/alternatives/${app.slug}`}
-          linkLabel="All alternatives"
+          linkLabel={`All ${name} alternatives`}
         />
-        <AltList app={app} items={alts} ratingSource={appStoreSource(null)} />
+        <AltList app={app} items={others} ratingSource={appStoreSource(null)} />
         {cat && job && job.checks.length > 0 && (
           <p class="block__foot">
             Still choosing? Read{' '}
@@ -649,45 +705,43 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       </section>
     )}
 
-    {(coInstalled.length >= 3 || themes.length >= 3) && (
-      <section class="block" id="related" aria-labelledby="related-title">
+    {has.setup && (
+      <section class="block" id="setup" aria-labelledby="setup-title">
         <SectionHeader
-          title={`What else ${name} stores run`}
-          id="related-title"
-          description={`Share of the ${pluralize(storesTotal, 'store')} running ${name} that also run each app or theme.`}
+          title={`What stores use with ${name}`}
+          id="setup-title"
+          description={`The most common app for each other job on the ${pluralize(storesTotal, 'store')} that run ${name}.`}
+          href="/stack-planner"
+          linkLabel="Plan your own set of apps"
         />
-        <div class="pair-cols">
-          {coInstalled.length >= 3 && (
-            <div>
-              <h3 class="who__title">Apps</h3>
-              <ShareList
-                items={coInstalled}
-                icons
-                shareOf={`of ${name} stores`}
-                label={`Apps on stores running ${name}`}
-              />
-            </div>
-          )}
-          {themes.length >= 3 && (
-            <div>
-              <h3 class="who__title">Themes</h3>
-              <ShareList
-                items={themes}
-                shareOf={`of ${name} stores`}
-                label={`Themes on stores running ${name}`}
-              />
-            </div>
-          )}
-        </div>
+        <Setup name={name} items={setup} />
+        {themesLine.length > 0 && (
+          <p class="block__foot">
+            {storesTotal >= 20
+              ? 'They run many different themes, most often '
+              : 'Themes they run: '}
+            {themesLine.map((t, i) => (
+              <>
+                <a href={t.theme.href} class="link">
+                  {t.theme.name}
+                </a>{' '}
+                ({pctShort(t.share)})
+                {i < themesLine.length - 2 ? ', ' : i === themesLine.length - 2 ? ' and ' : '.'}
+              </>
+            ))}
+          </p>
+        )}
       </section>
     )}
+
+    <Questions title={`Questions about ${name}`} questions={questions} class="app__qa" />
 
     <section class="block" id="facts" aria-labelledby="facts-title">
       <SectionHeader title="Details and sources" id="facts-title" />
       <div class:list={['ref', { 'ref--split': features.length > 0 }]}>
         {features.length > 0 && (
           <div>
-            <h3 class="who__title">What its maker says it does</h3>
+            <h3 class="ref__title">What its maker says it does</h3>
             <ul class="says">
               {features.map((f) => (
                 <li>{f}</li>
@@ -731,6 +785,10 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   </div>
 </BaseLayout>
 
+<script>
+  import '~/components/ui/client/swap';
+</script>
+
 <style>
   .app {
     padding-bottom: var(--space-20);
@@ -738,7 +796,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   :global(.app__crumbs) {
     padding-top: var(--space-6);
   }
-  .block {
+  .block,
+  .app :global(.app__qa) {
     margin-top: var(--section-y);
   }
   .block__foot {
@@ -861,19 +920,19 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     order: 2;
   }
   @media (max-width: 639px) {
-    .head__actions :global(.head__cta .btn),
-    .head__actions :global(.head__compare) {
+    .head__actions :global(.head__cta .btn) {
       flex: 1 1 100%;
       min-width: 0;
     }
-    .head__actions :global(.head__compare .btn__label) {
-      line-height: 1.15;
-      white-space: normal;
-    }
   }
   @media (min-width: 640px) {
+    .head__small {
+      flex: none;
+      order: 0;
+    }
     .head__small :global(.head__save) {
       flex: none;
+      height: 48px;
     }
   }
   .head__shot {
@@ -923,35 +982,65 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     }
   }
 
+  /* The one app to weigh it against. */
+  .rival {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: var(--space-2) var(--space-3);
+    margin-top: var(--space-6);
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--line);
+  }
+  .rival__name {
+    font-weight: var(--weight-semibold);
+  }
+  .rival__name a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .rival__why {
+    color: var(--ink-2);
+  }
+  .rival__go {
+    grid-column: 2;
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-block: -8px;
+    font-weight: var(--weight-strong);
+  }
+
   /* ---- Stores ---- */
+  .app :global(.app__bar) {
+    margin-top: var(--space-10);
+  }
+  .app :global(.app__get) {
+    display: none;
+  }
+  @media (min-width: 1024px) {
+    .app :global(.app__bar[data-stuck] .app__get) {
+      display: inline-flex;
+    }
+  }
   .stores__cards {
-    margin-bottom: var(--space-10);
+    margin-bottom: var(--space-8);
   }
-  /* Phones: three stacked pictures make the point; the rest are one tap away. */
+  /* Phones: two stacked pictures make the point; the rest are one tap away. */
   @media (max-width: 639px) {
-    .stores__cards > :global(:nth-child(n + 4)),
-    .grid--shots > li:nth-child(n + 4) {
-      display: none;
-    }
-    .pair-cols :global(.shares > li:nth-child(n + 6)) {
+    .stores__cards > :global(:nth-child(n + 3)),
+    .grid--shots > li:nth-child(n + 3) {
       display: none;
     }
   }
-  .who,
-  .pair-cols,
   .ref {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-10);
   }
-  .who__title {
+  .ref__title {
     margin-bottom: var(--space-3);
     font-size: var(--text-h4);
-  }
-  .who__note {
-    margin-top: var(--space-3);
-    color: var(--ink-3);
-    font-size: var(--text-sm);
   }
   .names {
     display: grid;
@@ -963,32 +1052,11 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     border-top: 1px solid var(--line);
   }
   .names__link {
-    display: grid;
-    grid-template-columns: 46px minmax(0, 1fr);
-    align-items: center;
-    gap: var(--space-3);
-    min-height: 56px;
-    padding-block: 6px;
-  }
-  .names__mark {
-    display: flex;
-  }
-  /* Two columns of names fit a phone when the marks step aside. */
-  @media (max-width: 639px) {
-    .names__link {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .names__mark {
-      display: none;
-    }
-  }
-  .names__text {
     display: flex;
     flex-direction: column;
-    min-width: 0;
-  }
-  .names__name,
-  .names__sub {
+    justify-content: center;
+    min-height: 60px;
+    padding-block: 6px;
     line-height: 1.35;
     overflow-wrap: anywhere;
   }
@@ -1004,27 +1072,16 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     color: var(--ink-3);
     font-size: var(--text-sm);
   }
-  .who__names :global(.names__pager) {
-    margin-top: 0;
-    padding-top: var(--space-4);
+  @media (min-width: 768px) {
+    .names {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      column-gap: var(--space-6);
+    }
   }
   @media (min-width: 1024px) {
-    .who--split {
-      grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
-      gap: var(--space-14);
-    }
-    .who:not(.who--split) .names {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-    .pair-cols,
     .ref--split {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: var(--space-14);
-    }
-  }
-  @media (min-width: 1280px) {
-    .who--split .names {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }
 

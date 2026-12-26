@@ -1,0 +1,91 @@
+---
+/**
+ * The first year on a paid theme next to a free one: what is paid once, what that is a month, and
+ * what is left to pay after it. Plain arithmetic on two listed prices.
+ */
+import { formatPrice } from '~/lib/format';
+
+interface Props {
+  paid: { name: string; cents: number; features: number };
+  free: { name: string; features: number };
+  class?: string;
+}
+const { paid, free, class: className } = Astro.props;
+const perMonth = formatPrice(Math.round(paid.cents / 1200) * 100);
+const rows = [
+  { label: 'To start', a: `${formatPrice(paid.cents)} once`, b: 'Nothing' },
+  { label: 'Spread over a year', a: `${perMonth} a month`, b: 'Nothing' },
+  { label: 'From the second year', a: 'Nothing', b: 'Nothing' },
+  { label: 'Features built in', a: String(paid.features), b: String(free.features) },
+];
+---
+
+<div class:list={['yc', className]}>
+  <h3 class="yc__title">What a year of it costs</h3>
+  <table>
+    <thead>
+      <tr>
+        <td></td>
+        <th scope="col">{paid.name}</th>
+        <th scope="col">{free.name}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {rows.map((r) => (
+        <tr>
+          <th scope="row">{r.label}</th>
+          <td>{r.a}</td>
+          <td>{r.b}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+  <p>
+    So {paid.name} pays for itself within a year if what it has built in saves you apps of{' '}
+    {perMonth} a month together. For the theme alone: apps and your Shopify plan come on top of
+    both.
+  </p>
+</div>
+
+<style>
+  .yc {
+    padding: var(--space-5);
+    border-radius: var(--radius-card);
+    background: var(--bg-subtle);
+  }
+  .yc__title {
+    font-size: var(--text-h4);
+    font-weight: var(--weight-semibold);
+  }
+  .yc table {
+    width: 100%;
+    margin-top: var(--space-3);
+    font-size: var(--text-ui);
+  }
+  .yc tr {
+    border-bottom: 1px solid var(--line);
+  }
+  .yc :is(th, td) {
+    padding: var(--space-2) var(--space-3) var(--space-2) 0;
+    color: var(--ink);
+    font-weight: var(--weight-regular);
+    text-align: left;
+    vertical-align: top;
+  }
+  .yc :is(th, td):last-child {
+    padding-right: 0;
+  }
+  .yc thead th {
+    font-weight: var(--weight-semibold);
+  }
+  .yc tbody th {
+    width: 42%;
+    color: var(--ink-3);
+  }
+  .yc p {
+    margin-top: var(--space-3);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.55;
+  }
+</style>

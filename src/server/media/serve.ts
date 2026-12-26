@@ -33,13 +33,17 @@ export async function serveMedia(
 ): Promise<Response> {
   if (!isServableKey(key)) return notFound();
   const head = request.method === 'HEAD';
-  const object = await bucket.get(key, { onlyIf: request.headers });
+  let object = await bucket.get(key, { onlyIf: request.headers });
+  // A capture without its small copy (some were uploaded that way) is shown whole instead of broken.
+  const whole = !object && key.endsWith('.top.webp');
+  if (whole)
+    object = await bucket.get(key.replace(/\.top\.webp$/, '.webp'), { onlyIf: request.headers });
   if (!object) return notFound();
 
   const headers = new Headers();
   object.writeHttpMetadata(headers);
   headers.set('ETag', object.httpEtag);
-  headers.set('Cache-Control', IMMUTABLE);
+  headers.set('Cache-Control', whole ? 'public, max-age=86400' : IMMUTABLE);
   headers.set('X-Content-Type-Options', 'nosniff');
   // A failed precondition (If-None-Match matched) returns the object without a body.
   if (!('body' in object)) return new Response(null, { status: 304, headers });

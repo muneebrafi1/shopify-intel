@@ -12,11 +12,14 @@ export interface GalleryPick {
 }
 export interface SectionPick {
   type: string;
-  store: string;
-  device: Device;
+  /** None: the crop that leads the type's own page. */
+  store?: string;
+  device?: Device;
 }
 
 export const WINDOW = picks.window as { domain: string; tags: 'low' | 'high' }[];
+/** The store whose home page is read section by section. */
+export const INSPECT = picks.inspect;
 export const KNOWN = picks.known;
 export const GALLERY = picks.gallery as GalleryPick[];
 export const SECTIONS = picks.sections as SectionPick[];
@@ -28,7 +31,7 @@ export const HOME_GUIDES = picks.guides;
 export const FIRST_INDUSTRY = 'beauty';
 
 export const storesInput = {
-  domains: [...new Set([...WINDOW, ...GALLERY].map((s) => s.domain))],
+  domains: [...new Set([...[...WINDOW, ...GALLERY].map((s) => s.domain), INSPECT])],
   limit: 60,
   facets: false,
 };
@@ -41,7 +44,12 @@ export const industryStoresInput = (category: string) => ({
   facets: false,
 });
 
-export const sectionInput = (s: SectionPick) => ({
+/** The crops that need a lookup of their own: the inspected page already comes with its sections. */
+export const SECTION_LOOKUPS = SECTIONS.filter(
+  (s): s is Required<SectionPick> => !!s.store && s.store !== INSPECT,
+);
+
+export const sectionInput = (s: Required<SectionPick>) => ({
   type: s.type,
   store: s.store,
   device: s.device,

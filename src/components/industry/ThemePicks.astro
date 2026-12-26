@@ -1,0 +1,198 @@
+---
+/**
+ * The three themes to look at first for a trade, each on a real store from it: the most used one
+ * large, the other two beside it. Role, price ticket, then the reasons, all counted.
+ */
+import Tag from '~/components/ui/Tag.astro';
+import Shot from '~/components/media/Shot.astro';
+import type { ScreenshotThumb, StoreRef } from '~/server/api/v1/types';
+import { priceText } from '~/components/themes/copy';
+import type { TradePick } from './themes';
+
+interface Props {
+  picks: (TradePick & { example: { store: StoreRef; shot: ScreenshotThumb } | null })[];
+  /** Where a theme's stores in this trade are listed. */
+  storesHref: (theme: string) => string;
+}
+const { picks, storesHref } = Astro.props;
+---
+
+<ol class:list={['picks', `picks--n${picks.length}`]}>
+  {picks.map(({ role, item, reasons, example }, i) => (
+    <li class:list={['pick', { 'pick--lead': i === 0, 'pick--bare': !example }]}>
+      {example && (
+        <figure class="pick__fig">
+          <Shot
+            src={example.shot.image.src}
+            width={example.shot.image.width}
+            height={example.shot.image.height}
+            device={example.shot.device}
+            ratio={i === 0 ? '16 / 10' : '4 / 3'}
+            href={example.store.href}
+            alt={`${example.store.display_name} home page, built on the ${item.theme.name} theme`}
+            eager
+            priority={i === 0}
+            peek
+          />
+          <figcaption>
+            On <a href={example.store.href}>{example.store.display_name}</a>
+          </figcaption>
+        </figure>
+      )}
+      <div class="pick__text">
+        <p class="pick__role">{role}</p>
+        <h2 class="pick__name">
+          <a href={item.theme.href}>{item.theme.name}</a>
+          <Tag size={i === 0 ? 'md' : 'sm'}>{priceText(item.theme)}</Tag>
+        </h2>
+        <p class="pick__why">{reasons.join(' ')}</p>
+        <p class="pick__links">
+          <a class="link" href={item.theme.href}>
+            What {item.theme.name} can do
+          </a>
+          {item.stores > 1 && (
+            <a class="link" href={storesHref(item.theme.slug)}>
+              See the {item.stores} stores
+            </a>
+          )}
+        </p>
+      </div>
+    </li>
+  ))}
+</ol>
+
+<style>
+  .picks {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-10);
+  }
+  .pick {
+    display: grid;
+    gap: var(--space-4);
+    align-content: start;
+    min-width: 0;
+  }
+  .pick__fig figcaption {
+    margin-top: var(--space-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .pick__fig figcaption a {
+    color: var(--ink-2);
+    font-weight: var(--weight-medium);
+  }
+  .pick__fig figcaption a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .pick__role {
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+  }
+  .pick__name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    margin-top: 2px;
+    font-size: 1.75rem;
+    font-stretch: var(--stretch-display);
+    font-weight: var(--weight-display);
+    letter-spacing: var(--tracking-display);
+    line-height: 1.05;
+  }
+  .pick__name > :global(.tag) {
+    font-stretch: 100%;
+  }
+  .pick__name a:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.12em;
+  }
+  .pick__why {
+    max-width: 58ch;
+    margin-top: var(--space-3);
+    color: var(--ink-2);
+    line-height: 1.55;
+  }
+  .pick__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-5);
+    margin-top: var(--space-2);
+    font-size: var(--text-ui);
+  }
+  .pick__links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+  }
+  @media (pointer: coarse), (max-width: 639px) {
+    .pick__links a {
+      min-height: 44px;
+    }
+  }
+  .pick:not(.pick--lead):not(.pick--bare) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+  .pick:not(.pick--lead) {
+    padding-top: var(--space-6);
+    border-top: 1px solid var(--line);
+  }
+  @media (max-width: 639px) {
+    .picks {
+      gap: var(--space-6);
+    }
+    .pick:not(.pick--lead) .pick__name {
+      margin-top: 0;
+      font-size: 1.5rem;
+    }
+    .pick:not(.pick--lead) .pick__why {
+      margin-top: var(--space-2);
+      font-size: var(--text-ui);
+      line-height: 1.45;
+    }
+  }
+  @media (min-width: 640px) {
+    .pick:not(.pick--lead):not(.pick--bare) {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+      gap: var(--space-6);
+    }
+  }
+  @media (min-width: 1024px) {
+    .picks {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 6fr);
+      grid-template-rows: auto 1fr;
+      gap: var(--space-8) var(--space-12);
+    }
+    .picks--n1,
+    .picks--n2 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .picks--n2 .pick:nth-child(2):not(.pick--bare) {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-4);
+    }
+    .picks--n2 .pick__fig :global(.shot) {
+      --ratio: 16 / 10 !important;
+    }
+    .pick--lead {
+      grid-row: 1 / span 2;
+    }
+    .pick--lead .pick__name,
+    .picks--n2 .pick__name {
+      font-size: var(--text-display-md);
+    }
+    .pick:nth-child(2) {
+      padding-top: 0;
+      border-top: 0;
+    }
+    .pick:nth-child(3) {
+      padding-top: var(--space-8);
+    }
+  }
+</style>

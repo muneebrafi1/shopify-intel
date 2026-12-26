@@ -51,39 +51,7 @@ const step = Math.min(items.length, Math.max(0, total - to));
 </div>
 
 <script>
-  // Progressive "Load more": fetch the next page and append its rows to this table.
-  document.querySelectorAll<HTMLElement>('[data-store-index]').forEach((root) => {
-    root.addEventListener('click', async (event) => {
-      const link = (event.target as HTMLElement).closest<HTMLAnchorElement>('a[data-load-more]');
-      if (!link || event.metaKey || event.ctrlKey || event.shiftKey) return;
-      event.preventDefault();
-      link.setAttribute('aria-busy', 'true');
-      try {
-        const res = await fetch(link.href, { headers: { Accept: 'text/html' } });
-        if (!res.ok) throw new Error(String(res.status));
-        const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
-        const next = doc.querySelector<HTMLElement>('[data-store-index]');
-        const body = root.querySelector('tbody');
-        if (!next || !body) throw new Error('missing table');
-        next
-          .querySelectorAll('tbody > tr')
-          .forEach((tr) => body.appendChild(document.importNode(tr, true)));
-        const foot = root.querySelector('[data-store-index-foot]');
-        const nextFoot = next.querySelector('[data-store-index-foot]');
-        if (foot && nextFoot) {
-          // Keep the running range ("1 to 120 of 930"), take the new link.
-          const start = foot.querySelector('[data-range]')?.textContent?.split(' to ')[0] ?? '1';
-          foot.replaceWith(document.importNode(nextFoot, true));
-          const fresh = root.querySelector('[data-store-index-foot] [data-range]');
-          if (fresh)
-            fresh.textContent = `${start.trim()} to ${fresh.textContent?.split(' to ')[1] ?? ''}`;
-          root.querySelector('[data-store-index-foot] .sindex__first')?.remove();
-        }
-      } catch {
-        window.location.href = link.href;
-      }
-    });
-  });
+  import './client/more';
 </script>
 
 <style>

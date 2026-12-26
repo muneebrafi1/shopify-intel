@@ -6,7 +6,7 @@
  * one teardown, and where the data comes from.
  *
  * What is shown is picked by eye in data/curation/home-picks.json; every number comes from the API.
- * Budget: 44 D1 statements of 45 without the page cache (npm run budget:queries), one eager image.
+ * Budget: 43 D1 statements of 45 without the page cache (npm run budget:queries), one eager image.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import HomeHero from '~/components/home/HomeHero.astro';
@@ -17,13 +17,18 @@ import Sections from '~/components/home/Sections.astro';
 import type { SectionExample } from '~/components/home/SectionCut.astro';
 import Decide, { type Question } from '~/components/home/Decide.astro';
 import Learn from '~/components/home/Learn.astro';
-import DataNote from '~/components/home/DataNote.astro';
+import Inspect from '~/components/home/Inspect.astro';
+import PlanTag from '~/components/home/PlanTag.astro';
+import { PLANNER_INSIGHTS } from '~/components/planner/inputs';
+import Questions from '~/components/ui/Questions.astro';
 import {
   FIRST_INDUSTRY,
   GALLERY,
   HOME_GUIDES,
+  INSPECT,
   KNOWN,
   SECTIONS,
+  SECTION_LOOKUPS,
   TEARDOWN,
   WINDOW,
   compareAppsInput,
@@ -32,6 +37,7 @@ import {
   sectionInput,
   storesInput,
 } from '~/components/home/picks';
+import { storeThemeTag } from '~/components/stores/query';
 import { appDifference, appTags } from '~/components/home/copy';
 import { scanDates } from '~/components/guides/evidence';
 import { GUIDES } from '~/components/guides/registry';
@@ -40,7 +46,7 @@ import { api } from '~/server/api';
 import type { StoreListItem } from '~/server/api/v1/types';
 import { formatCount, pluralize } from '~/lib/format';
 import { captureDevice, thumbCropHeight, thumbUrl, topThumbKey } from '~/lib/media';
-import { organization, website } from '~/lib/seo';
+import { faqPage, organization, website, type Question as Faq } from '~/lib/seo';
 import { shareOgSrc } from '~/lib/share-og';
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
@@ -55,20 +61,24 @@ const [
   { data: industryStores },
   ...crops
 ] = await Promise.all([
-  api.getInsights({}),
+  api.getInsights(PLANNER_INSIGHTS),
   api.getInsights({ category: FIRST_INDUSTRY }),
   api.listStores(storesInput),
   api.listSectionTypes({}),
   api.listTeardowns({}),
   api.listComparisons({ limit: 200 }),
   api.listStores(industryStoresInput(FIRST_INDUSTRY)),
-  ...SECTIONS.map((s) =>
+  ...SECTION_LOOKUPS.map((s) =>
     api.listSections(sectionInput(s) as Parameters<typeof api.listSections>[0]),
   ),
 ]);
 
 const pairs = pickPairs(comparisons.items);
-const { data: pairApps } = await api.listApps(compareAppsInput(pairs));
+const inspected = storeList.items.find((s) => s.domain === INSPECT)?.preview?.id;
+const [{ data: pairApps }, inspect] = await Promise.all([
+  api.listApps(compareAppsInput(pairs)),
+  inspected ? api.getScreenshot({ id: inspected }).then((r) => r.data) : null,
+]);
 
 const curated = overall.sample.stores;
 const scanned = scanDates(overall);
@@ -81,11 +91,9 @@ const priceOf = (s: StoreListItem) => {
 };
 /** A theme named after the shop is its own; "not detected" is left out rather than guessed. */
 const themeOf = (s: StoreListItem) => {
-  const plain = (v: string | null) => (v ?? '').toLowerCase().replace(/[^a-z]/g, '');
   if (s.theme.theme) return { name: s.theme.theme.name, price: priceOf(s), custom: false };
-  if (s.theme.is_custom || (s.theme.name && plain(s.theme.name).startsWith(plain(s.name))))
-    return { name: s.theme.name ?? '', price: null, custom: true };
-  return s.theme.name ? { name: s.theme.name, price: null, custom: false } : null;
+  const name = storeThemeTag(s);
+  return name ? { name, price: null, custom: name === 'Custom theme' } : null;
 };
 /** The top of the page: enough for any tile, and never the full-length capture. */
 const top = (image: { src: string; width: number; height: number }) => {
@@ -161,9 +169,15 @@ const SECTION_COPY: Record<string, { title: string; use: string }> = {
   },
 };
 const typeBy = new Map(types.items.map((t) => [t.slug as string, t]));
-const sections: SectionExample[] = SECTIONS.flatMap((pick, i) => {
+const onInspected = (slug: string) => {
+  const s = inspect?.sections.find((x) => x.type.slug === slug && !x.is_placeholder);
+  return s && inspect ? { crop: s.crop, store: inspect.store } : undefined;
+};
+const sections: SectionExample[] = SECTIONS.flatMap((pick) => {
   const type = typeBy.get(pick.type);
-  const card = crops[i]?.data.items[0] ?? type?.preview;
+  const found = crops[SECTION_LOOKUPS.findIndex((s) => s.type === pick.type)]?.data.items[0];
+  const card =
+    found ?? (pick.store === INSPECT ? onInspected(pick.type) : undefined) ?? type?.preview;
   const copy = SECTION_COPY[pick.type];
   if (!type || !card || !copy) return [];
   return [
@@ -196,7 +210,7 @@ const moreTypes = MORE_TYPES.flatMap((slug) => {
 
 // ---- Pairs: one fact each, from the App Store listings, the Theme Store and our own counts.
 const appBy = new Map(pairApps.items.map((a) => [a.slug, a]));
-const questions: Question[] = pairs.flatMap((p) => {
+const questions = pairs.flatMap((p): Question[] => {
   if (p.kind === 'theme') {
     const [a, b] = [themeBy.get(p.a.slug), themeBy.get(p.b.slug)];
     if (!a || !b) return [];
@@ -210,6 +224,7 @@ const questions: Question[] = pairs.flatMap((p) => {
       {
         a: a.theme.name,
         b: b.theme.name,
+        themes: [a.theme.slug, b.theme.slug],
         href: p.href,
         line: `${cost} ${a.theme.name} runs ${a.stores} of the ${formatCount(curated)} stores we picked, ${b.theme.name} runs ${b.stores}.`,
       },
@@ -224,6 +239,7 @@ const questions: Question[] = pairs.flatMap((p) => {
     {
       a: a.short_name,
       b: b.short_name,
+      icons: [a.icon_url, b.icon_url],
       href: p.href,
       line: appDifference(a, b, curated),
     },
@@ -240,7 +256,55 @@ const guides = HOME_GUIDES.flatMap((slug) => GUIDES.find((g) => g.slug === slug)
 
 const site = Astro.site ?? Astro.url;
 const description = `Check which theme and apps any Shopify store uses, and see what ${formatCount(curated)} real stores run in your industry: themes, reviews, email, loyalty and more, page by page.`;
-const jsonLd = [organization(site), website(site, description)];
+
+// ---- What people ask before they trust a number, answered with ours.
+const [topTheme, nextTheme] = overall.themes.items;
+const email = overall.jobs.find((j) => j.category.slug === 'email-and-sms')?.apps[0];
+const faq: Faq[] = [
+  {
+    q: 'How do I find out which theme a Shopify store uses?',
+    a: 'Paste its address into the box at the top of this page. We read the public home page once and tell you the theme, its price and the apps that load with it. It is free and needs no account.',
+    href: '/theme-detector',
+    linkLabel: 'Open the theme detector',
+  },
+  ...(topTheme && nextTheme
+    ? [
+        {
+          q: 'Which Shopify theme do good stores use most?',
+          a: `${topTheme.theme.name}, on ${topTheme.stores} of our ${formatCount(curated)} stores, then ${nextTheme.theme.name} on ${nextTheme.stores}. We could name a theme you can get yourself on ${formatCount(overall.themes.identified)} stores; the rest run their own, one without a page here, or one we could not identify.`,
+          href: '/themes',
+          linkLabel: 'See all themes with real examples',
+        },
+      ]
+    : []),
+  ...(email
+    ? [
+        {
+          q: 'Which app will I need first?',
+          a: `Most stores begin with email: ${email.app.short_name} runs on ${email.stores} of ${formatCount(curated)}. Reviews usually come next. What follows depends on what you sell, so start from your industry above.`,
+          href: '/guides/most-used-shopify-apps',
+          linkLabel: 'Read which apps stores use most',
+        },
+      ]
+    : []),
+  {
+    q: 'Where do the stores and numbers come from?',
+    a: `We picked ${formatCount(curated)} Shopify stores by hand, read their public pages (${scanned}) and matched what loads there to known themes and apps. We lean to well-known brands, so a share here is a share of our stores, not of all of Shopify.`,
+    href: '/methodology',
+    linkLabel: 'Read how we scan and count',
+  },
+  {
+    q: 'Do you find every app a store uses?',
+    a: 'No. An app that leaves no trace on a public page, such as one for accounting or stock, can be missed. We leave it out instead of guessing, and we never guess sales or traffic.',
+  },
+  {
+    q: 'Do you belong to Shopify, or earn money from what you show?',
+    a: 'We are not part of Shopify or of any store shown. Some links to apps and themes earn us a commission, which never changes a count or a ranking.',
+    href: '/affiliate-disclosure',
+    linkLabel: 'See which links do',
+  },
+];
+const jsonLd = [organization(site), website(site, description), faqPage(faq)];
 ---
 
 <BaseLayout
@@ -253,6 +317,7 @@ const jsonLd = [organization(site), website(site, description)];
   <div class="home">
     <div class="container home__inner">
       <HomeHero stores={windowStores} total={curated} known={KNOWN} />
+      {inspect && <Inspect shot={inspect} types={types.items} total={curated} />}
       <IndustryPicker
         data={industry}
         stores={industryStores.items}
@@ -261,6 +326,7 @@ const jsonLd = [organization(site), website(site, description)];
       />
       {gallery.length > 0 && <Gallery stores={gallery} total={formatCount(curated)} />}
       {sections.length > 0 && <Sections items={sections} more={moreTypes} />}
+      <PlanTag all={overall} />
       {questions.length > 0 && <Decide items={questions} />}
       <Learn
         teardown={
@@ -276,7 +342,7 @@ const jsonLd = [organization(site), website(site, description)];
         }
         guides={guides}
       />
-      <DataNote stores={curated} scanned={scanned} />
+      <Questions title="Good to know" questions={faq} class="home__faq" />
     </div>
   </div>
 </BaseLayout>
@@ -285,6 +351,10 @@ const jsonLd = [organization(site), website(site, description)];
   /* The hero capture and the phone scrollers run to the edge of the screen. */
   .home {
     overflow-x: clip;
+  }
+  .home__inner > :global(.home__faq) {
+    padding-top: var(--space-10);
+    border-top: 1px solid var(--line);
   }
   .home__inner > :global(section:not(:first-child)) {
     margin-top: calc(var(--section-y) * 1.4);

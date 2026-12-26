@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { GALLERY, WINDOW } from '../../src/components/home/picks';
 import { expectHealthyPage, expectNoHorizontalOverflow, prepare } from './helpers';
 
 /**
@@ -8,6 +9,16 @@ import { expectHealthyPage, expectNoHorizontalOverflow, prepare } from './helper
 
 const isWide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1024;
 const loaded = (img: Element) => (img as HTMLImageElement).naturalWidth;
+
+/** The picked stores the page can show: listed, and with a picture. */
+async function shown(request: APIRequestContext, picks: { domain: string }[]) {
+  const domains = picks.map((p) => p.domain).join(',');
+  const res = await request.get(`/api/v1/stores?domains=${domains}&limit=60&facets=false`);
+  const { data } = (await res.json()) as {
+    data: { items: { preview: unknown; theme: { theme: unknown } }[] };
+  };
+  return data.items.filter((s) => s.preview);
+}
 
 test.describe('home', () => {
   test('is healthy and says what it is, block by block', async ({ page }) => {
@@ -19,12 +30,14 @@ test.describe('home', () => {
     const tops: number[] = [];
     for (const id of [
       'hero-title',
+      'insp-title',
       'ind-title',
       'gal-title',
       'sec-title',
+      'pt-title',
       'dec-title',
       'learn-title',
-      'src-title',
+      'questions-title',
     ]) {
       const el = page.locator(`#${id}`);
       await expect(el).toHaveCount(1);
@@ -75,11 +88,17 @@ test.describe('home', () => {
     await page.waitForURL(/\/theme-detector\?url=gymshark\.com$/);
   });
 
-  test('the store window switches stores, with that store’s own tags', async ({ page }) => {
+  test('the store window switches stores, with that store’s own tags', async ({
+    page,
+    request,
+  }) => {
     await prepare(page);
     await page.goto('/');
     const tabs = page.getByRole('tablist', { name: 'Stores to look at' }).getByRole('tab');
-    expect(await tabs.count()).toBeGreaterThanOrEqual(4);
+    // A picked store stays out while its theme is unknown: the first tag names it.
+    await expect(tabs).toHaveCount(
+      (await shown(request, WINDOW)).filter((s) => s.theme.theme).length,
+    );
     const panes = page.locator('[data-win-pane]:not([hidden])');
     await expect(panes).toHaveCount(1);
     await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
@@ -116,7 +135,10 @@ test.describe('home', () => {
     await prepare(page);
     await page.goto('/');
     const links = page.locator('[data-ind-link]');
-    await expect(links).toHaveCount(14);
+    const { data: all } = (await (await request.get('/api/v1/insights')).json()) as {
+      data: { industries: unknown[] };
+    };
+    await expect(links).toHaveCount(all.industries.length);
     const link = page.locator('[data-ind-link="food-and-drink"]');
     await expect(link).toHaveAttribute('href', '/stores/category/food-and-drink');
     await link.click();
@@ -172,11 +194,14 @@ test.describe('home', () => {
     await context.close();
   });
 
-  test('gallery, sections, pairs and reading lead to their pages', async ({ page }) => {
+  test('gallery, sections, pairs and reading lead to their pages', async ({ page, request }) => {
     await prepare(page);
     await page.goto('/');
+    const picked = (await shown(request, GALLERY)).length;
+    await expect(page.locator('.gal__shot')).toHaveCount(picked);
+    // Phones may leave one out to fill their rows.
     const shots = page.locator('.gal__shot:visible');
-    expect(await shots.count()).toBeGreaterThanOrEqual(isWide(page) ? 7 : 6);
+    expect(await shots.count()).toBeGreaterThanOrEqual(isWide(page) ? picked : picked - 1);
     for (const el of await shots.all())
       await expect(el).toHaveAttribute('href', /^\/stores\/[a-z0-9.-]+$/);
     expect(await page.locator('.gal__item--desktop').count()).toBeGreaterThan(0);
@@ -199,9 +224,55 @@ test.describe('home', () => {
       expect(line).toMatch(/\d/);
     await expect(page.locator('.learn__h a')).toHaveAttribute('href', /^\/teardowns\/[a-z0-9-]+$/);
     await expect(
-      page.locator('.src').getByRole('link', { name: 'how we scan and count' }),
+      page.locator('#questions').getByRole('link', { name: 'Read how we scan and count' }),
     ).toHaveAttribute('href', '/methodology');
-    await expect(page.locator('.src')).toContainText(/\d{1,2} [A-Z][a-z]{2} \d{4}/);
+    await expect(page.locator('#questions')).toContainText(/\d{1,2} [A-Z][a-z]{2} \d{4}/);
+  });
+
+  test('the inspector follows the scroll and lights one section at a time', async ({ page }) => {
+    await prepare(page);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    const root = page.locator('[data-insp].is-live');
+    await expect(root).toHaveCount(1);
+    const names = root.locator('[data-insp-go]');
+    expect(await names.count()).toBeGreaterThanOrEqual(4);
+    const lit = root.locator('.insp__box.is-on');
+    const at = async (part: number) => {
+      await root.evaluate((el, p) => {
+        const top = el.getBoundingClientRect().top + scrollY;
+        scrollTo({ top: top + (el.clientHeight - innerHeight) * p, behavior: 'instant' });
+      }, part);
+      await expect(lit).toHaveCount(1);
+    };
+    const place = () => lit.evaluate((el) => [...el.parentElement!.children].indexOf(el));
+    await at(0.05);
+    const start = await place();
+    await at(0.98);
+    await expect.poll(place).toBeGreaterThan(start);
+    // The section named in the text is the one that is lit, and its tag is inside the window.
+    const on = root.locator('.insp__item.is-on');
+    await expect(on).toHaveCount(1);
+    const box = (await root.locator('[data-insp-window]').boundingBox())!;
+    const tag = (await lit.locator('.tag').boundingBox())!;
+    expect(tag.y).toBeGreaterThanOrEqual(box.y - 1);
+    expect(tag.y + tag.height).toBeLessThanOrEqual(box.y + box.height + 1);
+    if (isWide(page)) {
+      await names.nth(2).click();
+      await expect(names.nth(2)).toHaveAttribute('aria-current', 'true');
+    }
+    await expectNoHorizontalOverflow(page);
+  });
+
+  test('the price tag starts a plan for the chosen industry', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/');
+    const tag = page.locator('.pt');
+    expect(await tag.locator('.pt__line').count()).toBeGreaterThanOrEqual(4);
+    await expect(tag).toContainText(/\$\d+ a month/);
+    await tag.getByLabel('What do you sell?').selectOption('pets');
+    await tag.getByRole('button', { name: 'Plan my apps' }).click();
+    await page.waitForURL(/\/stack-planner\?for=pets$/);
   });
 
   test('nothing moves on its own; tags only swing after a pick', async ({ page }) => {
