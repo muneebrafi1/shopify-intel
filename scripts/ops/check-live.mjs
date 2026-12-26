@@ -9,7 +9,7 @@
  * Reads the public API only. One line per finding or capture, tab separated:
  *   STORE    domain, name, category, theme, app_count, apps listed, pages without a capture
  *   SHOT     domain, page, device, height, flat rows %, longest blank band, empty cells %,
- *            fold flat %, fingerprint, stamp
+ *            fold flat %, fingerprint, stamp, where that band starts, small copy present (1 or 0)
  *   SECTION  id, domain, page, device, type, height, flat rows %
  *   FAIL     url, reason
  */
@@ -84,10 +84,11 @@ async function measure(buffer, cssWidth) {
   }
   let band = 0;
   let longest = 0;
-  for (const flat of rows) {
+  let start = 0;
+  rows.forEach((flat, y) => {
     band = flat ? band + 1 : 0;
-    longest = Math.max(longest, band);
-  }
+    if (band > longest) [longest, start] = [band, y - band + 1];
+  });
   const cell = Math.round(width / 6);
   let empty = 0;
   let cells = 0;
@@ -126,6 +127,7 @@ async function measure(buffer, cssWidth) {
     share,
     flat: share(rows),
     band: Math.round(longest * scale),
+    start: Math.round(start * scale),
     empty: Math.round((100 * empty) / Math.max(1, cells)),
     fold: share(fold),
     print: print.toString(16).padStart(16, '0'),
@@ -167,6 +169,10 @@ let done = 0;
 await pool(shots, 8, async ({ domain, page, device, shot }) => {
   try {
     const m = await measure(await get(shot.image.src, 'buffer'), shot.width);
+    const small = await fetch(shot.image.src.replace(/\.webp$/, '.top.webp'), {
+      method: 'HEAD',
+      headers: agent,
+    });
     const stamp = shot.image.src.match(/(\d{8}T\d{6}Z)/)?.[1] ?? '';
     lines.push(
       [
@@ -181,6 +187,8 @@ await pool(shots, 8, async ({ domain, page, device, shot }) => {
         m.fold,
         m.print,
         stamp,
+        m.start,
+        small.ok ? 1 : 0,
       ].join('\t'),
     );
     for (const s of shot.sections) {
