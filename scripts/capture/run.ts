@@ -2,12 +2,14 @@
 /**
  * npm run capture [-- --only youngla.com,thesill.com] [--pages home,collection,product,cart]
  *                 [--devices desktop,mobile] [--limit 5] [--stitch] [--resume] [--concurrency 3]
+ * npm run capture -- --list docs/grokbot/retake.csv     only the pages in that list
  *
  * Captures the curated stores (desktop 1440 px and mobile 390 px) into .data/captures/: WebP
  * objects laid out like the R2 bucket plus manifest.json. Collection and product pages are
  * discovered from the home page's links; the cart page is captured with one item in it.
  * Nothing is uploaded anywhere; `npm run capture:ingest` loads the result into the LOCAL D1 +
- * R2. Per-store settings (stitched capture) live in data/curation/capture.json.
+ * R2. A page that comes out half loaded is taken again more slowly, then screen by screen, and is
+ * refused when it is still largely blank. Per-store settings (stitched capture) live in data/curation/capture.json.
  *
  * Follows the capture-block contract (docs/ARCHITECTURE.md): the work list comes from
  * listCaptureTargets() and each store is re-checked with isCaptureBlocked() right before it is
@@ -26,9 +28,10 @@ import {
   type CapturePageType,
 } from './browser.ts';
 import { robotsFor } from '../crawl/robots.ts';
+import { measureBlank } from './blank.ts';
 import { openLocalEnv } from './local-env.ts';
 import { readManifest, upsertEntry, writeManifest } from './manifest.ts';
-import { ROOT } from './paths.ts';
+import { objectPath, ROOT } from './paths.ts';
 import { processCapture } from './process.ts';
 
 // No cart: it needs POST /cart/add.js, which Shopify's robots.txt disallows.
@@ -36,6 +39,8 @@ const PAGE_TYPES: CapturePageType[] = ['home', 'collection', 'product'];
 const { values } = parseArgs({
   options: {
     only: { type: 'string' },
+    /** CSV with the columns domain,page,device (a header line, more columns are fine). */
+    list: { type: 'string' },
     pages: { type: 'string', default: PAGE_TYPES.join(',') },
     devices: { type: 'string', default: 'desktop,mobile' },
     limit: { type: 'string' },
@@ -49,7 +54,21 @@ const { values } = parseArgs({
   },
 });
 const list = (v: string) => v.split(',').map((d) => d.trim());
-const only = values.only ? new Set(list(values.only)) : null;
+/** `domain page device` of every line of --list. */
+const wanted = values.list
+  ? new Set(
+      readFileSync(join(ROOT, values.list), 'utf8')
+        .trim()
+        .split('\n')
+        .slice(1)
+        .map((line) => line.split(',').slice(0, 3).join(' ')),
+    )
+  : null;
+const only = wanted
+  ? new Set([...wanted].map((w) => w.split(' ')[0]!))
+  : values.only
+    ? new Set(list(values.only))
+    : null;
 const devices = list(values.devices) as CaptureDevice[];
 const pages = list(values.pages) as CapturePageType[];
 for (const d of devices) if (d !== 'desktop' && d !== 'mobile') throw new Error(`device ${d}?`);
@@ -104,6 +123,25 @@ try {
     limit: only ? 5000 : 500,
   });
   let targets = only ? items.filter((t) => only.has(t.domain)) : items;
+  // Stores that wait for good pictures are hidden (data/curation/quality.json), so they are not in
+  // the normal work list; naming one takes it anyway. Capture blocks still win, see below.
+  if (only) {
+    const known = new Set(targets.map((t) => t.domain));
+    for (const domain of [...only].filter((d) => !known.has(d))) {
+      const store = await local.db.first<{ url: string | null }>(
+        `SELECT url FROM stores WHERE domain = ? AND is_curated = 1 AND opted_out_at IS NULL`,
+        [domain],
+      );
+      if (store)
+        targets.push({
+          domain,
+          url: store.url ?? `https://${domain}`,
+          is_curated: true,
+          is_captured: true,
+          list_position: 0,
+        });
+    }
+  }
   if (values.limit) targets = targets.slice(0, Number(values.limit));
   if (only && targets.length < only.size)
     console.warn('Some --only domains are not capture targets (not curated, blocked or unknown).');
@@ -159,6 +197,7 @@ try {
     for (const pageType of pages) {
       const url = urls[pageType];
       for (const device of devices) {
+        if (wanted && !wanted.has(`${t.domain} ${pageType} ${device}`)) continue;
         if (done(pageType, device)) continue;
         if (!url) {
           fail(t.domain, pageType, device, `no ${pageType} page found from the home page`);
@@ -171,18 +210,24 @@ try {
         }
         const started = Date.now();
         try {
-          const shoot = async () =>
+          const shoot = async (stitch = values.stitch || stitchSet.has(t.domain)) =>
             withTimeout(
               capturePage(await liveBrowser(), url, device, {
                 pageType,
-                stitch: values.stitch || stitchSet.has(t.domain),
+                stitch,
                 productUrl: found.product,
               }),
-              240_000,
+              420_000,
             );
           // One retry for transient browser errors (a redirect mid-script, a slow first load);
           // CaptureErrors (bot check, password page, not Shopify…) are final.
           const capture = await shoot().catch((e: unknown) => {
+            if (e instanceof CaptureError && e.reason === 'half-loaded') {
+              console.log(
+                `  slow ${t.domain} ${pageType} ${device}: ${e.message}, screen by screen`,
+              );
+              return shoot(true);
+            }
             if (e instanceof CaptureError) throw e;
             console.log(`  retry ${t.domain} ${pageType} ${device}: ${String(e).split('\n')[0]}`);
             return shoot();
@@ -214,6 +259,16 @@ try {
               pageType,
               device,
               `stub capture ${c0.bytes} B h=${c0.height}; kept previous`,
+            );
+            continue;
+          }
+          const picture = await measureBlank(readFileSync(objectPath(c0.r2_key)), c0.width);
+          if (picture.band > (device === 'mobile' ? 844 : 900) * 1.8) {
+            fail(
+              t.domain,
+              pageType,
+              device,
+              `half-loaded: ${picture.band}px blank from ${picture.start}px down; nothing saved`,
             );
             continue;
           }

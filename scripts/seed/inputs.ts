@@ -212,6 +212,10 @@ export interface SeedInputs {
   comparisonCuration: ComparisonCurationInput;
   /** A store's second address → the one we keep (data/curation/store-aliases.json). */
   storeAliases: Record<string, string>;
+  /** Stores and single captures taken off the site, with the reason (data/curation/quality.json). */
+  quality: { hidden: Record<string, string>; captures: Record<string, string>; best: string[] };
+  /** Brand names for stores whose page title is not their name (data/curation/store-names.json). */
+  storeNames: Record<string, string>;
   overrides: OverridesInput;
   themeStore: ThemeStoreInput;
   teardowns: TeardownFile[];
@@ -270,6 +274,21 @@ export function loadSeedInputs(root: string): SeedInputs {
       'data/curation/store-aliases.json',
       z.object({ _note: z.string(), aliases: z.record(z.string(), z.string()) }),
     ).aliases,
+    quality: json(
+      'data/curation/quality.json',
+      z.object({
+        _note: z.string(),
+        hidden: z.record(z.string(), z.string()),
+        captures: z.record(z.string(), z.string()),
+        best: z.array(z.string()),
+        crops: z.record(z.string(), z.number()),
+        sections: z.array(z.number()),
+      }),
+    ),
+    storeNames: json(
+      'data/curation/store-names.json',
+      z.object({ _note: z.string(), names: z.record(z.string(), z.string()) }),
+    ).names,
     comparisonCuration: json('data/curation/comparisons.json', ComparisonCurationInput),
     overrides: existsSync(join(root, 'data/curation/overrides.json'))
       ? json('data/curation/overrides.json', OverridesInput)

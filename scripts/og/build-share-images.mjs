@@ -23,6 +23,7 @@ import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
+import { ONE_INK, ON_DARK, ON_YELLOW, markSvg } from '../../src/lib/brand-mark.ts';
 import sharp from 'sharp';
 import { GUIDES } from '../../src/components/guides/registry.ts';
 import { displayThemeName, storeDisplayName } from '../../src/lib/format.ts';
@@ -243,11 +244,6 @@ const BUCKET = {
 };
 
 // ---- The drawing ----------------------------------------------------------------------
-/** The mark and the yellow: keep in sync with components/site/Logo.astro and tokens.css. */
-const TICKET =
-  'M7 .5h6a2 2 0 0 1 1.4.6l3 3A2 2 0 0 1 18 5.5v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-12a2 2 0 0 1 .6-1.4l3-3A2 2 0 0 1 7 .5Z';
-const mark = (fill, ink) =>
-  `<svg viewBox="0 0 20 20"><path d="${TICKET}" fill="${fill}"/><circle cx="10" cy="4.7" r="1.5" fill="${ink}"/><path d="M5.5 10h9v2.2h-9zM5.5 14H11v2.2H5.5z" fill="${ink}"/></svg>`;
 const font = (name) =>
   `url(data:font/woff2;base64,${readFileSync(join(ROOT, 'src/styles/fonts', name)).toString('base64')}) format('woff2')`;
 const html = `<!doctype html><meta charset="utf-8"><style>
@@ -259,8 +255,9 @@ body{width:1200px;height:630px;overflow:hidden;background:#fd0;color:#000;font-f
 h1{font-weight:700;font-stretch:75%;letter-spacing:-.02em;line-height:.92;text-wrap:balance;overflow-wrap:break-word}
 .plain{position:absolute;inset:0;padding:60px 72px 58px;display:flex;flex-direction:column;justify-content:space-between}
 .plain .brand{gap:14px;font-size:46px}
-.plain .brand svg{width:46px;height:46px}
-.plain i{position:absolute;right:72px;top:60px;width:52px;height:52px;border-radius:50%;background:#000}
+.plain .brand svg{width:56px;height:46px}
+.plain i{position:absolute;right:-70px;bottom:-120px;width:640px;opacity:.09}
+.plain>:not(i){position:relative}
 .plain p{font-size:31px;line-height:1.3;font-weight:500;max-width:980px;text-wrap:balance}
 .photo{position:absolute;inset:0;background-size:cover;background-position:top}
 .tag{position:absolute;left:0;bottom:44px;max-width:1010px;padding:32px 44px 32px 92px;background:#fd0;clip-path:polygon(34px 0,100% 0,100% 100%,34px 100%,0 calc(100% - 34px),0 34px)}
@@ -268,11 +265,11 @@ h1{font-weight:700;font-stretch:75%;letter-spacing:-.02em;line-height:.92;text-w
 .tag p{margin-top:14px;font-size:31px;font-weight:500;line-height:1.25}
 .tag p span+span::before{content:', '}
 .corner{position:absolute;right:0;top:0;padding:16px 24px 16px 20px;background:#000;color:#fff;gap:10px;font-size:29px}
-.corner svg{width:29px;height:29px}
+.corner svg{width:35px;height:29px}
 [hidden]{display:none!important}
 </style>
-<div class="plain"><i></i><div class="brand">${mark('#000', '#fd0')}<span class="b"></span></div><h1></h1><p></p></div>
-<div class="shot" hidden><div class="photo"></div><div class="brand corner">${mark('#fd0', '#000')}<span class="b"></span></div><div class="tag"><h1></h1><p></p></div></div>`;
+<div class="plain"><i>${markSvg(ONE_INK)}</i><div class="brand">${markSvg(ON_YELLOW)}<span class="b"></span></div><h1></h1><p></p></div>
+<div class="shot" hidden><div class="photo"></div><div class="brand corner">${markSvg(ON_DARK)}<span class="b"></span></div><div class="tag"><h1></h1><p></p></div></div>`;
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
