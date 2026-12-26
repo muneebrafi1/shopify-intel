@@ -1,0 +1,262 @@
+---
+/**
+ * /sections/<type>/<id>: one example, large, with the store, theme and app behind it, then the
+ * same section on its full page, then more like it. Left and right arrows (or a swipe on the
+ * picture) step through the type. Unknown ids 404; an id under another type 301s to its real URL.
+ *
+ * Not indexed: there are tens of thousands of these, each a picture and a caption. The type page
+ * carries the same pictures with the guide and is the page worth finding in a search.
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import PageContext from '~/components/sections/PageContext.astro';
+import SectionFocus from '~/components/sections/SectionFocus.astro';
+import SectionWall from '~/components/sections/SectionWall.astro';
+import { GUIDES } from '~/components/sections/guides';
+import { pageLabel } from '~/components/sections/library';
+import { api, orNotFound } from '~/server/api';
+import { MORE_TARGET, refillMoreLikeThis } from '~/lib/related-rails';
+import { shareOgSrc } from '~/lib/share-og';
+
+const { type, id } = Astro.params;
+if (!id || !/^[1-9]\d{0,9}$/.test(id)) return Astro.rewrite('/404');
+
+const res = await orNotFound(api.getSection({ id: Number(id) }));
+if (!res) return Astro.rewrite('/404');
+const { data: detail } = res;
+const s = detail.section;
+if (s.type.slug !== type) return Astro.redirect(s.href, 301);
+
+// The store's list entry carries the theme version, storefront URL and scan dates.
+// If more_like_this was emptied on a cache HIT, refill from the (already cached) mixed type list.
+const needMore = detail.more_like_this.length < MORE_TARGET;
+const [stores, listed] = await Promise.all([
+  api.listStores({ q: s.store.domain, scope: 'all', limit: 5 }).catch(() => null),
+  needMore
+    ? api
+        .listSections({ type: s.type.slug, sort: 'mixed', limit: 24, facets: false })
+        .catch(() => null)
+    : null,
+]);
+const store = stores?.data.items.find((x) => x.domain === s.store.domain) ?? null;
+
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+
+const shot = detail.screenshot;
+const lower = s.type.name.toLowerCase();
+const guide = GUIDES[s.type.slug];
+const many = guide?.many ?? `${lower} sections`;
+const page = pageLabel(s.page_type).toLowerCase();
+const device = s.device === 'mobile' ? 'phone' : 'desktop';
+const fullPageHref = `${s.store.href}?page=${s.page_type}&device=${s.device}#section-${s.id}`;
+const more = refillMoreLikeThis(detail.more_like_this, listed?.data.items ?? [], {
+  id: s.id,
+  storeDomain: s.store.domain,
+}).slice(0, MORE_TARGET);
+
+const title = `${s.type.name} on ${s.store.display_name}, ${page} (${device})`;
+const description = `The ${lower} on the ${page} of ${s.store.display_name}, captured on ${s.device === 'mobile' ? 'a phone' : 'desktop'}${
+  s.theme ? `. Theme: ${s.theme.name}` : ''
+}${s.app ? `. App: ${s.app.short_name}` : ''}.`;
+const abs = (path: string) => new URL(path, Astro.site ?? Astro.url).href;
+const jsonLd = [
+  {
+    '@type': 'ImageObject',
+    name: title,
+    description,
+    contentUrl: abs(s.crop.src),
+    width: s.crop.width,
+    height: s.crop.height,
+    creditText: s.store.domain,
+    isPartOf: { '@type': 'WebPage', url: abs(s.store.href) },
+  },
+];
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  canonical={s.href}
+  noindex
+  crumbs={[
+    { label: 'Sections', href: '/sections' },
+    { label: s.type.name, href: s.type.href },
+    { label: s.store.display_name },
+  ]}
+  jsonLd={jsonLd}
+  ogImage={shareOgSrc('section', s.type.slug)}
+  wide
+>
+  <Fragment slot="head">
+    {detail.in_type.prev && <link rel="prefetch" href={detail.in_type.prev.href} />}
+    {detail.in_type.next && <link rel="prefetch" href={detail.in_type.next.href} />}
+    <style is:global>
+      @view-transition {
+        navigation: auto;
+      }
+      ::view-transition-old(root),
+      ::view-transition-new(root) {
+        animation-duration: 160ms;
+      }
+    </style>
+  </Fragment>
+  <div class="container--wide dx">
+    <Breadcrumbs
+      class="dx__crumbs"
+      items={[
+        { label: 'Sections', href: '/sections' },
+        { label: s.type.name, href: s.type.href },
+        { label: s.store.display_name },
+      ]}
+    />
+    <SectionFocus detail={detail} store={store}>
+      {guide && s.crop.width < 1000 && (
+        <div class="dx__check">
+          <h2 class="h4">Judge it on these</h2>
+          <ul role="list">
+            {guide.tips.map((tip) => (
+              <li>{tip.title}</li>
+            ))}
+          </ul>
+          <a class="link" href={`${s.type.href}#guide`}>
+            Why each one matters
+          </a>
+        </div>
+      )}
+    </SectionFocus>
+
+    <section class="dx__block" aria-labelledby="on-the-page">
+      <SectionHeader
+        id="on-the-page"
+        title={`Where it sits on the ${page}`}
+        description={`Every section of the page in order. Choose one to see it on its own.`}
+        href={fullPageHref}
+        linkLabel="Open in the store viewer"
+      />
+      <PageContext shot={shot} currentId={s.id} storeLabel={s.store.display_name} />
+    </section>
+
+    {more.length > 0 && (
+      <section class="dx__block" aria-labelledby="more-like-this">
+        <SectionHeader
+          id="more-like-this"
+          title={`More ${many} like this`}
+          href={s.type.href}
+          linkLabel={`All ${many}`}
+        />
+        <SectionWall sections={more} label="page" />
+      </section>
+    )}
+  </div>
+</BaseLayout>
+
+<script>
+  const go = (href: string) => {
+    if ('startViewTransition' in document) {
+      (
+        document as Document & { startViewTransition: (cb: () => void) => void }
+      ).startViewTransition(() => {
+        location.href = href;
+      });
+      return;
+    }
+    location.href = href;
+  };
+
+  const step = (dir: -1 | 1) => {
+    const link = document.querySelector<HTMLAnchorElement>(
+      dir < 0 ? '[data-sf-prev]' : '[data-sf-next]',
+    );
+    if (link) go(link.href);
+  };
+
+  // ← → (and a horizontal swipe on the crop) step through this type.
+  document.addEventListener('keydown', (event) => {
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
+      return;
+    const target = event.target as HTMLElement;
+    if (target.closest('input, textarea, select, [contenteditable], dialog[open]')) return;
+    if (document.querySelector('dialog[open]')) return;
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      step(-1);
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      step(1);
+    }
+  });
+
+  // Long sections are cut on screen; without a cut there is nothing more to show.
+  document.querySelectorAll<HTMLElement>('.sf--long').forEach((sf) => {
+    const plate = sf.querySelector('.sf__plate');
+    if (plate && plate.scrollHeight <= plate.clientHeight + 1) sf.classList.add('is-open');
+  });
+  document.addEventListener('click', (event) => {
+    const rest = (event.target as HTMLElement).closest('[data-sf-rest]');
+    rest?.closest('.sf')?.classList.add('is-open');
+  });
+
+  const plate = document.querySelector<HTMLElement>('.sf__figure');
+  if (plate) {
+    let sx = 0;
+    let sy = 0;
+    plate.addEventListener(
+      'touchstart',
+      (event) => {
+        const t = event.changedTouches[0];
+        if (t) [sx, sy] = [t.clientX, t.clientY];
+      },
+      { passive: true },
+    );
+    plate.addEventListener(
+      'touchend',
+      (event) => {
+        const t = event.changedTouches[0];
+        if (!t) return;
+        const dx = t.clientX - sx;
+        if (Math.abs(dx) > 64 && Math.abs(t.clientY - sy) < 40) step(dx < 0 ? 1 : -1);
+      },
+      { passive: true },
+    );
+  }
+</script>
+
+<style>
+  .dx {
+    padding-block: var(--space-4) var(--section-y);
+  }
+  .dx :global(.dx__crumbs) {
+    margin-bottom: var(--space-4);
+  }
+  .dx__block {
+    margin-top: var(--section-y);
+  }
+  .dx__check {
+    order: 4;
+    align-self: start;
+    max-width: 520px;
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--line);
+  }
+  .dx__check ul {
+    margin-top: var(--space-2);
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    line-height: 1.75;
+  }
+  .dx__check a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: var(--text-ui);
+  }
+  @media (min-width: 1024px) {
+    .dx {
+      padding-top: var(--space-8);
+    }
+    .dx :global(.dx__crumbs) {
+      margin-bottom: var(--space-5);
+    }
+  }
+</style>

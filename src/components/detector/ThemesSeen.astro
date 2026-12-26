@@ -1,0 +1,120 @@
+---
+/** The themes our stores run most, with price and Theme Store number: a key to read a page by. */
+import ThemeMark from '~/components/ui/ThemeMark.astro';
+import { formatPrice } from '~/lib/format';
+import { share } from '~/components/stores/words';
+import type { Insights, ThemeListItem } from '~/server/api/v1/types';
+
+interface Props {
+  themes: ThemeListItem[];
+  insights: Insights;
+  class?: string;
+}
+const { themes, insights, class: className } = Astro.props;
+const bySlug = new Map(themes.map((t) => [t.slug, t]));
+const rows = insights.themes.items.slice(0, 10).map((t) => ({
+  ...t,
+  number: bySlug.get(t.theme.slug)?.theme_store_id ?? null,
+}));
+---
+
+<table class:list={['seen', className]}>
+  <caption class="visually-hidden">Themes on the stores we picked by hand, most used first</caption>
+  <thead>
+    <tr>
+      <th scope="col">Theme</th>
+      <th scope="col">Price</th>
+      <th scope="col" class="seen__by">
+        Made by
+      </th>
+      <th scope="col" class="seen__no">
+        Theme Store number
+      </th>
+      <th scope="col" class="seen__share">
+        Stores
+      </th>
+    </tr>
+  </thead>
+  <tbody>
+    {rows.map((r) => (
+      <tr>
+        <th scope="row">
+          <a href={r.theme.href}>
+            <ThemeMark slug={r.theme.slug} name={r.theme.name} size={36} />
+            <span>{r.theme.name}</span>
+          </a>
+        </th>
+        <td>{r.price.is_free ? 'Free' : formatPrice(r.price.cents)}</td>
+        <td class="seen__by">{r.theme.vendor ?? ''}</td>
+        <td class="seen__no">{r.number ?? ''}</td>
+        <td class="seen__share">
+          {r.stores} <span>({share(r.stores, insights.sample.stores)})</span>
+        </td>
+      </tr>
+    ))}
+  </tbody>
+</table>
+
+<style>
+  .seen {
+    width: 100%;
+    border-bottom: 1px solid var(--line);
+    font-size: var(--text-body);
+  }
+  .seen th,
+  .seen td {
+    padding: var(--space-3) var(--space-4) var(--space-3) 0;
+    text-align: left;
+    vertical-align: middle;
+  }
+  .seen thead th {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-regular);
+    vertical-align: bottom;
+  }
+  .seen tbody tr {
+    border-top: 1px solid var(--line);
+  }
+  .seen tbody th {
+    padding-block: var(--space-2);
+    font-weight: var(--weight-semibold);
+  }
+  .seen a {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 44px;
+  }
+  .seen a:hover span {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .seen__no {
+    font-variant-numeric: tabular-nums;
+  }
+  .seen .seen__share {
+    padding-right: 0;
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .seen__share span {
+    color: var(--ink-3);
+  }
+  @media (max-width: 899px) {
+    .seen__by {
+      display: none;
+    }
+  }
+  @media (max-width: 479px) {
+    .seen th,
+    .seen td {
+      padding-right: var(--space-2);
+      font-size: var(--text-ui);
+    }
+    .seen__share span {
+      display: none;
+    }
+  }
+</style>

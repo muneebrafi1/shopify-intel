@@ -1,0 +1,146 @@
+---
+/**
+ * A code sample with a Copy button. `prompt` is for shell commands: it shows a "$" (not copied)
+ * and wraps long lines, so the whole command can be read on a phone. Everything else scrolls
+ * sideways inside the block. `variant="line"` is the compact one-line form.
+ */
+interface Props {
+  code: string;
+  /** What the sample is, e.g. "Response" or "~/.cursor/mcp.json". */
+  label?: string;
+  variant?: 'block' | 'line';
+  prompt?: boolean;
+  class?: string;
+}
+const { code, label, variant = 'block', prompt = false, class: className } = Astro.props;
+---
+
+<div class:list={['code', `code--${variant}`, { 'code--wrap': prompt }, className]} data-code>
+  <div class="code__bar">
+    {label && <p class="code__label">{label}</p>}
+    <button type="button" class="code__copy" data-copy hidden>
+      <span data-copy-label>Copy</span>
+      <span class="visually-hidden">{label ? `: ${label}` : ' this code'}</span>
+    </button>
+  </div>
+  <pre
+    class="code__pre"
+    tabindex="0"
+  ><code>{prompt && <span class="code__prompt" aria-hidden="true">$ </span>}<span data-code-text>{code}</span></code></pre>
+</div>
+
+<script>
+  if (navigator.clipboard) {
+    document.querySelectorAll<HTMLElement>('[data-code]').forEach((block) => {
+      const button = block.querySelector<HTMLButtonElement>('[data-copy]');
+      const word = button?.querySelector<HTMLElement>('[data-copy-label]');
+      const text = block.querySelector<HTMLElement>('[data-code-text]')?.textContent ?? '';
+      if (!button || !word) return;
+      button.hidden = false;
+      let timer: number | undefined;
+      button.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          word.textContent = 'Copied';
+          window.clearTimeout(timer);
+          timer = window.setTimeout(() => {
+            word.textContent = 'Copy';
+          }, 1600);
+        } catch {
+          // Clipboard blocked by a permission: the text can still be selected.
+        }
+      });
+    });
+  }
+</script>
+
+<style>
+  .code {
+    position: relative;
+    min-width: 0;
+    overflow: hidden;
+    border-radius: var(--radius-control);
+    background: var(--surface-2);
+  }
+  .code__bar {
+    display: flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 0 var(--space-1) 0 var(--space-4);
+  }
+  .code__label {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .code__pre {
+    overflow-x: auto;
+    margin: 0;
+    padding: 0 var(--space-4) var(--space-4);
+    color: var(--ink);
+    font-family: var(--font-code);
+    font-size: var(--text-sm);
+    line-height: 1.65;
+    tab-size: 2;
+    scrollbar-width: thin;
+  }
+  .code__pre:focus-visible,
+  .code__copy:focus-visible {
+    outline-offset: -2px;
+  }
+  /* Also undoes the inline-code look inside .prose. */
+  .code .code__pre code {
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    font: inherit;
+    white-space: pre;
+  }
+  .code.code--wrap .code__pre code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .code__prompt {
+    color: var(--ink-3);
+    user-select: none;
+  }
+  .code__copy {
+    flex: none;
+    height: 36px;
+    margin-left: auto;
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-control);
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+  }
+  .code__copy:hover {
+    background: var(--surface-3);
+    color: var(--ink);
+  }
+  @media (pointer: coarse) {
+    .code__copy {
+      height: 44px;
+    }
+  }
+
+  /* One line: the button sits next to the command. */
+  .code--line {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: flex-start;
+  }
+  .code--line .code__bar {
+    flex: none;
+    padding-left: 0;
+  }
+  .code--line .code__pre {
+    flex: 1;
+    min-width: 0;
+    padding: 9px 0 9px var(--space-3);
+    font-size: var(--text-xs);
+  }
+</style>

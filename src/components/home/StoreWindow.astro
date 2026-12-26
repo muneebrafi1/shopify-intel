@@ -1,0 +1,339 @@
+---
+/**
+ * The page's signature: one store's real home page, large, with tags hung on its edge that say
+ * what it runs. The names under it switch stores (tabs with JS, links to the store pages without).
+ * Only the first capture loads with the page; the others load when they are asked for.
+ */
+import Tag from '~/components/ui/Tag.astro';
+import type { AppTag } from './copy';
+
+export interface WindowStore {
+  domain: string;
+  name: string;
+  href: string;
+  image: { src: string; top: string; width: number; height: number };
+  theme: { name: string; price: string | null; href: string | null };
+  apps: AppTag[];
+  /** Where the tags hang, so they miss the store's own headline. */
+  tags: 'low' | 'high';
+}
+interface Props {
+  stores: WindowStore[];
+  class?: string;
+}
+const { stores, class: className } = Astro.props;
+const first = stores[0];
+const SIZES = '(min-width: 1800px) 1100px, (min-width: 1024px) 62vw, 100vw';
+---
+
+{first && (
+  <div class:list={['win', className]} data-win>
+    <div class="win__stage">
+      {stores.map((s, i) => (
+        <div
+          class="win__pane"
+          id={`win-${i}`}
+          hidden={i > 0}
+          data-win-pane
+          data-href={s.href}
+          data-name={s.name}
+        >
+          <div class="win__shot">
+            <picture>
+              <source media="(max-width: 767px)" srcset={s.image.top} />
+              <img
+                src={s.image.top}
+                srcset={
+                  s.image.top === s.image.src
+                    ? undefined
+                    : `${s.image.top} 960w, ${s.image.src} 1440w`
+                }
+                sizes={SIZES}
+                width={s.image.width}
+                height={s.image.height}
+                alt={`Home page of ${s.name}`}
+                loading={i === 0 ? 'eager' : 'lazy'}
+                fetchpriority={i === 0 ? 'high' : undefined}
+                decoding={i === 0 ? 'sync' : 'async'}
+              />
+            </picture>
+          </div>
+          <div class:list={['win__tags', `win__tags--${s.tags}`]}>
+            <span class="visually-hidden">{s.name} runs:</span>
+            <Tag label="Theme" href={s.theme.href ?? undefined} size="lg" class="win__tag">
+              {s.theme.name}
+              {s.theme.price && `, ${s.theme.price}`}
+            </Tag>
+            {s.apps.map((a) => (
+              <Tag label={a.label} href={a.href} title={a.full} class="win__tag">
+                {a.name}
+              </Tag>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+    <div class="win__bar">
+      <div class="win__names" data-win-names>
+        {stores.map((s, i) => (
+          <a
+            class="win__name"
+            href={s.href}
+            data-win-tab={i}
+            aria-current={i === 0 ? 'true' : undefined}
+          >
+            {s.name}
+          </a>
+        ))}
+      </div>
+      <a class="win__more link" href={first.href} data-win-more>
+        All pages from <span data-win-more-name>{first.name}</span>
+      </a>
+    </div>
+  </div>
+)}
+
+<script>
+  const root = document.querySelector<HTMLElement>('[data-win]');
+  const list = root?.querySelector<HTMLElement>('[data-win-names]');
+  if (root && list) {
+    const tabs = [...list.querySelectorAll<HTMLAnchorElement>('[data-win-tab]')];
+    const panes = [...root.querySelectorAll<HTMLElement>('[data-win-pane]')];
+    const more = root.querySelector<HTMLAnchorElement>('[data-win-more]');
+    const moreName = root.querySelector<HTMLElement>('[data-win-more-name]');
+
+    list.setAttribute('role', 'tablist');
+    list.setAttribute('aria-label', 'Stores to look at');
+    panes.forEach((pane, i) => {
+      pane.setAttribute('role', 'tabpanel');
+      pane.setAttribute('aria-labelledby', `win-tab-${i}`);
+    });
+
+    // Lazy images in hidden panes never load on their own: start them on the first sign of intent.
+    const load = (i: number) => {
+      const img = panes[i]?.querySelector('img');
+      if (img) img.loading = 'eager';
+    };
+    const select = (i: number, focus = false) => {
+      const pane = panes[i];
+      if (!pane) return;
+      load(i);
+      tabs.forEach((t, k) => {
+        t.setAttribute('aria-selected', String(k === i));
+        t.tabIndex = k === i ? 0 : -1;
+      });
+      panes.forEach((p, k) => (p.hidden = k !== i));
+      pane.classList.add('is-picked');
+      if (more && moreName) {
+        more.href = pane.dataset.href ?? more.href;
+        moreName.textContent = pane.dataset.name ?? '';
+      }
+      const tab = tabs[i];
+      if (!tab) return;
+      list.scrollTo({ left: tab.offsetLeft - 48, behavior: 'smooth' });
+      if (focus) tab.focus({ preventScroll: true });
+    };
+
+    tabs.forEach((tab, i) => {
+      tab.id = `win-tab-${i}`;
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-controls', `win-${i}`);
+      tab.setAttribute('aria-selected', String(i === 0));
+      tab.removeAttribute('aria-current');
+      tab.tabIndex = i === 0 ? 0 : -1;
+      tab.addEventListener('pointerenter', () => load(i));
+      tab.addEventListener('focus', () => load(i));
+      tab.addEventListener('click', (e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        select(i);
+      });
+      tab.addEventListener('keydown', (e) => {
+        const to =
+          e.key === 'ArrowRight'
+            ? (i + 1) % tabs.length
+            : e.key === 'ArrowLeft'
+              ? (i - 1 + tabs.length) % tabs.length
+              : e.key === 'Home'
+                ? 0
+                : e.key === 'End'
+                  ? tabs.length - 1
+                  : e.key === ' '
+                    ? i
+                    : -1;
+        if (to < 0) return;
+        e.preventDefault();
+        select(to, true);
+      });
+    });
+  }
+</script>
+
+<style>
+  .win__stage {
+    position: relative;
+  }
+  .win__shot {
+    position: relative;
+    aspect-ratio: 1.42;
+    overflow: hidden;
+    border-radius: var(--radius-well) 0 0 var(--radius-well);
+    background: var(--surface-2);
+  }
+  .win__shot::after {
+    content: '';
+    position: absolute;
+    inset: 0 -1px 0 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--shot-ring);
+    pointer-events: none;
+  }
+  .win__shot img {
+    width: 100%;
+    height: auto;
+    background: var(--capture-bg);
+  }
+  /* The tags hang from the capture's left edge, half on the page and half on the picture. */
+  .win__tags {
+    position: absolute;
+    left: -28px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    max-width: calc(100% - 24px);
+  }
+  .win__tags--low {
+    bottom: 40px;
+  }
+  .win__tags--high {
+    top: 19%;
+  }
+  .win__bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-6);
+    margin-top: var(--space-2);
+    padding-right: var(--page-gutter);
+  }
+  .win__names {
+    position: relative;
+    display: flex;
+    gap: var(--space-5);
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .win__names::-webkit-scrollbar {
+    display: none;
+  }
+  .win__name {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    min-height: 44px;
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-strong);
+    white-space: nowrap;
+  }
+  .win__name:hover {
+    color: var(--ink);
+  }
+  .win__name[aria-current],
+  .win__name[aria-selected='true'] {
+    color: var(--ink);
+    box-shadow: inset 0 -3px 0 var(--ink);
+  }
+  .win__name:focus-visible {
+    outline-offset: -2px;
+  }
+  .win__more {
+    flex: none;
+    font-size: var(--text-ui);
+  }
+  /* After a pick the tags swing in from their hole, once. */
+  @media (prefers-reduced-motion: no-preference) {
+    .win__pane.is-picked :global(.win__tag) {
+      transform-origin: 14px 50%;
+      animation: win-swing 420ms var(--ease-out) both;
+    }
+    .win__pane.is-picked :global(.win__tag:nth-of-type(2)) {
+      animation-delay: 40ms;
+    }
+    .win__pane.is-picked :global(.win__tag:nth-of-type(3)) {
+      animation-delay: 80ms;
+    }
+    .win__pane.is-picked :global(.win__tag:nth-of-type(n + 4)) {
+      animation-delay: 120ms;
+    }
+  }
+  @keyframes win-swing {
+    from {
+      opacity: 0;
+      transform: rotate(-14deg);
+    }
+    55% {
+      opacity: 1;
+      transform: rotate(4deg);
+    }
+  }
+  @media (min-width: 1024px) and (max-width: 1279px) {
+    .win__shot {
+      aspect-ratio: 1.12;
+    }
+    .win__bar {
+      flex-wrap: wrap;
+      row-gap: 0;
+    }
+  }
+  @media (max-width: 1023px) {
+    .win__shot {
+      border-radius: 0;
+    }
+    .win__tags {
+      left: var(--page-gutter);
+    }
+    .win__bar {
+      padding-inline: var(--page-gutter);
+    }
+  }
+  @media (max-width: 767px) {
+    .win__shot {
+      aspect-ratio: 1.18;
+    }
+    .win__tags {
+      left: 8px;
+      gap: 5px;
+    }
+    .win__tags--low {
+      bottom: 12px;
+    }
+    .win__tags :global(.tag--lg) {
+      --tag-h: 32px;
+      font-size: var(--text-ui);
+    }
+    .win__tags :global(.tag--md) {
+      --tag-h: 26px;
+      font-size: var(--text-xs);
+    }
+    /* Three apps are enough here; the store page has them all. */
+    .win__tags :global(.win__tag:nth-of-type(n + 5)) {
+      display: none;
+    }
+    .win__bar {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0;
+    }
+    .win__names {
+      align-self: stretch;
+      margin-inline: calc(var(--page-gutter) * -1);
+      padding-inline: var(--page-gutter);
+    }
+    .win__more {
+      padding-block: 11px;
+    }
+  }
+</style>

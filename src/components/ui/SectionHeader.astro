@@ -1,0 +1,109 @@
+---
+/**
+ * Heading for a block within a page: title, a sentence that says why it is useful, and an
+ * optional link whose label names where it goes ("All themes", not "View all").
+ *
+ *   <SectionHeader title="The themes real stores pick"
+ *     description="Counted across the stores we picked." href="/themes" linkLabel="All themes" />
+ *
+ * size: md (h2) or lg (display-md, home and guides). Default slot: controls next to the link.
+ */
+interface Props {
+  title: string;
+  description?: string;
+  href?: string;
+  linkLabel?: string;
+  size?: 'md' | 'lg';
+  id?: string;
+  class?: string;
+}
+const { title, description, href, linkLabel, size = 'md', id, class: className } = Astro.props;
+---
+
+<div class:list={['sh', `sh--${size}`, className]}>
+  <div class="sh__text">
+    <h2 class:list={['sh__title', size === 'lg' ? 'display-md' : 'h2']} id={id}>
+      {title}
+    </h2>
+    {description && <p class="sh__desc">{description}</p>}
+  </div>
+  {(href || Astro.slots.has('default')) && (
+    <div class="sh__actions">
+      <slot />
+      {href && (
+        <a class="sh__link" href={href}>
+          {linkLabel}
+        </a>
+      )}
+    </div>
+  )}
+</div>
+
+<style>
+  .sh {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-4) var(--space-6);
+    margin-bottom: var(--space-6);
+  }
+  .sh--lg {
+    margin-bottom: var(--space-8);
+  }
+  @media (min-width: 1024px) {
+    .sh--lg {
+      margin-bottom: var(--space-10);
+    }
+  }
+  .sh__text {
+    min-width: 0;
+    max-width: 720px;
+  }
+  .sh__desc {
+    margin-top: var(--space-2);
+    color: var(--ink-3);
+    font-size: var(--text-body);
+    line-height: 1.55;
+    max-width: 62ch;
+  }
+  .sh--lg .sh__desc {
+    margin-top: var(--space-3);
+    font-size: var(--text-lead);
+    color: var(--ink-2);
+  }
+  .sh__actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .sh__link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    color: var(--ink);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-strong);
+    white-space: nowrap;
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.25em;
+  }
+  @media (pointer: coarse), (max-width: 639px) {
+    .sh__link {
+      position: relative;
+      min-height: 44px;
+      margin-block: -6px;
+    }
+  }
+  .sh__link:hover {
+    text-decoration-color: currentColor;
+    text-decoration-thickness: 2px;
+  }
+  @media (max-width: 639px) {
+    .sh {
+      flex-wrap: wrap;
+    }
+  }
+</style>

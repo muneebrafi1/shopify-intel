@@ -1,0 +1,119 @@
+---
+/**
+ * A sliced section, edge to edge in its frame with a hairline ring. Never letterboxed: the frame
+ * takes the crop's own shape.
+ *
+ *  - `ratio` given: that exact frame. A crop that does not fit is cut (long ones at the bottom).
+ *  - no `ratio`: the crop's own shape, but never taller than 4:3 on desktop (the top is shown and
+ *    the rest runs off) and never thinner than 9:1 (thin bars are zoomed so the words read).
+ *
+ * On phones strips keep a readable height and show their middle (or their start, for menus).
+ */
+import type { Device } from '~/lib/taxonomy';
+
+interface Props {
+  src: string;
+  /** Crop size in CSS px. */
+  width: number;
+  height: number;
+  device: Device;
+  alt: string;
+  href?: string;
+  /** Frame ratio as CSS (`4 / 3`) or a number. */
+  ratio?: string | number;
+  /** Which part of a cut strip stays in view. */
+  align?: 'start' | 'center';
+  eager?: boolean;
+  /** Mark the LCP image. Only the first visible crop should set this. */
+  priority?: boolean;
+  class?: string;
+}
+const {
+  src,
+  width,
+  height,
+  device,
+  alt,
+  href,
+  ratio,
+  align = 'center',
+  eager = false,
+  priority = eager,
+  class: className,
+} = Astro.props;
+const Tag = href ? 'a' : 'div';
+const own = width / Math.max(height, 1);
+const strip = own >= 7;
+const frame = ratio ?? Math.min(9, Math.max(own, device === 'mobile' ? 0.62 : 4 / 3));
+---
+
+<Tag
+  href={href}
+  class:list={[
+    'crop',
+    `crop--${device}`,
+    { 'crop--strip': strip, 'crop--start': strip && align === 'start' },
+    className,
+  ]}
+  style={`--ratio:${typeof frame === 'number' ? frame.toFixed(4) : frame}`}
+>
+  <img
+    src={src}
+    alt={alt}
+    width={width}
+    height={height}
+    loading={eager ? 'eager' : 'lazy'}
+    fetchpriority={priority ? 'high' : undefined}
+    decoding="async"
+  />
+  <slot />
+</Tag>
+
+<style>
+  .crop {
+    --ratio: 4 / 3;
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: var(--ratio);
+    overflow: hidden;
+    border-radius: var(--radius-well);
+    background: var(--surface-2);
+    isolation: isolate;
+  }
+  /* The ring sits above the image so white pages still have an edge. */
+  .crop::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--shot-ring);
+    pointer-events: none;
+  }
+  .crop img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top center;
+  }
+  .crop--strip {
+    border-radius: var(--radius-sm);
+  }
+  .crop--strip img {
+    object-position: center;
+  }
+  .crop--start img {
+    object-position: left center;
+  }
+  @media (max-width: 639px) {
+    .crop--strip {
+      min-height: 52px;
+    }
+  }
+  a.crop:hover::after {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+</style>

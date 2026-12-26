@@ -1,0 +1,428 @@
+---
+/**
+ * /alternatives: "what else is there?" for every app and theme. By job, busiest first: each job
+ * lists its most used apps, every name leading to what else does that job. Themes come last.
+ * ?q= searches names, ?kind=app|theme and ?category=<slug|themes> narrow the list.
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import PageHeader from '~/components/ui/PageHeader.astro';
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import Button from '~/components/ui/Button.astro';
+import Chip from '~/components/ui/Chip.astro';
+import ChipRow from '~/components/ui/ChipRow.astro';
+import EmptyState from '~/components/ui/EmptyState.astro';
+import AppIcon from '~/components/ui/AppIcon.astro';
+import { api } from '~/server/api';
+import { formatPrice } from '~/lib/format';
+import { itemList } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
+import { thumbUrl } from '~/lib/media';
+
+const params = Astro.url.searchParams;
+const kindParam = params.get('kind');
+const kind = kindParam === 'app' || kindParam === 'theme' ? kindParam : null;
+const q = (params.get('q') ?? '').trim().slice(0, 100);
+const catParam = params.get('category') ?? '';
+
+const [{ data }, { data: themeList }] = await Promise.all([
+  api.listAlternatives(),
+  api.listThemes({ limit: 100, sort: 'usage' }),
+]);
+const themeBy = new Map(themeList.items.map((t) => [t.slug, t]));
+const norm = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+const nq = norm(q);
+const hit = (...parts: Array<string | null | undefined>) =>
+  !nq || parts.some((p) => p && norm(p).includes(nq));
+
+// A full name, or a search only one thing answers to, goes straight to its page.
+if (q) {
+  const named = [
+    ...data.apps.map((a) => ({
+      href: a.href,
+      names: [a.app.slug, a.app.short_name, a.app.name],
+    })),
+    ...data.themes.map((t) => ({ href: t.href, names: [t.theme.slug, t.theme.name] })),
+  ];
+  const exact = named.find((x) => x.names.some((n) => norm(n) === nq));
+  const close = named.filter((x) => x.names.some((n) => norm(n).includes(nq)));
+  const only = exact ?? (close.length === 1 ? close[0] : undefined);
+  if (only) return Astro.redirect(only.href, 302);
+}
+
+interface Job {
+  slug: string;
+  name: string;
+  href: string | null;
+  apps: typeof data.apps;
+}
+const jobs = new Map<string, Job>();
+// The API lists apps by use, so the first one of a job is its most used and sets its place.
+for (const a of data.apps) {
+  const c = a.app.category;
+  const slug = c?.slug ?? 'other';
+  const job = jobs.get(slug) ?? { slug, name: c?.name ?? 'Other', href: c?.href ?? null, apps: [] };
+  job.apps.push(a);
+  jobs.set(slug, job);
+}
+const allJobs = [...jobs.values()].filter((j) => j.apps.length > 1);
+const category = catParam === 'themes' || jobs.has(catParam) ? catParam : null;
+const showThemes = kind !== 'app' && (!category || category === 'themes');
+const showApps = kind !== 'theme' && category !== 'themes';
+const shownJobs = showApps
+  ? allJobs
+      .filter((j) => !category || j.slug === category)
+      .map((j) => ({ ...j, apps: j.apps.filter((a) => hit(a.app.short_name, a.app.name, j.name)) }))
+      .filter((j) => j.apps.length > 0)
+  : [];
+const shownThemes = showThemes
+  ? data.themes.filter((t) => hit(t.theme.name, themeBy.get(t.theme.slug)?.vendor))
+  : [];
+const nothing = shownJobs.length === 0 && shownThemes.length === 0;
+/** Names before "more". Searching or opening one job shows them all. */
+const FIRST = q || category ? Infinity : 6;
+const chips = allJobs.filter((j, i) => i < 8 || j.slug === category);
+/** Suggestions, most used first. */
+const names = [
+  ...new Set([...data.apps.map((a) => a.app.short_name), ...data.themes.map((t) => t.theme.name)]),
+];
+const filtered = !!kind || !!category || !!q;
+
+const jsonLd = itemList(
+  Astro.site ?? Astro.url,
+  'Alternatives to Shopify apps and themes',
+  data.apps.slice(0, 40).map((a) => ({ name: `${a.app.short_name} alternatives`, href: a.href })),
+  { total: data.apps.length + data.themes.length },
+);
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+---
+
+<BaseLayout
+  title="Alternatives to Shopify apps and themes, by job"
+  description={`What else does the job? Alternatives to ${data.apps.length} Shopify apps and ${data.themes.length} themes, with what each costs, how it is rated and how many stores run it.`}
+  canonical="/alternatives"
+  crumbs={[{ label: 'Alternatives' }]}
+  jsonLd={jsonLd}
+  ogImage={shareOgSrc('page', 'alternatives')}
+>
+  <div class="container alti">
+    <PageHeader
+      title="Find an alternative"
+      description="Name the app or theme you have, or were told to get. You see what else does the same job, what it costs, and where it is better."
+    >
+      <form class="alti__search" action="/alternatives" method="get" role="search">
+        <label for="alti-q">App or theme</label>
+        <div>
+          <input
+            id="alti-q"
+            name="q"
+            type="search"
+            value={q}
+            placeholder="Klaviyo"
+            autocomplete="off"
+            maxlength="100"
+            list="alti-names"
+          />
+          <datalist id="alti-names">
+            {names.map((n) => (
+              <option value={n} />
+            ))}
+          </datalist>
+          <Button type="submit" variant="accent" size="lg">
+            Find alternatives
+          </Button>
+        </div>
+      </form>
+    </PageHeader>
+
+    <nav class="alti__jump" aria-label="Jobs">
+      <ChipRow>
+        <Chip href="/alternatives" selected={!filtered}>
+          Everything
+        </Chip>
+        <Chip href="/alternatives?kind=theme" selected={kind === 'theme' || category === 'themes'}>
+          Themes
+        </Chip>
+        {chips.map((j) => (
+          <Chip href={`/alternatives?category=${j.slug}`} selected={category === j.slug}>
+            {j.name}
+          </Chip>
+        ))}
+      </ChipRow>
+    </nav>
+
+    {nothing && (
+      <div class="alti__none">
+        <EmptyState
+          title={q ? `We know no app or theme called “${q}”` : 'Nothing in this view'}
+          body="Try the start of the name, or browse by job."
+          align="start"
+        >
+          <Button href="/alternatives" variant="secondary">
+            See everything
+          </Button>
+        </EmptyState>
+      </div>
+    )}
+
+    {shownJobs.length > 0 && (
+      <div
+        class:list={['alti__jobs', { 'alti__jobs--one': shownJobs.length === 1 }]}
+        id="alti-apps"
+      >
+        {shownJobs.map((j) => (
+          <section aria-labelledby={`job-${j.slug}`}>
+            <h2 class="h3" id={`job-${j.slug}`}>
+              {j.href ? <a href={j.href}>{j.name}</a> : j.name}
+            </h2>
+            {[j.apps.slice(0, FIRST), j.apps.slice(FIRST)].map((list, i) => {
+              const items = (
+                <ul>
+                  {list.map((a) => (
+                    <li>
+                      <a href={a.href}>
+                        <AppIcon src={a.app.icon_url} name={a.app.short_name} size={28} />
+                        <span>
+                          <span class="visually-hidden">Alternatives to </span>
+                          {a.app.short_name}
+                        </span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              );
+              return list.length === 0 ? null : i === 0 ? (
+                items
+              ) : (
+                <details>
+                  <summary>{list.length} more</summary>
+                  {items}
+                </details>
+              );
+            })}
+          </section>
+        ))}
+      </div>
+    )}
+
+    {shownThemes.length > 0 && (
+      <section class="alti__themes" id="alti-themes" aria-labelledby="alti-themes-title">
+        <SectionHeader
+          id="alti-themes-title"
+          title="Themes"
+          description="Open one to see the themes closest to it: same maker, similar price, or on similar stores."
+          href="/theme-finder"
+          linkLabel="Find a theme for what you sell"
+        />
+        <ul>
+          {shownThemes.map((t) => {
+            const info = themeBy.get(t.theme.slug);
+            const image = info?.previews[0]?.image;
+            const h = image ? Math.min(image.height, Math.round(image.width * 0.75)) : 0;
+            const price =
+              info?.price.cents === 0
+                ? 'Free'
+                : info?.price.cents
+                  ? formatPrice(info.price.cents)
+                  : null;
+            return (
+              <li>
+                {image && (
+                  <img
+                    src={thumbUrl(image.src, { cropHeight: h, width: 720 })}
+                    alt=""
+                    width={image.width}
+                    height={h}
+                    loading="lazy"
+                    decoding="async"
+                  />
+                )}
+                <h3>
+                  <a href={t.href} class="stretched-link">
+                    <span class="visually-hidden">Alternatives to </span>
+                    {t.theme.name}
+                  </a>
+                </h3>
+                <p>{[price, info?.vendor && `by ${info.vendor}`].filter(Boolean).join(', ')}</p>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    )}
+  </div>
+</BaseLayout>
+
+<style>
+  .alti {
+    padding-bottom: var(--section-y);
+  }
+  .alti__search {
+    max-width: 640px;
+    margin-top: var(--space-6);
+  }
+  .alti__search label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+  }
+  .alti__search > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+  .alti__search input {
+    height: 52px;
+    min-width: 0;
+    padding-inline: var(--space-4);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-control);
+    background: var(--surface);
+    font-size: 1.0625rem;
+  }
+  .alti__search input::placeholder {
+    color: var(--ink-3);
+    opacity: 1;
+  }
+  .alti__search input:focus-visible {
+    border-color: var(--ink);
+    outline-offset: 0;
+  }
+  .alti__search :global(.btn) {
+    height: 52px;
+  }
+  .alti__jump {
+    padding-block: var(--space-3) var(--space-2);
+    border-top: 1px solid var(--line);
+  }
+  .alti__none {
+    margin-top: var(--space-8);
+  }
+  .alti__jobs {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8);
+    margin-top: var(--space-8);
+  }
+  .alti__jobs h2 {
+    padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--line);
+  }
+  .alti__jobs h2 a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-block: -8px;
+  }
+  .alti__jobs h2 a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .alti__jobs ul {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 var(--space-4);
+    padding-top: var(--space-2);
+  }
+  .alti__jobs details ul {
+    padding-top: 0;
+  }
+  .alti__jobs li a {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 48px;
+    padding-block: 5px;
+    line-height: 1.25;
+  }
+  .alti__jobs li a > span:last-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .alti__jobs li a:hover > span:last-child {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .alti__jobs summary {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: var(--weight-strong);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.25em;
+    list-style: none;
+    cursor: pointer;
+  }
+  .alti__jobs summary::-webkit-details-marker {
+    display: none;
+  }
+  .alti__jobs summary:hover {
+    text-decoration-color: currentColor;
+  }
+  .alti__jobs details[open] summary {
+    display: none;
+  }
+  .alti__themes {
+    margin-top: var(--section-y);
+  }
+  .alti__jump + .alti__themes {
+    margin-top: var(--space-8);
+  }
+  .alti__themes ul {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-6) var(--space-3);
+  }
+  .alti__themes li {
+    position: relative;
+  }
+  .alti__themes img {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    border-radius: var(--radius-well);
+    background: var(--capture-bg);
+    box-shadow: 0 0 0 1px var(--shot-ring);
+    object-fit: cover;
+    object-position: top center;
+  }
+  .alti__themes li:hover img {
+    box-shadow: 0 0 0 2px var(--ink);
+  }
+  .alti__themes h3 {
+    margin-top: var(--space-3);
+    font-size: var(--text-h4);
+  }
+  .alti__themes li p {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  @media (min-width: 640px) {
+    .alti__search > div {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .alti__jobs:not(.alti__jobs--one) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-10) var(--space-8);
+    }
+    .alti__themes ul {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--space-8) var(--space-6);
+    }
+  }
+  @media (min-width: 1024px) {
+    .alti__jobs:not(.alti__jobs--one) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .alti__jobs--one ul {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .alti__themes ul {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+  }
+</style>

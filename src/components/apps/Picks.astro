@@ -1,0 +1,203 @@
+---
+/**
+ * The short answer for one job: which app most stores use, which is best rated, which has a free
+ * plan and which paid plan is cheapest, each with the runner-up. An app that wins several is named
+ * once, with its answers beside each other. Worked out by pickAnswers() with fixed minimums,
+ * stated under the grid.
+ */
+import AppIcon from '~/components/ui/AppIcon.astro';
+import type { AppListItem } from '~/server/api/v1/types';
+import {
+  MIN_REVIEWS,
+  MIN_STORES,
+  freePlanLine,
+  groupPicks,
+  priceAnswer,
+  type Pick,
+  type PickKey,
+} from './picks';
+
+interface Props {
+  picks: Pick[];
+  /** Stores running any app for this job. */
+  of: number;
+  /** What the listed free plans include, by app slug. */
+  freePlans: { app_slug: string; name: string; features: string[] }[];
+  /** "Shopify App Store, read on 17 Nov 2026". */
+  source: string;
+  class?: string;
+}
+const { picks, of, freePlans, source, class: className } = Astro.props;
+const n = (x: number) => x.toLocaleString('en-US');
+const paid = (a: AppListItem) =>
+  priceAnswer({ ...a.pricing, free_plan: false })?.main.replace(/^From /, '') ?? '';
+const QUESTIONS: Record<
+  PickKey,
+  { title: string; fact: (a: AppListItem) => string; next: (a: AppListItem) => string }
+> = {
+  used: {
+    title: 'Most used',
+    fact: (a) => `${n(a.usage.stores)} of ${n(of)} stores`,
+    next: (a) => `${n(a.usage.stores)} stores`,
+  },
+  rated: {
+    title: 'Best rated',
+    fact: (a) => `${a.rating!.toFixed(1)} from ${n(a.reviews ?? 0)} reviews`,
+    next: (a) => `${a.rating!.toFixed(1)} from ${n(a.reviews ?? 0)}`,
+  },
+  free: {
+    title: 'Most used with a free plan',
+    fact: (a) => {
+      const plan = freePlans.find((p) => p.app_slug === a.slug);
+      return (plan && freePlanLine(plan.features)) ?? 'Has a free plan';
+    },
+    next: (a) => `${n(a.usage.stores)} stores`,
+  },
+  cheapest: {
+    title: 'Cheapest paid plan',
+    fact: (a) => paid(a),
+    next: (a) => paid(a),
+  },
+};
+---
+
+<div class:list={['picks', className]}>
+  <ul class="picks__list" style={`--n:${picks.length}`}>
+    {groupPicks(picks).map(({ app, picks: won }) => (
+      <li class="pick" style={`--span:${won.length}`}>
+        <h3 class="pick__app">
+          <AppIcon src={app.icon_url} name={app.short_name} size={48} eager />
+          <a href={app.href} class="pick__name">
+            {app.short_name}
+          </a>
+        </h3>
+        <dl class="pick__answers">
+          {won.map((p) => {
+            const q = QUESTIONS[p.key];
+            return (
+              <div class="answer" data-pick={p.key}>
+                <dt class="answer__q">{q.title}</dt>
+                <dd>
+                  <span class="answer__fact">{q.fact(p.app)}</span>
+                  {p.next && (
+                    <span class="answer__next">
+                      Then{' '}
+                      <a href={p.next.href} class="link">
+                        {p.next.short_name}
+                      </a>
+                      , {q.next(p.next)}
+                    </span>
+                  )}
+                </dd>
+              </div>
+            );
+          })}
+        </dl>
+      </li>
+    ))}
+  </ul>
+  <p class="picks__note">
+    Ratings, free plans and prices only count apps with at least {MIN_REVIEWS} reviews that we found
+    on {MIN_STORES} or more stores. {source}.
+  </p>
+</div>
+
+<style>
+  .picks__list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    border-top: 1px solid var(--ink);
+  }
+  .pick {
+    min-width: 0;
+    padding-block: var(--space-5);
+    border-bottom: 1px solid var(--line);
+  }
+  .pick__app {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+  .pick__name {
+    min-width: 0;
+    font-size: 1.75rem;
+    font-weight: var(--weight-display);
+    font-stretch: var(--stretch-display);
+    letter-spacing: var(--tracking-display);
+    line-height: 1.05;
+    overflow-wrap: anywhere;
+    text-decoration: underline;
+    text-decoration-color: var(--line-strong);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.14em;
+  }
+  .pick__name:hover {
+    text-decoration-color: currentColor;
+  }
+  .pick__answers {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3) var(--space-6);
+    margin-top: var(--space-4);
+  }
+  /* Phones: the question left, the answer right. */
+  .answer {
+    display: grid;
+    grid-template-columns: minmax(0, 38%) minmax(0, 1fr);
+    gap: 0 var(--space-3);
+    min-width: 0;
+  }
+  .answer__q {
+    color: var(--ink-3);
+  }
+  .answer__fact {
+    display: block;
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+  }
+  .answer__next {
+    display: block;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.6;
+  }
+  .picks__note {
+    margin-top: var(--space-3);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  @media (min-width: 640px) {
+    .pick__answers {
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    }
+    .answer {
+      display: block;
+    }
+  }
+  @media (min-width: 1024px) {
+    .picks__list {
+      grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+      border-bottom: 1px solid var(--line);
+    }
+    .pick {
+      grid-column: span var(--span);
+      padding: var(--space-6);
+      border-bottom: 0;
+    }
+    .pick + .pick {
+      border-left: 1px solid var(--line);
+    }
+    .pick:first-child {
+      padding-left: 0;
+    }
+    .pick__answers {
+      grid-template-columns: repeat(var(--span), minmax(0, 1fr));
+      margin-top: var(--space-5);
+    }
+    .answer__fact {
+      margin-top: 2px;
+      font-size: var(--text-body);
+    }
+  }
+</style>

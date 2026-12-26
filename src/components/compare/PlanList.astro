@@ -1,0 +1,127 @@
+---
+/** One app's plans as its App Store listing shows them: name, price, first features. */
+import Icon from '~/components/ui/Icon.astro';
+import AppIcon from '~/components/ui/AppIcon.astro';
+import type { AppFacts } from '~/server/api/v1/types';
+import type { PriceModel } from '~/lib/listing';
+import { appPriceLine } from './verdict';
+
+interface Props {
+  app: AppFacts;
+  model: PriceModel;
+}
+const { app, model } = Astro.props;
+const FEATURES = 5;
+const name = app.short_name;
+const plans = app.plans.map((p) => ({
+  ...p,
+  price: p.price_cents === 0 ? p.price_label || 'Free' : p.price_label,
+  per: p.price_cents
+    ? p.period === 'year'
+      ? 'a year'
+      : p.period === 'month'
+        ? 'a month'
+        : ''
+    : '',
+}));
+---
+
+<div class="plans">
+  <h3 class="h3 plans__who">
+    <AppIcon src={app.icon_url} name={name} size={28} />
+    {name}
+  </h3>
+  {plans.length > 0 ? (
+    <ol>
+      {plans.map((p) => (
+        <li>
+          <p class="plans__head">
+            <span class="plans__name">{p.name}</span>
+            <span class="plans__price num">
+              {p.price}
+              {p.per && <small> {p.per}</small>}
+            </span>
+          </p>
+          {p.trial_days ? <p class="plans__trial">{p.trial_days} days free first</p> : null}
+          {p.features.length > 0 && (
+            <ul>
+              {p.features.slice(0, FEATURES).map((f) => (
+                <li>
+                  <Icon name="check" size={14} />
+                  <span>{f}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </li>
+      ))}
+    </ol>
+  ) : (
+    <p class="plans__none">
+      {model === 'unknown'
+        ? `We could not read any plan for ${name}. Ask the developer for a price.`
+        : `${appPriceLine({ model, fromCents: app.pricing.from_cents })}. The listing breaks out no plans.`}
+    </p>
+  )}
+</div>
+
+<style>
+  .plans__who {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding-bottom: var(--space-3);
+    border-bottom: 2px solid var(--ink);
+  }
+  .plans ol > li {
+    padding-block: var(--space-4);
+    border-bottom: 1px solid var(--line);
+  }
+  .plans__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-4);
+  }
+  .plans__name {
+    min-width: 0;
+    font-weight: var(--weight-semibold);
+  }
+  .plans__price {
+    flex: none;
+    font-size: var(--text-h3);
+    font-weight: var(--weight-semibold);
+    letter-spacing: -0.012em;
+  }
+  .plans__price small {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-regular);
+    letter-spacing: 0;
+  }
+  .plans__trial {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .plans ul {
+    display: grid;
+    gap: 6px;
+    margin-top: var(--space-3);
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+  }
+  .plans ul li {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+  .plans ul :global(.icon) {
+    margin-top: 2px;
+    color: var(--ink-3);
+  }
+  .plans__none {
+    padding-block: var(--space-4);
+    color: var(--ink-2);
+  }
+</style>

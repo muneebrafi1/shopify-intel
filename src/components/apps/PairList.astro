@@ -1,0 +1,75 @@
+---
+/**
+ * Curated head-to-head comparisons (`/compare/a-vs-b` hrefs come from the API, which only
+ * returns pairs that have a page): both icons and "A vs B", as plain link rows in columns.
+ */
+import AppIcon from '~/components/ui/AppIcon.astro';
+
+export interface Pair {
+  href: string;
+  a: { name: string; iconUrl?: string | null };
+  b: { name: string; iconUrl?: string | null };
+}
+interface Props {
+  items: Pair[];
+  label: string;
+  class?: string;
+}
+const { items, label, class: className } = Astro.props;
+---
+
+<ul class:list={['pairs', className]} aria-label={label}>
+  {items.map((p) => (
+    <li>
+      <a href={p.href} class="pair">
+        <span class="pair__icons" aria-hidden="true">
+          <AppIcon src={p.a.iconUrl} name={p.a.name} size={32} />
+          <AppIcon src={p.b.iconUrl} name={p.b.name} size={32} />
+        </span>
+        <span class="pair__title">
+          {p.a.name} <span class="pair__vs">or</span> {p.b.name}
+        </span>
+      </a>
+    </li>
+  ))}
+</ul>
+
+<style>
+  .pairs {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+    column-gap: var(--space-8);
+  }
+  .pairs li {
+    min-width: 0;
+    border-top: 1px solid var(--line);
+  }
+  .pair {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 64px;
+    padding-block: var(--space-2);
+  }
+  .pair__icons {
+    display: inline-flex;
+    flex: none;
+    gap: 4px;
+  }
+  .pair__title {
+    min-width: 0;
+    color: var(--ink);
+    font-size: var(--text-body);
+    font-weight: var(--weight-strong);
+    line-height: 1.3;
+  }
+  .pair__vs {
+    color: var(--ink-3);
+    font-weight: var(--weight-regular);
+  }
+  .pair:hover .pair__title {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+</style>

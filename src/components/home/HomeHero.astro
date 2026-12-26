@@ -1,0 +1,177 @@
+---
+/**
+ * First screen: what the site is, one box to check any store, and a real store with its theme and
+ * apps tagged. The capture bleeds off the right edge on wide screens.
+ */
+import Button from '~/components/ui/Button.astro';
+import { formatCount } from '~/lib/format';
+import StoreWindow, { type WindowStore } from './StoreWindow.astro';
+
+interface Props {
+  stores: WindowStore[];
+  /** Stores we show and count. */
+  total: number;
+  known: { domain: string; name: string }[];
+}
+const { stores, total, known } = Astro.props;
+---
+
+<section class="hero" aria-labelledby="hero-title">
+  <div class="hero__text">
+    <h1 class="hero__title display-xl" id="hero-title">
+      See what the best stores are built with
+    </h1>
+    <p class="hero__lead lead">
+      {formatCount(total)} real Shopify stores, page by page, with the theme and apps behind each
+      one. See a theme or app at work before you pay for it.
+    </p>
+    <form class="check" action="/theme-detector" method="get">
+      <label class="check__label" for="check-url">
+        Which theme and apps does a store use?
+      </label>
+      <div class="check__row">
+        <input
+          class="check__input"
+          id="check-url"
+          name="url"
+          type="text"
+          inputmode="url"
+          autocomplete="url"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
+          placeholder="Store address"
+          required
+        />
+        <Button type="submit" variant="accent" size="lg" class="check__btn">
+          Check this store
+        </Button>
+      </div>
+    </form>
+    <p class="hero__known">
+      Or open one we have read:{' '}
+      {known.map((s, i) => (
+        <>
+          <span class="hero__one">
+            <a class="link" href={`/stores/${s.domain}`}>
+              {s.name}
+            </a>
+            {i < known.length - 1 && ','}
+          </span>{' '}
+        </>
+      ))}
+    </p>
+  </div>
+  <StoreWindow stores={stores} class="hero__window" />
+</section>
+
+<style>
+  .hero {
+    padding-top: var(--space-6);
+  }
+  .hero__text {
+    max-width: 640px;
+  }
+  .hero__lead {
+    margin-top: var(--space-4);
+    max-width: 34em;
+  }
+  .check {
+    margin-top: var(--space-5);
+  }
+  .check__label {
+    display: block;
+    margin-bottom: var(--space-2);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-strong);
+  }
+  .check__row {
+    display: flex;
+    max-width: 520px;
+    border-radius: var(--radius-control);
+    box-shadow: inset 0 0 0 1.5px var(--ink);
+  }
+  .check__row:focus-within {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .check__input {
+    flex: 1;
+    min-width: 0;
+    height: 52px;
+    padding: 0 var(--space-4);
+    border: 0;
+    border-radius: inherit;
+    background: none;
+    font-size: var(--text-body);
+  }
+  .check__input:focus-visible {
+    outline: none;
+  }
+  .check__input::placeholder {
+    color: var(--ink-3);
+    opacity: 1;
+  }
+  .check__row :global(.check__btn) {
+    flex: none;
+    height: 44px;
+    margin: 4px;
+    --btn-px: 18px;
+    border-radius: 4px;
+  }
+  .hero__known {
+    margin-top: var(--space-3);
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+    line-height: 1.7;
+  }
+  /* A comma stays with its name. */
+  .hero__one {
+    white-space: nowrap;
+  }
+  /* A full touch height without pushing the lines apart. */
+  .hero__known a {
+    display: inline-block;
+    margin-block: -10px;
+    padding-block: 10px;
+  }
+  .hero :global(.hero__window) {
+    margin: var(--space-6) calc(var(--page-gutter) * -1) 0;
+  }
+  @media (max-width: 399px) {
+    .check__row :global(.check__btn) {
+      --btn-px: 13px;
+      font-size: var(--text-ui);
+    }
+    .check__input {
+      padding-inline: var(--space-3);
+    }
+  }
+  @media (min-width: 1024px) {
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+      column-gap: var(--space-14);
+      align-items: start;
+      padding-top: var(--space-10);
+    }
+    .hero__text {
+      padding-top: var(--space-4);
+    }
+    .hero__title {
+      max-width: 5.3em;
+    }
+    .hero__lead {
+      margin-top: var(--space-6);
+    }
+    .check {
+      margin-top: var(--space-8);
+    }
+    .hero :global(.hero__window) {
+      /* Off the page's right edge: the gutter plus whatever is left beside the container. */
+      margin: 0
+        calc(var(--page-gutter) * -1 - max(0px, (100vw - var(--page-max)) / 2 - var(--page-gutter)))
+        0 0;
+    }
+  }
+</style>

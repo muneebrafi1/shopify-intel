@@ -1,0 +1,219 @@
+---
+/**
+ * The job board: one row per job (reviews, email, upsells…) with the apps most stores run for it,
+ * the leader first. Each app: icon, name, starting price and its share of the stores we checked.
+ * From 1280px a job reads across one line, like a results board; below that the job is a heading
+ * with its apps as rows under it, two jobs beside each other from 640px. Names and prices wrap,
+ * they are never cut. `about` adds a sentence on what the job is (categories page).
+ */
+import AppIcon from '~/components/ui/AppIcon.astro';
+import type { AppCategory, AppListItem } from '~/server/api/v1/types';
+import { pctShort } from './helpers';
+import { jobFor } from './jobs';
+import { priceShort } from './picks';
+
+interface Props {
+  categories: AppCategory[];
+  /** The board's apps by slug (see boardApps in ./data). */
+  apps: Map<string, AppListItem>;
+  about?: boolean;
+  label: string;
+  class?: string;
+}
+const { categories, apps, about = false, label, class: className } = Astro.props;
+const rows = categories.map((c) => ({
+  cat: c,
+  job: jobFor(c),
+  apps: c.top_apps
+    .flatMap((a) => apps.get(a.slug) ?? [])
+    .filter((a) => a.usage.stores > 0)
+    .slice(0, 3),
+}));
+---
+
+<ul class:list={['board', className]} aria-label={label}>
+  {rows.map(({ cat, job, apps: top }) => (
+    <li class="board__job">
+      <div class="board__head">
+        <h3 class="board__name">
+          <a href={cat.href}>{cat.name}</a>
+        </h3>
+        <p class="board__reach">
+          {cat.store_count > 0
+            ? `${pctShort(cat.share)} of stores run one`
+            : 'Not found on our stores'}
+        </p>
+        {about && job.does && <p class="board__does">{job.does}</p>}
+      </div>
+      <ol class="board__apps">
+        {top.map((a, i) => (
+          <li>
+            <a href={a.href} class:list={['bapp', { 'bapp--first': i === 0 }]}>
+              <AppIcon src={a.icon_url} name={a.short_name} size={i === 0 ? 40 : 32} />
+              <span class="bapp__text">
+                <span class="bapp__name">{a.short_name}</span>
+                <span class="bapp__price">{priceShort(a.pricing)}</span>
+              </span>
+              <span class="bapp__share">
+                {pctShort(a.usage.share)}
+                <span class="visually-hidden"> of stores</span>
+              </span>
+            </a>
+          </li>
+        ))}
+      </ol>
+    </li>
+  ))}
+</ul>
+
+<style>
+  .board {
+    border-top: 1px solid var(--ink);
+  }
+  .board__job {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    padding-block: var(--space-5) var(--space-3);
+    border-bottom: 1px solid var(--line);
+  }
+  .board__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2px var(--space-4);
+    min-width: 0;
+  }
+  .board__name {
+    font-size: 1.5rem;
+    font-weight: var(--weight-display);
+    font-stretch: var(--stretch-display);
+    letter-spacing: var(--tracking-display);
+    line-height: 1.1;
+  }
+  .board__name a {
+    position: relative;
+    display: inline-block;
+    text-decoration: underline;
+    text-decoration-color: var(--line-strong);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.16em;
+  }
+  /* 44px tall target without changing the drawn line. */
+  .board__name a::before {
+    content: '';
+    position: absolute;
+    inset: -9px 0;
+  }
+  .board__name a:hover {
+    text-decoration-color: currentColor;
+  }
+  .board__reach {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .board__does {
+    flex-basis: 100%;
+    margin-top: 2px;
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+    max-width: 60ch;
+  }
+  .board__apps {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+  }
+  .board__apps li {
+    min-width: 0;
+  }
+  .bapp {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--space-3);
+    min-height: 56px;
+    padding: var(--space-2);
+    margin-inline: calc(var(--space-2) * -1);
+    border-radius: var(--radius-control);
+  }
+  .bapp > :global(.app-icon) {
+    justify-self: center;
+  }
+  .bapp:hover {
+    background: var(--surface-2);
+  }
+  .bapp__text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .bapp__name {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+    line-height: 1.35;
+  }
+  .bapp__price {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.35;
+  }
+  .bapp__share {
+    color: var(--ink-2);
+    font-size: 1.25rem;
+    font-weight: var(--weight-display);
+    font-stretch: var(--stretch-display);
+  }
+  .bapp--first .bapp__share {
+    color: var(--ink);
+    font-size: 1.75rem;
+    line-height: 1;
+  }
+  @media (min-width: 640px) and (max-width: 1279px) {
+    .board {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: var(--space-8);
+    }
+    .board__job {
+      align-content: start;
+    }
+  }
+  @media (min-width: 1280px) {
+    .board__apps {
+      grid-template-columns: minmax(0, 1.2fr) repeat(2, minmax(0, 1fr));
+    }
+    .board__job {
+      grid-template-columns: minmax(0, 264px) minmax(0, 1fr);
+      align-items: center;
+      gap: var(--space-8);
+      padding-block: var(--space-3);
+    }
+    .board__head {
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 3px;
+    }
+    .board__does {
+      flex-basis: auto;
+      font-size: var(--text-sm);
+    }
+    .board__apps {
+      gap: var(--space-8);
+    }
+    .bapp {
+      min-height: 64px;
+    }
+  }
+  @media (min-width: 1440px) {
+    .board__job {
+      grid-template-columns: minmax(0, 288px) minmax(0, 1fr);
+      gap: var(--space-10);
+    }
+    .board__apps {
+      gap: var(--space-10);
+    }
+  }
+</style>

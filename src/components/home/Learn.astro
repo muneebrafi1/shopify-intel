@@ -1,0 +1,156 @@
+---
+/** One store taken apart, shown large, beside the guides written from the same data. */
+import type { Guide } from '~/components/guides/registry';
+
+interface Props {
+  teardown: {
+    title: string;
+    dek: string | null;
+    href: string;
+    store: string;
+    image: { src: string; width: number; height: number };
+  } | null;
+  guides: Pick<Guide, 'slug' | 'title' | 'summary'>[];
+}
+const { teardown, guides } = Astro.props;
+---
+
+<section class="learn" aria-labelledby="learn-title">
+  <h2 class="learn__title display-md" id="learn-title">
+    Read before you build
+  </h2>
+  <div class:list={['learn__grid', { 'learn__grid--one': !teardown || !guides.length }]}>
+    {teardown && (
+      <article class="learn__lead">
+        <a class="learn__shot" href={teardown.href}>
+          <img
+            src={teardown.image.src}
+            width={teardown.image.width}
+            height={teardown.image.height}
+            alt={`Home page of ${teardown.store}`}
+            loading="lazy"
+            decoding="async"
+          />
+        </a>
+        <h3 class="learn__h h2">
+          <a href={teardown.href}>{teardown.title}</a>
+        </h3>
+        {teardown.dek && <p class="learn__dek">{teardown.dek}</p>}
+        <p class="learn__all">
+          <a class="link" href={teardown.href}>
+            Read the teardown
+          </a>
+          <a class="link" href="/teardowns">
+            All teardowns
+          </a>
+        </p>
+      </article>
+    )}
+    {guides.length > 0 && (
+      <div class="learn__guides">
+        <ul>
+          {guides.map((g) => (
+            <li>
+              <h3 class="h3">
+                <a href={`/guides/${g.slug}`}>{g.title}</a>
+              </h3>
+              <p>{g.summary}</p>
+            </li>
+          ))}
+        </ul>
+        <p class="learn__all">
+          <a class="link" href="/guides">
+            All guides
+          </a>
+        </p>
+      </div>
+    )}
+  </div>
+</section>
+
+<style>
+  .learn__grid {
+    display: grid;
+    gap: var(--space-10);
+    margin-top: var(--space-6);
+  }
+  .learn__shot {
+    position: relative;
+    display: block;
+    aspect-ratio: 1.6;
+    overflow: hidden;
+    border-radius: var(--radius-well);
+    background: var(--surface-2);
+  }
+  .learn__shot::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--shot-ring);
+  }
+  .learn__shot:hover::after {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .learn__shot img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top center;
+  }
+  .learn__h {
+    margin-top: var(--space-4);
+  }
+  .learn a:not(.link):hover {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.16em;
+  }
+  .learn__dek {
+    max-width: 42em;
+    margin-top: var(--space-2);
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    line-height: 1.6;
+  }
+  .learn__all {
+    display: flex;
+    gap: var(--space-6);
+    margin-top: var(--space-2);
+    font-weight: var(--weight-strong);
+  }
+  .learn__all .link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .learn__guides li {
+    position: relative;
+    padding-block: var(--space-4);
+    border-top: 1px solid var(--line);
+  }
+  .learn__guides li a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+  .learn__guides li p {
+    margin-top: var(--space-1);
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+  }
+  @media (min-width: 1024px) {
+    .learn__grid {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+      gap: var(--space-14);
+      margin-top: var(--space-8);
+    }
+    .learn__grid--one {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .learn__guides li:first-child {
+      padding-top: 0;
+      border-top: 0;
+    }
+  }
+</style>

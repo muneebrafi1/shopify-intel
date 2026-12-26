@@ -1,0 +1,164 @@
+---
+/**
+ * The way in by industry: one real store page per industry, its name and how many stores it
+ * holds. sm: a dense block for the top of /stores and the foot of a hub (thumbnail beside the
+ * name on phones). Every tile is one plain link, so the list is also the crawlable index.
+ */
+import { pluralize } from '~/lib/format';
+import { thumbCropHeight, thumbUrl } from '~/lib/media';
+import type { StoreListItem } from '~/server/api/v1/types';
+
+interface Props {
+  industries: readonly { slug: string; name: string; href: string; stores: number }[];
+  /** Industry slug → the store shown on its tile. */
+  leads: Map<string, StoreListItem>;
+  /** Tiles above the fold load right away. */
+  eager?: boolean;
+  class?: string;
+}
+const { industries, leads, eager = false, class: className } = Astro.props;
+const tiles = industries.map((i) => {
+  const shot = leads.get(i.slug)?.preview;
+  const cropHeight = shot && thumbCropHeight(shot.image.width, shot.image.height, shot.device);
+  return {
+    ...i,
+    img:
+      shot && cropHeight
+        ? {
+            src: thumbUrl(shot.image.src, { cropHeight, width: 360 }),
+            width: shot.image.width,
+            height: cropHeight,
+          }
+        : null,
+  };
+});
+---
+
+<ul class:list={['inds', className]}>
+  {tiles.map((t) => (
+    <li>
+      <a class="ind" href={t.href}>
+        <span class="ind__shot">
+          {t.img && (
+            <img
+              src={t.img.src}
+              alt=""
+              width={t.img.width}
+              height={t.img.height}
+              loading={eager ? 'eager' : 'lazy'}
+              decoding="async"
+            />
+          )}
+        </span>
+        <span class="ind__text">
+          <span class="ind__name">{t.name}</span>
+          <span class="ind__n">{pluralize(t.stores, 'store')}</span>
+        </span>
+      </a>
+    </li>
+  ))}
+</ul>
+
+<style>
+  .inds {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-1) var(--space-4);
+  }
+  .ind {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 60px;
+    color: var(--ink);
+  }
+  .ind__shot {
+    position: relative;
+    flex: none;
+    width: 60px;
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+    border-radius: var(--radius-sm);
+    background: var(--surface-3);
+  }
+  .ind__shot::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--shot-ring);
+  }
+  .ind__shot img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top center;
+  }
+  .ind__text {
+    display: block;
+    min-width: 0;
+  }
+  .ind__name {
+    display: block;
+    font-size: var(--text-ui);
+    font-weight: var(--weight-semibold);
+    line-height: 1.2;
+  }
+  .ind__n {
+    display: block;
+    margin-top: 2px;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .ind:hover .ind__name {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .ind:hover .ind__shot::after {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  /* "Bags & accessories" beside its picture on the narrowest phones. */
+  @media (max-width: 359px) {
+    .inds {
+      column-gap: var(--space-2);
+    }
+    .ind {
+      gap: var(--space-2);
+    }
+    .ind__shot {
+      width: 44px;
+    }
+    .ind__name {
+      font-size: var(--text-sm);
+    }
+  }
+  @media (min-width: 640px) {
+    .inds {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--space-2) var(--space-6);
+    }
+    .ind__shot {
+      width: 76px;
+    }
+  }
+  /* From 1024 the 14 industries make two even rows of seven. */
+  @media (min-width: 1024px) {
+    .inds {
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: var(--space-5) var(--space-4);
+    }
+    .ind {
+      flex-direction: column;
+      align-items: stretch;
+      gap: var(--space-2);
+    }
+    .ind__shot {
+      width: auto;
+      aspect-ratio: 16 / 11;
+      border-radius: var(--radius-well);
+    }
+  }
+</style>

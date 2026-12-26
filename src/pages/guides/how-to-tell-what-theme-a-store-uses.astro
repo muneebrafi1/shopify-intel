@@ -1,0 +1,332 @@
+---
+/** Finding a store's theme: with the detector, by hand, and what each answer means. */
+import Copy from '~/components/guides/Copy.astro';
+import GuideLayout from '~/components/guides/GuideLayout.astro';
+import SplitBar from '~/components/guides/SplitBar.astro';
+import StoreFigure from '~/components/guides/StoreFigure.astro';
+import { latest, sampleLine } from '~/components/guides/evidence';
+import { SAME_THEME_STORES as SAME, storesInput, THEMES_INPUT } from '~/components/guides/inputs';
+import { pct } from '~/components/guides/text';
+import { formatCount } from '~/lib/format';
+import { ogCaptureSrc } from '~/lib/media';
+import { api } from '~/server/api';
+
+const [{ data: stacks, meta }, { data: themes }, { data: picks }] = await Promise.all([
+  api.listIndustryStacks({}),
+  api.listThemes(THEMES_INPUT),
+  api.listStores(storesInput(SAME)),
+]);
+const total = stacks.sample.stores;
+const kinds = stacks.overall.themes;
+const named = total - kinds.undetected;
+const dawn = themes.items.find((t) => t.slug === 'dawn');
+const stores = SAME.flatMap((d) => picks.items.filter((s) => s.domain === d));
+const shared = stores[0]?.theme.theme;
+const together =
+  stores.length === SAME.length && stores.every((s) => s.theme.theme?.slug === shared?.slug);
+const version = dawn?.evidence?.latest_version ?? '15.0.0';
+
+const toc = [
+  { id: 'detector', label: 'With the detector' },
+  { id: 'by-hand', label: 'By hand, in one line' },
+  { id: 'read', label: 'How to read the answer' },
+  { id: 'odds', label: 'How often it works' },
+  { id: 'next', label: 'Once you have the name' },
+];
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+---
+
+<GuideLayout
+  slug="how-to-tell-what-theme-a-store-uses"
+  toc={toc}
+  sample={sampleLine(stacks)}
+  dataDate={latest(stacks.sample.scanned_to, meta.data_as_of)}
+  image={ogCaptureSrc(stores[0]?.preview)}
+  actions={[
+    {
+      href: '/theme-detector',
+      label: 'Check a store now',
+      text: 'Paste any store address. You get the theme, the apps we recognize and where we saw them.',
+    },
+    {
+      href: '/themes',
+      label: 'Look up a theme',
+      text: 'Price, features and live stores for each theme.',
+    },
+    { href: '/stores', label: 'Stores we already checked', text: 'Browse by what they sell.' },
+  ]}
+>
+  <Copy
+    slot="answer"
+    text={`Paste the store’s address into the [theme detector](/theme-detector). To do it by hand on a computer, open the store, open your browser’s console and type \`Shopify.theme\`. The value called \`schema_name\` is the theme.
+
+    It works on most stores: we found a theme name on ${pct(named / total)} of the ${formatCount(total)} we checked. It fails when the store has a separate front end, and it will not help when the theme was built for that store alone.`}
+  />
+
+  <figure slot="figure" class="console">
+    <figcaption>What you type, and what comes back</figcaption>
+    <pre
+      tabindex="0"
+      aria-label="Example console session"
+    ><code><span class="console__in">{'> Shopify.theme'}</span>
+{`{
+  name: "Winter sale - live",
+  id: 123456789012,`}
+<mark>{`  schema_name: "Dawn",`}</mark>
+<mark>{`  schema_version: "${version}",`}</mark>
+{`  theme_store_id: ${dawn?.theme_store_id ?? 887},
+  role: "main"
+}`}</code></pre>
+    <p>An example, not a real store. The two marked lines are the ones you want.</p>
+  </figure>
+
+  <section id="detector">
+    <h2>With the detector</h2>
+    <Copy
+      text={`This is the quick way, and the only easy one on a phone. Paste the address into the [theme detector](/theme-detector) and it reads the store’s home page for you. You get the theme, its version when the store publishes one, and the apps we recognize.
+
+      If the store is one of the ${formatCount(total)} we already checked, you also get its pages cut into sections, so you can see which part each app draws.`}
+    />
+  </section>
+
+  <section id="by-hand">
+    <h2>By hand, in one line</h2>
+    <Copy
+      text={`You need a computer. Every Shopify theme leaves a small note about itself on the page, and the console prints it.`}
+    />
+    <ol class="steps g-block">
+      <li>
+        <h3>Open the store and its console</h3>
+        <p>
+          In Chrome or Edge press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>J</kbd>, or <kbd>Cmd</kbd>{' '}
+          <kbd>Option</kbd> <kbd>J</kbd> on a Mac. In Firefox the last key is <kbd>K</kbd>. In
+          Safari, turn on the developer menu in its settings first.
+        </p>
+      </li>
+      <li>
+        <h3>
+          Type <code>Shopify.theme</code> and press Enter
+        </h3>
+        <p>
+          Capital S, no brackets. The browser may ask you to allow pasting; typing it is quicker.
+        </p>
+      </li>
+      <li>
+        <h3>
+          Read <code>schema_name</code>, not <code>name</code>
+        </h3>
+        <p>
+          <code>name</code> is whatever the owner called this copy, often something like “Winter
+          sale”. <code>schema_name</code> is the name the theme’s maker gave it.
+        </p>
+      </li>
+    </ol>
+    <Copy
+      text={`No console? View the page source, search for \`Shopify.theme\` and read the same values there.`}
+    />
+  </section>
+
+  <section id="read">
+    <h2>How to read the answer</h2>
+    <dl class="answers g-block">
+      <div>
+        <dt>A name you can look up</dt>
+        <dd>
+          <Copy
+            text={`Dawn, Prestige, Impulse. Search for it in [our themes](/themes) or on the Shopify Theme Store. \`theme_store_id\` settles any doubt: a number means the theme came from there, \`null\` means it did not.`}
+          />
+        </dd>
+      </div>
+      <div>
+        <dt>A name nobody has heard of</dt>
+        <dd>
+          <Copy
+            text={`Usually a custom theme: built for that store, or a bought theme that was renamed along the way. You cannot buy it. You can still see how the pages are laid out and build the same order of sections in your own theme.`}
+          />
+        </dd>
+      </div>
+      <div>
+        <dt>
+          <code>Shopify is not defined</code>
+        </dt>
+        <dd>
+          <Copy
+            text={`Either the store is not on Shopify, or it is headless: the shopper sees a separate website, and Shopify only runs the products, cart and checkout behind it. There is no theme to find. Large brands do this with their own developers.`}
+          />
+        </dd>
+      </div>
+      <div>
+        <dt>The right name, but the store looks nothing like the demo</dt>
+        <dd>
+          <Copy
+            text={`Normal. Photos, type and custom code change a theme far more than its settings do. The name tells you where they started, not how much was changed since.`}
+          />
+        </dd>
+      </div>
+    </dl>
+  </section>
+
+  <section id="odds">
+    <h2>How often you will get a useful name</h2>
+    <Copy
+      text={`We ran the same check on ${formatCount(total)} stores, most of them established brands. Those are the stores most likely to have had a theme built for them, so your odds on a small shop should be better. We have not measured that.`}
+    />
+    <SplitBar
+      title={`What the check returned on ${formatCount(total)} stores`}
+      parts={[
+        {
+          label: 'A theme we have a page for',
+          value: kinds.free + kinds.paid,
+          display: pct((kinds.free + kinds.paid) / total),
+          text: 'With its price and features.',
+          highlight: true,
+        },
+        {
+          label: 'Another shared name',
+          value: kinds.other_named,
+          display: pct(kinds.other_named / total),
+          text: 'Seen on at least two stores. Search for it.',
+        },
+        {
+          label: 'A name of their own',
+          value: kinds.one_off,
+          display: pct(kinds.one_off / total),
+          text: 'Custom or renamed.',
+        },
+        {
+          label: 'No theme found',
+          value: kinds.undetected,
+          display: pct(kinds.undetected / total),
+          text: 'Includes headless stores.',
+        },
+      ]}
+    />
+  </section>
+
+  <section id="next">
+    <h2>{together ? `These three stores all run ${shared!.name}` : 'Once you have the name'}</h2>
+    <Copy
+      text={`${together ? 'You would not guess it, and that is the point. ' : ''}Buying the same theme will not give you the same store. Before you spend anything, look at the theme on several stores and ask what stays the same between them: the menu, the product page layout, how filters work. That is what you would be getting.`}
+    />
+    <div class="trio g-block">
+      {stores.map((s) => (
+        <StoreFigure store={s} />
+      ))}
+    </div>
+    <Copy
+      text={`Then check the price and the features on [the theme’s page](/themes), and work through [how to choose a theme](/guides/how-to-choose-a-shopify-theme) with your own products in mind. If it was the layout you liked, not the theme, [home page examples](/guides/shopify-homepage-examples) shows which sections stores use and in what order.`}
+    />
+  </section>
+</GuideLayout>
+
+<style>
+  .console figcaption {
+    margin-bottom: var(--space-3);
+    color: var(--ink);
+    font-size: var(--text-body);
+    font-weight: var(--weight-semibold);
+  }
+  .console pre {
+    padding: var(--space-5);
+    overflow-x: auto;
+    border-radius: var(--radius-well);
+    background: var(--btn-bg);
+    color: var(--btn-fg);
+    font-family: var(--font-code);
+    font-size: var(--text-ui);
+    line-height: 1.7;
+  }
+  .console mark {
+    display: inline-block;
+    padding-right: 0.6em;
+    background: var(--accent);
+    color: var(--accent-fg);
+  }
+  .console p {
+    margin-top: var(--space-3);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .steps {
+    max-width: var(--reading-max);
+    counter-reset: step;
+  }
+  .steps li {
+    counter-increment: step;
+    display: grid;
+    grid-template-columns: 2.5rem minmax(0, 1fr);
+    padding-block: var(--space-5);
+    border-top: 1px solid var(--line);
+  }
+  .steps li:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+  .steps li::before {
+    content: counter(step);
+    grid-row: span 2;
+    font-size: var(--text-h2);
+    font-stretch: var(--stretch-display);
+    font-weight: var(--weight-display);
+    line-height: 0.95;
+  }
+  .steps h3 {
+    font-size: var(--text-h4);
+  }
+  .steps p {
+    grid-column: 2;
+    margin-top: var(--space-2);
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    line-height: 1.7;
+  }
+  kbd {
+    padding: 2px 7px;
+    border-radius: var(--radius-sm);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+    color: var(--ink);
+    font-family: inherit;
+    font-size: var(--text-sm);
+  }
+  .answers > div {
+    display: grid;
+    gap: var(--space-2);
+    padding-block: var(--space-5);
+    border-top: 1px solid var(--line);
+  }
+  .answers > div:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+  .answers dt {
+    color: var(--ink);
+    font-size: var(--text-h4);
+    font-weight: var(--weight-semibold);
+    line-height: 1.35;
+  }
+  .answers dd {
+    margin: 0;
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    line-height: 1.6;
+  }
+  .answers dd :global(a) {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .trio {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8) var(--space-6);
+  }
+  @media (min-width: 640px) {
+    .trio {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 900px) {
+    .answers > div {
+      grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+      gap: var(--space-10);
+    }
+  }
+</style>

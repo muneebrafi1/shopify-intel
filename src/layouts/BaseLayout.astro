@@ -1,0 +1,166 @@
+---
+/**
+ * The one HTML shell for every public page: head/SEO, theme, header, main, footer.
+ * Pages pass a plain title (no brand); the brand is appended from SITE_NAME when it fits.
+ * Search rules live here so no page can forget them: the canonical never carries a query, filtered
+ * and paged views are noindex, and all schema.org data is one escaped @graph (docs/SEO.md).
+ *
+ * Theme: a tiny inline script in <head> resolves localStorage['theme'] ('light' | 'dark' |
+ * 'system', default system → prefers-color-scheme) and sets <html data-theme data-theme-pref
+ * class="js"> before first paint, so there is no flash. Without JS the CSS media query applies.
+ * `client/theme.ts` keeps it in sync afterwards (controls, system changes, other tabs).
+ */
+import '~/styles/base.css';
+import fontUrl from '~/styles/fonts/shopfront-sans-latin.woff2?url';
+import { SITE_NAME, SHOW_CAPTURE_PREVIEW_NOTICE } from '~/config/site';
+import { breadcrumbList, fullTitle, isView, ldScript, type Crumb, type LdNode } from '~/lib/seo';
+import PreviewNotice from '~/components/site/PreviewNotice.astro';
+import Header from '~/components/site/Header.astro';
+import Footer from '~/components/site/Footer.astro';
+import BottomNav from '~/components/site/BottomNav.astro';
+import CommandPalette from '~/components/site/CommandPalette.astro';
+
+interface Props {
+  /** Page title without the brand. Omit on the home page. */
+  title?: string;
+  description?: string;
+  /** Canonical path (defaults to the current path, without query string). */
+  canonical?: string;
+  noindex?: boolean;
+  /** A 1200×630 PNG or JPEG that exists (lib/share-og.ts); else the site's own card. */
+  ogImage?: string;
+  ogImageAlt?: string;
+  ogType?: 'website' | 'article';
+  /** One or more schema.org nodes. */
+  jsonLd?: LdNode | LdNode[];
+  /** The breadcrumbs the page shows, for BreadcrumbList. "Home" is put in front. */
+  crumbs?: readonly Crumb[];
+  /** Hide the global header/footer (admin, focused flows). */
+  chrome?: 'full' | 'minimal' | 'none';
+  bodyClass?: string;
+  /** Gallery pages (stores, themes, sections): align header/footer with the 1440 container. */
+  wide?: boolean;
+}
+
+const {
+  title,
+  description = 'Which theme and apps real Shopify stores run, page by page: home, collection, product and cart, on desktop and phone. Check any store for free.',
+  canonical,
+  noindex = false,
+  ogImage,
+  ogImageAlt,
+  ogType = 'website',
+  jsonLd,
+  crumbs,
+  chrome = 'full',
+  bodyClass,
+  wide = false,
+} = Astro.props;
+
+const site = Astro.site ?? Astro.url;
+const headTitle = fullTitle(title);
+const canonicalPath = canonical ?? Astro.url.pathname;
+const canonicalUrl = new URL(canonicalPath.split(/[?#]/)[0]!, site).href;
+const hidden = noindex || isView(Astro.url);
+const ldNodes: LdNode[] = [
+  ...(crumbs ? [breadcrumbList(site, crumbs, canonicalPath)] : []),
+  ...(jsonLd ? [jsonLd].flat() : []),
+];
+const ogImageHref = new URL(ogImage ?? '/og-default.png', site).href;
+const ogImageText = ogImageAlt ?? title ?? headTitle;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#ffffff" />
+    <script is:inline>
+      // Theme before first paint (see the comment at the top of BaseLayout.astro).
+      (function () {
+        var d = document.documentElement;
+        var pref = 'system';
+        try {
+          var stored = localStorage.getItem('theme');
+          if (stored === 'light' || stored === 'dark' || stored === 'system') pref = stored;
+        } catch (e) {}
+        var dark =
+          pref === 'dark' ||
+          (pref === 'system' &&
+            !!window.matchMedia &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches);
+        d.setAttribute('data-theme', dark ? 'dark' : 'light');
+        d.setAttribute('data-theme-pref', pref);
+        d.className += ' js';
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', dark ? '#000000' : '#ffffff');
+      })();
+    </script>
+    <title>{headTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonicalUrl} />
+    <meta name="robots" content={hidden ? 'noindex, follow' : 'max-image-preview:large'} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="preload" href={fontUrl} as="font" type="font/woff2" crossorigin />
+    <meta property="og:site_name" content={SITE_NAME} />
+    <meta property="og:title" content={title ?? SITE_NAME} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:type" content={ogType} />
+    <meta property="og:image" content={ogImageHref} />
+    <meta property="og:image:alt" content={ogImageText} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title ?? SITE_NAME} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImageHref} />
+    <meta name="twitter:image:alt" content={ogImageText} />
+    {ldNodes.length > 0 && <script type="application/ld+json" set:html={ldScript(ldNodes)} />}
+    <script is:inline>
+      // Remote images (app icons from the App Store CDN) can fail; drop them so the monogram
+      // underneath shows instead of a broken-image glyph.
+      document.addEventListener(
+        'error',
+        (event) => {
+          const el = event.target;
+          if (el instanceof HTMLImageElement && el.closest('.app-icon')) el.remove();
+        },
+        true,
+      );
+    </script>
+    <slot name="head" />
+  </head>
+  <body class={bodyClass}>
+    <a class="skip-link" href="#main">
+      Skip to content
+    </a>
+    {SHOW_CAPTURE_PREVIEW_NOTICE && chrome === 'full' && <PreviewNotice />}
+    {chrome !== 'none' && <Header minimal={chrome === 'minimal'} wide={wide} />}
+    <main id="main" tabindex="-1">
+      <slot />
+    </main>
+    {chrome === 'full' && <Footer wide={wide} />}
+    {chrome === 'full' && <BottomNav />}
+    <slot name="end" />
+    <CommandPalette />
+  </body>
+</html>
+
+<script>
+  import '~/components/ui/client/theme';
+</script>
+
+<style>
+  main {
+    display: block;
+    flex: 1 0 auto;
+  }
+  main:focus {
+    outline: none;
+  }
+</style>

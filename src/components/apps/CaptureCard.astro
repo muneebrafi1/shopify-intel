@@ -1,0 +1,98 @@
+---
+/**
+ * A section shown in place on its page (PinnedCapture), then a caption on the plain page: the
+ * store, and which page it is. One link into the store page, anchored at the section. Used on
+ * the app page, the category page and the grid view of the index.
+ */
+import AppIcon from '~/components/ui/AppIcon.astro';
+import StoreMark from '~/components/ui/StoreMark.astro';
+import type { SectionCard } from '~/server/api/v1/types';
+import PinnedCapture from './PinnedCapture.astro';
+
+interface Props {
+  section: Pick<SectionCard, 'rect' | 'screenshot' | 'device'>;
+  href: string;
+  /** Kind of section, e.g. "Reviews". */
+  label: string;
+  /** App that renders it, e.g. "Judge.me". */
+  app?: string | null;
+  alt: string;
+  title: string;
+  meta?: string | null;
+  /** Leading mark: an app icon, or the store's mark. */
+  icon?:
+    | { kind: 'app'; src: string | null; name: string }
+    | { kind: 'store'; domain: string; name?: string | null };
+  eager?: boolean;
+  class?: string;
+}
+const { section, href, label, app, alt, title, meta, icon, eager, class: className } = Astro.props;
+const ratio = section.device === 'mobile' ? 3 / 4 : 4 / 3;
+---
+
+<a href={href} class:list={['capcard', `capcard--${section.device}`, className]}>
+  <PinnedCapture
+    section={section}
+    label={label}
+    app={app}
+    alt={alt}
+    ratio={ratio}
+    eager={eager}
+    size="sm"
+    class="capcard__pin"
+  />
+  <span class="capcard__cap">
+    {icon?.kind === 'app' && <AppIcon src={icon.src} name={icon.name} size={28} />}
+    {icon?.kind === 'store' && <StoreMark domain={icon.domain} name={icon.name} size={28} />}
+    <span class="capcard__text">
+      <span class="capcard__title">{title}</span>
+      {meta && <span class="capcard__meta">{meta}</span>}
+    </span>
+  </span>
+</a>
+
+<style>
+  .capcard {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+    color: var(--ink);
+  }
+  .capcard :global(.capcard__pin) {
+    border-radius: var(--radius-well);
+  }
+  .capcard:hover :global(.capcard__pin::after) {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .capcard:hover .capcard__title {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .capcard:focus-visible {
+    outline-offset: 4px;
+    border-radius: var(--radius-well);
+  }
+  .capcard__cap {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+  .capcard__text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .capcard__title {
+    line-height: 1.35;
+    font-size: var(--text-ui);
+    font-weight: var(--weight-semibold);
+    letter-spacing: -0.005em;
+  }
+  .capcard__meta {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+</style>

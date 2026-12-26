@@ -1,0 +1,326 @@
+---
+/** Which apps the hand-picked stores run, one job at a time. */
+import BarChart, { type Bar } from '~/components/guides/BarChart.astro';
+import Copy from '~/components/guides/Copy.astro';
+import GuideLayout from '~/components/guides/GuideLayout.astro';
+import { latest, sampleLine } from '~/components/guides/evidence';
+import { THEMES_INPUT } from '~/components/guides/inputs';
+import { appPrice, jobInText, join, ofStores, pct, quantile, word } from '~/components/guides/text';
+import { formatCount } from '~/lib/format';
+import { api } from '~/server/api';
+
+const [{ data: stacks, meta }, { data: insights }, { data: catalog }] = await Promise.all([
+  api.listIndustryStacks({}),
+  api.getInsights({}),
+  api.listThemes(THEMES_INPUT),
+]);
+const total = stacks.sample.stores;
+const { overall } = stacks;
+const job = (slug: string) => insights.jobs.find((j) => j.category.slug === slug);
+const reach = (slug: string) => overall.jobs.find((j) => j.category.slug === slug);
+const inIndustry = (slug: string, industry: string) =>
+  stacks.industries
+    .find((i) => i.industry?.slug === industry)
+    ?.jobs.find((j) => j.category.slug === slug)?.share ?? 0;
+
+const share = (slug: string) => job(slug)?.share ?? 0;
+
+const everyApp = insights.jobs.flatMap((j) => j.apps).sort((a, b) => b.stores - a.stores);
+const [top, next] = everyApp;
+const okendo = everyApp.find((a) => a.app.slug === 'okendo-reviews');
+const [r1, r2] = job('reviews')?.apps ?? [];
+const level = r1 && r2 && r2.stores / r1.stores > 0.85;
+
+const typical = insights.jobs.slice(0, 9).map((j, i) => ({
+  label: j.category.name,
+  value: j.share,
+  display: pct(j.share),
+  href: j.category.href,
+  note: j.apps[0]?.app.short_name,
+  highlight: i === 0,
+}));
+
+const median = overall.apps_median;
+const low = quantile(stacks.app_counts, 0.25);
+const high = quantile(stacks.app_counts, 0.75);
+const top10 = quantile(stacks.app_counts, 0.9);
+const none = stacks.app_counts.find((c) => c.apps === 0)?.stores ?? 0;
+const buckets = [
+  [0, 0],
+  [1, 3],
+  [4, 6],
+  [7, 9],
+  [10, 12],
+  [13, 15],
+  [16, Infinity],
+] as const;
+const spread: Bar[] = buckets.map(([from, to]) => {
+  const stores = stacks.app_counts
+    .filter((c) => c.apps >= from && c.apps <= to)
+    .reduce((n, c) => n + c.stores, 0);
+  return {
+    label:
+      to === 0
+        ? 'None we could see'
+        : to === Infinity
+          ? `${from} or more`
+          : `${from} to ${to} apps`,
+    value: stores,
+    display: pct(stores / total),
+    highlight: median >= from && median <= to,
+  };
+});
+
+// Which app does what, said only of apps that are in the chart next to the text.
+const shortNames = (slug: string) => (job(slug)?.apps ?? []).map((a) => a.app.short_name);
+const sentence = (names: string[], one: string, many: string) =>
+  names.length ? `${join(names)} ${names.length > 1 ? many : one}` : null;
+const mailers = shortNames('email-and-sms');
+const among = (...names: string[]) => mailers.filter((n) => names.includes(n));
+const mailRoles = [
+  sentence(among('Klaviyo', 'Mailchimp', 'Omnisend'), 'sends the email', 'send the email'),
+  sentence(among('Attentive', 'Postscript'), 'sends texts', 'send texts'),
+  sentence(among('Alia'), 'shows popups', 'show popups'),
+  sentence(among('Shopify Forms'), 'collects addresses', 'collect addresses'),
+].flatMap((s) => (s ? [s] : []));
+const restock = shortNames('wishlist-and-back-in-stock').filter((n) => /stock/i.test(n));
+const wishlists = shortNames('wishlist-and-back-in-stock').filter((n) => /wish/i.test(n));
+
+const email = reach('email-and-sms');
+const support = reach('chat-and-support');
+const jobs = [
+  {
+    slug: 'email-and-sms',
+    text: `${email ? `${pct(email.several / email.stores)} of stores with an app here run two or more. ` : ''}They do different things: ${join(mailRoles)}. You need the first kind. Add the others when your list is big enough to pay for them.`,
+  },
+  {
+    slug: 'reviews',
+    text: `${level ? `${r1.app.short_name} and ${r2.app.short_name} are level, on ${r1.stores} and ${r2.stores} stores. ` : ''}${okendo ? `Okendo, on ${okendo.stores}, also runs a loyalty program, so one app can do both jobs. ` : ''}Price is not what separates the leaders at the start: they list a free plan. Compare how the widget looks on a page like yours.`,
+  },
+  {
+    slug: 'chat-and-support',
+    text: `${support ? `Few stores run two of these: ${support.several} of ${support.stores}. ` : ''}A helpdesk earns its price when more than one person answers customers. Below that, Shopify Inbox costs nothing. The form builders in this group only add a contact form, and most themes we follow list one already.`,
+  },
+  {
+    slug: 'upsell-and-bundles',
+    text: 'One leader and a long tail, because most of these do one narrow thing: a free gift, a bundle, an offer in the cart. Decide which offer you want to run before you look at apps, or you will pay for four you do not use.',
+  },
+  {
+    slug: 'loyalty-and-rewards',
+    text: 'Okendo and Yotpo sell reviews and loyalty together. If you already use either for reviews, look at what your plan includes before you add a second app and a second widget.',
+  },
+  {
+    slug: 'wishlist-and-back-in-stock',
+    text: `Two different jobs share this group. ${[
+      sentence(
+        restock,
+        'tells shoppers when something is back',
+        'tell shoppers when something is back',
+      ),
+      sentence(wishlists, 'lets them save it for later', 'let them save it for later'),
+    ]
+      .flatMap((s) => (s ? [`${s}. `] : []))
+      .join('')}If you sell out often, start with the first kind.`,
+  },
+  {
+    slug: 'shipping-and-returns',
+    text: `Returns portals lead, with parcel protection behind them. ${pct(inIndustry('shipping-and-returns', 'activewear'))} of activewear stores run one of these apps, against ${pct(inIndustry('shipping-and-returns', 'food-and-drink'))} of food and drink stores.`,
+  },
+  {
+    slug: 'subscriptions',
+    text: `Few jobs depend more on the product. ${pct(inIndustry('subscriptions', 'health-and-wellness'))} of health and wellness stores and ${pct(inIndustry('subscriptions', 'food-and-drink'))} of food and drink stores have an app here, against ${ofStores(inIndustry('subscriptions', 'footwear'), 'footwear')}.`,
+  },
+].flatMap((j) => {
+  const found = job(j.slug);
+  return found ? [{ ...found, text: j.text }] : [];
+});
+
+const themes = catalog.items.filter((t) => t.evidence?.features.length);
+const builtIn = [
+  'Product badges',
+  'Color swatches',
+  'Size chart',
+  'Countdown timer',
+  'Promo popups',
+  'Recently viewed',
+  'Back-in-stock alert',
+]
+  .map((feature) => ({
+    feature,
+    n: themes.filter((t) => t.evidence!.features.includes(feature)).length,
+  }))
+  .filter((f) => f.n > 0)
+  .sort((a, b) => b.n - a.n);
+const popups = job('popups-and-social-proof');
+
+const toc = [
+  { id: 'how-many', label: 'How many apps stores run' },
+  { id: 'jobs', label: 'The apps, job by job' },
+  { id: 'theme', label: 'What your theme may already do' },
+  { id: 'unseen', label: 'What we cannot see' },
+  { id: 'order', label: 'What to install first' },
+];
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+---
+
+<GuideLayout
+  slug="most-used-shopify-apps"
+  toc={toc}
+  sample={sampleLine(stacks)}
+  dataDate={latest(stacks.sample.scanned_to, meta.data_as_of)}
+  actions={[
+    {
+      href: '/theme-detector',
+      label: 'See the apps on any store',
+      text: 'Paste the address of a store you admire and see which apps it loads and what each one is for.',
+    },
+    {
+      href: '/apps',
+      label: 'All apps by job',
+      text: 'Price, rating and the stores that run each one.',
+    },
+    {
+      href: '/compare',
+      label: 'Compare two apps',
+      text: 'Klaviyo or Omnisend, Loox or Judge.me, and more.',
+    },
+  ]}
+>
+  <Fragment slot="answer">
+    {top && next && (
+      <Copy
+        text={`[${top.app.short_name}](${top.app.href}) is the one app most stores share: it is on ${pct(top.share)} of the ${formatCount(total)} stores we checked. The next most used, [${next.app.short_name}](${next.app.href}), is on ${pct(next.share)}.
+
+        After email, stores agree on the job and not on the app. ${pct(share('reviews'))} add reviews and ${pct(share('privacy-and-security'))} a consent or accessibility tool. ${pct(share('chat-and-support'))} have one for support, ${pct(share('upsell-and-bundles'))} one for upsells and ${pct(share('loyalty-and-rewards'))} one for loyalty. The typical store runs ${word(median)} apps we can see.`}
+      />
+    )}
+  </Fragment>
+
+  <BarChart
+    slot="figure"
+    title="Share of stores with an app for the job, and the app most of them chose"
+    rows={typical}
+    max={1}
+  />
+
+  <section id="how-many">
+    <h2>{`Half of stores run between ${word(low)} and ${word(high)} apps`}</h2>
+    <Copy
+      text={`The middle store has ${word(median)}. One in ten runs ${top10} or more, and on ${none} stores we found none at all.`}
+    />
+    <BarChart rows={spread} title="Apps per store" class="g-block" />
+    <Copy
+      text={`There is no right number here. If you are well past ${top10}, though, go through the list and ask what each app did last month: each one is a monthly bill, and most add code to your pages.`}
+    />
+  </section>
+
+  <section id="jobs">
+    <h2>The apps, job by job</h2>
+    <Copy
+      text={`Percentages are of all ${formatCount(total)} stores. Prices are from each app’s App Store listing and leave out usage fees.`}
+    />
+    <div class="jobs g-block">
+      {jobs.map((j) => (
+        <div class="jobs__row">
+          <div class="jobs__text">
+            <h3>
+              <a href={j.category.href}>{j.category.name}</a>
+            </h3>
+            <p class="jobs__share">{pct(j.share)} of stores</p>
+            <p>{j.text}</p>
+          </div>
+          <BarChart
+            size="sm"
+            rows={j.apps.map((a) => ({
+              label: a.app.short_name,
+              value: a.share,
+              display: pct(a.share),
+              href: a.app.href,
+              note: appPrice(a) ?? 'price not listed',
+              icon: { src: a.app.icon_url, name: a.app.short_name },
+            }))}
+            max={Math.max(0.2, j.apps[0]?.share ?? 0)}
+          />
+        </div>
+      ))}
+    </div>
+    <Copy
+      text={`Other jobs at least one store in ten uses an app for: ${join(
+        insights.jobs
+          .filter((j) => !jobs.some((x) => x.category.slug === j.category.slug) && j.share >= 0.1)
+          .map((j) => `[${jobInText(j.category)}](${j.category.href}) (${pct(j.share)})`),
+      )}.`}
+    />
+  </section>
+
+  <section id="theme">
+    <h2>Check your theme before you add an app</h2>
+    <Copy
+      text={`Themes now list many things people install apps for.${popups ? ` ${popups.stores} of the stores we checked run a popup, countdown or announcement app, though most themes on sale say they include one.` : ''} The bars show how many of the ${themes.length} themes we follow list each feature on the Theme Store.`}
+    />
+    <BarChart
+      class="g-block"
+      title={`Themes that list the feature, out of ${themes.length}`}
+      rows={builtIn.map((f) => ({ label: f.feature, value: f.n, display: String(f.n) }))}
+      max={themes.length}
+    />
+    <Copy
+      text={`A listed feature is not always as good as the app. A theme’s countdown may be one style with one setting. Try the theme’s version first, and pay for an app when you can say what it lacks. [Each theme page](/themes) has the full list.`}
+    />
+  </section>
+
+  <section id="unseen">
+    <h2>What we cannot see</h2>
+    <Copy
+      text={`We read what a store sends to a shopper’s browser. Apps that only work in the admin leave no trace there: stock, accounting, most shipping labels, many product feeds. So the real number of apps per store is higher than the one above.
+
+      An app can also leave its code behind after it is removed. A few of these installs may be old.`}
+    />
+  </section>
+
+  <section id="order">
+    <h2>What to install first</h2>
+    <Copy
+      text={`Email comes first because it is the one job nearly every store here has an app for, whatever it sells. Reviews come next. In both, the leaders list a free plan you can start on.
+
+      The third app should come from your own line of business, not from a top-ten list. [How the app stack changes with what you sell](/guides/shopify-app-stack-by-industry) shows which jobs are common among stores like yours.
+
+      Everything after that should answer a problem you already have. A store with forty orders a month does not need a returns portal because a big brand has one.`}
+    />
+  </section>
+</GuideLayout>
+
+<style>
+  .jobs__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-5);
+    padding-block: var(--space-6);
+    border-top: 1px solid var(--line);
+  }
+  .jobs__row:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+  .jobs__text h3 a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .jobs__share {
+    margin-top: 2px;
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+  }
+  .jobs__text p:last-child {
+    margin-top: var(--space-3);
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    line-height: 1.6;
+  }
+  @media (min-width: 900px) {
+    .jobs__row {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      gap: var(--space-12);
+      padding-block: var(--space-8);
+    }
+  }
+</style>

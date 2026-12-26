@@ -1,0 +1,438 @@
+---
+/**
+ * /alternatives/<slug>: looking for something other than this app or theme?
+ * Order: the short answer → "to pay less / a better rating / ...": the picks per reason, with the
+ * fact about the original → every option with what it is ahead on and what you would give up →
+ * comparisons with the original. Reasons to leave are facts only (price, free plan, rating).
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import GuideLinks from '~/components/guides/GuideLinks.astro';
+import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
+import AppIcon from '~/components/ui/AppIcon.astro';
+import ThemeMark from '~/components/ui/ThemeMark.astro';
+import Button from '~/components/ui/Button.astro';
+import EmptyState from '~/components/ui/EmptyState.astro';
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import AltRow from '~/components/compare/AltRow.astro';
+import PairRow from '~/components/compare/PairRow.astro';
+import { api, orNotFound } from '~/server/api';
+import type { SectionCard } from '~/server/api/v1/types';
+import { APP_CATEGORY_SURFACES, type SectionType } from '~/lib/taxonomy';
+import { formatCount, formatDate, pluralize } from '~/lib/format';
+import { MIN_ALTERNATIVES_STORES, describe, fitting, itemList, lowercaseHref } from '~/lib/seo';
+import { jobFor } from '~/components/apps/jobs';
+import { lookingFor, options, type Option } from '~/components/compare/alternatives';
+import { appPair, pairNames, themePair } from '~/components/compare/pair-line';
+import { joinAnd, lowerFirst } from '~/components/compare/words';
+
+const lowercase = lowercaseHref(Astro.url);
+if (lowercase) return Astro.redirect(lowercase, 301);
+const slug = Astro.params.slug ?? '';
+const res = await orNotFound(api.getAlternatives({ slug }));
+if (!res) return Astro.rewrite('/404');
+const { data: alt, meta } = res;
+// Alias slugs resolve to the canonical item: send them to its page.
+if (alt.slug !== slug) return Astro.redirect(`/alternatives/${alt.slug}`, 301);
+
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+
+const { app, theme } = alt;
+const isApp = !!app;
+const item = app ?? theme!;
+const name = app ? app.short_name : theme!.name;
+const all = options(alt);
+const looking = lookingFor(alt, all);
+
+// ---- Closest first: the ones the App Store files in the same place ------------------------------
+const job = alt.original.listed_under;
+const same = job ? all.filter((o) => o.listedUnder === job) : [];
+const grouped = same.length > 0 && same.length < all.length;
+interface Group {
+  id: string;
+  title: string;
+  description: string;
+  items: Option[];
+}
+const scanned = item.usage.denominator;
+/** "page builder apps", "email and SMS apps" */
+const kindOfApps = alt.category ? jobFor(alt.category).plural : 'apps';
+const groups: Group[] = !isApp
+  ? [
+      {
+        id: 'options',
+        title: `Themes closest to ${name}`,
+        description: 'From the same maker, at a similar price, or on stores that run similar apps.',
+        items: all,
+      },
+    ]
+  : grouped
+    ? [
+        {
+          id: 'options',
+          title: `Closest to ${name}`,
+          description: `The App Store files ${same.length === 1 ? 'it' : 'them'} under ${job}, like ${name}. Most used first.`,
+          items: same,
+        },
+        {
+          id: 'related',
+          title: `Other ${kindOfApps}`,
+          description: `The App Store files these elsewhere, or we could not read where. They may do only part of what ${name} does.`,
+          items: all.filter((o) => o.listedUnder !== job),
+        },
+      ]
+    : [
+        {
+          id: 'options',
+          title:
+            all.length === 1 ? 'One other app for the job' : `${all.length} other ${kindOfApps}`,
+          description: 'Most used first.',
+          items: all,
+        },
+      ];
+
+// ---- The short answer -------------------------------------------------------------------------
+const closest = (grouped ? same : all).slice(0, 3).map((o) => o.name);
+const answer =
+  all.length === 0
+    ? `We know no other ${isApp ? 'app for this job' : 'theme close to it'} yet.`
+    : isApp
+      ? `The closest we know ${closest.length === 1 ? 'is' : 'are'} ${joinAnd(closest)}. Which one fits depends on why you are looking.`
+      : `The closest themes are ${joinAnd(closest)}. Which one fits depends on why you are looking.`;
+
+// ---- Pictures: one crop per app of where it shows on a page ------------------------------------
+const crops = new Map<string, SectionCard>();
+const surface = alt.category
+  ? ((APP_CATEGORY_SURFACES[alt.category.slug] ?? [])[0] as SectionType | undefined)
+  : undefined;
+if (isApp && surface && all.length > 0) {
+  const byApp = await api
+    .listSectionsByApps({
+      apps: [alt.slug, ...all.map((o) => o.slug)],
+      type: surface,
+      device: 'desktop',
+      per_app: 1,
+    })
+    .catch(() => null);
+  for (const row of byApp?.data.items ?? []) {
+    const s = row.sections[0];
+    if (s?.app) crops.set(s.app.slug, s);
+  }
+}
+const pictures = isApp ? all.filter((o) => crops.has(o.slug)).length >= 3 : true;
+
+// ---- Comparisons with the original ---------------------------------------------------------------
+const appBy = new Map(alt.items.flatMap((i) => (i.app ? [[i.app.slug, i.app] as const] : [])));
+const themeBy = new Map(
+  alt.items.flatMap((i) => (i.theme ? [[i.theme.slug, i.theme] as const] : [])),
+);
+if (app) appBy.set(app.slug, app);
+if (theme) themeBy.set(theme.slug, theme);
+const comparisons = alt.comparisons.map((link) => {
+  const [xa, xb] = [appBy.get(link.a.slug), appBy.get(link.b.slug)];
+  const [ta, tb] = [themeBy.get(link.a.slug), themeBy.get(link.b.slug)];
+  const copy =
+    xa && xb
+      ? appPair(xa, xb, link)
+      : ta && tb
+        ? themePair(ta, tb)
+        : { question: `${pairNames(link).join(' or ')}?`, line: 'Side by side on real stores.' };
+  return { link, ...copy };
+});
+
+// ---- SEO --------------------------------------------------------------------------------------
+const crumbs = [{ label: 'Alternatives', href: '/alternatives' }, { label: name }];
+const jsonLd = itemList(
+  Astro.site ?? Astro.url,
+  `${name} alternatives`,
+  groups.flatMap((g) => g.items).map((o) => ({ name: o.name, href: o.href })),
+);
+const title = fitting(
+  62,
+  isApp
+    ? `${name} alternatives: ${pluralize(all.length, 'app')} by price, rating and use`
+    : `${name} alternatives: ${pluralize(all.length, 'theme')} like it, compared`,
+  `${name} alternatives: ${pluralize(all.length, isApp ? 'app' : 'theme')} compared`,
+  `${name} alternatives, compared`,
+  `${name} alternatives`,
+);
+const reasonWords = looking.filter((l) => l.key !== 'use').map((l) => lowerFirst(l.title));
+const pickWhy =
+  reasonWords.length > 0
+    ? reasonWords
+        .slice(0, 2)
+        .map((w) => (/^to /.test(w) ? w : `for ${w}`))
+        .join(' or ')
+    : 'and why';
+const intro = fitting(
+  155,
+  `Looking for something other than ${name}? ${joinAnd(closest)} come closest.`,
+  `Instead of ${name}: ${joinAnd(closest)} come closest.`,
+  `What else does the same job as ${name}.`,
+);
+const description =
+  all.length === 0
+    ? `Alternatives to ${name}.`
+    : describe(
+        closest.length === 1 ? intro.replace('come closest', 'comes closest') : intro,
+        [
+          `See which to pick ${pickWhy}, on ${formatCount(scanned)} real stores.`,
+          `See which to pick ${pickWhy}.`,
+          'See which to pick and why.',
+        ],
+        ['Prices, ratings and use side by side.', 'With prices and ratings.'],
+      );
+const scan = Object.entries(meta.sources).find(([k]) => /scan/.test(k))?.[1];
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  canonical={`/alternatives/${alt.slug}`}
+  noindex={all.length === 0 || (!!app && app.usage.stores < MIN_ALTERNATIVES_STORES)}
+  crumbs={crumbs}
+  jsonLd={jsonLd}
+>
+  <div class="container altp">
+    <Breadcrumbs items={[{ label: 'Home', href: '/' }, ...crumbs]} />
+    <header class="altp__head">
+      {theme ? (
+        <ThemeMark slug={theme.slug} name={name} size={56} />
+      ) : (
+        <AppIcon src={app!.icon_url} name={name} size={56} eager />
+      )}
+      <h1 class="display-md">{name} alternatives</h1>
+      <p class="lead">
+        Looking for something other than {name}? {answer}
+      </p>
+    </header>
+
+    {looking.length > 0 && (
+      <section class="altp__why" aria-label="Pick by reason">
+        {looking.map((l) => (
+          <div>
+            <h2 class="h3">{l.title}</h2>
+            <p class="altp__now">{l.now}</p>
+            <ul>
+              {l.picks.map(({ option: o, fact }) => (
+                <li>
+                  <a href={o.compareHref ?? o.href}>
+                    {o.theme ? (
+                      <ThemeMark slug={o.slug} name={o.name} size={32} />
+                    ) : (
+                      <AppIcon src={o.app!.icon_url} name={o.name} size={32} eager />
+                    )}
+                    <span>
+                      <strong>{o.name}</strong>
+                      <small>{fact}</small>
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </section>
+    )}
+
+    {all.length === 0 && (
+      <EmptyState
+        title={`No other ${isApp ? 'app for this job' : 'close theme'} yet`}
+        body="When we find one on a store, it will show here."
+        align="start"
+      >
+        <Button href={isApp ? '/apps' : '/themes'} variant="secondary">
+          {isApp ? 'All apps' : 'All themes'}
+        </Button>
+      </EmptyState>
+    )}
+
+    {groups
+      .filter((g) => g.items.length > 0)
+      .map((g) => (
+        <section class="altp__block" id={g.id} aria-labelledby={`${g.id}-title`}>
+          <SectionHeader id={`${g.id}-title`} title={g.title} description={g.description} />
+          <ol>
+            {g.items.map((o) => (
+              <AltRow
+                option={o}
+                original={name}
+                showJob={g.id === 'related'}
+                crop={crops.get(o.slug) ?? null}
+                pictures={pictures}
+              />
+            ))}
+          </ol>
+        </section>
+      ))}
+
+    {comparisons.length > 0 && (
+      <section class="altp__block" aria-labelledby="cmp-title">
+        <SectionHeader
+          id="cmp-title"
+          title={`${name} side by side`}
+          description="Full comparisons, with prices plan by plan and the stores on each."
+          href="/compare"
+          linkLabel="All comparisons"
+        />
+        <ul class="altp__pairs">
+          {comparisons.map((c) => (
+            <li>
+              <PairRow link={c.link} question={c.question} line={c.line} />
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+
+    <footer class="altp__foot">
+      <p>
+        The order is not a judgment of quality: it follows how many of the {formatCount(scanned)}{' '}
+        stores we checked run each one
+        {scan && `, as of ${formatDate(scan.as_of)}`}. Prices, ratings and features are from each{' '}
+        {isApp ? 'App Store' : 'Theme Store'} page. A feature we do not see there may still exist.
+      </p>
+      <p>
+        <a href={item.href}>{name} in detail</a>
+        {alt.category && <a href={alt.category.href}>All {kindOfApps}</a>}
+        {!isApp && <a href="/theme-finder">Find a theme for what you sell</a>}
+        <a href="/alternatives">Alternatives to something else</a>
+      </p>
+    </footer>
+
+    <GuideLinks
+      title={isApp ? 'Guides to choosing apps' : 'Guides to choosing a theme'}
+      slugs={
+        isApp
+          ? [
+              'most-used-shopify-apps',
+              'shopify-app-stack-by-industry',
+              'shopify-product-page-examples',
+            ]
+          : [
+              'how-to-choose-a-shopify-theme',
+              'free-vs-paid-shopify-themes',
+              'most-used-shopify-themes',
+            ]
+      }
+    />
+  </div>
+</BaseLayout>
+
+<style>
+  .altp {
+    padding-block: var(--space-6) var(--section-y);
+  }
+  .altp__head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-3) var(--space-4);
+    margin-top: var(--space-4);
+  }
+  .altp__head .lead {
+    grid-column: 1 / -1;
+    max-width: 70ch;
+  }
+  .altp__why {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: var(--space-6);
+    border-bottom: 1px solid var(--line);
+  }
+  .altp__why > div {
+    padding-block: var(--space-5) var(--space-3);
+    border-top: 1px solid var(--line);
+  }
+  .altp__now {
+    margin-top: 2px;
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+  }
+  .altp__why ul {
+    margin-top: var(--space-2);
+  }
+  .altp__why li a {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 52px;
+  }
+  .altp__why li a > span:last-child {
+    display: grid;
+    min-width: 0;
+    line-height: 1.3;
+  }
+  .altp__why strong {
+    font-weight: var(--weight-semibold);
+  }
+  .altp__why li a:hover strong {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .altp__why small {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .altp__block {
+    margin-top: var(--section-y);
+    scroll-margin-top: calc(var(--header-h) + var(--space-4));
+  }
+  .altp__pairs {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0 var(--space-8);
+  }
+  .altp__pairs li {
+    border-top: 1px solid var(--line);
+  }
+  .altp__foot {
+    margin-top: var(--section-y);
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--line);
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+    line-height: 1.6;
+  }
+  .altp__foot p:first-child {
+    max-width: 84ch;
+  }
+  .altp__foot p + p {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-6);
+    margin-top: var(--space-3);
+  }
+  .altp__foot a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.25em;
+  }
+  .altp__foot a:hover {
+    text-decoration-color: currentColor;
+  }
+  @media (min-width: 640px) {
+    .altp__why {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: var(--space-8);
+    }
+    .altp__pairs {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 1024px) {
+    .altp__why {
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+      grid-template-columns: none;
+      margin-top: var(--space-8);
+    }
+    .altp__pairs {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+</style>

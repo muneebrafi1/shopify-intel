@@ -1,0 +1,194 @@
+---
+/**
+ * /sections: every captured page, cut into its parts. The plain first page opens with four
+ * shelves of section types (home page, product page, collection page, every page), each type
+ * shown by a few real examples, and ends with a mixed wall. Filters (device, page, theme, app,
+ * store) go straight to the wall.
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import GuideLinks from '~/components/guides/GuideLinks.astro';
+import PageHeader from '~/components/ui/PageHeader.astro';
+import LibraryBrowse from '~/components/sections/LibraryBrowse.astro';
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import TypeShelf from '~/components/sections/TypeShelf.astro';
+import {
+  PAGE_SIZE,
+  PLACES,
+  activeFilterCount,
+  apiSort,
+  buildFilterGroups,
+  deviceItems,
+  filterQuery,
+  fmt,
+  libraryHref,
+  readFilters,
+  resolveSearch,
+  waysOut,
+} from '~/components/sections/library';
+import { api, isApiError } from '~/server/api';
+import { itemList } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
+
+const url = Astro.url;
+const filters = readFilters(url);
+const cursor = url.searchParams.get('cursor') || undefined;
+const q = (url.searchParams.get('q') ?? '').trim().slice(0, 100);
+
+// The search box resolves to a filter (type, theme, app or store) and redirects there.
+if (q) {
+  const target = await resolveSearch(q, null, filters);
+  if (target) return Astro.redirect(target, 302);
+}
+
+const filtered = activeFilterCount(filters);
+const showOverview = !cursor && filtered === 0 && !q;
+
+let list;
+let types;
+try {
+  [list, types] = await Promise.all([
+    api.listSections({
+      page_type: filters.page,
+      device: filters.device,
+      theme: filters.theme,
+      app: filters.app,
+      store: filters.store,
+      sort: apiSort(filters),
+      cursor,
+      limit: PAGE_SIZE,
+      ...(filters.device ? { one_per_store: true } : {}),
+    }),
+    showOverview ? api.listSectionTypes({ examples: 10 }) : Promise.resolve(null),
+  ]);
+} catch (err) {
+  // A stale or hand-edited cursor: start the same filters from the top.
+  if (isApiError(err) && err.status === 400) return Astro.redirect(libraryHref(null, filters), 302);
+  throw err;
+}
+const { data: metaData } = await api.getMeta({});
+const { data, meta } = list;
+
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+
+const counts = metaData.counts;
+const total = meta.pagination?.total ?? data.items.length;
+const page = cursor ? Math.max(2, Number.parseInt(url.searchParams.get('p') ?? '', 10) || 2) : 1;
+const nextCursor = meta.pagination?.next_cursor;
+const nextHref = nextCursor
+  ? `/sections${filterQuery(filters, { cursor: nextCursor, p: String(page + 1) })}`
+  : null;
+const groups = buildFilterGroups(data.facets, null, filters);
+
+// One shelf per place on a store. A type nobody put on a shelf yet still shows, on the last one.
+const infos = types?.data.items ?? [];
+const placed = new Set<string>(PLACES.flatMap((p) => p.types));
+const seen = new Set<string>();
+const shelves = PLACES.map((place, i) => ({
+  ...place,
+  types: [
+    ...place.types.flatMap((slug) => infos.filter((t) => t.slug === slug)),
+    ...(i === PLACES.length - 1 ? infos.filter((t) => !placed.has(t.slug)) : []),
+  ],
+})).filter((shelf) => shelf.types.length > 0);
+
+const stores = fmt(counts.stores_captured);
+const description = `Pick a part of the page, like the hero, the buy box or the footer, and see how ${stores} stores built theirs, on desktop and on a phone.`;
+const metaDescription = `Page sections from ${stores} real Shopify stores: heroes, buy boxes, reviews, headers, footers and more. Filter by device, page, theme and app.`;
+
+const site = Astro.site ?? url;
+const jsonLd =
+  infos.length > 0
+    ? {
+        '@type': 'CollectionPage',
+        name: 'Page sections from real stores',
+        description: metaDescription,
+        url: new URL('/sections', site).href,
+        mainEntity: itemList(
+          site,
+          'Kinds of page section',
+          shelves.flatMap((s) => s.types).map((t) => ({ name: t.name, href: t.href })),
+        ),
+      }
+    : undefined;
+---
+
+<BaseLayout
+  title={page > 1 ? `Page sections, page ${page}` : 'Shopify section examples from real stores'}
+  description={metaDescription}
+  canonical="/sections"
+  crumbs={[{ label: 'Sections' }]}
+  ogImage={shareOgSrc('page', 'sections')}
+  jsonLd={jsonLd}
+  wide
+>
+  <div class="container--wide sx">
+    <PageHeader title="Page sections from real stores" description={description} />
+
+    {filtered > 0 && <h2 class="visually-hidden">Examples</h2>}
+    <LibraryBrowse
+      groups={groups}
+      items={data.items}
+      total={total}
+      label="type"
+      page={page}
+      pageSize={PAGE_SIZE}
+      nextHref={nextHref}
+      firstHref={libraryHref(null, filters)}
+      clearHref={libraryHref(null)}
+      devices={deviceItems(null, filters, data.facets)}
+      waysOut={waysOut(null, filters, data.facets)}
+      search={{
+        value: q,
+        hidden: {
+          page: filters.page,
+          device: filters.device,
+          theme: filters.theme,
+          app: filters.app,
+          store: filters.store,
+          sort: filters.sort,
+        },
+      }}
+      unmatched={q || null}
+    >
+      {shelves.length > 0 && (
+        <Fragment slot="lead">
+          {shelves.map((shelf, i) => (
+            <TypeShelf
+              id={`shelf-${shelf.slug}`}
+              title={shelf.title}
+              description={shelf.description}
+              types={shelf.types}
+              seen={seen}
+              lead={shelf.slug !== 'everywhere'}
+              eager={i === 0 ? 3 : 0}
+              class="sx__shelf"
+            />
+          ))}
+          <SectionHeader
+            id="all-sections"
+            title="Everything, mixed together"
+            description="For when you do not know what you are looking for yet."
+          />
+        </Fragment>
+      )}
+    </LibraryBrowse>
+
+    <GuideLinks
+      title="Guides to laying out a page"
+      slugs={[
+        'shopify-homepage-examples',
+        'shopify-product-page-examples',
+        'how-to-choose-a-shopify-theme',
+      ]}
+    />
+  </div>
+</BaseLayout>
+
+<style>
+  .sx {
+    padding-bottom: var(--section-y);
+  }
+  .sx :global(.sx__shelf) {
+    margin-bottom: var(--section-y);
+  }
+</style>

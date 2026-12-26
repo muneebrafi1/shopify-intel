@@ -1,0 +1,152 @@
+---
+/**
+ * A two-sided table that keeps both sides readable on a phone: from 640 up a label column and
+ * one column per side, below that the label sits on its own line above the two values. The
+ * header with both names sticks under the site header, so a value never loses its side.
+ */
+import Icon from '~/components/ui/Icon.astro';
+import type { Side } from './verdict';
+
+interface Row {
+  label: string;
+  a: string;
+  b: string;
+  best?: { side: Side; word: string } | null;
+}
+interface Props {
+  caption: string;
+  names: [string, string];
+  rows: Row[];
+  /** What the label column holds, for screen readers. */
+  labelHead?: string;
+  /** Tighter rows, for the long reference table. */
+  dense?: boolean;
+  class?: string;
+}
+const { caption, names, rows, labelHead = 'What', dense = false, class: className } = Astro.props;
+---
+
+<table class:list={['pt', { 'pt--dense': dense }, className]} role="table">
+  <caption class="visually-hidden">{caption}</caption>
+  <thead role="rowgroup">
+    <tr role="row">
+      <th scope="col" role="columnheader" class="pt__label">
+        <span class="visually-hidden">{labelHead}</span>
+      </th>
+      <th scope="col" role="columnheader">
+        {names[0]}
+      </th>
+      <th scope="col" role="columnheader">
+        {names[1]}
+      </th>
+    </tr>
+  </thead>
+  <tbody role="rowgroup">
+    {rows.map((r) => (
+      <tr role="row">
+        <th scope="row" role="rowheader" class="pt__label">
+          {r.label}
+        </th>
+        {(['a', 'b'] as const).map((side) => (
+          <td role="cell" class:list={{ 'is-best': r.best?.side === side }}>
+            <span class="pt__value">{r[side]}</span>
+            {r.best?.side === side && (
+              <span class="pt__best">
+                <Icon name="check-bold" size={12} />
+                {r.best.word}
+              </span>
+            )}
+          </td>
+        ))}
+      </tr>
+    ))}
+  </tbody>
+</table>
+
+<style>
+  .pt {
+    display: block;
+    width: 100%;
+    font-size: var(--text-ui);
+    line-height: 1.4;
+  }
+  .pt thead,
+  .pt tbody {
+    display: block;
+  }
+  .pt tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-4);
+    padding-block: var(--space-3);
+    border-bottom: 1px solid var(--line);
+  }
+  .pt thead {
+    position: sticky;
+    z-index: 2;
+    top: var(--header-h);
+    background: var(--bg);
+  }
+  .pt thead tr {
+    padding-block: var(--space-3) var(--space-2);
+    border-bottom: 2px solid var(--ink);
+  }
+  .pt thead .pt__label {
+    display: none;
+  }
+  .pt th,
+  .pt td {
+    padding: 0;
+  }
+  .pt th {
+    text-align: left;
+    font-weight: var(--weight-semibold);
+  }
+  .pt tbody .pt__label {
+    grid-column: 1 / -1;
+    margin-bottom: 2px;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-regular);
+  }
+  .pt td {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px var(--space-3);
+    min-width: 0;
+    color: var(--ink-2);
+    overflow-wrap: anywhere;
+  }
+  .pt td.is-best .pt__value {
+    color: var(--ink);
+    font-weight: var(--weight-semibold);
+  }
+  .pt__best {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--ink);
+    font-size: var(--text-sm);
+    white-space: nowrap;
+  }
+  .pt--dense tbody tr {
+    padding-block: 9px;
+  }
+  @media (min-width: 640px) {
+    .pt tr {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 6fr) minmax(0, 6fr);
+      column-gap: var(--space-6);
+      padding-block: 14px;
+    }
+    .pt thead .pt__label {
+      display: block;
+    }
+    .pt tbody .pt__label {
+      grid-column: auto;
+      margin: 0;
+      color: var(--ink-2);
+      font-size: var(--text-ui);
+    }
+  }
+</style>

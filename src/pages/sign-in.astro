@@ -1,0 +1,240 @@
+---
+/**
+ * Sign in. While accounts are closed (no Whop app configured) the page says so and points at what
+ * works without one: saving in the browser. Once open: "Continue with Whop" (OAuth,
+ * /auth/whop/start). Locally, DEV_SIGN_IN=1 adds a dev form (/auth/dev) that signs in without
+ * Whop, on 127.0.0.1/localhost only. `next` (a same-site path) is where the visitor lands.
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import Button from '~/components/ui/Button.astro';
+import Field from '~/components/ui/Field.astro';
+import Input from '~/components/ui/Input.astro';
+import Notice from '~/components/ui/Notice.astro';
+import { safeNext } from '~/components/static/content';
+import { SITE_NAME } from '~/config/site';
+import { whopConfig } from '~/server/account/env';
+import { isLocalHost } from '~/server/whop/config';
+
+const next = safeNext(Astro.url.searchParams.get('next'));
+const user = Astro.locals.user ?? null;
+const config = whopConfig();
+const open = !!config.oauth;
+const devForm = config.devSignIn && isLocalHost(Astro.url);
+Astro.response.headers.set('Cache-Control', 'no-store');
+
+// Arrived from a "Save" button (/account/save?item=<type>:<id>&back=<path>)?
+const SAVE_NOUN: Record<string, string> = {
+  screenshot: 'this page',
+  section: 'this section',
+  store: 'this store',
+  theme: 'this theme',
+  app: 'this app',
+};
+const query = new URL(next, 'http://x').searchParams;
+const item = query.get('item') ?? query.get('save');
+const saving = item ? (SAVE_NOUN[item.split(':')[0] ?? ''] ?? null) : null;
+const backHref = next.startsWith('/account') ? safeNext(query.get('back'), '/') : next;
+
+const headline = user
+  ? 'You are signed in'
+  : !open
+    ? saving
+      ? `You can save ${saving} without an account`
+      : 'You don’t need an account yet'
+    : saving
+      ? `Sign in to save ${saving}`
+      : next === '/pro'
+        ? 'Sign in to get Pro'
+        : `Sign in to ${SITE_NAME}`;
+
+const ERRORS: Record<string, string> = {
+  closed: 'Sign-in isn’t open yet.',
+  expired: 'That sign-in took too long or was opened in another browser. Try again.',
+  denied: 'Whop sign-in was cancelled. Nothing was shared.',
+  state: 'That sign-in link didn’t match this browser. Try again.',
+  whop: 'Whop didn’t answer as expected. Try again in a minute.',
+  email: 'Enter an email address.',
+};
+const error = ERRORS[Astro.url.searchParams.get('error') ?? ''] ?? null;
+const startHref = `/auth/whop/start?next=${encodeURIComponent(next)}`;
+---
+
+<BaseLayout
+  title="Sign in"
+  description="Sign in to save stores, pages and sections to boards."
+  noindex
+  chrome={open && !user ? 'minimal' : 'full'}
+  canonical="/sign-in"
+>
+  <div class="auth container">
+    <div class="auth__main">
+      <h1 class="display-md">{headline}</h1>
+
+      {error && !user && (
+        <Notice tone="caution" title="Not signed in" class="auth__notice">
+          {error}
+        </Notice>
+      )}
+
+      {user ? (
+        <>
+          <p class="lead">
+            As <strong>{user.name ?? user.email}</strong>. Carry on where you were, or sign out.
+          </p>
+          <div class="auth__actions">
+            <Button href={next} variant="primary" size="lg">
+              Continue
+            </Button>
+            <form method="post" action="/auth/sign-out">
+              <Button type="submit" variant="secondary" size="lg">
+                Sign out
+              </Button>
+            </form>
+          </div>
+        </>
+      ) : open ? (
+        <>
+          <p class="lead">
+            Use your Whop account. Checkout and memberships run on Whop, so one sign-in covers both.
+          </p>
+          <div class="auth__actions">
+            <Button href={startHref} variant="primary" size="lg" rel="nofollow">
+              Continue with Whop
+            </Button>
+          </div>
+          <p class="auth__fine">
+            You come straight back here. We get your name and email, nothing else. By continuing you
+            agree to the <a href="/terms">terms</a> and the <a href="/privacy">privacy policy</a>.
+          </p>
+        </>
+      ) : (
+        <>
+          <p class="lead">
+            {saving
+              ? 'Press the bookmark next to it. It is kept in this browser, on this device, and shows up under Saved.'
+              : 'Everything on the site is open. Press the bookmark on any store, theme, app or section to keep it in this browser.'}
+          </p>
+          <div class="auth__actions">
+            {saving && backHref !== '/' ? (
+              <Button href={backHref} variant="primary" size="lg">
+                Go back to it
+              </Button>
+            ) : (
+              <Button href="/stores" variant="primary" size="lg">
+                Browse stores
+              </Button>
+            )}
+            <Button href="/saved" variant="secondary" size="lg">
+              See what you saved
+            </Button>
+          </div>
+          <p class="auth__fine">Accounts, with boards you can share, will come later.</p>
+        </>
+      )}
+
+      <p class="auth__back">
+        <a href={backHref}>{backHref === '/' ? 'Go to the home page' : 'Back to where you were'}</a>
+      </p>
+    </div>
+
+    {devForm && !user && (
+      <form class="auth__dev" method="post" action="/auth/dev" data-dev-signin>
+        <h2 class="h4">Local sign-in, for development</h2>
+        <input type="hidden" name="next" value={next} />
+        <Field label="Email" for="dev-email">
+          <Input
+            id="dev-email"
+            name="email"
+            type="email"
+            autocomplete="email"
+            autocapitalize="none"
+            spellcheck="false"
+            placeholder="you@studio.com"
+            required
+          />
+        </Field>
+        <Field label="Plan" for="dev-plan">
+          <Input as="select" id="dev-plan" name="plan">
+            <option value="free">Free</option>
+            <option value="pro" selected>
+              Pro
+            </option>
+            <option value="team">Team</option>
+          </Input>
+        </Field>
+        <Button type="submit" variant="secondary">
+          Dev sign-in
+        </Button>
+        <p class="auth__fine">DEV_SIGN_IN=1 on a local host. Never available in production.</p>
+      </form>
+    )}
+  </div>
+</BaseLayout>
+
+<style>
+  .auth {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-12);
+    padding-block: var(--space-10) var(--space-8);
+  }
+  .auth__main {
+    max-width: 600px;
+  }
+  .auth .lead {
+    margin-top: var(--space-4);
+  }
+  .auth .lead strong {
+    color: var(--ink);
+    font-weight: var(--weight-semibold);
+    overflow-wrap: anywhere;
+  }
+  .auth :global(.auth__notice) {
+    margin-top: var(--space-5);
+  }
+  .auth__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-6);
+  }
+  .auth__fine {
+    margin-top: var(--space-4);
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+    line-height: 1.5;
+  }
+  .auth__fine a,
+  .auth__back a {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--line-strong);
+    text-underline-offset: 0.2em;
+  }
+  .auth__back a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-top: var(--space-2);
+    font-size: var(--text-ui);
+  }
+  .auth__dev {
+    display: grid;
+    gap: var(--space-4);
+    align-content: start;
+    max-width: 380px;
+    padding: var(--space-5);
+    border: 1px dashed var(--line-strong);
+    border-radius: var(--radius-card);
+  }
+  .auth__dev .auth__fine {
+    margin: 0;
+    font-size: var(--text-sm);
+  }
+  @media (min-width: 1024px) {
+    .auth {
+      grid-template-columns: minmax(0, 1fr) 380px;
+      padding-top: var(--space-20);
+    }
+  }
+</style>

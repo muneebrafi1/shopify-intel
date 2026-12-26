@@ -1,0 +1,447 @@
+---
+/**
+ * /compare/<a>-vs-<b>: which of the two should I pick? Only curated popular pairs have a page
+ * (the API 404s any other pair with details[0].message = "not_curated"); a reversed curated pair
+ * 301s to the canonical slug; unknown, identical or mixed (app + theme) pairs are 404s too.
+ *
+ * Order: the short answer → both sides face to face (themes: the same page on a real store on
+ * each) → "Pick X if you want" with the numbers → only the rows that differ → how each looks on
+ * real stores → who runs which → plans → every fact → where to go next.
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import GuideLinks from '~/components/guides/GuideLinks.astro';
+import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import AppIcon from '~/components/ui/AppIcon.astro';
+import ThemeMark from '~/components/ui/ThemeMark.astro';
+import ShareLink from '~/components/domain/ShareLink.astro';
+import AppLooks from '~/components/compare/AppLooks.astro';
+import AppSides from '~/components/compare/AppSides.astro';
+import Diptych from '~/components/compare/Diptych.astro';
+import FeatureGap from '~/components/compare/FeatureGap.astro';
+import PairRow from '~/components/compare/PairRow.astro';
+import PairTable from '~/components/compare/PairTable.astro';
+import PlanList from '~/components/compare/PlanList.astro';
+import StoreShots from '~/components/compare/StoreShots.astro';
+import ThemeStage from '~/components/compare/ThemeStage.astro';
+import VerdictBlock from '~/components/compare/Verdict.astro';
+import WhoRuns from '~/components/compare/WhoRuns.astro';
+import { api, isApiError } from '~/server/api';
+import type { ComparisonDetail, ResponseMeta } from '~/server/api/v1/types';
+import { formatCount, formatDate } from '~/lib/format';
+import { describe, fitting, itemList, lowercaseHref } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
+import { allFacts, differences, featureGap } from '~/components/compare/differences';
+import { appLooks, moreStores, themeStage } from '~/components/compare/looks';
+import { appPair, pairNames, themePair } from '~/components/compare/pair-line';
+import { verdict } from '~/components/compare/verdict';
+import { joinAnd } from '~/components/compare/words';
+import { unbroken } from '~/components/apps/helpers';
+
+const lowercase = lowercaseHref(Astro.url);
+if (lowercase) return Astro.redirect(lowercase, 301);
+const pair = Astro.params.pair ?? '';
+let cmp: ComparisonDetail;
+let meta: ResponseMeta;
+try {
+  ({ data: cmp, meta } = await api.getComparison({ pair }));
+} catch (err) {
+  // Two real items without a curated page: answer like the picker does ("there's no comparison
+  // page for these two", links to both), still with a 404 status.
+  if (
+    isApiError(err) &&
+    err.code === 'not_found' &&
+    err.details?.some((d) => d.message === 'not_curated')
+  ) {
+    const [pa = '', pb = ''] = pair.split('-vs-');
+    return Astro.rewrite(`/compare?a=${encodeURIComponent(pa)}&b=${encodeURIComponent(pb)}`);
+  }
+  // Unknown slugs (404), mixed kinds or the same item twice (400) and malformed pairs are all
+  // "no such page" for a visitor.
+  if (isApiError(err) && err.status < 500) return Astro.rewrite('/404');
+  throw err;
+}
+if (!cmp.is_canonical) return Astro.redirect(`${cmp.href}${Astro.url.search}`, 301);
+
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+
+const { apps, themes } = cmp;
+const isApp = !!apps;
+const sides = (['a', 'b'] as const).map((side) => {
+  const item = apps ? apps[side].app : themes![side].theme;
+  return {
+    side,
+    slug: item.slug,
+    fullName: item.name,
+    name: apps ? apps[side].app.short_name : item.name,
+    href: item.href,
+    icon: apps ? apps[side].app.icon_url : null,
+    maker: apps ? apps[side].app.developer : themes![side].theme.vendor,
+    cta: item.cta,
+    ctaLabel: apps
+      ? apps[side].app.app_store_url
+        ? 'Open on the App Store'
+        : 'Visit its site'
+      : 'Try it on the Theme Store',
+    tagline: apps ? apps[side].app.tagline : null,
+    scanned: item.usage.denominator,
+  };
+});
+const [a, b] = sides as [(typeof sides)[number], (typeof sides)[number]];
+const names: [string, string] = [unbroken(a.name), unbroken(b.name)];
+const title = `${a.name} vs ${b.name}`;
+
+const v = verdict(cmp);
+const diffs = differences(cmp);
+const gap = featureGap(cmp);
+const looks = apps ? appLooks(apps.a, apps.b) : null;
+const sharedFeatures = themes
+  ? (() => {
+      const list = (s: 'a' | 'b') =>
+        new Set(themes[s].theme_store?.features.flatMap((g) => g.items) ?? []);
+      const other = list('b');
+      return [...list('a')].filter((f) => other.has(f)).length;
+    })()
+  : 0;
+
+// ---- More stores on each theme ----------------------------------------------------------------
+const onStage = new Set(
+  themes
+    ? themeStage(themes.a, themes.b).flatMap((s) =>
+        [s.a, s.b].flatMap((l) => (l ? [l.store.domain] : [])),
+      )
+    : [],
+);
+const more = themes
+  ? { a: moreStores(themes.a, onStage), b: moreStores(themes.b, onStage) }
+  : { a: [], b: [] };
+
+// ---- Where the numbers come from --------------------------------------------------------------
+const read = apps
+  ? (apps.a.app.checked_on ?? apps.b.app.checked_on)
+  : (themes!.a.theme_store?.checked_at ?? themes!.b.theme_store?.checked_at ?? null);
+const scan = Object.entries(meta.sources).find(([k]) => /scan/.test(k))?.[1];
+const basis = `Use is counted on the ${formatCount(a.scanned)} stores we picked by hand${
+  scan ? `, as of ${formatDate(scan.as_of)}` : ''
+}. They lean to well-known brands and are not all of Shopify. ${
+  isApp ? 'Prices, ratings and features are' : 'Prices, reviews and features are'
+} from each ${isApp ? 'App Store' : 'Theme Store'} page${read ? `, read ${formatDate(read)}` : ''}.`;
+
+// ---- Related ----------------------------------------------------------------------------------
+const slugs = [...new Set(cmp.related.flatMap((r) => [r.a.slug, r.b.slug]))];
+const lookup = { slugs, limit: 100, facets: false };
+const [relatedApps, relatedThemes] =
+  slugs.length === 0
+    ? [null, null]
+    : await Promise.all([
+        isApp ? api.listApps(lookup).catch(() => null) : null,
+        isApp ? null : api.listThemes(lookup).catch(() => null),
+      ]);
+const appBy = new Map((relatedApps?.data.items ?? []).map((x) => [x.slug, x]));
+const themeBy = new Map((relatedThemes?.data.items ?? []).map((x) => [x.slug, x]));
+const related = cmp.related.map((link) => {
+  const [xa, xb] = [appBy.get(link.a.slug), appBy.get(link.b.slug)];
+  const [ta, tb] = [themeBy.get(link.a.slug), themeBy.get(link.b.slug)];
+  const copy =
+    xa && xb
+      ? appPair(xa, xb, link)
+      : ta && tb
+        ? themePair(ta, tb)
+        : { question: `${pairNames(link).join(' or ')}?`, line: 'Side by side on real stores.' };
+  return { link, ...copy };
+});
+
+// ---- SEO --------------------------------------------------------------------------------------
+const pageTitle = fitting(
+  60,
+  `${title}: price, ${isApp ? 'ratings' : 'features'} and real stores`,
+  `${title}: which one to pick`,
+  title,
+);
+// The verdict's first sentences, as many as show whole in results.
+const [first = '', ...rest] = v.answer.split(/(?<=[a-z]\.)\s/);
+const description = describe(
+  first.length <= 155
+    ? first
+    : `${title} on price, ${isApp ? 'rating' : 'features'} and the real stores that use them.`,
+  ...(first.length <= 155 ? rest : []),
+  [
+    `${title} on price, ${isApp ? 'ratings' : 'features'} and real stores.`,
+    `Compared on price, ${isApp ? 'ratings' : 'features'} and the stores that run them.`,
+    `Compared on price, ${isApp ? 'ratings' : 'features'} and use.`,
+  ],
+  'When to pick which, and what each one costs.',
+);
+const crumbs = [{ label: 'Compare', href: '/compare' }, { label: title }];
+const jsonLd = itemList(
+  Astro.site ?? Astro.url,
+  title,
+  sides.map((s) => ({ name: s.fullName, href: s.href })),
+);
+---
+
+<BaseLayout
+  title={pageTitle}
+  description={description}
+  canonical={cmp.href}
+  crumbs={crumbs}
+  jsonLd={jsonLd}
+  ogImage={shareOgSrc('compare', pair)}
+  ogImageAlt={pageTitle}
+>
+  <div class="container cmp">
+    <header class="cmp__head">
+      <Breadcrumbs items={[{ label: 'Home', href: '/' }, ...crumbs]} />
+      <div class="cmp__title">
+        <h1 class="display-md">{unbroken(title)}</h1>
+        <ShareLink title={title} url={cmp.href} size="md" class="cmp__share" />
+      </div>
+      <p class="lead cmp__answer" data-shape={v.shape}>
+        {v.answer}
+      </p>
+    </header>
+
+    {themes ? (
+      <ThemeStage
+        a={themes.a}
+        b={themes.b}
+        page={Astro.url.searchParams.get('page')}
+        device={Astro.url.searchParams.get('device')}
+      />
+    ) : (
+      <AppSides cmp={cmp} />
+    )}
+    <VerdictBlock verdict={v} a={a} b={b} />
+    <div class="cmp__notes">
+      {v.watch.length > 0 && (
+        <ul>
+          {v.watch.map((w) => (
+            <li>{w}</li>
+          ))}
+        </ul>
+      )}
+      <p>
+        {basis}{' '}
+        <a class="link" href="/methodology">
+          How we check stores
+        </a>
+      </p>
+    </div>
+
+    {diffs.length > 0 && (
+      <section class="cmp__block" id="differences" aria-labelledby="diff-title">
+        <SectionHeader
+          id="diff-title"
+          title="Where they differ"
+          description="Only the facts that are not the same on both. The better side is ticked."
+        />
+        <PairTable caption={`Differences between ${title}`} names={names} rows={diffs} />
+        {v.same.length > 0 && (
+          <p class="cmp__same">
+            <strong>The same on both:</strong> they {joinAnd(v.same)}.
+          </p>
+        )}
+      </section>
+    )}
+
+    {gap && (
+      <div class="cmp__block">
+        <FeatureGap gap={gap} names={names} shared={sharedFeatures} />
+      </div>
+    )}
+
+    {apps && looks && looks.mode !== 'empty' && (
+      <div class="cmp__block">
+        <AppLooks looks={looks} names={names} apps={apps} />
+      </div>
+    )}
+
+    {more.a.length > 0 && more.b.length > 0 && (
+      <section class="cmp__block" aria-labelledby="more-title">
+        <SectionHeader
+          id="more-title"
+          title="More stores on each"
+          description="Home pages from other brands, to see how far each theme stretches."
+        />
+        <StoreShots heads={[`On ${names[0]}`, `On ${names[1]}`]} looks={more} />
+      </section>
+    )}
+
+    <div class="cmp__block">
+      <WhoRuns cmp={cmp} names={names} />
+    </div>
+
+    {apps && (
+      <section class="cmp__block" id="pricing" aria-labelledby="pricing-title">
+        <SectionHeader
+          id="pricing-title"
+          title="What each plan costs and includes"
+          description="As listed on the App Store. The cheapest plans rarely include the same things, so compare what you need, not only the price."
+        />
+        <Diptych labels={names} name="cmp-plans">
+          <div slot="a">
+            <PlanList app={apps.a.app} model={cmp.price_models?.a ?? 'unknown'} />
+          </div>
+          <div slot="b">
+            <PlanList app={apps.b.app} model={cmp.price_models?.b ?? 'unknown'} />
+          </div>
+        </Diptych>
+      </section>
+    )}
+
+    <section class="cmp__block" id="facts" aria-labelledby="facts-title">
+      <SectionHeader id="facts-title" title="Every fact we hold on both" />
+      <PairTable caption={`All facts on ${title}`} names={names} rows={allFacts(cmp)} dense />
+    </section>
+
+    <section class="cmp__block" aria-labelledby="next-title">
+      <SectionHeader
+        id="next-title"
+        title="Still deciding?"
+        href="/compare"
+        linkLabel="All comparisons"
+      />
+      <ul class="cmp__alts">
+        {sides.map((s) => (
+          <li>
+            {isApp ? (
+              <AppIcon src={s.icon} name={s.name} size={32} />
+            ) : (
+              <ThemeMark slug={s.slug} name={s.name} size={32} />
+            )}
+            <a href={`/alternatives/${s.slug}`} class="stretched-link">
+              {isApp ? `Alternatives to ${s.name}` : `Themes like ${s.name}`}
+            </a>
+          </li>
+        ))}
+      </ul>
+      {related.length > 0 && (
+        <ul class="cmp__related">
+          {related.map((r) => (
+            <li>
+              <PairRow link={r.link} question={r.question} line={r.line} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+
+    <GuideLinks
+      title={isApp ? 'Guides to choosing apps' : 'Guides to choosing a theme'}
+      slugs={
+        isApp
+          ? [
+              'most-used-shopify-apps',
+              'shopify-app-stack-by-industry',
+              'shopify-product-page-examples',
+            ]
+          : [
+              'how-to-choose-a-shopify-theme',
+              'free-vs-paid-shopify-themes',
+              'most-used-shopify-themes',
+            ]
+      }
+    />
+  </div>
+</BaseLayout>
+
+<style>
+  .cmp {
+    padding-block: var(--space-6) var(--section-y);
+  }
+  .cmp__title {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-6);
+    margin-top: var(--space-4);
+  }
+  .cmp__title :global(.cmp__share) {
+    display: none;
+  }
+  .cmp__answer {
+    max-width: 74ch;
+    margin-top: var(--space-3);
+  }
+  .cmp__head {
+    margin-bottom: var(--space-6);
+  }
+  .cmp__notes {
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--line);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.55;
+  }
+  .cmp__notes > * {
+    max-width: 90ch;
+  }
+  .cmp__notes ul {
+    display: grid;
+    gap: var(--space-2);
+    margin-bottom: var(--space-4);
+    padding-left: 1.1em;
+    list-style: disc;
+    color: var(--ink);
+    font-size: var(--text-ui);
+  }
+  .cmp__block {
+    margin-top: var(--section-y);
+    scroll-margin-top: calc(var(--header-h) + var(--space-4));
+  }
+  .cmp__same {
+    max-width: 78ch;
+    margin-top: var(--space-4);
+    color: var(--ink-2);
+  }
+  .cmp__same strong {
+    color: var(--ink);
+    font-weight: var(--weight-semibold);
+  }
+  .cmp__alts {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0 var(--space-8);
+    margin-bottom: var(--space-4);
+  }
+  .cmp__alts li {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 60px;
+    border-top: 1px solid var(--line);
+    font-weight: var(--weight-semibold);
+  }
+  .cmp__alts a {
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.25em;
+  }
+  .cmp__alts li:hover a {
+    text-decoration-color: currentColor;
+  }
+  .cmp__related {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0 var(--space-8);
+  }
+  .cmp__related li {
+    border-top: 1px solid var(--line);
+  }
+  @media (min-width: 768px) {
+    .cmp__title :global(.cmp__share) {
+      display: inline-flex;
+      flex: none;
+    }
+    .cmp__alts,
+    .cmp__related {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 1024px) {
+    .cmp__related {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+</style>

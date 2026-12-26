@@ -1,0 +1,329 @@
+---
+/**
+ * /stores: the way into every store. First-time visitors see the industries, then the stores as a
+ * wall of their pages. The browse bar filters and sorts them, as pages or as a list. Once
+ * something is filtered or searched the industries step aside and the title says what is shown.
+ * All state is in the URL (see components/stores/query.ts).
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import PageHeader from '~/components/ui/PageHeader.astro';
+import BrowseBar, { type FilterGroup } from '~/components/ui/BrowseBar.astro';
+import EmptyState from '~/components/ui/EmptyState.astro';
+import Button from '~/components/ui/Button.astro';
+import IndustryTiles from '~/components/stores/IndustryTiles.astro';
+import StoreGrid from '~/components/stores/StoreGrid.astro';
+import StoreIndex from '~/components/stores/StoreIndex.astro';
+import { industryWord, pickLeads } from '~/components/stores/industries';
+import { INDUSTRY_LEADS } from '~/components/stores/inputs';
+import { api, isApiError } from '~/server/api';
+import type { Facet, ListStoresOutput, PageInfo } from '~/server/api/v1/types';
+import { formatCount } from '~/lib/format';
+import { itemList } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
+import {
+  DEFAULT_SORT,
+  STORE_SORTS,
+  apiFilters,
+  currentHref,
+  parseStoreQuery,
+  storesHref,
+  themeName,
+  type FilterKey,
+  type StoreQuery,
+} from '~/components/stores/query';
+
+const moved = currentHref(Astro.url);
+if (moved) return Astro.redirect(moved, 301);
+const q = parseStoreQuery(Astro.url);
+const PAGE = 60;
+const filters = apiFilters(q.filters, q.q);
+const base = { q: q.q, sort: q.sort } as const;
+
+let res: { data: ListStoresOutput; meta: { pagination?: PageInfo } };
+try {
+  res = await api.listStores({
+    ...filters,
+    scope: 'curated',
+    sort: q.sort,
+    limit: PAGE,
+    ...(q.cursor ? { cursor: q.cursor } : {}),
+  });
+} catch (error) {
+  // A stale or hand-edited cursor: start the list again rather than failing.
+  if (isApiError(error) && error.status === 400 && q.cursor) {
+    return Astro.redirect(storesHref(q.filters, { ...base, view: q.viewParam }), 302);
+  }
+  throw error;
+}
+const filterCount = Object.keys(q.filters).length;
+const hasFilters = filterCount > 0 || !!q.q;
+/** The page a first-time visitor lands on: nothing filtered, searched or paged. */
+const plain = !hasFilters && !q.cursor;
+const [insights, leadStores] = plain
+  ? await Promise.all([api.getInsights({}), api.listStores(INDUSTRY_LEADS)])
+  : [null, null];
+
+const items = res.data.items;
+const facets = res.data.facets;
+const total = res.meta.pagination?.total ?? items.length;
+
+// ---- Filter groups (links that set/unset one param; they keep search, sort, view) ---
+const shortAppName = (label: string) => label.split(/\s*[:|]\s*|\s+[‑–-]\s+/)[0]!.trim();
+let regionNames: Intl.DisplayNames | null = null;
+try {
+  regionNames = new Intl.DisplayNames(['en'], { type: 'region' });
+} catch {
+  regionNames = null;
+}
+const countryName = (code: string) => {
+  try {
+    return regionNames?.of(code) ?? code;
+  } catch {
+    return code;
+  }
+};
+
+const withFilter = (key: FilterKey, value: string | null): StoreQuery['filters'] => {
+  const next = { ...q.filters };
+  if (value) next[key] = value;
+  else delete next[key];
+  return next;
+};
+const hrefWith = (f: StoreQuery['filters']) => storesHref(f, { ...base, view: q.viewParam });
+const group = (
+  key: FilterKey,
+  label: string,
+  allLabel: string,
+  options: Facet[],
+  format: (f: Facet) => string = (f) => f.label,
+): FilterGroup => {
+  const current = q.filters[key];
+  const list = options.map((f) => ({
+    label: format(f),
+    href: hrefWith(withFilter(key, f.value)),
+    selected: current?.toLowerCase() === f.value.toLowerCase(),
+    count: f.count,
+  }));
+  if (current && !list.some((o) => o.selected)) {
+    list.unshift({ label: current, href: hrefWith(q.filters), selected: true, count: total });
+  }
+  return {
+    key,
+    label,
+    options: [
+      { label: allLabel, href: hrefWith(withFilter(key, null)), selected: !current, count: null },
+      ...list,
+    ],
+  };
+};
+
+const byCount = (list: Facet[]) => [...list].sort((a, b) => b.count - a.count);
+const captureOptions: Facet[] = [
+  ...(q.filters.capture === 'planned'
+    ? [{ value: 'planned', label: 'Photos planned', count: facets.curated }]
+    : []),
+  { value: 'captured', label: 'With photos of its pages', count: facets.captured },
+];
+const groups: FilterGroup[] = [
+  group('category', 'Industry', 'All industries', byCount(facets.categories)),
+  group('theme', 'Theme', 'All themes', byCount(facets.themes)),
+  group('app', 'App', 'All apps', facets.apps, (f) => shortAppName(f.label)),
+  group('country', 'Country', 'Any country', facets.countries, (f) => countryName(f.value)),
+  // Rarely what people look for: only shown when a link already filters by it.
+  ...(q.filters.currency ? [group('currency', 'Currency', 'Any currency', facets.currencies)] : []),
+  // Only a choice while some of the stores on show have photos and others do not (or when the URL
+  // already sets it).
+  ...((facets.captured > 0 && facets.captured < facets.curated) || q.filters.capture
+    ? [group('capture', 'Photos', 'Any', captureOptions)]
+    : []),
+];
+// The industries are the inline row, unless the tiles above already offer them. With other
+// filters set the bar has no room left for a row, so it becomes one of the menus.
+const pills =
+  plain || Object.keys(q.filters).some((k) => k !== 'category') ? undefined : 'category';
+
+const sortOptions = STORE_SORTS.map((s) => ({
+  label: s.label,
+  href: storesHref(q.filters, { ...base, sort: s.value, view: q.viewParam }),
+  selected: s.value === q.sort,
+}));
+const gridHref = storesHref(q.filters, { ...base, view: 'grid' });
+const indexHref = storesHref(q.filters, { ...base, view: 'index' });
+const clearHref = storesHref({}, { sort: q.sort, view: q.viewParam });
+
+// ---- Paging -------------------------------------------------------------------------------
+const offset = (q.p - 1) * PAGE;
+const nextCursor = res.meta.pagination?.next_cursor ?? null;
+const nextHref = nextCursor
+  ? storesHref(q.filters, { ...base, view: q.viewParam, cursor: nextCursor, p: q.p + 1 })
+  : null;
+const firstHref = q.cursor ? storesHref(q.filters, { ...base, view: q.viewParam }) : null;
+
+// ---- Copy ---------------------------------------------------------------------------------
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** What is shown, in words: "jewelry stores on Prestige running Klaviyo". */
+const shownAs = (noun: string) => {
+  const category = facets.categories.find((f) => f.value === q.filters.category);
+  // Less common themes are not in the menu: take the name from a store that runs one.
+  const theme =
+    facets.themes.find((f) => f.value === q.filters.theme)?.label ??
+    (items[0] ? themeName(items[0].theme) : q.filters.theme);
+  const app = facets.apps.find((f) => f.value === q.filters.app)?.label;
+  const parts = [
+    category ? `${industryWord({ slug: category.value, name: category.label })} ${noun}` : noun,
+  ];
+  if (q.filters.category && !category) parts.push(`in ${q.filters.category}`);
+  if (q.filters.theme) parts.push(`on ${theme}`);
+  if (q.filters.app) parts.push(`running ${app ? shortAppName(app) : q.filters.app}`);
+  if (q.filters.country) parts.push(`in ${countryName(q.filters.country)}`);
+  if (q.filters.currency) parts.push(`selling in ${q.filters.currency}`);
+  if (q.filters.capture === 'captured') parts.push('with photos of their pages');
+  if (q.q) parts.push(`matching “${q.q}”`);
+  return parts.join(' ');
+};
+const isAddress = /^[\w-]+(\.[\w-]+)+$/.test(q.q ?? '');
+const heading = hasFilters ? cap(shownAs('stores')) : 'Good stores, and what they run on';
+const lead = !hasFilters
+  ? `${formatCount(total)} stores we picked by hand, each with its theme, its apps and photos of its pages. Start with what you sell.`
+  : total === 0
+    ? 'Nothing among the stores we picked.'
+    : total === 1
+      ? 'One of the stores we picked. Open it to see its pages and every app we found.'
+      : `${formatCount(total)} of the stores we picked. Open one to see its pages and every app we found.`;
+
+// ---- SEO ----------------------------------------------------------------------------------
+// Filtered and paged lists are views of this page: noindex, with this canonical (BaseLayout).
+const jsonLd = itemList(
+  Astro.site ?? Astro.url,
+  hasFilters ? cap(shownAs('Shopify stores')) : 'Shopify stores with their theme and apps',
+  items.slice(0, 30).map((s) => ({ name: s.display_name, href: s.href })),
+  { total, offset },
+);
+const title = hasFilters
+  ? cap(shownAs('Shopify stores'))
+  : 'Shopify store examples by industry, themes and apps included';
+const description = hasFilters
+  ? `${formatCount(total)} ${shownAs(total === 1 ? 'Shopify store' : 'Shopify stores')}, with the theme and apps we found on each.`
+  : `${formatCount(total)} hand-picked Shopify stores, sorted by what they sell. Open one to see its theme, its apps and its pages on desktop and phone.`;
+
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  canonical="/stores"
+  crumbs={[{ label: 'Stores' }]}
+  jsonLd={jsonLd}
+  ogImage={shareOgSrc('page', 'stores')}
+  wide
+>
+  <div class="container stores">
+    <PageHeader title={heading} description={lead} class="stores__head" />
+
+    {insights && leadStores && (
+      <nav class="stores__inds" aria-label="Stores by industry">
+        <IndustryTiles
+          industries={insights.data.industries}
+          leads={pickLeads(leadStores.data.items)}
+          eager
+        />
+      </nav>
+    )}
+
+    <section class="stores__results" aria-labelledby="results-title">
+      <h2 id="results-title" class:list={[plain ? 'h2 stores__title' : 'visually-hidden']}>
+        {plain ? 'All stores' : 'Results'}
+      </h2>
+      <BrowseBar
+        groups={groups}
+        pills={pills}
+        total={total}
+        noun={total === 1 ? 'store' : 'stores'}
+        sort={sortOptions}
+        view={{ current: q.view, gridHref, indexHref }}
+        clearHref={clearHref}
+        search={{
+          value: q.q ?? '',
+          placeholder: 'Search by store name',
+          hidden: {
+            ...q.filters,
+            ...(q.sort !== DEFAULT_SORT ? { sort: q.sort } : {}),
+            ...(q.viewParam ? { view: q.viewParam } : {}),
+          },
+        }}
+        class="stores__bar"
+      />
+
+      <div class="stores__list">
+        {items.length === 0 ? (
+          q.q && filterCount === 0 ? (
+            <EmptyState
+              title={`We have no store called “${q.q}”`}
+              body="Search looks at the start of a store’s name or web address. If the store is not one of ours, you can check it live and see its theme and apps."
+            >
+              <Button
+                href={
+                  isAddress ? `/theme-detector?url=${encodeURIComponent(q.q)}` : '/theme-detector'
+                }
+                variant="primary"
+                rel="nofollow"
+              >
+                {isAddress ? `Check ${q.q}` : 'Check a store'}
+              </Button>
+              <Button href={clearHref}>Clear search</Button>
+            </EmptyState>
+          ) : (
+            <EmptyState
+              title="No store matches all of these filters"
+              body="Remove one, or start again with every store."
+            >
+              <Button href={clearHref}>Clear filters</Button>
+            </EmptyState>
+          )
+        ) : q.view === 'grid' ? (
+          <StoreGrid
+            items={items}
+            offset={offset}
+            total={total}
+            nextHref={nextHref}
+            firstHref={firstHref}
+            showCategory={!q.filters.category}
+            showTheme={!q.filters.theme}
+            eager={plain ? 0 : 3}
+            class="stores__grid"
+          />
+        ) : (
+          <StoreIndex
+            items={items}
+            offset={offset}
+            total={total}
+            nextHref={nextHref}
+            firstHref={firstHref}
+            label={heading}
+          />
+        )}
+      </div>
+    </section>
+  </div>
+</BaseLayout>
+
+<style>
+  .stores {
+    padding-bottom: var(--space-20);
+  }
+  .stores__inds {
+    margin-bottom: var(--section-y);
+  }
+  .stores__title {
+    margin-bottom: var(--space-3);
+  }
+  .stores__list {
+    margin-top: var(--space-6);
+  }
+  @media (min-width: 1024px) {
+    .stores__list {
+      margin-top: var(--space-8);
+    }
+  }
+</style>

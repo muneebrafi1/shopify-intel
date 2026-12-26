@@ -1,0 +1,98 @@
+---
+/**
+ * One real store on a theme: its page, then its name and a quiet line. The whole figure is one
+ * link to the store, on the same page type and device.
+ */
+import Shot from '~/components/media/Shot.astro';
+import type { Device, PageType } from '~/lib/taxonomy';
+import type { ScreenshotThumb, StoreRef } from '~/server/api/v1/types';
+
+interface Props {
+  store: StoreRef;
+  shot: ScreenshotThumb;
+  device: Device;
+  page?: PageType;
+  pageLabel?: string;
+  note?: string | null;
+  ratio?: string;
+  eager?: boolean;
+  priority?: boolean;
+  class?: string;
+}
+const {
+  store,
+  shot,
+  device,
+  page = 'home',
+  pageLabel = 'home page',
+  note,
+  ratio,
+  eager,
+  priority,
+  class: className,
+} = Astro.props;
+const query = new URLSearchParams();
+if (page !== 'home') query.set('page', page);
+if (device !== 'desktop') query.set('device', device);
+const href = `${store.href}${query.size ? `?${query}` : ''}`;
+---
+
+<a class:list={['exshot', className]} href={href}>
+  <Shot
+    src={shot.image.src}
+    width={shot.image.width}
+    height={shot.image.height}
+    {device}
+    ratio={ratio ?? (device === 'desktop' ? '10 / 9' : undefined)}
+    alt={`${store.display_name} ${pageLabel}, ${device}`}
+    {eager}
+    {priority}
+  />
+  <span class="exshot__cap">
+    <span class="exshot__name" aria-hidden="true">
+      {store.display_name}
+    </span>
+    {note && <span class="exshot__note">{note}</span>}
+  </span>
+</a>
+
+<style>
+  .exshot {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+  .exshot:hover :global(.shot::after) {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .exshot:focus-visible {
+    outline-offset: 4px;
+    border-radius: var(--radius-well);
+  }
+  .exshot__cap {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .exshot__name {
+    overflow: hidden;
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .exshot:hover .exshot__name {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .exshot__note {
+    overflow: hidden;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+</style>

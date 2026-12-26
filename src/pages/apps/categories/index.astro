@@ -1,0 +1,199 @@
+---
+/**
+ * /apps/categories: every job an app can do for a store, grouped by what the owner wants to
+ * happen (./jobs GOALS). Each job: what it means in one sentence, how many stores run an app for
+ * it, and the three most used apps with their starting price. Jobs with only a few apps follow as
+ * plain links.
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import GuideLinks from '~/components/guides/GuideLinks.astro';
+import PageHeader from '~/components/ui/PageHeader.astro';
+import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import JobBoard from '~/components/apps/JobBoard.astro';
+import { api } from '~/server/api';
+import { formatDate, pluralize } from '~/lib/format';
+import { MIN_CATEGORY_APPS, MIN_CATEGORY_STORES, itemList } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
+import { boardApps } from '~/components/apps/data';
+import { GOALS } from '~/components/apps/jobs';
+
+const [{ data: cats }, { data: siteMeta }] = await Promise.all([
+  api.listAppCategories({}),
+  api.getMeta({}),
+]);
+const apps = await boardApps(cats.items);
+const scanned = siteMeta.counts.stores_scanned.toLocaleString('en-US');
+
+const bySlug = new Map(cats.items.map((c) => [c.slug, c]));
+const enough = (c: (typeof cats.items)[number]) =>
+  c.app_count >= MIN_CATEGORY_APPS && c.store_count >= MIN_CATEGORY_STORES;
+const goals = GOALS.map((g) => ({
+  ...g,
+  cats: g.jobs
+    .flatMap((s) => bySlug.get(s) ?? [])
+    .filter(enough)
+    .sort((a, b) => b.store_count - a.store_count),
+})).filter((g) => g.cats.length > 0);
+const shown = new Set(goals.flatMap((g) => g.cats.map((c) => c.slug)));
+const small = cats.items.filter((c) => !shown.has(c.slug));
+
+const crumbs = [
+  { label: 'Apps', href: '/apps' },
+  { label: 'All jobs', href: '/apps/categories' },
+];
+const ordered = goals.flatMap((g) => g.cats);
+const jsonLd = itemList(
+  Astro.site ?? Astro.url,
+  'Shopify app categories',
+  ordered.map((c) => ({ name: c.name, href: c.href })),
+);
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+---
+
+<BaseLayout
+  title="Shopify app categories: what stores run for each job"
+  description={`Email, reviews, upsells, returns and ${ordered.length - 4} more jobs: what each kind of Shopify app does, how many of ${scanned} stores run one, and the three most used.`}
+  canonical="/apps/categories"
+  crumbs={crumbs}
+  jsonLd={jsonLd}
+  ogImage={shareOgSrc('page', 'apps')}
+>
+  <div class="container cats">
+    <PageHeader
+      title="What do you need an app for?"
+      description={`Pick a goal. For each job you see what those apps do, how many of the ${scanned} stores we picked by hand run one, and the three they choose most.`}
+    >
+      <Breadcrumbs slot="top" items={crumbs} />
+      <nav class="jump" aria-label="Goals on this page">
+        {goals.map((g) => (
+          <a href={`#${g.id}`} class="link">
+            {g.title}
+          </a>
+        ))}
+      </nav>
+    </PageHeader>
+
+    {goals.map((g, i) => (
+      <section
+        class:list={['goal', { 'goal--first': i === 0 }]}
+        id={g.id}
+        aria-labelledby={`${g.id}-title`}
+      >
+        <SectionHeader title={g.title} id={`${g.id}-title`} description={g.text} />
+        <JobBoard categories={g.cats} apps={apps} about label={g.title} />
+      </section>
+    ))}
+
+    <p class="note">
+      Percentages are the share of those stores that run the app, as of{' '}
+      {formatDate(cats.items[0]?.as_of)}. We can only count apps that leave a trace on public pages,
+      and our list leans toward well-known brands.{' '}
+      <a href="/methodology" class="link">
+        How we check stores
+      </a>
+    </p>
+
+    {small.length > 0 && (
+      <section class="goal" id="small" aria-labelledby="small-title">
+        <SectionHeader
+          title="Jobs with only a few apps"
+          id="small-title"
+          description="Too little to rank, but the apps are listed."
+        />
+        <ul class="small">
+          {small.map((c) => (
+            <li>
+              <a href={c.href} class="small__link">
+                <span class="small__name">{c.name}</span>
+                <span class="small__n">{pluralize(c.app_count, 'app')}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+
+    <GuideLinks
+      title="Guides to choosing apps"
+      slugs={[
+        'most-used-shopify-apps',
+        'shopify-app-stack-by-industry',
+        'shopify-product-page-examples',
+      ]}
+    />
+  </div>
+</BaseLayout>
+
+<style>
+  .cats {
+    padding-bottom: var(--space-20);
+  }
+  .jump {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 var(--space-5);
+    margin-top: var(--space-4);
+    line-height: 1.3;
+  }
+  @media (min-width: 640px) {
+    .jump {
+      display: flex;
+      flex-wrap: wrap;
+    }
+  }
+  .jump a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .goal {
+    margin-top: var(--section-y);
+    scroll-margin-top: var(--space-4);
+  }
+  .goal--first {
+    margin-top: var(--space-4);
+  }
+  .note {
+    margin-top: var(--space-8);
+    max-width: 72ch;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .small {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: var(--space-8);
+  }
+  @media (min-width: 640px) {
+    .small {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 1024px) {
+    .small {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+  .small li {
+    border-top: 1px solid var(--line);
+  }
+  .small__link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-height: 52px;
+  }
+  .small__link:hover .small__name {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .small__name {
+    font-weight: var(--weight-medium);
+  }
+  .small__n {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+</style>

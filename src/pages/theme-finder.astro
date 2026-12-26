@@ -1,0 +1,406 @@
+---
+/**
+ * /theme-finder: "Which theme fits what I sell and my budget?" Three questions as links (what
+ * you sell, budget, built-in features), then the themes ranked by how many hand-picked stores in
+ * that industry run them, each with those stores, the price and the apps they add. Nothing is
+ * scored: every line is a count, and thin samples say so and fall back to a wider answer.
+ * State lives in the URL (see components/themes/finder/state.ts); every variation canonicalises
+ * to /theme-finder. With nothing chosen the page lists what each industry picks.
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import GuideLinks from '~/components/guides/GuideLinks.astro';
+import { scanDates } from '~/components/guides/evidence';
+import PageHeader from '~/components/ui/PageHeader.astro';
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import Segmented from '~/components/ui/Segmented.astro';
+import FinderControls from '~/components/themes/finder/FinderControls.astro';
+import FinderResult from '~/components/themes/finder/FinderResult.astro';
+import IndustryTiles from '~/components/themes/finder/IndustryTiles.astro';
+import ThemeRows from '~/components/themes/ThemeRows.astro';
+import {
+  NEEDS,
+  finderHref,
+  hasNeeds,
+  inBudget,
+  readFinderState,
+  type Need,
+} from '~/components/themes/finder/state';
+import {
+  PATTERN,
+  capitalize,
+  industryStores,
+  joinList,
+  priceText,
+  run,
+  singular,
+} from '~/components/themes/copy';
+import { isMaxPrice, upTo } from '~/components/themes/budget';
+import { api } from '~/server/api';
+import type { ThemeListItem } from '~/server/api/v1/types';
+import { SITE_NAME } from '~/config/site';
+import { formatCount } from '~/lib/format';
+import { itemList } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
+
+const { data: insights } = await api.getInsights();
+const industries = insights.industries;
+const state = readFinderState(
+  Astro.url.searchParams,
+  industries.map((i) => i.slug),
+);
+const industry = industries.find((i) => i.slug === state.sells) ?? null;
+const answered = !!(industry || state.budget || state.needs.length);
+
+const [listRes, pairsRes] = await Promise.all([
+  api.listThemes(
+    industry
+      ? { category: industry.slug, limit: 100, facets: false }
+      : { evidence: true, limit: 100, facets: false },
+  ),
+  answered ? api.listComparisons({ kind: 'theme', limit: 200 }) : null,
+]);
+const uses = (t: ThemeListItem) => t.evidence?.stores ?? 0;
+const themes = [...listRes.data.items].sort(
+  (a, b) => uses(b) - uses(a) || b.usage.stores - a.usage.stores,
+);
+
+const needCounts = new Map<Need, number>(
+  NEEDS.map((n) => [n.slug, themes.filter((t) => hasNeeds(t, [n.slug])).length]),
+);
+
+// ---- The answer ------------------------------------------------------------------------------
+const matches = themes.filter((t) => inBudget(t, state.budget) && hasNeeds(t, state.needs));
+const stores = industry ? industryStores(industry) : 'stores';
+const Stores = capitalize(stores);
+const criteria = state.budget || state.needs.length > 0;
+const needPhrases = state.needs.map((n) => NEEDS.find((x) => x.slug === n)!.phrase);
+const noun = (plural: boolean) =>
+  [
+    state.budget === 'free' ? 'free ' : '',
+    plural ? 'themes' : 'theme',
+    isMaxPrice(state.budget) ? ` ${upTo(state.budget)}` : '',
+    needPhrases.length ? ` with ${joinList(needPhrases)} built in` : '',
+  ].join('');
+
+const pattern = industry ? matches.filter((t) => uses(t) >= PATTERN) : matches;
+const sightings = industry ? matches.filter((t) => uses(t) > 0 && uses(t) < PATTERN) : [];
+const unseen = industry ? matches.filter((t) => uses(t) === 0) : [];
+// Nothing convincing for these criteria: show what the industry uses at any price as well.
+const fallback =
+  industry && criteria && pattern.length === 0
+    ? themes.filter((t) => uses(t) >= PATTERN && !matches.includes(t)).slice(0, 3)
+    : [];
+const shown = pattern.length > 0 ? pattern.slice(0, 8) : sightings;
+const minor = pattern.length > 0 ? sightings : [];
+const more = pattern.slice(8);
+
+const leaders = pattern.filter((t) => uses(t) === uses(pattern[0]!));
+const top = pattern[0];
+let heading = '';
+let answer = '';
+if (industry) {
+  if (top) {
+    heading =
+      leaders.length > 2
+        ? `${Stores} have no single favorite`
+        : criteria
+          ? `Of the ${noun(true)}, ${stores} use ${joinList(leaders.map((t) => t.name))} most`
+          : `${Stores} pick ${joinList(leaders.map((t) => t.name))} most`;
+    const e = top.evidence!;
+    const first =
+      leaders.length > 1
+        ? `${joinList(leaders.map((t) => t.name))} each run on ${e.stores} of the ${e.of} ${stores} we looked at.`
+        : `${top.price.is_free ? 'It is free and runs' : `It costs ${priceText(top)} and runs`} on ${e.stores} of the ${e.of} ${stores} we looked at.`;
+    const freeTop = criteria
+      ? undefined
+      : pattern.find((t) => t.price.is_free && !leaders.includes(t));
+    const paidTop = criteria
+      ? undefined
+      : pattern.find((t) => t.price.is_free === false && !leaders.includes(t));
+    const second =
+      top.price.is_free && paidTop
+        ? `The paid theme they use most is ${paidTop.name}, on ${uses(paidTop)}.`
+        : !top.price.is_free && freeTop
+          ? `The free theme they use most is ${freeTop.name}, on ${uses(freeTop)}.`
+          : '';
+    answer = [first, second].filter(Boolean).join(' ');
+  } else if (sightings.length > 0) {
+    const n = sightings.reduce((sum, t) => sum + uses(t), 0);
+    heading = `Few ${stores} run a ${noun(false)}`;
+    answer = `We found ${n} among the ${industry.stores} we looked at. That is too few to call a pattern, so treat ${n === 1 ? 'it' : 'them'} as an example${fallback.length ? ' and look at what the rest use' : ''}.`;
+  } else if (matches.length === 0) {
+    heading = `We cover no ${noun(false)}`;
+    answer = `So here is what ${stores} use most, without that limit.`;
+  } else {
+    heading = `No ${singular(stores)} we looked at runs a ${noun(false)}`;
+    answer = `We looked at ${industry.stores}. ${fallback.length ? 'Here is what they use most instead' : ''}${unseen.length ? `${fallback.length ? ', then' : 'These are'} the themes that match but that we only saw on other kinds of store` : ''}.`;
+  }
+} else if (criteria) {
+  heading =
+    matches.length === 0
+      ? `We cover no ${noun(false)}`
+      : `${matches.length === 1 ? 'One' : matches.length} ${noun(matches.length !== 1)}, most used first`;
+  answer =
+    matches.length === 0
+      ? 'Take away one of the features or raise the budget.'
+      : 'Choose what you sell to see which of them stores like yours run.';
+}
+const coverage = industry
+  ? (() => {
+      const covered = themes.reduce((n, t) => n + uses(t), 0);
+      return `${covered} of the ${industry.stores} ${stores} ${run(covered)} one of the ${themes.length} themes we cover. The others run a theme we do not cover yet, one made for them, or one we could not identify.`;
+    })()
+  : '';
+
+// Comparison pages exist for popular pairs only: link one when both themes are in the answer.
+const pairs = pairsRes?.data.items ?? [];
+const compareFor = (t: ThemeListItem) => {
+  for (const other of [...shown, ...fallback]) {
+    if (other.slug === t.slug) continue;
+    const pair = pairs.find(
+      (p) =>
+        (p.a.slug === t.slug && p.b.slug === other.slug) ||
+        (p.b.slug === t.slug && p.a.slug === other.slug),
+    );
+    if (pair) return { href: pair.href, name: other.name };
+  }
+  return null;
+};
+
+const screens = (['desktop', 'mobile'] as const).map((d) => ({
+  label: d === 'desktop' ? 'Computer' : 'Phone',
+  value: d,
+  icon: d === 'desktop' ? ('desktop' as const) : ('device-mobile' as const),
+  href: finderHref(state, { screens: d }, 'answer'),
+  selected: state.screens === d,
+}));
+
+// ---- SEO -------------------------------------------------------------------------------------
+const site = Astro.site ?? Astro.url;
+const title = industry
+  ? `Shopify themes for ${stores}`
+  : 'Shopify theme finder: by what you sell and budget';
+const description = `Say what you sell and what you can spend. See which Shopify themes real stores in that line run, counted on ${formatCount(insights.sample.stores)} hand-picked stores.`;
+const crumbs = [{ label: 'Themes', href: '/themes' }, { label: 'Theme finder' }];
+const jsonLd = [
+  {
+    '@type': 'WebApplication',
+    name: `${SITE_NAME} theme finder`,
+    url: new URL('/theme-finder', site).href,
+    description,
+    applicationCategory: 'BusinessApplication',
+    operatingSystem: 'Any',
+    browserRequirements: 'Works in any browser, with or without JavaScript',
+    isAccessibleForFree: true,
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+  },
+  itemList(
+    site,
+    'Shopify themes real stores run, most used first',
+    themes.map((t) => ({ name: t.name, href: t.href })),
+  ),
+];
+
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+---
+
+<BaseLayout
+  {title}
+  {description}
+  canonical="/theme-finder"
+  {crumbs}
+  {jsonLd}
+  ogImage={shareOgSrc('page', 'theme-finder')}
+>
+  <div class="container tf">
+    <PageHeader
+      title={
+        industry
+          ? `Which theme fits ${/^[aeiou]/.test(stores) ? 'an' : 'a'} ${singular(stores)}?`
+          : 'Find a theme that fits your store'
+      }
+      description={
+        answered
+          ? undefined
+          : `Say what you sell and what you can spend. You get the themes that stores in your line of business really run, counted across ${formatCount(insights.sample.stores)} stores we picked by hand.`
+      }
+      class="tf__head"
+    />
+
+    <FinderControls {state} {industries} {needCounts} />
+
+    {answered ? (
+      <section class="tf__answer" id="answer" aria-labelledby="tf-answer">
+        <div class="tf__answer-head">
+          <div>
+            <h2 class="h2" id="tf-answer">
+              {heading}
+            </h2>
+            <p class="tf__lead lead">{answer}</p>
+            {coverage && <p class="tf__coverage">{coverage}</p>}
+          </div>
+          {shown.length + fallback.length > 0 && <Segmented items={screens} label="Pages shown" />}
+        </div>
+
+        {shown.length > 0 && (
+          <ol class="tf__list">
+            {shown.map((t, i) => (
+              <FinderResult
+                theme={t}
+                screens={state.screens}
+                compare={compareFor(t)}
+                eager={i === 0}
+              />
+            ))}
+          </ol>
+        )}
+
+        {fallback.length > 0 && industry && (
+          <div class="tf__block">
+            <SectionHeader
+              title={`What ${stores} use most at any price`}
+              description={`Without the ${state.needs.length ? 'limits' : 'price limit'} you set.`}
+              href={finderHref(state, { budget: undefined, needs: [] }, 'answer')}
+              linkLabel="Remove the limits"
+            />
+            <ol class="tf__list">
+              {fallback.map((t) => (
+                <FinderResult theme={t} screens={state.screens} compare={compareFor(t)} />
+              ))}
+            </ol>
+          </div>
+        )}
+
+        {minor.length > 0 && (
+          <div class="tf__block">
+            <SectionHeader
+              title={`Seen on one or two ${stores}`}
+              description="Too few to call a pattern, but you can see how each looks in your line of business."
+            />
+            <ol class="tf__list">
+              {minor.map((t) => (
+                <FinderResult theme={t} screens={state.screens} compare={null} />
+              ))}
+            </ol>
+          </div>
+        )}
+
+        {(unseen.length > 0 || more.length > 0) && (
+          <div class="tf__block">
+            <SectionHeader
+              title={more.length > 0 ? 'More that match' : `Matches we saw only on other stores`}
+              description={
+                more.length > 0 ? undefined : `No ${singular(stores)} we looked at runs these.`
+              }
+            />
+            <ThemeRows themes={more.length > 0 ? more : unseen} />
+          </div>
+        )}
+      </section>
+    ) : (
+      <section class="tf__start" aria-labelledby="tf-start">
+        <SectionHeader
+          id="tf-start"
+          title="What each kind of store runs"
+          description="The paid and the free theme used most in every line of business. Open one for the full list with examples."
+        />
+        <IndustryTiles {industries} {themes} {state} />
+      </section>
+    )}
+
+    <GuideLinks
+      title="Guides to choosing a theme"
+      slugs={[
+        'how-to-choose-a-shopify-theme',
+        'free-vs-paid-shopify-themes',
+        'most-used-shopify-themes',
+      ]}
+    />
+
+    <footer class="tf__foot">
+      <p>
+        We picked {formatCount(insights.sample.stores)} stores by hand and checked them{' '}
+        {scanDates(insights)}. {insights.themes.identified} of them run one of the {themes.length}{' '}
+        themes we cover. The sample leans to well-known brands, so read it as what established
+        stores chose. Built-in features are the ones each maker lists on the Shopify Theme Store.{' '}
+        <a class="link" href="/methodology">
+          How we check
+        </a>
+      </p>
+      <p>
+        <a class="link" href="/themes">
+          See all {themes.length} themes
+        </a>
+      </p>
+    </footer>
+  </div>
+</BaseLayout>
+
+<style>
+  .tf :global(.tf__head) {
+    padding-bottom: var(--space-6);
+  }
+  .tf__start,
+  .tf__answer {
+    margin-top: var(--space-10);
+  }
+  @media (min-width: 1024px) {
+    .tf__start,
+    .tf__answer {
+      margin-top: var(--space-12);
+    }
+  }
+  .tf__answer-head {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-5);
+    margin-bottom: var(--space-8);
+  }
+  @media (min-width: 768px) {
+    .tf__answer-head {
+      flex-direction: row;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: var(--space-10);
+      margin-bottom: var(--space-10);
+    }
+  }
+  .tf__lead {
+    max-width: 62ch;
+    margin-top: var(--space-3);
+  }
+  .tf__coverage {
+    max-width: 72ch;
+    margin-top: var(--space-2);
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+  }
+  .tf__list {
+    display: flex;
+    flex-direction: column;
+  }
+  .tf__block {
+    margin-top: var(--space-6);
+    padding-top: var(--space-12);
+    border-top: 1px solid var(--line);
+  }
+  .tf__foot {
+    display: grid;
+    gap: var(--space-4);
+    margin-top: var(--space-16);
+    padding-block: var(--space-6) var(--space-12);
+    border-top: 1px solid var(--line);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.55;
+  }
+  .tf__foot p {
+    max-width: 80ch;
+  }
+  .tf__foot p:last-child a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+</style>

@@ -1,0 +1,369 @@
+/*
+ * Design tokens, v3 ("shop window"). Every colour, size, radius, shadow and duration in the UI
+ * comes from here; components reference tokens only (no raw hex values in components).
+ * The why and the rules: docs/DESIGN.md.
+ *
+ * In short: white, black and grey, because the stores bring the colour. One yellow, the colour
+ * of a shop's price ticket, used for the swing tags that say what a store runs (ui/Tag.astro)
+ * and for the single most important action on a page. One typeface: condensed and bold for
+ * titles, normal width for everything else.
+ *
+ * Themes: light is the default. The dark set applies to :root[data-theme='dark'] (set before
+ * paint by BaseLayout), to prefers-color-scheme: dark without JS, and to any data-theme="dark"
+ * subtree. Tokens derived from other tokens are re-declared on [data-theme] at the bottom.
+ *
+ * Contrast: --ink-3 and stronger pass WCAG AA on --bg, --surface and --surface-2. --ink-4 is for
+ * disabled and decorative marks only. Yellow is never text on white: use --accent as a fill with
+ * --accent-fg on it. Focus rings use --focus (blue), which reads on white, black and yellow.
+ */
+
+/* ---------- Theme-independent tokens ---------- */
+:root {
+  /* Type */
+  --font-sans:
+    'Shopfront Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial,
+    sans-serif;
+  /* Code samples only (developers page). Never for labels or data. */
+  --font-code: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  /* Old names: both resolve to the one typeface. */
+  --font-mono: var(--font-sans);
+  --font-serif: var(--font-sans);
+  /* Titles are set condensed; pair with font-weight var(--weight-display). */
+  --stretch-display: 75%;
+
+  /* Scale, fluid between 390 and 1280. Display sizes are for the condensed cut. */
+  --text-display-xl: clamp(3rem, 1.95rem + 4.3vw, 5.5rem); /* 48 to 88, home hero */
+  --text-display-lg: clamp(2.5rem, 1.98rem + 2.15vw, 3.75rem); /* 40 to 60, guides, About */
+  --text-display-md: clamp(2.25rem, 1.94rem + 1.3vw, 3rem); /* 36 to 48, page titles */
+  --text-h2: clamp(1.75rem, 1.6rem + 0.65vw, 2.125rem); /* 28 to 34 */
+  --text-h3: 1.25rem; /* 20 */
+  --text-h4: 1.0625rem; /* 17 */
+  --text-lead: clamp(1.0625rem, 1.01rem + 0.22vw, 1.1875rem); /* 17 to 19 */
+  --text-body: 1rem; /* 16 reading */
+  --text-ui: 0.9375rem; /* 15 interface default */
+
+  --text-2xs: 0.75rem; /* 12, the smallest text on the site */
+  --text-xs: 0.8125rem; /* 13 */
+  --text-sm: 0.875rem; /* 14 */
+  --text-base: var(--text-ui);
+  --text-md: var(--text-body);
+  --text-lg: 1.125rem; /* 18 */
+  --text-xl: 1.25rem; /* 20 */
+  --text-2xl: 1.625rem; /* 26 */
+  --text-3xl: 2rem; /* 32 */
+  --text-4xl: 2.75rem; /* 44 */
+  --text-5xl: 3.75rem; /* 60 */
+
+  --leading-tight: 1.1;
+  --leading-snug: 1.3;
+  --leading-normal: 1.45;
+  --leading-relaxed: 1.6;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-strong: 600;
+  --weight-semibold: 650;
+  --weight-display: 700;
+
+  --tracking-display: -0.015em;
+  --tracking-tight: -0.015em;
+  --tracking-snug: -0.01em;
+  --tracking-wide: 0;
+  --tracking-eyebrow: 0;
+
+  /* Space (4px grid) */
+  --space-0-5: 2px;
+  --space-1: 4px;
+  --space-1-5: 6px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-14: 56px;
+  --space-16: 64px;
+  --space-20: 80px;
+  --space-24: 96px;
+  --space-32: 128px;
+
+  /* Layout */
+  --page-max: 1360px; /* every page shares one content edge with the header */
+  --page-max-wide: 1360px;
+  --reading-max: 700px;
+  --page-gutter: 16px; /* 16 / 24 / 32 / 40 at <640 / ≥640 / ≥1024 / ≥1800 */
+  --header-h: 56px; /* 56 on phones, 60 from 1024 */
+  --section-y: var(--space-14); /* between blocks on home and guides */
+  --section-y-app: var(--space-8); /* app page rhythm: 32 → 48 */
+
+  /* Radius */
+  /* Small and different on purpose: tags 3, captures 6, controls 7, panels 10. */
+  --radius-xs: 3px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-pill: 999px; /* switches and avatars only */
+  --radius-tag: 3px;
+  --radius-control: 7px;
+  --radius-card: 10px; /* panels and windows */
+  --radius-well: 6px; /* captures */
+  --radius-band: 14px;
+
+  /* Icons */
+  --icon-sm: 16px;
+  --icon-md: 20px;
+  --icon-lg: 24px;
+  --focus-offset: 2px;
+
+  /* Motion (all collapse to 0 under prefers-reduced-motion) */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-fast: 120ms; /* colour, background */
+  --dur-base: 180ms; /* lift, border, indicator */
+  --dur-slow: 320ms; /* reveals, sheets */
+
+  /* Captures are always light store pages, in either theme. */
+  --capture-bg: #ffffff;
+
+  /* Z layers */
+  --z-sticky: 20;
+  --z-header: 40;
+  --z-overlay: 80;
+  --z-dialog: 90;
+  --z-toast: 100;
+}
+
+@media (min-width: 640px) {
+  :root {
+    --page-gutter: 24px;
+  }
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --page-gutter: 32px;
+    --header-h: 60px;
+    --section-y: var(--space-20);
+    --section-y-app: var(--space-12);
+  }
+}
+
+@media (min-width: 1800px) {
+  :root {
+    --page-gutter: 40px;
+    --page-max: 1560px;
+    --page-max-wide: 1560px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-base: 0ms;
+    --dur-slow: 0ms;
+  }
+}
+
+/* ---------- Light (default) ---------- */
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+
+  --bg: #ffffff;
+  --bg-subtle: #f6f6f6;
+  --surface: #ffffff;
+  --surface-2: #f2f2f2;
+  --surface-3: #e6e6e6;
+  --raised: #ffffff; /* a control raised on surface-2 (segmented thumb) */
+  --line: #e2e2e2;
+  --line-strong: #c4c4c4;
+
+  --ink: #000000;
+  --ink-2: #3a3a3a;
+  --ink-3: #636363;
+  --ink-4: #a3a3a3;
+
+  --accent: #ffdd00; /* ticket yellow: tags and the one key action */
+  --accent-hover: #f2cf00;
+  --accent-text: #000000; /* yellow is a fill, never text */
+  --accent-soft: #fff6bf;
+  --accent-wash: rgb(255 221 0 / 0.18);
+  --accent-fg: #000000;
+  --accent-btn: #ffdd00;
+  --accent-btn-hover: #f2cf00;
+  --focus: #0b57ff;
+
+  --btn-bg: #000000;
+  --btn-bg-hover: #333333;
+  --btn-fg: #ffffff;
+  --btn-fg-2: #b0b0b0; /* muted text on --btn-bg */
+  --btn-line: #333333;
+
+  --positive: #1d7a4c;
+  --positive-soft: #e7f4ec;
+  --caution: #95620f;
+  --caution-soft: #faf0de;
+  --critical: #c2352b;
+  --critical-soft: #fcebe9;
+
+  /* Only things that really float (menus, dialogs, tags on a capture) cast a shadow. */
+  --shadow-xs: 0 0 #0000;
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.16);
+  --shadow-md: 0 10px 28px -10px rgb(0 0 0 / 0.28);
+  --shadow-lg: 0 28px 70px -18px rgb(0 0 0 / 0.42);
+  --highlight: 0 0 #0000;
+  --shot-ring: rgb(0 0 0 / 0.13);
+
+  --overlay: rgb(0 0 0 / 0.5);
+  --spotlight: transparent;
+  --selection: #ffee80;
+  --scrollbar: #c4c4c4;
+
+  /* Drawn placeholder captures (wireframe blocks) */
+  --ph-paper: #ffffff;
+  --ph-block: #ebebeb;
+  --ph-line: #dedede;
+}
+
+/* ---------- Dark ---------- */
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #000000;
+  --bg-subtle: #101010;
+  --surface: #151515;
+  --surface-2: #1e1e1e;
+  --surface-3: #2b2b2b;
+  --raised: #333333;
+  --line: rgb(255 255 255 / 0.15);
+  --line-strong: rgb(255 255 255 / 0.3);
+
+  --ink: #ffffff;
+  --ink-2: #d0d0d0;
+  --ink-3: #9e9e9e;
+  --ink-4: #666666;
+
+  --accent: #ffdd00;
+  --accent-hover: #ffe640;
+  --accent-text: #ffdd00;
+  --accent-soft: rgb(255 221 0 / 0.18);
+  --accent-wash: rgb(255 221 0 / 0.14);
+  --accent-fg: #000000;
+  --accent-btn: #ffdd00;
+  --accent-btn-hover: #ffe640;
+  --focus: #7aa7ff;
+
+  --btn-bg: #ffffff;
+  --btn-bg-hover: #d6d6d6;
+  --btn-fg: #000000;
+  --btn-fg-2: #595959;
+  --btn-line: #cccccc;
+
+  --positive: #4ac08a;
+  --positive-soft: rgb(74 192 138 / 0.14);
+  --caution: #e3a64a;
+  --caution-soft: rgb(227 166 74 / 0.14);
+  --critical: #f26b5f;
+  --critical-soft: rgb(242 107 95 / 0.14);
+
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 12px -4px rgb(0 0 0 / 0.5);
+  --shadow-md: 0 2px 4px rgb(0 0 0 / 0.3), 0 12px 32px -12px rgb(0 0 0 / 0.7);
+  --shadow-lg: 0 24px 64px -16px rgb(0 0 0 / 0.8);
+  --highlight: 0 0 #0000;
+  --shot-ring: rgb(255 255 255 / 0.2);
+
+  --overlay: rgb(0 0 0 / 0.6);
+  --spotlight: transparent;
+  --selection: rgb(255 221 0 / 0.35);
+  --scrollbar: #4d4d4d;
+
+  --ph-paper: #1e1e1e;
+  --ph-block: #2a2a2a;
+  --ph-line: #353535;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+
+    --bg: #000000;
+    --bg-subtle: #101010;
+    --surface: #151515;
+    --surface-2: #1e1e1e;
+    --surface-3: #2b2b2b;
+    --raised: #333333;
+    --line: rgb(255 255 255 / 0.15);
+    --line-strong: rgb(255 255 255 / 0.3);
+
+    --ink: #ffffff;
+    --ink-2: #d0d0d0;
+    --ink-3: #9e9e9e;
+    --ink-4: #666666;
+
+    --accent: #ffdd00;
+    --accent-hover: #ffe640;
+    --accent-text: #ffdd00;
+    --accent-soft: rgb(255 221 0 / 0.18);
+    --accent-wash: rgb(255 221 0 / 0.14);
+    --accent-fg: #000000;
+    --accent-btn: #ffdd00;
+    --accent-btn-hover: #ffe640;
+    --focus: #7aa7ff;
+
+    --btn-bg: #ffffff;
+    --btn-bg-hover: #d6d6d6;
+    --btn-fg: #000000;
+    --btn-fg-2: #595959;
+    --btn-line: #cccccc;
+
+    --positive: #4ac08a;
+    --positive-soft: rgb(74 192 138 / 0.14);
+    --caution: #e3a64a;
+    --caution-soft: rgb(227 166 74 / 0.14);
+    --critical: #f26b5f;
+    --critical-soft: rgb(242 107 95 / 0.14);
+
+    --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 12px -4px rgb(0 0 0 / 0.5);
+    --shadow-md: 0 2px 4px rgb(0 0 0 / 0.3), 0 12px 32px -12px rgb(0 0 0 / 0.7);
+    --shadow-lg: 0 24px 64px -16px rgb(0 0 0 / 0.8);
+    --highlight: 0 0 #0000;
+    --shot-ring: rgb(255 255 255 / 0.2);
+
+    --overlay: rgb(0 0 0 / 0.6);
+    --spotlight: transparent;
+    --selection: rgb(255 221 0 / 0.35);
+    --scrollbar: #4d4d4d;
+
+    --ph-paper: #1e1e1e;
+    --ph-block: #2a2a2a;
+    --ph-line: #353535;
+  }
+}
+
+/* ---------- Derived tokens + v1 aliases (re-resolved inside every themed subtree) ---------- */
+:root,
+[data-theme] {
+  --header-bg: var(--bg);
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--focus);
+  --shadow-shot: 0 0 0 1px var(--shot-ring);
+  --shadow-float: 0 0 0 1px var(--line), var(--shadow-md);
+  --shadow-hairline: 0 0 0 1px var(--line);
+  --shadow-card: var(--shadow-xs), var(--highlight);
+
+  /* v1 names. Prefer the v2 names in new code; these exist so un-migrated pages still render. */
+  --tile: var(--surface-2);
+  --tile-hover: var(--surface-3);
+  --fill: var(--surface-2);
+  --fill-hover: var(--surface-3);
+  --fill-active: var(--surface-3);
+  --inverse: var(--btn-bg);
+  --inverse-2: var(--btn-bg-hover);
+  --ink-inverse: var(--btn-fg);
+  --ink-inverse-2: var(--btn-fg-2);
+  --line-inverse: var(--btn-line);
+}

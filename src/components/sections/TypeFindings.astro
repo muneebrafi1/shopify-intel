@@ -1,0 +1,356 @@
+---
+/**
+ * What our own captures show about a section type: how many pages have it, where it sits, how
+ * tall it is and what surrounds it, then which apps and themes it comes from. Every sentence is
+ * a count over captured pages; nothing here is advice (that is TypeGuide).
+ */
+import AppIcon from '~/components/ui/AppIcon.astro';
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import type { Facet, SectionTypeDetail } from '~/server/api/v1/types';
+import type { SectionGuide } from './guides';
+import { fmt, libraryHref, listWords, ordinal, pageLabel } from './library';
+import type { SectionType } from '~/lib/taxonomy';
+
+interface Props {
+  type: SectionType;
+  detail: SectionTypeDetail;
+  guide: Pick<SectionGuide, 'one' | 'many'>;
+  apps: readonly Facet[];
+  themes: readonly Facet[];
+  icons: ReadonlyMap<string, string | null>;
+  /** Examples on this page, one per store: what the counts are out of. */
+  examples: number;
+  class?: string;
+}
+const { type, detail, guide, apps, themes, icons, examples, class: className } = Astro.props;
+const { devices, pages, before, after } = detail;
+
+const main = pages[0];
+const pageName = main ? pageLabel(main.page_type).toLowerCase() : '';
+const byApps = apps.reduce((n, a) => n + a.count, 0);
+const known = themes.reduce((n, t) => n + t.count, 0);
+const topApps = apps.slice(0, 6);
+const topThemes = themes.slice(0, 6);
+const most = Math.max(1, ...topApps.map((a) => a.count));
+const mostThemes = Math.max(1, ...topThemes.map((t) => t.count));
+
+const title =
+  main && main.captured >= 20 && main.with_section >= 5
+    ? `${fmt(main.with_section)} of the ${fmt(main.captured)} ${pageName}s we captured have ${guide.one}`
+    : `What our ${fmt(examples)} examples have in common`;
+
+const near = (list: SectionTypeDetail['before']) =>
+  listWords(list.slice(0, 3).map((n) => n.type.name.toLowerCase()));
+const mainlyApps = byApps * 2 > examples;
+const appsTitle = mainlyApps
+  ? `${listWords(topApps.slice(0, 2).map((a) => a.label))} draw most of them`
+  : byApps === 0
+    ? 'These come with the theme, not from an app'
+    : 'Most come with the theme, some from an app';
+
+const SCREEN = { desktop: { w: 1440, h: 900 }, mobile: { w: 390, h: 844 } } as const;
+const figures = devices.map((d) => {
+  const screen = SCREEN[d.device];
+  return {
+    ...d,
+    phone: d.device === 'mobile',
+    // Percentages of the drawing's height: the taller of the screen and the section.
+    tall: Math.max(screen.h, d.height.p50),
+    screen,
+  };
+});
+---
+
+<section class:list={['find', className]} aria-labelledby="findings">
+  <SectionHeader id="findings" title={title} />
+  <div class="find__top">
+    <dl class="find__facts">
+      {main && (
+        <div>
+          <dt>Where it sits</dt>
+          <dd>
+            Usually {ordinal(main.position)} from the top of the {pageName}.
+            {pages.length > 1 &&
+              ` We also saw it on ${listWords(
+                pages
+                  .slice(1, 4)
+                  .map(
+                    (p) =>
+                      `${fmt(p.with_section)} ${pageLabel(p.page_type).toLowerCase()}${p.with_section === 1 ? '' : 's'}`,
+                  ),
+              )}.`}
+          </dd>
+        </div>
+      )}
+      {(before.length > 0 || after.length > 0) && (
+        <div>
+          <dt>What is around it</dt>
+          <dd>
+            {before.length > 0 && `Above it, most often: ${near(before)}. `}
+            {after.length > 0 && `Below it: ${near(after)}.`}
+          </dd>
+        </div>
+      )}
+      {devices.length > 0 && (
+        <div>
+          <dt>How tall it is</dt>
+          <dd>
+            {devices
+              .map((d) =>
+                d.count < 4
+                  ? `About ${fmt(d.height.p50)} pixels ${d.device === 'mobile' ? 'on a phone' : 'on desktop'}.`
+                  : `Half are between ${fmt(d.height.p25)} and ${fmt(d.height.p75)} pixels ${d.device === 'mobile' ? 'on a phone' : 'on desktop'}.`,
+              )
+              .join(' ')}
+          </dd>
+        </div>
+      )}
+    </dl>
+    {figures.length > 0 && (
+      <figure class="find__fig">
+        <div class="find__screens" aria-hidden="true">
+          {figures.map((f) => (
+            <span
+              class:list={['scr', { 'scr--phone': f.phone }]}
+              style={`--w:${f.screen.w};--h:${f.screen.h};--s:${f.height.p50}`}
+            >
+              <span class="scr__section" />
+              <span class="scr__screen" />
+              <span class="scr__label num">{fmt(f.height.p50)} px</span>
+            </span>
+          ))}
+        </div>
+        <figcaption>The gray block is the usual height. The outline is one screen.</figcaption>
+      </figure>
+    )}
+  </div>
+
+  <div class:list={['find__who', { 'find__who--one': topApps.length === 0 }]}>
+    {topApps.length > 0 && (
+      <section aria-labelledby="rendered-by">
+        <h3 id="rendered-by" class="h3">
+          {appsTitle}
+        </h3>
+        <p class="find__note">
+          The number of stores where we saw each app draw it. Choose one to see those.
+        </p>
+        <ul class="rby" role="list">
+          {topApps.map((a) => (
+            <li class="rby__row" style={`--share:${((a.count / most) * 100).toFixed(1)}%`}>
+              <AppIcon src={icons.get(a.value) ?? null} name={a.label} size={28} />
+              <a href={libraryHref(type, { app: a.value })} class="rby__name" rel="nofollow">
+                {a.label}
+              </a>
+              <span class="rby__n num">{fmt(a.count)}</span>
+              <a href={`/apps/${a.value}`} class="rby__more link">
+                Price and rating
+                <span class="visually-hidden"> of {a.label}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+    {topThemes.length > 0 && (
+      <section aria-labelledby="on-themes">
+        <h3 id="on-themes" class="h3">
+          {topApps.length > 0 ? 'The themes they are on' : appsTitle}
+        </h3>
+        <p class="find__note">
+          {fmt(known)} of the {fmt(examples)} stores are on a theme you can get. The others run a
+          custom theme or one we do not cover.
+        </p>
+        <ul class="rby rby--themes" role="list">
+          {topThemes.map((t) => (
+            <li
+              class="rby__row rby__row--plain"
+              style={`--share:${((t.count / mostThemes) * 100).toFixed(1)}%`}
+            >
+              <a href={libraryHref(type, { theme: t.value })} class="rby__name" rel="nofollow">
+                {t.label}
+              </a>
+              <span class="rby__n num">{fmt(t.count)}</span>
+              <a href={`/themes/${t.value}`} class="rby__more link">
+                About the theme
+                <span class="visually-hidden"> {t.label}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+  </div>
+  <p class="find__source">
+    Counted from our own captures of the stores we picked by hand. Page facts use the desktop
+    captures. Each example says when it was captured.
+  </p>
+</section>
+
+<style>
+  .find__top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8);
+  }
+  .find__facts > div {
+    padding-block: var(--space-4);
+    border-top: 1px solid var(--line);
+  }
+  .find__facts > div:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+  .find__facts dt {
+    font-size: var(--text-ui);
+    font-weight: var(--weight-semibold);
+  }
+  .find__facts dd {
+    margin: 2px 0 0;
+    max-width: 62ch;
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    line-height: 1.55;
+  }
+  .find__fig {
+    margin: 0;
+  }
+  .find__fig figcaption {
+    margin-top: var(--space-3);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  /* Both drawings share one scale: 1px here is 6px on the page, 8px on the smallest phones. */
+  .find__screens {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-8);
+  }
+  .find__screens {
+    --k: 0.1667px;
+  }
+  @media (max-width: 379px) {
+    .find__screens {
+      --k: 0.125px;
+      gap: var(--space-6);
+    }
+  }
+  .scr {
+    position: relative;
+    flex: none;
+    width: calc(var(--w) * var(--k));
+    height: calc(max(var(--h), var(--s)) * var(--k) + 28px);
+  }
+  .scr__section,
+  .scr__screen {
+    position: absolute;
+    inset: 0 0 auto;
+  }
+  .scr__section {
+    height: max(4px, calc(var(--s) * var(--k)));
+    border-radius: var(--radius-sm);
+    background: var(--ink-4);
+  }
+  .scr__screen {
+    height: calc(var(--h) * var(--k));
+    border: 2px solid var(--ink);
+    border-radius: var(--radius-md);
+  }
+  .scr__label {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    line-height: 20px;
+    white-space: nowrap;
+  }
+
+  .find__who {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-10);
+    margin-top: var(--space-12);
+  }
+  .find__note {
+    margin-top: var(--space-1);
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+  }
+  .rby {
+    margin-top: var(--space-4);
+  }
+  .rby__row {
+    position: relative;
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: var(--space-3) var(--space-4);
+    min-height: 52px;
+    border-top: 1px solid var(--line);
+  }
+  .rby__row:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+  .rby__row--plain {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  /* The count, drawn on the rule under the row. */
+  .rby__row::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    bottom: -1px;
+    width: var(--share);
+    height: 3px;
+    background: var(--ink);
+    pointer-events: none;
+  }
+  .rby__name {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    overflow: hidden;
+    font-size: var(--text-body);
+    font-weight: var(--weight-medium);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .rby__name:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .rby__n {
+    font-size: var(--text-body);
+    font-weight: var(--weight-semibold);
+  }
+  .rby__more {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-width: 116px;
+    min-height: 44px;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .find__source {
+    margin-top: var(--space-6);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  @media (min-width: 768px) {
+    .find__who--one .rby {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: var(--space-12);
+    }
+    .find__who:not(.find__who--one) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-12);
+    }
+  }
+  @media (min-width: 1024px) {
+    .find__top {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+      gap: var(--space-16);
+    }
+  }
+</style>

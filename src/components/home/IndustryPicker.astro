@@ -1,0 +1,209 @@
+---
+/**
+ * "What stores like yours run": pick an industry, read what its stores have in common. Each
+ * industry is a link to its hub page; with JS the answer swaps in place (HTML from
+ * /home/industry/[slug], fetched on hover or focus so it is ready by the click).
+ */
+import type { Insights, StoreListItem } from '~/server/api/v1/types';
+import { formatCount } from '~/lib/format';
+import IndustryPanel from './IndustryPanel.astro';
+
+interface Props {
+  data: Insights;
+  /** Stores in the industry shown first. */
+  stores: StoreListItem[];
+  /** Every store we count, all industries. */
+  total: number;
+  /** "17 Nov to 1 Dec 2026": when we read them. */
+  scanned: string;
+}
+const { data, stores, total, scanned } = Astro.props;
+const current = data.industry!.slug;
+---
+
+<section class="ind" id="industries" aria-labelledby="ind-title" data-ind>
+  <div class="ind__head">
+    <h2 class="display-md" id="ind-title">
+      What stores like yours run
+    </h2>
+    <p class="ind__lead lead">
+      Pick what you sell. We counted the themes and apps on {formatCount(total)} stores chosen by
+      hand, scanned {scanned}.
+    </p>
+  </div>
+  <div class="ind__body">
+    <nav class="ind__nav" aria-label="What do you sell?">
+      <ul class="ind__list" data-ind-list>
+        {data.industries.map((i) => (
+          <li>
+            <a
+              class="ind__link"
+              href={i.href}
+              data-ind-link={i.slug}
+              aria-current={i.slug === current ? 'true' : undefined}
+            >
+              <span>{i.name}</span>
+              <span class="ind__n">{i.stores}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+    <div class="ind__panel" data-ind-panel>
+      <IndustryPanel data={data} stores={stores} />
+    </div>
+  </div>
+  <p class="visually-hidden" role="status" data-ind-status></p>
+</section>
+
+<script>
+  const root = document.querySelector<HTMLElement>('[data-ind]');
+  const panel = root?.querySelector<HTMLElement>('[data-ind-panel]');
+  const list = root?.querySelector<HTMLElement>('[data-ind-list]');
+  const status = root?.querySelector<HTMLElement>('[data-ind-status]');
+  if (root && panel && list) {
+    const links = [...root.querySelectorAll<HTMLAnchorElement>('[data-ind-link]')];
+    const html = new Map<string, Promise<string>>();
+    const first = links.find((l) => l.hasAttribute('aria-current'))?.dataset.indLink;
+    if (first) html.set(first, Promise.resolve(panel.innerHTML));
+
+    const get = (slug: string) => {
+      let p = html.get(slug);
+      if (!p) {
+        p = fetch(`/home/industry/${slug}`).then((r) => {
+          if (!r.ok) throw new Error(String(r.status));
+          return r.text();
+        });
+        p.catch(() => html.delete(slug));
+        html.set(slug, p);
+      }
+      return p;
+    };
+
+    let wanted = first;
+    for (const link of links) {
+      const slug = link.dataset.indLink ?? '';
+      const warm = () => void get(slug).catch(() => {});
+      link.addEventListener('pointerenter', warm);
+      link.addEventListener('focus', warm);
+      link.addEventListener('click', async (e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        wanted = slug;
+        for (const l of links) l.toggleAttribute('aria-current', false);
+        link.setAttribute('aria-current', 'true');
+        list.scrollTo({
+          left: link.offsetLeft - (list.clientWidth - link.offsetWidth) / 2,
+          behavior: 'smooth',
+        });
+        panel.setAttribute('aria-busy', 'true');
+        try {
+          const next = await get(slug);
+          if (wanted !== slug) return;
+          panel.innerHTML = next;
+          if (status) status.textContent = panel.querySelector('h3')?.textContent?.trim() ?? '';
+        } catch {
+          // Offline or an error: the industry page has the same answer.
+          location.assign(link.href);
+        } finally {
+          if (wanted === slug) panel.removeAttribute('aria-busy');
+        }
+      });
+    }
+    const on = links.find((l) => l.hasAttribute('aria-current'));
+    if (on) list.scrollLeft = on.offsetLeft - (list.clientWidth - on.offsetWidth) / 2;
+  }
+</script>
+
+<style>
+  .ind__lead {
+    max-width: 40em;
+    margin-top: var(--space-3);
+  }
+  .ind__body {
+    margin-top: var(--space-6);
+  }
+  .ind__list {
+    position: relative;
+    display: flex;
+    gap: var(--space-2);
+    margin-inline: calc(var(--page-gutter) * -1);
+    padding-inline: var(--page-gutter);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .ind__list::-webkit-scrollbar {
+    display: none;
+  }
+  .ind__list li {
+    flex: none;
+  }
+  .ind__link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: var(--radius-control);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-medium);
+    white-space: nowrap;
+  }
+  .ind__link:hover {
+    box-shadow: inset 0 0 0 1px var(--ink);
+  }
+  .ind__link[aria-current] {
+    background: var(--btn-bg);
+    color: var(--btn-fg);
+    box-shadow: none;
+  }
+  .ind__link:focus-visible {
+    outline-offset: -3px;
+  }
+  .ind__n {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-regular);
+  }
+  .ind__link[aria-current] .ind__n {
+    color: var(--btn-fg-2);
+  }
+  .ind__panel {
+    margin-top: var(--space-8);
+  }
+  .ind__panel[aria-busy] {
+    opacity: 0.45;
+    transition: opacity 120ms linear 150ms;
+  }
+  @media (min-width: 1024px) {
+    .ind__body {
+      display: grid;
+      grid-template-columns: 232px minmax(0, 1fr);
+      gap: var(--space-16);
+      align-items: start;
+      margin-top: var(--space-10);
+    }
+    .ind__list {
+      display: block;
+      margin-inline: -14px 0;
+      padding: 0;
+      overflow: visible;
+    }
+    .ind__link {
+      min-height: 40px;
+      box-shadow: none;
+    }
+    .ind__link:hover {
+      background: var(--surface-2);
+      box-shadow: none;
+    }
+    .ind__link[aria-current]:hover {
+      background: var(--btn-bg);
+    }
+    .ind__panel {
+      margin-top: 0;
+    }
+  }
+</style>

@@ -1,0 +1,238 @@
+---
+/**
+ * Remove your store. A plain HTML form that POSTs here: we validate, call the API in-process
+ * (same rules as POST /api/v1/removal-requests) and redirect to `/opt-out?sent=<ref>`. With JS
+ * the form validates inline and submits to the JSON API instead (see RemovalForm).
+ * `?domain=` pre-fills the store (store pages link here). New requests email the admin (API side).
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import CodeBlock from '~/components/static/CodeBlock.astro';
+import RemovalForm from '~/components/static/RemovalForm.astro';
+import RemovalReceipt from '~/components/static/RemovalReceipt.astro';
+import RemovalSteps from '~/components/static/RemovalSteps.astro';
+import { api, isApiError } from '~/server/api';
+import { CONTACT, SITE_NAME } from '~/config/site';
+import { REMOVAL_SLA } from '~/components/static/content';
+import { ROBOTS_TOKEN } from '~/lib/robots';
+import {
+  FIELD_ORDER,
+  isReference,
+  isScope,
+  normalizeDomain,
+  reasonForApi,
+  sentPath,
+  validateRemoval,
+  valuesFromForm,
+  type RemovalErrors,
+  type RemovalField,
+  type RemovalValues,
+} from '~/components/static/removal';
+
+const params = Astro.url.searchParams;
+const sentRef = params.get('sent');
+const sent = isReference(sentRef) ? sentRef : null;
+const sentDomain = sent ? normalizeDomain(params.get('domain') ?? '') : null;
+const sentScope = sent && isScope(params.get('scope')) ? (params.get('scope') as string) : 'store';
+
+let values: RemovalValues = {
+  domain: normalizeDomain(params.get('domain') ?? '') ?? '',
+  email: '',
+  name: '',
+  scope: isScope(params.get('scope')) ? (params.get('scope') as RemovalValues['scope']) : 'store',
+  reason: '',
+  owner: false,
+  website: '',
+};
+let errors: RemovalErrors = {};
+let formError: string | null = null;
+
+const GENERIC_ERROR = `Something went wrong on our side. Please try again in a moment, or email ${CONTACT.removals}.`;
+
+if (Astro.request.method === 'POST') {
+  try {
+    values = valuesFromForm(await Astro.request.formData());
+  } catch {
+    formError = 'We couldn’t read that form. Please try again.';
+  }
+  if (!formError) errors = validateRemoval(values);
+  if (!formError && Object.keys(errors).length === 0) {
+    let ip: string | null = Astro.request.headers.get('cf-connecting-ip');
+    if (!ip) {
+      try {
+        ip = Astro.clientAddress;
+      } catch {
+        ip = null;
+      }
+    }
+    try {
+      const { data } = await api.createRemovalRequest(
+        {
+          domain: values.domain.trim(),
+          email: values.email.trim(),
+          name: values.name.trim() || undefined,
+          reason: reasonForApi(values),
+          scope: values.scope,
+          website: values.website,
+        },
+        { request: { ip } },
+      );
+      return Astro.redirect(sentPath(data.reference, data.domain, data.scope), 303);
+    } catch (err) {
+      if (isApiError(err) && err.code === 'validation_error' && err.details?.length) {
+        for (const d of err.details) {
+          const field = d.path.split('.')[0] as RemovalField;
+          if (FIELD_ORDER.includes(field)) errors[field] = d.message;
+        }
+        if (Object.keys(errors).length === 0) formError = err.message;
+      } else if (isApiError(err) && err.code === 'rate_limited') {
+        formError = `Too many requests from your connection. Please try again in an hour, or email ${CONTACT.removals}.`;
+        Astro.response.status = 429;
+      } else {
+        console.error('removal request failed', err);
+        formError = GENERIC_ERROR;
+        Astro.response.status = 500;
+      }
+    }
+  }
+  if (Astro.response.status === 200) Astro.response.status = 400;
+}
+Astro.response.headers.set('Cache-Control', 'no-store');
+
+const DESCRIPTION = `Own a Shopify store listed on ${SITE_NAME}? Ask us to take it down, delete its screenshots or correct a detail. It takes a minute and no account.`;
+/** Links that say "correct a detail" land here with that option chosen; the title follows. */
+const correcting = values.scope === 'details';
+const site = Astro.site ?? Astro.url;
+const jsonLd = [
+  {
+    '@type': 'WebPage',
+    name: 'Remove your store',
+    url: new URL('/opt-out', site).href,
+    description: DESCRIPTION,
+  },
+];
+---
+
+<BaseLayout
+  title={sent ? 'We have your request' : 'Remove or correct your store'}
+  description={DESCRIPTION}
+  canonical="/opt-out"
+  noindex={!!sent || Astro.request.method === 'POST'}
+  crumbs={[{ label: 'Remove your store' }]}
+  jsonLd={jsonLd}
+>
+  <div class="optout container">
+    {sent ? (
+      <div class="optout__grid">
+        <RemovalReceipt reference={sent} domain={sentDomain} scope={sentScope} />
+        <aside aria-label="Next steps">
+          <RemovalSteps done={1} />
+        </aside>
+      </div>
+    ) : (
+      <>
+        <header class="optout__head">
+          <h1 class="display-md">{correcting ? 'Tell us what is wrong' : 'Remove your store'}</h1>
+          <p class="lead">
+            {correcting
+              ? 'A wrong theme, a missing app, a store in the wrong industry: tell us and we will check it.'
+              : 'Is your store on this site and you don’t want it here, or is something about it wrong? Tell us and we will sort it out.'}{' '}
+            We aim to be done {REMOVAL_SLA}, and you don’t need an account.
+          </p>
+        </header>
+        <div class="optout__grid">
+          <RemovalForm values={values} errors={errors} formError={formError} />
+          <div class="optout__side">
+            <RemovalSteps />
+            <section aria-labelledby="gone">
+              <h2 class="h2" id="gone">
+                What “gone” means
+              </h2>
+              <p>
+                Its page, its captures and its place in our lists and counts disappear. Only the
+                domain stays, on a list of stores we must never add again. Search engines can take a
+                while longer to forget the old page.
+              </p>
+            </section>
+            <section aria-labelledby="visits">
+              <h2 class="h2" id="visits">
+                Just want us to stop visiting?
+              </h2>
+              <p>
+                Add two lines to your store’s <code>robots.txt</code>. Our crawler reads that file
+                first and stays out. What we already show stays until you send the form.
+              </p>
+              <CodeBlock label="robots.txt" code={`User-agent: ${ROBOTS_TOKEN}\nDisallow: /`} />
+            </section>
+            <p class="optout__more">
+              More: <a href="/methodology">how we check stores</a> and{' '}
+              <a href="/privacy#retention">how long we keep your request</a>.
+            </p>
+          </div>
+        </div>
+      </>
+    )}
+  </div>
+</BaseLayout>
+
+<style>
+  .optout {
+    padding-top: var(--space-8);
+  }
+  .optout__head {
+    max-width: 700px;
+  }
+  .optout__head .lead {
+    margin-top: var(--space-3);
+  }
+  .optout__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-14);
+  }
+  .optout__head + .optout__grid {
+    margin-top: var(--space-8);
+  }
+  .optout__side {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-10);
+    align-content: start;
+  }
+  .optout__side section > p,
+  .optout__more {
+    margin-block: var(--space-2) var(--space-4);
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+    line-height: 1.55;
+  }
+  .optout__side code {
+    font-family: var(--font-code);
+    font-size: 0.92em;
+  }
+  .optout__more {
+    margin: 0;
+  }
+  .optout__more a {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--line-strong);
+    text-underline-offset: 0.2em;
+  }
+  .optout__more a:hover {
+    text-decoration-color: currentColor;
+  }
+
+  @media (min-width: 1024px) {
+    .optout {
+      padding-top: var(--space-14);
+    }
+    .optout__grid {
+      grid-template-columns: minmax(0, 620px) minmax(0, 420px);
+      justify-content: space-between;
+      gap: var(--space-14);
+    }
+    .optout__head + .optout__grid {
+      margin-top: var(--space-10);
+    }
+  }
+</style>

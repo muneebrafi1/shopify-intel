@@ -1,0 +1,87 @@
+---
+/** Theme features only one of the two Theme Store pages lists: what you would add with apps. */
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import Icon from '~/components/ui/Icon.astro';
+import type { Side } from './verdict';
+
+interface Props {
+  gap: Record<Side, string[]>;
+  names: [string, string];
+  /** Both list this many. */
+  shared: number;
+}
+const { gap, names, shared } = Astro.props;
+const [more, less] = gap.a.length >= gap.b.length ? ([0, 1] as const) : ([1, 0] as const);
+const count = Math.max(gap.a.length, gap.b.length);
+const title =
+  gap.a.length === gap.b.length
+    ? 'What only one of them has built in'
+    : `${names[more]} lists ${count} ${count === 1 ? 'feature' : 'features'} that ${names[less]} does not`;
+const cols = [
+  { name: names[0], items: gap.a, other: names[1] },
+  { name: names[1], items: gap.b, other: names[0] },
+];
+---
+
+<section class="gap" aria-labelledby="gap-title">
+  <SectionHeader
+    id="gap-title"
+    title={title}
+    description={`From their Theme Store pages. ${shared > 0 ? `The other ${shared} features are on both. ` : ''}What a theme lacks you can often add with an app.`}
+  />
+  <div class="gap__cols">
+    {cols.map((c) => (
+      <div>
+        <h3 class="h4">Only {c.name}</h3>
+        {c.items.length > 0 ? (
+          <ul class:list={{ 'is-long': c.items.length > 6 }}>
+            {c.items.map((f) => (
+              <li>
+                <Icon name="check" size={16} />
+                <span>{f}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>Nothing that {c.other} leaves out.</p>
+        )}
+      </div>
+    ))}
+  </div>
+</section>
+
+<style>
+  .gap__cols {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+  .gap ul {
+    margin-top: var(--space-3);
+  }
+  .gap li {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr);
+    gap: var(--space-2);
+    padding-block: 5px;
+    break-inside: avoid;
+    font-size: var(--text-ui);
+    line-height: 1.35;
+  }
+  .gap :global(.icon) {
+    margin-top: 2px;
+  }
+  .gap p {
+    margin-top: var(--space-3);
+    color: var(--ink-3);
+  }
+  @media (min-width: 768px) {
+    .gap__cols {
+      gap: var(--space-8);
+    }
+    .is-long {
+      columns: 2;
+      column-gap: var(--space-6);
+    }
+  }
+</style>

@@ -1,0 +1,281 @@
+---
+/**
+ * /sections/<type>: how real stores build one section. The examples come first, big and in their
+ * own shape, with the device switch and filters. Then the short guide (guides.ts), what our
+ * captures have in common (counts only), and the sections people plan together with this one.
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import GuideLinks from '~/components/guides/GuideLinks.astro';
+import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
+import PageHeader from '~/components/ui/PageHeader.astro';
+import LibraryBrowse from '~/components/sections/LibraryBrowse.astro';
+import TypeFindings from '~/components/sections/TypeFindings.astro';
+import TypeGuide from '~/components/sections/TypeGuide.astro';
+import TypeShelf from '~/components/sections/TypeShelf.astro';
+import { GUIDES } from '~/components/sections/guides';
+import {
+  PAGE_SIZE,
+  activeFilterCount,
+  apiSort,
+  buildFilterGroups,
+  deviceItems,
+  deviceWord,
+  filterQuery,
+  fmt,
+  isSectionType,
+  libraryHref,
+  otherDevice,
+  readFilters,
+  resolveSearch,
+  sectionName,
+  waysOut,
+} from '~/components/sections/library';
+import { MIN_TYPE_STORES } from '~/lib/section-leads';
+import { fitting, lowercaseHref } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
+import type { Device, SectionType } from '~/lib/taxonomy';
+import { api, isApiError, orNotFound } from '~/server/api';
+
+const lowercase = lowercaseHref(Astro.url);
+if (lowercase) return Astro.redirect(lowercase, 301);
+const slug = Astro.params.type;
+if (!isSectionType(slug)) return Astro.rewrite('/404');
+const type: SectionType = slug;
+
+const url = Astro.url;
+const filters = readFilters(url);
+const cursor = url.searchParams.get('cursor') || undefined;
+const q = (url.searchParams.get('q') ?? '').trim().slice(0, 100);
+if (q) {
+  const target = await resolveSearch(q, type, filters);
+  if (target) return Astro.redirect(target, 302);
+}
+const filtered = activeFilterCount(filters);
+// The findings describe the whole type; the wall follows the filters.
+const narrowed = filtered > 0 || !!cursor;
+
+let loaded;
+try {
+  loaded = await Promise.all([
+    api.listSections({
+      type,
+      page_type: filters.page,
+      device: filters.device,
+      theme: filters.theme,
+      app: filters.app,
+      store: filters.store,
+      sort: apiSort(filters),
+      cursor,
+      limit: PAGE_SIZE,
+      ...(filters.device ? { one_per_store: true } : {}),
+    }),
+    narrowed ? api.listSections({ type, sort: 'mixed', limit: PAGE_SIZE }) : null,
+    // A type with nothing captured (the cart ones) has no page.
+    orNotFound(api.getSectionType({ type })),
+    api.listSectionTypes({ examples: 10 }),
+  ]);
+} catch (err) {
+  // A stale or hand-edited cursor: start the same filters from the top.
+  if (isApiError(err) && err.status === 400) return Astro.redirect(libraryHref(type, filters), 302);
+  throw err;
+}
+const [list, whole, found, types] = loaded;
+if (!found) return Astro.rewrite('/404');
+
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+
+// Asked for phone pictures of a part we only have on desktop: show those, and say so.
+const missing =
+  whole && filters.device && filtered === 1 && list.data.items.length === 0 ? filters.device : null;
+const shown = missing ? { ...filters, device: undefined } : filters;
+const { data, meta } = missing && whole ? whole : list;
+const all = whole?.data ?? data;
+const detail = found.data;
+const info = detail.section_type;
+const lower = info.name.toLowerCase();
+const guide = GUIDES[type];
+const words = guide ?? { one: `a ${lower} section`, many: `${lower} sections` };
+const heading = guide?.heading ?? `${info.name} examples`;
+
+/** One example per store, everywhere on the page: the wall, the counts and the title. */
+const examples = types.data.items.find((t) => t.slug === type)?.stores ?? info.stores;
+const total = meta.pagination?.total ?? data.items.length;
+const page = cursor ? Math.max(2, Number.parseInt(url.searchParams.get('p') ?? '', 10) || 2) : 1;
+const nextCursor = meta.pagination?.next_cursor;
+const nextHref = nextCursor
+  ? `/sections/${type}${filterQuery(shown, { cursor: nextCursor, p: String(page + 1) })}`
+  : null;
+
+const icons = new Map<string, string | null>();
+for (const s of [...all.items, ...data.items]) if (s.app) icons.set(s.app.slug, s.app.icon_url);
+
+// What to look at next: the guide's picks first, then whatever really sits around it.
+const near = [...detail.before, ...detail.after]
+  .sort((a, b) => b.count - a.count)
+  .map((n) => n.type.slug);
+const related = [...new Set<string>([...(guide?.related ?? []), ...near])]
+  .flatMap((s) => types.data.items.filter((t) => t.slug === s && t.slug !== type))
+  .slice(0, 4);
+
+const intro = guide?.intro ?? info.description;
+const onDevices = all.facets.devices;
+const onlyDevice = onDevices.length === 1 ? deviceWord(onDevices[0]!.value as Device) : null;
+const search = guide?.search ?? `Shopify ${lower} examples`;
+const title = fitting(
+  60,
+  `${search}: ${fmt(examples)} from real stores`,
+  `${search} from real stores`,
+  search,
+);
+const metaDescription = `See how ${fmt(examples)} real Shopify stores build ${words.one}, on desktop and phone, with the theme and app behind each one, and what to get right in yours.`;
+const canonical = `/sections/${type}`;
+const site = Astro.site ?? url;
+const abs = (path: string) => new URL(path, site).href;
+const crumbs = [{ label: 'Sections', href: '/sections' }, { label: info.name }];
+const jsonLd = [
+  ...(narrowed
+    ? []
+    : [
+        {
+          '@type': 'CollectionPage',
+          name: heading,
+          description: metaDescription,
+          url: abs(canonical),
+          mainEntity: {
+            '@type': 'ItemList',
+            numberOfItems: total,
+            itemListElement: data.items.map((s, i) => ({
+              '@type': 'ListItem',
+              position: i + 1,
+              item: {
+                '@type': 'ImageObject',
+                name: sectionName(s),
+                contentUrl: abs(s.crop.src),
+                url: abs(s.href),
+                width: s.crop.width,
+                height: s.crop.height,
+                creditText: s.store.domain,
+              },
+            })),
+          },
+        },
+      ]),
+];
+---
+
+<BaseLayout
+  title={page > 1 ? `${heading}, page ${page}` : title}
+  description={metaDescription}
+  canonical={canonical}
+  noindex={info.stores < MIN_TYPE_STORES}
+  crumbs={crumbs}
+  ogImage={shareOgSrc('section', type)}
+  jsonLd={jsonLd}
+  wide
+>
+  <div class="container--wide tx">
+    <PageHeader
+      class="tx__head"
+      title={heading}
+      description={`${intro} ${examples === 1 ? 'One example so far' : `${fmt(examples)} examples, each from a different store`}${onlyDevice ? `, on ${onlyDevice} only` : ''}.`}
+    >
+      <Breadcrumbs slot="top" items={crumbs} />
+      {guide && (
+        <p slot="meta" class="tx__jump">
+          <a class="link" href="#guide">
+            What to get right in yours
+          </a>
+        </p>
+      )}
+    </PageHeader>
+
+    <h2 class="visually-hidden">Examples</h2>
+    <LibraryBrowse
+      groups={buildFilterGroups(data.facets, type, shown)}
+      devices={deviceItems(type, shown, data.facets)}
+      waysOut={waysOut(type, shown, data.facets)}
+      items={data.items}
+      total={total}
+      label="page"
+      noun={total === 1 ? 'example' : 'examples'}
+      page={page}
+      pageSize={PAGE_SIZE}
+      nextHref={nextHref}
+      firstHref={libraryHref(type, shown)}
+      clearHref={libraryHref(type)}
+      search={{
+        value: q,
+        hidden: {
+          page: filters.page,
+          device: shown.device,
+          theme: filters.theme,
+          app: filters.app,
+          store: filters.store,
+          sort: filters.sort,
+        },
+      }}
+      unmatched={q || null}
+      note={
+        missing
+          ? `No ${deviceWord(missing)} pictures of this part yet. These are from ${deviceWord(otherDevice(missing))}.`
+          : null
+      }
+    />
+
+    {guide && <TypeGuide guide={guide} class="tx__block" />}
+
+    <TypeFindings
+      type={type}
+      detail={detail}
+      guide={words}
+      apps={all.facets.apps}
+      themes={all.facets.themes}
+      icons={icons}
+      examples={examples}
+      class="tx__block"
+    />
+
+    {related.length > 0 && (
+      <TypeShelf
+        id="related-types"
+        title="Plan these at the same time"
+        types={related}
+        href="/sections"
+        linkLabel="All section types"
+        class="tx__block"
+      />
+    )}
+
+    <GuideLinks
+      title="Guides to laying out a page"
+      slugs={[
+        'shopify-homepage-examples',
+        'shopify-product-page-examples',
+        'how-to-choose-a-shopify-theme',
+      ]}
+    />
+  </div>
+</BaseLayout>
+
+<style>
+  .tx {
+    padding-bottom: var(--section-y);
+  }
+  .tx :global(.tx__block) {
+    margin-top: var(--section-y);
+  }
+  .tx__jump a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: var(--weight-medium);
+  }
+  .tx :global(.tx__head) {
+    padding-bottom: var(--space-3);
+  }
+  @media (max-width: 1023px) {
+    .tx :global(.tx__head) {
+      padding-block: var(--space-4) var(--space-2);
+    }
+  }
+</style>

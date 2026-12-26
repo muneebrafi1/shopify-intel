@@ -1,0 +1,674 @@
+---
+/**
+ * /saved: what this browser has kept (localStorage, no account). The list is drawn on the client,
+ * so the page itself is the same for everyone and stays cacheable. With nothing saved it says what
+ * saving is for and offers real sections to start with.
+ *
+ * A list can be shared as a link: /saved#list=section.123~store.example.com. The part after # never
+ * reaches our server, and names and pictures are looked up again from the API, so a link cannot
+ * put words on this page.
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import SectionWall from '~/components/sections/SectionWall.astro';
+import Button from '~/components/ui/Button.astro';
+import Icon from '~/components/ui/Icon.astro';
+import PageHeader from '~/components/ui/PageHeader.astro';
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import { api } from '~/server/api';
+
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+
+const picks = await api
+  .listSections({ sort: 'mixed', limit: 24 })
+  .then((r) => r.data.items.slice(0, 9))
+  .catch(() => []);
+---
+
+<BaseLayout
+  title="Saved"
+  description="The stores, sections, themes and apps you saved in this browser."
+  canonical="/saved"
+  noindex
+  wide
+>
+  <div class="container--wide saved" data-saved-page data-state="empty">
+    <script is:inline>
+      // Decide before the first paint, so a full list never flashes the empty page.
+      (function () {
+        var el = document.querySelector('[data-saved-page]');
+        try {
+          if (location.hash.indexOf('#list=') === 0) el.dataset.state = 'shared';
+          else if (JSON.parse(localStorage.getItem('vitrine:saved') || '[]').length)
+            el.dataset.state = 'list';
+        } catch (e) {}
+      })();
+    </script>
+
+    <PageHeader title="Saved">
+      <Fragment slot="meta">
+        <p class="saved__lead saved__empty lead">
+          Nothing here yet. Press the bookmark on any store, section, theme or app and it is kept
+          here, in this browser. Use it to collect ideas for a redesign, or to send a designer one
+          link instead of twelve.
+        </p>
+        <p class="saved__lead saved__mine lead">
+          What you kept while looking around. It stays in this browser, so no account is needed.
+        </p>
+        <p class="saved__lead saved__shared lead" data-shared-about aria-live="polite">
+          Someone shared a list with you. Looking up what is on it.
+        </p>
+      </Fragment>
+      <Button slot="actions" href="/sections" variant="primary" class="saved__empty">
+        Browse page sections
+      </Button>
+      <Button slot="actions" href="/stores" variant="secondary" class="saved__empty">
+        Browse stores
+      </Button>
+      <Button slot="actions" variant="primary" class="saved__shared" data-shared-keep>
+        Save all of these
+      </Button>
+    </PageHeader>
+
+    <div class="saved__mine">
+      <div class="saved__bar">
+        <div class="saved__filters" data-saved-filters role="group" aria-label="Show"></div>
+        <div class="saved__actions">
+          <button type="button" class="saved__action" data-saved-copy>
+            <Icon name="link-simple" size={18} />
+            <span data-saved-copy-label>Copy list link</span>
+          </button>
+          <button type="button" class="saved__action" data-saved-csv>
+            <Icon name="download-simple" size={18} />
+            Download list
+          </button>
+        </div>
+      </div>
+      <div data-saved-list></div>
+      <p class="saved__clear">
+        <button type="button" class="link" data-saved-clear>
+          Remove everything
+        </button>
+      </p>
+    </div>
+
+    <div class="saved__shared">
+      <div data-shared-list aria-live="polite"></div>
+      <p class="saved__clear">
+        <a class="link" href="/saved" data-shared-leave>
+          Go to your own list
+        </a>
+      </p>
+    </div>
+
+    <div class="saved__empty">
+      {picks.length > 0 && (
+        <section aria-labelledby="saved-start">
+          <SectionHeader
+            id="saved-start"
+            title="Start with one of these"
+            description="Press the bookmark on the ones you like."
+          />
+          <SectionWall sections={picks} />
+        </section>
+      )}
+    </div>
+
+    <template data-saved-icon="remove">
+      <Icon name="x" size={18} />
+    </template>
+  </div>
+</BaseLayout>
+
+<script>
+  import {
+    SAVED_EVENT,
+    addSaved,
+    notify,
+    readSaved,
+    restoreSaved,
+    toggleSaved,
+    type SavedItem,
+    type SavedKind,
+  } from '~/components/domain/client/saved';
+
+  type Item = Omit<SavedItem, 'savedAt'>;
+  const page = document.querySelector<HTMLElement>('[data-saved-page]')!;
+  const $ = <T extends HTMLElement>(sel: string) => page.querySelector<T>(sel)!;
+  const list = $('[data-saved-list]');
+  const filters = $('[data-saved-filters]');
+  const KINDS: ReadonlyArray<{ kind: SavedKind; many: string; one: string }> = [
+    { kind: 'section', many: 'Sections', one: 'section' },
+    { kind: 'store', many: 'Stores', one: 'store' },
+    { kind: 'theme', many: 'Themes', one: 'theme' },
+    { kind: 'app', many: 'Apps', one: 'app' },
+  ];
+  let filter: SavedKind | 'all' = 'all';
+
+  function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string) {
+    const node = document.createElement(tag);
+    node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  // ---------- where the keyboard is after something goes ----------
+  const removers = () => [...list.querySelectorAll<HTMLButtonElement>('.sitem__remove')];
+  /** The list is drawn again: the item that took the removed one's place, else the last one. */
+  function focusAfterRemoving(at: number) {
+    const left = removers();
+    const next = left[at] ?? left.at(-1);
+    if (next) {
+      next.focus();
+      return;
+    }
+    const heading = page.querySelector<HTMLElement>('h1')!;
+    heading.tabIndex = -1;
+    heading.focus();
+  }
+
+  // ---------- one saved thing ----------
+  function card(item: Item, removable: boolean) {
+    const li = el('li', `sitem sitem--${item.kind}`);
+    const a = el('a', 'sitem__link');
+    a.href = item.href;
+    const pic = el('span', 'sitem__pic');
+    if (item.thumb) {
+      const img = new Image();
+      img.alt = '';
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      // Section crops keep their own shape, like everywhere else.
+      if (item.kind === 'section')
+        img.addEventListener('load', () => {
+          const ratio = img.naturalWidth / Math.max(1, img.naturalHeight);
+          li.classList.toggle('sitem--strip', ratio >= 7);
+          li.style.setProperty('--ar', Math.min(24, Math.max(0.7, ratio)).toFixed(3));
+        });
+      img.src = item.thumb;
+      pic.appendChild(img);
+    } else {
+      pic.classList.add('sitem__pic--letter');
+      pic.textContent = (item.name.trim().charAt(0) || '?').toUpperCase();
+    }
+    a.appendChild(pic);
+    a.appendChild(el('span', 'sitem__name', item.name));
+    li.appendChild(a);
+    if (removable) {
+      const b = el('button', 'sitem__remove');
+      b.type = 'button';
+      b.setAttribute('aria-label', `Remove ${item.name}`);
+      b.appendChild(
+        page
+          .querySelector<HTMLTemplateElement>('[data-saved-icon="remove"]')!
+          .content.cloneNode(true),
+      );
+      b.addEventListener('click', () => {
+        const before = readSaved();
+        const at = removers().indexOf(b);
+        toggleSaved(item);
+        focusAfterRemoving(at);
+        notify(`Removed ${item.name}`, {
+          label: 'Undo',
+          run: () => {
+            restoreSaved(before);
+            removers()[at]?.focus();
+          },
+        });
+      });
+      li.appendChild(b);
+    }
+    return li;
+  }
+
+  /** Everything, under a heading for each kind; sections also by type once there are a few. */
+  function draw(into: HTMLElement, items: Item[], removable: boolean) {
+    const blocks = KINDS.flatMap(({ kind, many }) => {
+      const mine = items.filter((i) => i.kind === kind);
+      if (mine.length === 0) return [];
+      const block = el('section', 'sgroup');
+      const title = el('h2', 'h2', many);
+      title.id = `${removable ? 'mine' : 'shared'}-${kind}`;
+      block.setAttribute('aria-labelledby', title.id);
+      block.appendChild(title);
+      const types = [...new Set(mine.map((i) => i.group || ''))];
+      const split = kind === 'section' && types.length > 1 && mine.length > 4;
+      for (const type of split ? types : [null]) {
+        if (type !== null) block.appendChild(el('h3', 'sgroup__type', type || 'Other'));
+        const ul = el('ul', `sgroup__list sgroup__list--${kind}`);
+        ul.setAttribute('role', 'list');
+        mine
+          .filter((i) => type === null || (i.group || '') === type)
+          .forEach((i) => ul.appendChild(card(i, removable)));
+        block.appendChild(ul);
+      }
+      return [block];
+    });
+    into.replaceChildren(...blocks);
+  }
+
+  // ---------- your list ----------
+  function render() {
+    const items = readSaved();
+    if (page.dataset.state === 'shared') return;
+    page.dataset.state = items.length ? 'list' : 'empty';
+    const present = KINDS.filter((k) => items.some((i) => i.kind === k.kind));
+    if (filter !== 'all' && !present.some((k) => k.kind === filter)) filter = 'all';
+    filters.hidden = present.length < 2;
+    filters.replaceChildren(
+      ...[{ kind: 'all' as const, many: 'All' }, ...present].map(({ kind, many }) => {
+        const n = kind === 'all' ? items.length : items.filter((i) => i.kind === kind).length;
+        const b = el('button', 'chip chip--md sfilter', `${many} ${n}`);
+        b.type = 'button';
+        b.setAttribute('aria-pressed', String(filter === kind));
+        b.addEventListener('click', () => {
+          filter = kind;
+          render();
+          filters.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+        });
+        return b;
+      }),
+    );
+    draw(list, filter === 'all' ? items : items.filter((i) => i.kind === filter), true);
+  }
+  render();
+  document.addEventListener(SAVED_EVENT, render);
+  window.addEventListener('storage', render);
+
+  const shown = () => {
+    const items = readSaved();
+    return filter === 'all' ? items : items.filter((i) => i.kind === filter);
+  };
+
+  $('[data-saved-copy]').addEventListener('click', async () => {
+    const refs = shown()
+      .slice(0, 60)
+      .map((i) => `${i.kind}.${i.id}`);
+    const url = `${location.origin}/saved#list=${encodeURIComponent(refs.join('~'))}`;
+    const label = $('[data-saved-copy-label]');
+    try {
+      await navigator.clipboard.writeText(url);
+      label.textContent = 'Link copied';
+    } catch {
+      window.prompt('Copy this link', url);
+      return;
+    }
+    window.setTimeout(() => (label.textContent = 'Copy list link'), 1800);
+  });
+
+  $('[data-saved-csv]').addEventListener('click', () => {
+    // Quoted, and never starting with a character a spreadsheet would run as a formula.
+    const cell = (v: string) => `"${v.replace(/^[=+\-@\t\r]/, "'$&").replaceAll('"', '""')}"`;
+    const rows = [
+      ['Name', 'Kind', 'Section type', 'Link', 'Saved on'],
+      ...shown().map((i) => [
+        i.name,
+        KINDS.find((k) => k.kind === i.kind)!.one,
+        i.group ?? '',
+        new URL(i.href, location.origin).href,
+        new Date(i.savedAt || Date.now()).toISOString().slice(0, 10),
+      ]),
+    ];
+    const csv = `\uFEFF${rows.map((r) => r.map(cell).join(',')).join('\r\n')}`;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'saved.csv';
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+
+  $('[data-saved-clear]').addEventListener('click', () => {
+    const before = readSaved();
+    restoreSaved([]);
+    focusAfterRemoving(0);
+    notify(`Removed ${before.length} saved ${before.length === 1 ? 'thing' : 'things'}`, {
+      label: 'Undo',
+      run: () => restoreSaved(before),
+    });
+  });
+
+  // ---------- a shared list ----------
+  const REF = /^(section\.[1-9]\d{0,9}|store\.[a-z0-9.-]{3,253}|(?:app|theme)\.[a-z0-9-]{1,80})$/;
+  async function lookup(kind: SavedKind, ids: string[]): Promise<Item[]> {
+    if (ids.length === 0) return [];
+    const q = `limit=60&facets=false&${{ section: 'ids', store: 'domains', app: 'slugs', theme: 'slugs' }[kind]}=${ids.map(encodeURIComponent).join(',')}`;
+    const path = { section: 'sections', store: 'stores', app: 'apps', theme: 'themes' }[kind];
+    const res = await fetch(`/api/v1/${path}?${q}`, { headers: { accept: 'application/json' } });
+    if (!res.ok) throw new Error(String(res.status));
+    /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
+    const rows = ((await res.json()) as { data: { items: any[] } }).data.items;
+    const local = (src?: string | null) => (src ? src.replace(location.origin, '') : null);
+    const top = (src?: string | null) =>
+      local(src)?.replace(/(\/(?:desktop|mobile)\/[^/.]+)\.webp$/, '$1.top.webp') ?? null;
+    return rows.map((r): Item => {
+      if (kind === 'section')
+        return {
+          kind,
+          id: String(r.id),
+          href: r.href,
+          name: `${r.type.name}, ${r.store.display_name}`,
+          group: r.type.name,
+          thumb: local(r.crop.src),
+        };
+      if (kind === 'store')
+        return {
+          kind,
+          id: r.domain,
+          href: r.href,
+          name: r.display_name,
+          thumb: top(r.preview?.image?.src),
+        };
+      return {
+        kind,
+        id: r.slug,
+        href: r.href,
+        name: r.short_name ?? r.name,
+        thumb: kind === 'app' ? local(r.icon_url) : top(r.previews?.[0]?.image?.src),
+      };
+    });
+  }
+
+  async function openShared() {
+    const raw = new URLSearchParams(location.hash.slice(1)).get('list');
+    if (raw === null) {
+      if (page.dataset.state === 'shared') {
+        page.dataset.state = 'empty';
+        render();
+      }
+      return;
+    }
+    page.dataset.state = 'shared';
+    const box = $('[data-shared-list]');
+    const head = $('[data-shared-about]');
+    const keep = $<HTMLButtonElement>('[data-shared-keep]');
+    keep.hidden = true;
+    const refs = raw
+      .split('~')
+      .filter((r) => REF.test(r))
+      .slice(0, 60)
+      .map((r) => ({
+        kind: r.slice(0, r.indexOf('.')) as SavedKind,
+        id: r.slice(r.indexOf('.') + 1),
+      }));
+    let items: Item[] = [];
+    try {
+      items = (
+        await Promise.all(
+          KINDS.map(({ kind }) =>
+            lookup(
+              kind,
+              refs.filter((r) => r.kind === kind).map((r) => r.id),
+            ),
+          ),
+        )
+      ).flat();
+    } catch {
+      head.textContent = 'We could not look it up just now. Reload the page to try again.';
+      return;
+    }
+    if (items.length === 0) {
+      head.textContent = 'Nothing on this list is in our library any more.';
+      return;
+    }
+    head.textContent = `Someone shared ${items.length === 1 ? 'one thing' : `${items.length} things`} with you. Save them to keep them in this browser.`;
+    draw(box, items, false);
+    keep.hidden = false;
+    keep.onclick = () => {
+      const n = addSaved(items);
+      history.replaceState(null, '', '/saved');
+      page.dataset.state = 'list';
+      render();
+      notify(n ? `Saved ${n}` : 'You had all of these already', null);
+    };
+  }
+  $('[data-shared-leave]').addEventListener('click', (event) => {
+    event.preventDefault();
+    history.replaceState(null, '', '/saved');
+    page.dataset.state = 'empty';
+    render();
+  });
+  window.addEventListener('hashchange', () => void openShared());
+  void openShared();
+</script>
+
+<style>
+  .saved {
+    padding-bottom: var(--section-y);
+  }
+  .saved[data-state='empty'] :global(:is(.saved__mine, .saved__shared)),
+  .saved[data-state='list'] :global(:is(.saved__empty, .saved__shared)),
+  .saved[data-state='shared'] :global(:is(.saved__empty, .saved__mine)) {
+    display: none;
+  }
+  /* It only takes the focus when the list has gone; no ring around a title. */
+  .saved :global(h1:focus) {
+    outline: none;
+  }
+  .saved__lead {
+    margin-top: var(--space-3);
+    max-width: 62ch;
+  }
+  .saved__bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    margin-bottom: var(--space-8);
+  }
+  .saved__filters,
+  .saved__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .saved__action {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 40px;
+    padding: 0 14px 0 10px;
+    border-radius: var(--radius-control);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-medium);
+  }
+  .saved__action:hover {
+    background: var(--surface-2);
+  }
+  .saved__clear {
+    margin-top: var(--space-12);
+    font-size: var(--text-ui);
+  }
+  .saved__clear .link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  @media (max-width: 639px) {
+    .saved__actions {
+      width: 100%;
+    }
+    .saved__action {
+      flex: 1 1 0;
+      justify-content: center;
+      height: 44px;
+    }
+  }
+
+  /* The list is drawn in the script, so its styles are global inside the page. */
+  .saved :global(.sfilter) {
+    display: inline-flex;
+    align-items: center;
+    height: 44px;
+    padding: 0 14px;
+    border-radius: var(--radius-control);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-medium);
+  }
+  .saved :global(.sfilter:hover) {
+    background: var(--surface-2);
+  }
+  .saved :global(.sfilter[aria-pressed='true']) {
+    background: var(--btn-bg);
+    box-shadow: none;
+    color: var(--btn-fg);
+  }
+  .saved :global(.sgroup + .sgroup) {
+    margin-top: var(--space-14);
+  }
+  .saved :global(.sgroup__type) {
+    margin-top: var(--space-6);
+    font-size: var(--text-h4);
+    font-weight: var(--weight-semibold);
+  }
+  .saved :global(.sgroup__list) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-6) var(--space-4);
+    margin-top: var(--space-4);
+  }
+  .saved :global(.sitem) {
+    position: relative;
+    min-width: 0;
+  }
+  .saved :global(.sitem__link) {
+    display: block;
+  }
+  /* Bars take a row of their own. */
+  .saved :global(.sitem--strip) {
+    flex-basis: 100% !important;
+    grid-column: 1 / -1;
+  }
+  .saved :global(.sitem--strip .sitem__pic) {
+    width: 100%; /* or the minimum height would set the width through the ratio */
+    aspect-ratio: var(--ar);
+    min-height: 52px;
+  }
+  .saved :global(.sitem--strip .sitem__pic img) {
+    object-position: left center;
+  }
+  .saved :global(.sitem__pic) {
+    position: relative;
+    display: block;
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+    border-radius: var(--radius-well);
+    background: var(--surface-2);
+  }
+  .saved :global(.sitem__pic::after) {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--shot-ring);
+  }
+  .saved :global(.sitem__link:hover .sitem__pic::after) {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .saved :global(.sitem__pic img) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top;
+  }
+  .saved :global(.sitem__pic--letter) {
+    display: grid;
+    place-items: center;
+    color: var(--ink-3);
+    font-size: var(--text-h2);
+    font-weight: var(--weight-semibold);
+  }
+  .saved :global(.sitem__name) {
+    display: block;
+    overflow: hidden;
+    margin-top: 10px;
+    font-size: var(--text-ui);
+    font-weight: var(--weight-semibold);
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .saved :global(.sitem__link:hover .sitem__name) {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .saved :global(.sitem__remove) {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-control);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+  .saved :global(.sitem__remove:hover) {
+    background: var(--surface-2);
+  }
+  @media (pointer: coarse) {
+    .saved :global(.sitem__remove::after) {
+      content: '';
+      position: absolute;
+      inset: -2px;
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .saved :global(.sitem__remove) {
+      opacity: 0;
+    }
+    .saved :global(.sitem:is(:hover, :focus-within) .sitem__remove) {
+      opacity: 1;
+    }
+  }
+  /* App icons are small squares: a row with the name beside each. */
+  .saved :global(.sgroup__list--app .sitem__link) {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 56px;
+    padding-right: 48px;
+  }
+  .saved :global(.sgroup__list--app .sitem__pic) {
+    flex: none;
+    width: 48px;
+    aspect-ratio: 1;
+    border-radius: 11px;
+  }
+  .saved :global(.sgroup__list--app .sitem__name) {
+    margin: 0;
+  }
+  .saved :global(.sgroup__list--app .sitem__remove) {
+    top: 10px;
+  }
+  @media (max-width: 639px) {
+    .saved :global(.sgroup__list--app) {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-2);
+    }
+  }
+  @media (min-width: 768px) {
+    .saved :global(.sgroup__list) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--space-8) var(--space-6);
+    }
+    /* Crops at one height, each as wide as it needs. */
+    .saved :global(.sgroup__list--section) {
+      display: flex;
+      flex-wrap: wrap;
+    }
+    .saved :global(.sitem--section) {
+      flex: 0 1 calc(var(--ar, 1.6) * 220px);
+    }
+    .saved :global(.sitem--section .sitem__pic) {
+      aspect-ratio: var(--ar, 1.6);
+    }
+  }
+  @media (min-width: 1100px) {
+    .saved :global(.sgroup__list) {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+</style>

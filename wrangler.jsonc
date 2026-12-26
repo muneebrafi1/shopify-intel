@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "shopify-intel",
+  // Astro's server entry plus the scheduled crawler (src/server/crawl/scheduled.ts).
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "shopify-intel",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations",
+    },
+  ],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "shopify-intel-media" }],
+  // Retention (owner decision, draft): removal-request records are purged two years after they
+  // are closed by purgeExpiredRemovalRecords() (src/server/repo/removal.ts). Until the Worker has a
+  // scheduled() handler, run it with POST /api/v1/admin/maintenance/purge-removal-records (admin
+  // API token). A daily Cron Trigger can call it later; not enabled, no resources created:
+  // "triggers": { "crons": ["17 3 * * *"] },
+  // Scheduled crawler: one store per run, every 10 minutes (≈ every store weekly). Needs the
+  // crawl rules in R2 (npm run crawl:export-rules, then upload; see docs/CRAWL.md).
+  "triggers": { "crons": ["*/10 * * * *"] },
+}

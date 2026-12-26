@@ -1,0 +1,88 @@
+---
+/**
+ * A capture that shows the phone version of a page on phones and the desktop one from 768 up.
+ * One <img>, so only one file loads. `device` fixes the choice (the stage's switch).
+ */
+import type { Look } from './looks';
+
+interface Props {
+  look: Look;
+  device?: 'desktop' | 'mobile' | null;
+  /** Width / height of the frame per version. */
+  desktopRatio?: string;
+  mobileRatio?: string;
+  eager?: boolean;
+  class?: string;
+}
+const {
+  look,
+  device = null,
+  desktopRatio = '4 / 3',
+  mobileRatio = '9 / 16',
+  eager = false,
+  class: className,
+} = Astro.props;
+const wide = look.desktop ?? look.mobile!;
+const small = look.mobile ?? look.desktop!;
+const main = device === 'mobile' ? small : wide;
+---
+
+<a
+  href={look.href}
+  class:list={['pic', className]}
+  style={`--wide:${look.desktop ? desktopRatio : mobileRatio};--small:${look.mobile ? mobileRatio : desktopRatio}`}
+  data-theme="light"
+>
+  <picture>
+    {!device && small !== wide && <source media="(max-width: 767px)" srcset={small.src} />}
+    <img
+      src={main.src}
+      alt={look.alt}
+      width={main.width}
+      height={main.height}
+      loading={eager ? 'eager' : 'lazy'}
+      fetchpriority={eager ? 'high' : undefined}
+      decoding="async"
+      data-wide={wide.src}
+      data-small={small.src}
+    />
+  </picture>
+</a>
+
+<style>
+  .pic {
+    position: relative;
+    display: block;
+    aspect-ratio: var(--wide);
+    overflow: hidden;
+    border-radius: var(--radius-well);
+    background: var(--surface-2);
+    isolation: isolate;
+  }
+  /* The ring sits above the image so white pages still have an edge. */
+  .pic::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--shot-ring);
+    pointer-events: none;
+  }
+  .pic:hover::after {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .pic img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--capture-bg);
+    object-fit: cover;
+    object-position: top center;
+  }
+  @media (max-width: 767px) {
+    .pic {
+      aspect-ratio: var(--small);
+    }
+  }
+</style>

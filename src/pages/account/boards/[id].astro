@@ -1,0 +1,308 @@
+---
+/**
+ * Board detail. Example boards (ids in EXAMPLE_BOARDS, public) show items from the sections
+ * library, labeled as an example. Any other id is one of the signed-in user's boards (the
+ * middleware requires sign-in): its items, rename, CSV export, remove item and delete board.
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
+import Button from '~/components/ui/Button.astro';
+import EmptyState from '~/components/ui/EmptyState.astro';
+import Notice from '~/components/ui/Notice.astro';
+import Icon from '~/components/ui/Icon.astro';
+import SectionCard from '~/components/domain/SectionCard.astro';
+import AccountShell from '~/components/static/AccountShell.astro';
+import BoardForm from '~/components/static/BoardForm.astro';
+import { EXAMPLE_BOARDS, isBoardId } from '~/components/static/content';
+import { loadExampleItems } from '~/components/static/boards';
+import { pluralize } from '~/lib/format';
+import { pageTypeName } from '~/lib/taxonomy';
+import { accountCtx, accountDb } from '~/server/account/env';
+import { boardItems, getBoard } from '~/server/account/boards';
+import { isPaid } from '~/server/account/entitlements';
+import { boardViews, type BoardView } from '~/server/account/views';
+import type { SectionCard as SectionCardData } from '~/server/api/v1/schemas/common';
+
+const { id } = Astro.params;
+if (!isBoardId(id)) return Astro.rewrite('/404');
+Astro.response.headers.set('Cache-Control', 'no-store');
+
+const example = EXAMPLE_BOARDS.find((b) => b.id === id) ?? null;
+const user = Astro.locals.user ?? null;
+let views: BoardView[] = [];
+let board: Awaited<ReturnType<typeof getBoard>> = null;
+if (example) {
+  views = (await loadExampleItems(example, 24)).map((card) => ({
+    kind: 'section' as const,
+    type: 'section' as const,
+    id: card.id,
+    card,
+  }));
+} else {
+  if (!user || id.startsWith('example-')) return Astro.rewrite('/404');
+  if (!isPaid(user.plan)) return Astro.redirect('/account/boards?error=plan', 302);
+  const db = accountDb();
+  board = await getBoard(db, user.id, id);
+  if (!board) return Astro.rewrite('/404');
+  views = await boardViews(await accountCtx(), await boardItems(db, board.id));
+}
+const title = example ? example.name : (board?.name ?? 'Board');
+const description = example ? example.description : (board?.description ?? null);
+const sectionMeta = (s: SectionCardData) => {
+  const page = `${pageTypeName(s.page_type)} page on ${s.device === 'mobile' ? 'a phone' : 'desktop'}`;
+  return s.theme ? `${page}, ${s.theme.name} theme` : page;
+};
+
+const DONE: Record<string, string> = {
+  created: 'Board created. Use Save on any store, page or section to add to it.',
+  renamed: 'Board updated.',
+  removed: 'Removed from the board.',
+};
+const ERRORS: Record<string, string> = {
+  invalid: 'Give the board a name.',
+  not_found: 'That item is no longer on this board.',
+};
+const done = DONE[Astro.url.searchParams.get('done') ?? ''] ?? null;
+const error = ERRORS[Astro.url.searchParams.get('error') ?? ''] ?? null;
+const self = `/account/boards/${id}`;
+---
+
+<BaseLayout title={title} description="A board of saved stores, pages and sections." noindex>
+  <AccountShell current="boards">
+    {(done || error) && (
+      <div class="bd__flash" role={error ? undefined : 'status'}>
+        <Notice tone={error ? 'critical' : 'positive'}>{error ?? done}</Notice>
+      </div>
+    )}
+    <header class="bd__head">
+      {user && (
+        <Breadcrumbs items={[{ label: 'Boards', href: '/account/boards' }, { label: title }]} />
+      )}
+      <div class="bd__row">
+        <div>
+          <h1 class="display-md">{title}</h1>
+          <p class="lead">
+            {description
+              ? `${description} ${pluralize(views.length, 'item')}.`
+              : pluralize(views.length, 'item')}
+          </p>
+        </div>
+        {board && (
+          <div class="bd__actions">
+            <Button
+              href={`/account/export/${board.slug}.csv`}
+              variant="secondary"
+              icon="download-simple"
+              rel="nofollow"
+            >
+              Export CSV
+            </Button>
+            <BoardForm
+              label="Edit"
+              submit="Save changes"
+              intent="rename"
+              back={self}
+              board={{ slug: board.slug, name: board.name, description: board.description }}
+            >
+              <form method="post" action="/account/actions" class="bd__delete">
+                <input type="hidden" name="intent" value="delete" />
+                <input type="hidden" name="board" value={board.slug} />
+                <input type="hidden" name="back" value={self} />
+                <Button type="submit" variant="secondary">
+                  Delete board
+                </Button>
+              </form>
+            </BoardForm>
+          </div>
+        )}
+      </div>
+    </header>
+
+    {views.length > 0 ? (
+      <div class="grid grid--sections bd__grid">
+        {views.map((v, i) => (
+          <div class="bd__item">
+            {v.kind === 'section' ? (
+              <SectionCard
+                href={v.card.href}
+                crop={{
+                  src: v.card.crop.src,
+                  width: v.card.crop.width,
+                  height: v.card.crop.height,
+                }}
+                device={v.card.device}
+                typeName={v.card.type.name}
+                storeLabel={v.card.store.display_name}
+                meta={sectionMeta(v.card)}
+                app={v.card.app ? { name: v.card.app.name, iconUrl: v.card.app.icon_url } : null}
+                eager={i < 4}
+              />
+            ) : (
+              <a class="tile" href={v.href}>
+                <span class="tile__media">
+                  {v.image ? (
+                    <img
+                      src={v.image.src}
+                      width={v.image.width}
+                      height={v.image.height}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  ) : v.iconUrl ? (
+                    <img
+                      class="tile__icon"
+                      src={v.iconUrl}
+                      width="64"
+                      height="64"
+                      alt=""
+                      loading="lazy"
+                    />
+                  ) : (
+                    <Icon
+                      name={
+                        v.type === 'theme'
+                          ? 'paint-brush'
+                          : v.type === 'app'
+                            ? 'puzzle-piece'
+                            : 'storefront'
+                      }
+                      size={28}
+                    />
+                  )}
+                </span>
+                <span class="tile__title">{v.title}</span>
+                <span class="tile__meta">{v.meta}</span>
+              </a>
+            )}
+            {board && (
+              <form method="post" action="/account/actions" class="bd__remove">
+                <input type="hidden" name="intent" value="remove" />
+                <input type="hidden" name="board" value={board.slug} />
+                <input type="hidden" name="type" value={v.type} />
+                <input type="hidden" name="id" value={v.id} />
+                <input type="hidden" name="back" value={self} />
+                <button
+                  type="submit"
+                  class="bd__remove-btn"
+                  aria-label={`Remove ${v.kind === 'section' ? v.card.type.name : v.title} from this board`}
+                >
+                  Remove
+                </button>
+              </form>
+            )}
+          </div>
+        ))}
+      </div>
+    ) : (
+      <EmptyState
+        title={example ? 'Nothing to show in this example' : 'Nothing on this board yet'}
+        body={
+          example
+            ? 'We have no captures of this kind at the moment. The sections library has everything we do have.'
+            : 'Press Save on any store, theme, app or section to add it here.'
+        }
+      >
+        <Button href="/sections" variant="primary">
+          Browse sections
+        </Button>
+        {!example && (
+          <Button href="/account/boards" variant="secondary">
+            All boards
+          </Button>
+        )}
+      </EmptyState>
+    )}
+  </AccountShell>
+</BaseLayout>
+
+<style>
+  .bd__flash {
+    margin-top: var(--space-4);
+  }
+  .bd__head {
+    padding-block: var(--space-6);
+  }
+  .bd__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-4) var(--space-8);
+    margin-top: var(--space-4);
+  }
+  .bd__row .lead {
+    max-width: 60ch;
+    margin-top: var(--space-2);
+  }
+  .bd__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .bd__delete {
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--line);
+  }
+  .bd__item {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+  .bd__remove-btn {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+    text-decoration: underline;
+    text-decoration-color: var(--line-strong);
+    text-underline-offset: 0.2em;
+  }
+  .bd__remove-btn:hover {
+    color: var(--critical);
+  }
+
+  /* Stores, themes and apps next to the section cards: same shape, a picture and a caption. */
+  .tile {
+    display: grid;
+    gap: 2px;
+  }
+  .tile__media {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 4 / 3;
+    margin-bottom: var(--space-2);
+    overflow: hidden;
+    border-radius: var(--radius-well);
+    background: var(--surface-2);
+    box-shadow: 0 0 0 1px var(--shot-ring);
+    color: var(--ink-3);
+  }
+  .tile__media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top;
+  }
+  .tile__media img.tile__icon {
+    width: 64px;
+    height: 64px;
+    object-fit: contain;
+    border-radius: var(--radius-xl);
+  }
+  .tile__title {
+    font-weight: var(--weight-semibold);
+    overflow-wrap: anywhere;
+  }
+  .tile:hover .tile__title {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    text-decoration-thickness: 1px;
+  }
+  .tile__meta {
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+  }
+</style>

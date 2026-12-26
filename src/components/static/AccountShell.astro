@@ -1,0 +1,94 @@
+---
+/**
+ * Frame of the account pages: tabs, who is signed in and the way out, then the page. Signed-out
+ * visitors only ever see the example boards here, with a line that says what those are.
+ */
+import Button from '~/components/ui/Button.astro';
+import Notice from '~/components/ui/Notice.astro';
+import Tabs from '~/components/ui/Tabs.astro';
+import { PRO_ENABLED } from '~/config/flags';
+
+interface Props {
+  current: 'overview' | 'boards';
+}
+const { current } = Astro.props;
+const NAV = [
+  { id: 'overview', href: '/account', label: 'Account' },
+  { id: 'boards', href: '/account/boards', label: 'Boards' },
+];
+const user = Astro.locals.user ?? null;
+const signInHref = `/sign-in?next=${encodeURIComponent('/account/boards')}`;
+---
+
+<div class="acct container">
+  {user ? (
+    <div class="acct__bar">
+      <Tabs
+        label="Account"
+        items={NAV.map((item) => ({
+          label: item.label,
+          href: item.href,
+          selected: item.id === current,
+        }))}
+      />
+      <form method="post" action="/auth/sign-out">
+        <span class="acct__who">{user.name ?? user.email}</span>
+        <Button type="submit" variant="ghost">
+          Sign out
+        </Button>
+      </form>
+    </div>
+  ) : (
+    <Notice title="This is an example board" class="acct__notice">
+      {PRO_ENABLED ? (
+        <>
+          We made it from our sections library to show how boards work.{' '}
+          <a href={signInHref}>Sign in</a> to make your own.
+        </>
+      ) : (
+        <>
+          We made it from our sections library. To keep things for yourself, press the bookmark on
+          any store, theme, app or section, and find them under <a href="/saved">Saved</a>.
+        </>
+      )}
+    </Notice>
+  )}
+  <slot />
+</div>
+
+<style>
+  .acct {
+    padding-top: var(--space-4);
+  }
+  .acct__bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 var(--space-6);
+  }
+  .acct__bar :global(.tabs) {
+    flex: 1 1 auto;
+  }
+  .acct__bar form {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+  .acct__who {
+    overflow: hidden;
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .acct :global(.acct__notice) {
+    margin-top: var(--space-2);
+  }
+  @media (max-width: 639px) {
+    .acct__who {
+      display: none;
+    }
+  }
+</style>

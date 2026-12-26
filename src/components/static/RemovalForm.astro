@@ -1,0 +1,581 @@
+---
+/**
+ * The form for store owners (and for anyone reporting a mistake). A plain HTML POST to /opt-out:
+ * the page validates, calls the API in-process and redirects to the confirmation. With JS it
+ * checks each field as you go and posts to /api/v1/removal-requests instead.
+ *
+ * The least we can ask: the address, what to do, an email. A reason is optional unless something
+ * has to be corrected, and only a removal asks to confirm that the store is yours. Both follow
+ * the chosen option in CSS (`:has`), so it works the same without JS.
+ */
+import Button from '~/components/ui/Button.astro';
+import Checkbox from '~/components/ui/Checkbox.astro';
+import Field from '~/components/ui/Field.astro';
+import Input from '~/components/ui/Input.astro';
+import Notice from '~/components/ui/Notice.astro';
+import { CONTACT } from '~/config/site';
+import { REMOVAL_RETENTION } from './content';
+import { FIELD_ORDER, REASON_MAX, SCOPES, type RemovalErrors, type RemovalValues } from './removal';
+
+interface Props {
+  values: RemovalValues;
+  errors: RemovalErrors;
+  formError?: string | null;
+}
+const { values, errors, formError = null } = Astro.props;
+const errorList = FIELD_ORDER.filter((f) => errors[f]).map((f) => ({
+  field: f,
+  message: errors[f] as string,
+}));
+const described = (field: keyof RemovalErrors, hint = true) =>
+  [hint ? `${field}-hint` : '', errors[field] ? `${field}-error` : ''].filter(Boolean).join(' ') ||
+  undefined;
+const fieldId = (f: string) => (f === 'scope' ? 'scope-store' : f);
+---
+
+<form class="rform" method="post" action="/opt-out" novalidate data-removal-form>
+  <div class="rform__alerts" data-form-alerts>
+    {errorList.length > 0 && (
+      <Notice tone="critical" title="Please check these">
+        <ul>
+          {errorList.map((e) => (
+            <li>
+              <a href={`#${fieldId(e.field)}`}>{e.message}</a>
+            </li>
+          ))}
+        </ul>
+      </Notice>
+    )}
+    {formError && (
+      <Notice tone="critical" title="We couldn’t send that">
+        {formError}
+      </Notice>
+    )}
+  </div>
+
+  <Field
+    label="Store address"
+    for="domain"
+    hint="The one shoppers visit, like example.com."
+    class={errors.domain ? 'field--error' : undefined}
+  >
+    <Input
+      id="domain"
+      name="domain"
+      type="text"
+      inputmode="url"
+      autocomplete="off"
+      autocapitalize="none"
+      spellcheck="false"
+      placeholder="example.com"
+      value={values.domain}
+      required
+      aria-invalid={errors.domain ? 'true' : undefined}
+      aria-describedby={described('domain')}
+    />
+    <p class="rform__error" id="domain-error" data-error-for="domain" hidden={!errors.domain}>
+      {errors.domain}
+    </p>
+  </Field>
+
+  <fieldset class="rform__scopes" aria-describedby={errors.scope ? 'scope-error' : undefined}>
+    <legend>What should we do?</legend>
+    {SCOPES.map((s) => (
+      <label class="scope" for={`scope-${s.value}`}>
+        <input
+          type="radio"
+          name="scope"
+          value={s.value}
+          id={`scope-${s.value}`}
+          aria-describedby={`scope-${s.value}-hint`}
+          checked={values.scope === s.value}
+        />
+        <span class="scope__title">{s.label}</span>
+        <span class="scope__hint" id={`scope-${s.value}-hint`}>
+          {s.hint}
+        </span>
+      </label>
+    ))}
+    <p class="rform__error" id="scope-error" data-error-for="scope" hidden={!errors.scope}>
+      {errors.scope}
+    </p>
+  </fieldset>
+
+  <div class:list={['field', 'rform__reason', errors.reason && 'field--error']}>
+    <label for="reason">
+      <span class="if-remove">
+        Anything we should know? <span class="rform__optional">Optional</span>
+      </span>
+      <span class="if-correct">What is wrong?</span>
+    </label>
+    <Input
+      as="textarea"
+      id="reason"
+      name="reason"
+      rows={3}
+      maxlength={REASON_MAX}
+      value={values.reason}
+      aria-invalid={errors.reason ? 'true' : undefined}
+      aria-describedby={described('reason', false)}
+    />
+    <p class="rform__error" id="reason-error" data-error-for="reason" hidden={!errors.reason}>
+      {errors.reason}
+    </p>
+    <p class="rform__count" aria-live="polite" data-reason-count hidden></p>
+  </div>
+
+  <Field
+    label="Your email"
+    for="email"
+    hint="An address at the store’s own domain is the quickest way to show it is yours."
+    class={errors.email ? 'field--error' : undefined}
+  >
+    <Input
+      id="email"
+      name="email"
+      type="email"
+      autocomplete="email"
+      autocapitalize="none"
+      spellcheck="false"
+      placeholder="you@example.com"
+      value={values.email}
+      required
+      aria-invalid={errors.email ? 'true' : undefined}
+      aria-describedby={described('email')}
+    />
+    <p class="rform__error" id="email-error" data-error-for="email" hidden={!errors.email}>
+      {errors.email}
+    </p>
+  </Field>
+
+  <Field label="Your name" for="name" optional class={errors.name ? 'field--error' : undefined}>
+    <Input
+      id="name"
+      name="name"
+      type="text"
+      autocomplete="name"
+      maxlength={120}
+      value={values.name}
+      aria-invalid={errors.name ? 'true' : undefined}
+      aria-describedby={errors.name ? 'name-error' : undefined}
+    />
+    <p class="rform__error" id="name-error" data-error-for="name" hidden={!errors.name}>
+      {errors.name}
+    </p>
+  </Field>
+
+  <div class:list={['rform__confirm', { 'is-invalid': !!errors.owner }]} data-confirm>
+    <Checkbox
+      name="owner"
+      value="yes"
+      id="owner"
+      label="I own or manage this store, or I’m authorized to act for it."
+      hint="We may ask for proof before we remove anything."
+      checked={values.owner}
+      aria-invalid={errors.owner ? 'true' : undefined}
+      aria-describedby={errors.owner ? 'owner-error' : undefined}
+    />
+    <p class="rform__error" id="owner-error" data-error-for="owner" hidden={!errors.owner}>
+      {errors.owner}
+    </p>
+  </div>
+
+  <!-- Honeypot: people never see or fill this; bots that fill every field are ignored. -->
+  <div class="rform__hp" aria-hidden="true">
+    <label for="website">Website</label>
+    <input id="website" name="website" type="text" tabindex="-1" autocomplete="off" value="" />
+  </div>
+
+  <div class="rform__actions">
+    <Button type="submit" variant="primary" size="lg" data-submit>
+      <span data-submit-label>Send request</span>
+    </Button>
+    <p>
+      We use your email only for this request, and keep the request for {REMOVAL_RETENTION}. Rather
+      write? <a href={`mailto:${CONTACT.removals}`}>{CONTACT.removals}</a>
+    </p>
+  </div>
+</form>
+
+<script>
+  import {
+    FIELD_ORDER,
+    REASON_MAX,
+    reasonForApi,
+    sentPath,
+    validateField,
+    valuesFromForm,
+    type RemovalField,
+    type Scope,
+  } from './removal';
+
+  const form = document.querySelector<HTMLFormElement>('[data-removal-form]');
+  if (form) enhance(form);
+
+  function enhance(form: HTMLFormElement) {
+    const touched = new Set<RemovalField>();
+    const alerts = form.querySelector<HTMLElement>('[data-form-alerts]');
+    const submit = form.querySelector<HTMLButtonElement>('[data-submit]');
+    const submitLabel = form.querySelector<HTMLElement>('[data-submit-label]');
+    const counter = form.querySelector<HTMLElement>('[data-reason-count]');
+    const reason = form.querySelector<HTMLTextAreaElement>('#reason');
+
+    const controlFor = (field: RemovalField): HTMLElement | null =>
+      field === 'scope'
+        ? (form.querySelector<HTMLElement>('input[name="scope"]:checked') ??
+          form.querySelector<HTMLElement>('input[name="scope"]'))
+        : form.querySelector<HTMLElement>(`#${field}`);
+
+    function setError(field: RemovalField, message: string | null) {
+      const el = form.querySelector<HTMLElement>(`[data-error-for="${field}"]`);
+      const control = controlFor(field);
+      if (el) {
+        el.textContent = message ?? '';
+        el.hidden = !message;
+      }
+      if (control && field !== 'scope') {
+        if (message) control.setAttribute('aria-invalid', 'true');
+        else control.removeAttribute('aria-invalid');
+        const ids = new Set(
+          (control.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean),
+        );
+        if (message) ids.add(`${field}-error`);
+        else ids.delete(`${field}-error`);
+        if (ids.size) control.setAttribute('aria-describedby', [...ids].join(' '));
+        else control.removeAttribute('aria-describedby');
+      }
+      control?.closest('.field')?.classList.toggle('field--error', !!message);
+      if (field === 'owner')
+        form.querySelector('[data-confirm]')?.classList.toggle('is-invalid', !!message);
+    }
+
+    function check(field: RemovalField): boolean {
+      const message = validateField(field, valuesFromForm(new FormData(form)));
+      setError(field, message);
+      return !message;
+    }
+
+    function updateCount() {
+      if (counter && reason) {
+        const left = REASON_MAX - reason.value.length;
+        counter.hidden = left > 200;
+        counter.textContent = `${left} characters left`;
+      }
+    }
+
+    form.addEventListener('focusout', (event) => {
+      const target = event.target as HTMLElement;
+      const field = (target.getAttribute('name') ?? '') as RemovalField;
+      if (!FIELD_ORDER.includes(field) || field === 'scope' || field === 'owner') return;
+      const value = (target as HTMLInputElement).value;
+      if (!value && !touched.has(field)) return; // don't scold an untouched empty field
+      touched.add(field);
+      // Not at once: a message that appears while the finger is on the button moves the button
+      // away, and the tap is lost.
+      window.setTimeout(() => check(field), 250);
+    });
+
+    form.addEventListener('input', (event) => {
+      const target = event.target as HTMLElement;
+      const field = (target.getAttribute('name') ?? '') as RemovalField;
+      if (field === 'reason') updateCount();
+      if (!FIELD_ORDER.includes(field)) return;
+      const shown = form.querySelector<HTMLElement>(`[data-error-for="${field}"]`);
+      if (shown && !shown.hidden) check(field); // clear errors as soon as they're fixed
+    });
+
+    form.addEventListener('change', (event) => {
+      const field = ((event.target as HTMLElement).getAttribute('name') ?? '') as RemovalField;
+      if (field === 'owner') check(field);
+      if (field === 'scope') {
+        // What is required depends on the choice: drop messages that no longer apply.
+        for (const f of ['scope', 'reason', 'owner'] as const) {
+          const shown = form.querySelector<HTMLElement>(`[data-error-for="${f}"]`);
+          if (f === 'scope' || (shown && !shown.hidden)) check(f);
+        }
+      }
+    });
+
+    function showFormError(title: string, message: string) {
+      if (!alerts) return;
+      alerts.innerHTML = '';
+      const box = document.createElement('div');
+      box.className = 'rform__js-alert';
+      box.setAttribute('role', 'alert');
+      const strong = document.createElement('p');
+      strong.className = 'rform__js-alert-title';
+      strong.textContent = title;
+      const p = document.createElement('p');
+      p.textContent = message;
+      box.appendChild(strong);
+      box.appendChild(p);
+      alerts.appendChild(box);
+    }
+
+    function setBusy(busy: boolean) {
+      if (!submit) return;
+      submit.disabled = busy;
+      submit.setAttribute('aria-busy', String(busy));
+      if (submitLabel) submitLabel.textContent = busy ? 'Sending' : 'Send request';
+    }
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (alerts) alerts.innerHTML = '';
+      let first: RemovalField | null = null;
+      for (const field of FIELD_ORDER) {
+        touched.add(field);
+        if (!check(field) && !first) first = field;
+      }
+      if (first) {
+        controlFor(first)?.focus();
+        return;
+      }
+
+      const v = valuesFromForm(new FormData(form));
+      setBusy(true);
+      let res: Response;
+      try {
+        res = await fetch('/api/v1/removal-requests', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({
+            domain: v.domain.trim(),
+            email: v.email.trim(),
+            name: v.name.trim() || undefined,
+            scope: v.scope,
+            reason: reasonForApi(v),
+            website: v.website,
+          }),
+        });
+      } catch {
+        form.submit(); // network trouble: let the server-side handler take it
+        return;
+      }
+
+      if (res.status === 201 || res.status === 200) {
+        const body = (await res.json().catch(() => null)) as {
+          data?: { reference: string; domain: string; scope: Scope };
+        } | null;
+        if (body?.data?.reference) {
+          window.location.assign(sentPath(body.data.reference, body.data.domain, body.data.scope));
+          return;
+        }
+      }
+
+      const body = (await res.json().catch(() => null)) as {
+        error?: { code?: string; message?: string; details?: { path: string; message: string }[] };
+      } | null;
+      const error = body?.error;
+      if (!error) {
+        // No JSON API answer (route missing, proxy error): fall back to the plain form post.
+        form.submit();
+        return;
+      }
+      setBusy(false);
+      if (error.code === 'validation_error' && error.details?.length) {
+        let firstField: RemovalField | null = null;
+        for (const d of error.details) {
+          const field = d.path.split('.')[0] as RemovalField;
+          if (FIELD_ORDER.includes(field)) {
+            setError(field, d.message);
+            firstField ??= field;
+          }
+        }
+        if (firstField) {
+          controlFor(firstField)?.focus();
+          return;
+        }
+      }
+      if (error.code === 'rate_limited') {
+        showFormError('Too many requests', 'Please try again in an hour, or email us instead.');
+      } else {
+        showFormError(
+          'We couldn’t send that',
+          error.message ?? 'Something went wrong. Please try again, or email us instead.',
+        );
+      }
+    });
+  }
+</script>
+
+<style>
+  .rform {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+  .rform__alerts:empty {
+    display: none;
+  }
+  .rform :global(.rform__js-alert) {
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-control);
+    background: var(--critical-soft);
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+    line-height: 1.5;
+  }
+  .rform :global(.rform__js-alert-title) {
+    color: var(--ink);
+    font-weight: var(--weight-semibold);
+  }
+
+  /* ---------- What to do: one list of radios, the whole row is the target ---------- */
+  .rform__scopes {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .rform__scopes legend,
+  .rform__reason label {
+    padding: 0;
+    color: var(--ink);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-strong);
+  }
+  .rform__scopes legend {
+    margin-bottom: var(--space-2);
+  }
+  .scope {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 2px var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+    cursor: pointer;
+  }
+  .scope + .scope {
+    margin-top: -1px;
+  }
+  .scope:first-of-type {
+    border-radius: var(--radius-control) var(--radius-control) 0 0;
+  }
+  .scope:last-of-type {
+    border-radius: 0 0 var(--radius-control) var(--radius-control);
+  }
+  .scope:hover {
+    background: var(--surface-2);
+  }
+  .scope:has(input:checked) {
+    position: relative;
+    background: var(--surface-2);
+    box-shadow: inset 0 0 0 1.5px var(--ink);
+  }
+  .scope:has(input:focus-visible) {
+    position: relative;
+    outline: 2px solid var(--focus);
+    outline-offset: 0;
+  }
+  .scope input {
+    grid-row: span 2;
+    width: 20px;
+    height: 20px;
+    margin: 1px 0 0;
+    accent-color: var(--btn-bg);
+  }
+  .scope input:focus-visible {
+    outline: none;
+  }
+  .scope__title {
+    color: var(--ink);
+    font-size: var(--text-body);
+    font-weight: var(--weight-semibold);
+    line-height: 1.4;
+  }
+  .scope__hint {
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+    line-height: 1.45;
+  }
+
+  /* ---------- What follows from the choice ---------- */
+  .if-correct {
+    display: none;
+  }
+  .rform:has(#scope-details:checked) .if-correct {
+    display: inline;
+  }
+  .rform:has(#scope-details:checked) :is(.if-remove, .rform__confirm),
+  .rform:has(#scope-details:checked) :global(#email-hint) {
+    display: none;
+  }
+  .rform__reason {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+  .rform__reason :global(.input--textarea) {
+    min-height: 84px;
+  }
+  .rform__optional {
+    margin-left: var(--space-1);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-regular);
+  }
+
+  .rform__error {
+    color: var(--critical);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-normal);
+  }
+  .rform__scopes .rform__error {
+    margin-top: var(--space-2);
+  }
+  .rform :global(.field--error .field__hint) {
+    display: none;
+  }
+  .rform__count {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+  }
+
+  .rform__confirm.is-invalid :global(input) {
+    outline: 2px solid var(--critical);
+    outline-offset: 1px;
+  }
+  .rform__confirm :global(.check__label) {
+    color: var(--ink);
+    font-size: var(--text-body);
+  }
+
+  .rform__hp {
+    position: absolute;
+    left: -10000px;
+    top: auto;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    opacity: 0;
+  }
+
+  .rform__actions {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .rform__actions p {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+  }
+  .rform__actions a {
+    color: var(--ink-2);
+    text-decoration: underline;
+    text-decoration-color: var(--line-strong);
+    text-underline-offset: 0.2em;
+    overflow-wrap: anywhere;
+  }
+  @media (min-width: 640px) {
+    .rform__actions {
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+      gap: var(--space-5);
+    }
+  }
+</style>

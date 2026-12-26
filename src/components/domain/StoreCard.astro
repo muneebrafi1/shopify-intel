@@ -1,0 +1,189 @@
+---
+/**
+ * A store tile: its page edge to edge, then a caption row on the plain page (no box) with the
+ * store's mark, its name, one meta line and the theme it runs as a swing tag. The whole card is
+ * one link (the title is a .stretched-link), so it is one tab stop.
+ *
+ *   <StoreCard domain="youngla.com" name="YoungLA" theme="Prestige" meta="14 apps"
+ *     shot={{ src, width, height }} />
+ *
+ * `n` (v1 specimen number) is accepted and ignored. `aside` slot: extra content at the right of
+ * the title row.
+ */
+import Shot from '~/components/media/Shot.astro';
+import StoreMark from '~/components/ui/StoreMark.astro';
+import Badge from '~/components/ui/Badge.astro';
+import Tag from '~/components/ui/Tag.astro';
+import type { Device } from '~/lib/taxonomy';
+
+interface Props {
+  domain: string;
+  name?: string | null;
+  href?: string;
+  shot?: { src: string; width: number; height: number; device?: Device } | null;
+  /** One quiet meta line, e.g. "14 apps". Defaults to the domain. */
+  meta?: string;
+  /** The theme it runs, shown as a swing tag. Leave out when it is not known. */
+  theme?: string | null;
+  /** Small label on the capture, e.g. the page type. */
+  tag?: string;
+  badges?: { label: string; tone?: 'neutral' | 'outline' | 'accent' | 'positive' | 'caution' }[];
+  /** @deprecated v1 specimen number; ignored. */
+  n?: number;
+  eager?: boolean;
+  priority?: boolean;
+  class?: string;
+}
+const {
+  domain,
+  name,
+  href = `/stores/${domain}`,
+  shot,
+  meta,
+  theme,
+  tag,
+  badges = [],
+  eager,
+  priority,
+  class: className,
+} = Astro.props;
+const title = name || domain;
+---
+
+<article class:list={['store-card', className]}>
+  <div class="store-card__media">
+    {shot ? (
+      <Shot
+        src={shot.src}
+        width={shot.width}
+        height={shot.height}
+        device={shot.device ?? 'desktop'}
+        alt={`${title} ${shot.device === 'mobile' ? 'mobile' : 'desktop'} home page`}
+        eager={eager}
+        priority={priority}
+        tag={tag}
+        ratio="4 / 3"
+      />
+    ) : (
+      <div class="store-card__empty">
+        <span class="store-card__empty-domain">{domain}</span>
+        <span class="store-card__empty-note">Not captured yet</span>
+      </div>
+    )}
+  </div>
+  <div class="store-card__body">
+    <StoreMark domain={domain} name={name} size={28} />
+    <div class="store-card__text">
+      <h3 class="store-card__title">
+        <a href={href} class="stretched-link">
+          {title}
+        </a>
+      </h3>
+      <p class="store-card__meta">{meta ?? domain}</p>
+    </div>
+    {badges.length > 0 && (
+      <span class="store-card__badges">
+        {badges.map((b) => (
+          <Badge tone={b.tone ?? 'neutral'} size="sm">
+            {b.label}
+          </Badge>
+        ))}
+      </span>
+    )}
+    {theme && (
+      <span class="store-card__theme">
+        <Tag size="sm" title={`Theme: ${theme}`}>
+          {theme}
+        </Tag>
+      </span>
+    )}
+    <slot name="aside" />
+  </div>
+</article>
+
+<style>
+  .store-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+    content-visibility: auto;
+    contain-intrinsic-size: 280px 280px;
+  }
+  .store-card:hover .store-card__title {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .store-card:hover .store-card__media :global(.shot::after) {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .store-card:has(.stretched-link:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 4px;
+    border-radius: var(--radius-well);
+  }
+  .store-card .stretched-link:focus-visible {
+    outline: none;
+  }
+  .store-card__media {
+    position: relative;
+  }
+  .store-card__body {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .store-card__text {
+    flex: 1;
+    min-width: 0;
+  }
+  .store-card__title {
+    font-size: var(--text-body);
+    font-weight: var(--weight-semibold);
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .store-card__meta {
+    margin-top: 1px;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .store-card__theme {
+    display: flex;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 48%;
+  }
+  .store-card__badges {
+    display: flex;
+    flex: none;
+    gap: var(--space-1);
+  }
+  .store-card__empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    aspect-ratio: 4 / 3;
+    border-radius: var(--radius-well);
+    background: var(--surface-2);
+  }
+  .store-card__empty-domain {
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-medium);
+  }
+  .store-card__empty-note {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+</style>

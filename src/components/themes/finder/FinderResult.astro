@@ -1,0 +1,291 @@
+---
+/**
+ * One theme in the finder's answer: name and price ticket, the reason in one line, the facts a
+ * buyer checks, the apps its stores add, and real stores on it (from the chosen industry).
+ */
+import Button from '~/components/ui/Button.astro';
+import Tag from '~/components/ui/Tag.astro';
+import AppIcon from '~/components/ui/AppIcon.astro';
+import ExampleShot from '~/components/themes/ExampleShot.astro';
+import type { Device } from '~/lib/taxonomy';
+import type { ThemeListItem } from '~/server/api/v1/types';
+import { formatCount } from '~/lib/format';
+import { industryReason, overallReason, priceText } from '../copy';
+
+interface Props {
+  theme: ThemeListItem;
+  screens: Device;
+  /** A comparison page with another theme in the answer. */
+  compare?: { href: string; name: string } | null;
+  eager?: boolean;
+}
+const { theme, screens, compare, eager = false } = Astro.props;
+const e = theme.evidence!;
+const reason = e.category ? industryReason({ ...e.category, ...e }) : overallReason(theme);
+const shots = e.examples
+  .flatMap((x) => {
+    const shot = x[screens];
+    return shot ? [{ ...x, shot }] : [];
+  })
+  .slice(0, screens === 'mobile' ? 4 : 3);
+const facts = [
+  { label: 'Made by', value: theme.vendor ?? 'Unknown' },
+  theme.reviews && {
+    label: 'Theme Store reviews',
+    value: `${theme.reviews.positive_pct}% positive, ${formatCount(theme.reviews.count)} in all`,
+  },
+  e.features.length > 0 && { label: 'Features built in', value: String(e.features.length) },
+  e.latest_version && { label: 'Version seen', value: e.latest_version },
+].filter((f): f is { label: string; value: string } => !!f);
+const apps = e.top_apps.filter((a) => e.stores < 4 || a.stores > 1).slice(0, 4);
+const appCount = (n: number) => (e.stores === 1 ? '' : `${n} of ${e.stores}`);
+---
+
+<li class="fr" data-theme-result={theme.slug}>
+  <div class="fr__intro">
+    <div class="fr__head">
+      <h3 class="fr__name">
+        <a href={theme.href}>{theme.name}</a>
+      </h3>
+      <Tag>{priceText(theme)}</Tag>
+    </div>
+    <p class="fr__why">{reason}</p>
+  </div>
+  <div class:list={['fr__shots', `fr__shots--${screens}`, `fr__shots--n${shots.length}`]}>
+    {shots.map((x, i) => (
+      <ExampleShot
+        store={x.store}
+        shot={x.shot}
+        device={screens}
+        note={e.category || !x.category ? null : x.category.name}
+        eager={eager}
+        priority={eager && i === 0}
+      />
+    ))}
+    {shots.length === 0 && (
+      <p class="fr__none">No {screens === 'mobile' ? 'phone' : ''} pages of these stores yet.</p>
+    )}
+  </div>
+  <div class="fr__more">
+    <dl class="fr__facts">
+      {facts.map((f) => (
+        <div>
+          <dt>{f.label}</dt>
+          <dd>{f.value}</dd>
+        </div>
+      ))}
+    </dl>
+    {apps.length > 0 && (
+      <div class="fr__apps">
+        <h4 class="fr__apps-h">{e.stores === 1 ? 'Apps this store adds' : 'Apps they add'}</h4>
+        <ul>
+          {apps.map((a) => (
+            <li>
+              <AppIcon src={a.app.icon_url} name={a.app.short_name} size={24} />
+              <a href={a.app.href}>{a.app.short_name}</a>
+              <span class="num">{appCount(a.stores)}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    )}
+    <div class="fr__go">
+      <Button href={theme.href} variant="secondary">
+        See {theme.name} in use
+      </Button>
+      {compare && (
+        <a class="link" href={compare.href}>
+          Compare with {compare.name}
+        </a>
+      )}
+    </div>
+  </div>
+</li>
+
+<style>
+  .fr {
+    display: grid;
+    gap: var(--space-5);
+    padding-block: var(--space-8);
+    border-top: 1px solid var(--line);
+  }
+  .fr:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+  .fr__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+  .fr__name {
+    font-size: var(--text-h2);
+    font-stretch: var(--stretch-display);
+    font-weight: var(--weight-display);
+    letter-spacing: var(--tracking-display);
+    line-height: 1.06;
+  }
+  .fr__name a:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.15em;
+  }
+  .fr__why {
+    margin-top: var(--space-3);
+    color: var(--ink);
+    font-size: var(--text-body);
+    line-height: 1.5;
+  }
+  .fr__facts {
+    display: grid;
+    gap: var(--space-1);
+    font-size: var(--text-sm);
+  }
+  .fr__facts div {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-4);
+  }
+  .fr__facts dt {
+    color: var(--ink-3);
+  }
+  .fr__facts dd {
+    margin: 0;
+    color: var(--ink);
+    text-align: right;
+  }
+  .fr__apps {
+    margin-top: var(--space-4);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--line);
+  }
+  .fr__apps-h {
+    margin-bottom: var(--space-2);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-regular);
+    letter-spacing: 0;
+  }
+  .fr__apps li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 32px;
+    color: var(--ink);
+    font-size: var(--text-sm);
+  }
+  .fr__apps a {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .fr__apps a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .fr__apps .num {
+    color: var(--ink-3);
+  }
+  .fr__go {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3) var(--space-4);
+    margin-top: var(--space-5);
+  }
+  .fr__none {
+    color: var(--ink-3);
+  }
+
+  .fr__shots {
+    display: grid;
+    align-content: start;
+    gap: var(--space-5);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .fr__shots--mobile {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  @media (min-width: 1024px) {
+    .fr {
+      grid-template-columns: 300px minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
+      gap: var(--space-4) var(--space-12);
+      padding-block: var(--space-10);
+    }
+    .fr__shots {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+    }
+  }
+  @media (min-width: 1280px) {
+    .fr {
+      grid-template-columns: 330px minmax(0, 1fr);
+    }
+  }
+  @media (min-width: 640px) {
+    /* One or two stores: show them larger instead of leaving holes. */
+    .fr__shots--desktop.fr__shots--n2,
+    .fr__shots--desktop.fr__shots--n1 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 640px) and (max-width: 1023px) {
+    .fr__facts {
+      grid-template-columns: 1fr 1fr;
+      column-gap: var(--space-8);
+    }
+    .fr__apps ul {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      column-gap: var(--space-8);
+    }
+  }
+  @media (max-width: 639px) {
+    .fr__shots {
+      grid-auto-flow: column;
+      grid-auto-columns: 78%;
+      grid-template-columns: none;
+      gap: var(--space-3);
+      margin-inline: calc(var(--page-gutter) * -1);
+      padding-inline: var(--page-gutter);
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      scroll-padding-inline: var(--page-gutter);
+      scroll-snap-type: x proximity;
+      scrollbar-width: none;
+    }
+    .fr__shots::-webkit-scrollbar {
+      display: none;
+    }
+    .fr__shots > :global(*) {
+      scroll-snap-align: start;
+    }
+    .fr__shots--mobile {
+      grid-auto-columns: 46%;
+    }
+    .fr__shots--n1 {
+      grid-auto-columns: 100%;
+    }
+    .fr__shots--mobile.fr__shots--n1 {
+      grid-auto-columns: 60%;
+    }
+    .fr__shots :global(a:focus-visible) {
+      outline-offset: -2px;
+    }
+  }
+  @media (pointer: coarse), (max-width: 639px) {
+    .fr__apps li {
+      min-height: 44px;
+    }
+    .fr__apps a,
+    .fr__go .link {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+    }
+  }
+</style>

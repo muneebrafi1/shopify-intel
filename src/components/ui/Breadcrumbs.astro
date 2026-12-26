@@ -1,0 +1,76 @@
+---
+interface Crumb {
+  label: string;
+  href?: string;
+}
+interface Props {
+  items: Crumb[];
+  class?: string;
+}
+const { items, class: className } = Astro.props;
+---
+
+<nav class:list={['crumbs', className]} aria-label="Breadcrumb">
+  <ol>
+    {items.map((item, i) => (
+      <li>
+        {item.href && i < items.length - 1 ? (
+          <a href={item.href}>{item.label}</a>
+        ) : (
+          <span aria-current="page">{item.label}</span>
+        )}
+      </li>
+    ))}
+  </ol>
+</nav>
+
+<style>
+  .crumbs ol {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--text-sm);
+    color: var(--ink-3);
+  }
+  /* One line: a long page title is cut short, the way back up never is. */
+  .crumbs li {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .crumbs li:last-child {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .crumbs li + li::before {
+    content: '/';
+    color: var(--ink-4);
+  }
+  /* A 44px target on touch screens without changing the line height. */
+  @media (pointer: coarse) {
+    .crumbs a {
+      position: relative;
+    }
+    .crumbs a::after {
+      content: '';
+      position: absolute;
+      inset: -12px -4px;
+    }
+  }
+  .crumbs a {
+    transition: color var(--dur-fast) var(--ease-out);
+  }
+  .crumbs a:hover {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .crumbs [aria-current] {
+    color: var(--ink-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+</style>

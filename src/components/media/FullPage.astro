@@ -1,0 +1,1039 @@
+---
+/**
+ * A full page of a real store with its sections marked on it (the product's core visual).
+ *
+ * The capture is shown edge to edge with a hairline ring. Every section carries a yellow swing
+ * tag that names it and, when an app draws it, the app ("Reviews Okendo"). Beside it (≥1024) a
+ * sticky list of the sections follows the scroll; below 1024 the list is one sideways row that
+ * sticks under the header. The page itself never scrolls inside another scroller.
+ * Hovering either side lights the other. Clicking the page opens it full screen at that section,
+ * where it can be zoomed up to its real size. Overlays are HTML positioned in percentages of the
+ * capture, so they work the same for drawn placeholders and real captures.
+ *
+ * The capture area is always rendered with light tokens (data-theme="light"): store pages are
+ * light, and the tags must read on them in either site theme.
+ *
+ * tags: 'pinned' (default) shows every label; 'hover' shows labels only on hover/current.
+ * Very short sections (< 6% of the capture width tall) only show their tag on hover.
+ * fold: show the top of the page first, with a button for the rest (needs JS; without it, or when
+ *   the URL points at a section, the whole page is there). Height: --fp-fold.
+ * numbered: put the section's number in its tag, for pages whose text refers to the numbers.
+ *
+ * Parents that keep their own bar stuck under the header set --fp-offset to its height.
+ */
+import type { Device } from '~/lib/taxonomy';
+import AppIcon from '~/components/ui/AppIcon.astro';
+import Icon from '~/components/ui/Icon.astro';
+import { THUMB_TOP, captureDevice, isPlaceholderSrc, topThumbKey } from '~/lib/media';
+
+export interface FullPageSection {
+  id: string | number;
+  type: string;
+  name: string;
+  y: number;
+  height: number;
+  /** Horizontal bounds for side-by-side slices (CSS px of the capture). Omit for full width. */
+  x?: number | null;
+  w?: number | null;
+  app?: { name: string; slug: string; iconUrl?: string | null } | null;
+  /** Link for the section (e.g. its page in the sections library). */
+  href?: string;
+}
+
+interface Props {
+  src: string;
+  width: number;
+  height: number;
+  device: Device;
+  alt: string;
+  sections: FullPageSection[];
+  /** Hide the section list (e.g. inside a narrow column). */
+  rail?: boolean;
+  /** Eager-load (when the viewer is the main content above the fold). */
+  eager?: boolean;
+  /**
+   * Paint the small pre-cut top of the page first and load the whole page behind it. Default:
+   * same as eager. Set it on its own for a viewer that may be hidden at this screen size, and
+   * preload the top (topThumbKey) with a media query.
+   */
+  poster?: boolean;
+  /** 'pinned': every section label visible; 'hover': labels on hover/current only. */
+  tags?: 'pinned' | 'hover';
+  /** v2: drop the gray well around the capture. There is no well any more. */
+  bare?: boolean;
+  /** Open the capture full screen, with zoom. Default on. */
+  lightbox?: boolean;
+  /** Start with the top of the page and a button for the rest. */
+  fold?: boolean;
+  /** Number the tags and the list (when text on the page refers to the numbers). */
+  numbered?: boolean;
+  class?: string;
+}
+
+const {
+  src,
+  width,
+  height,
+  device,
+  alt,
+  sections,
+  rail = true,
+  eager = false,
+  poster: posterFirst = eager,
+  tags = 'pinned',
+  bare = false,
+  lightbox = true,
+  fold = false,
+  numbered = false,
+  class: className,
+} = Astro.props;
+// The small pre-cut top of the page is painted first (it is the LCP); the full-page capture loads
+// behind it at low priority. Once that is ready the top goes: it is 960px wide, too small for the
+// 1300px a desktop page gets on a large screen.
+const poster =
+  posterFirst && captureDevice(src) && !src.endsWith('.top.webp') && !isPlaceholderSrc(src)
+    ? topThumbKey(src)
+    : null;
+const ordered = [...sections].sort((a, b) => a.y - b.y);
+const pct = (n: number) => `${((n / height) * 100).toFixed(4)}%`;
+const pctX = (n: number) => `${((n / width) * 100).toFixed(4)}%`;
+const regionStyle = (s: FullPageSection) => {
+  const base = `top:${pct(s.y)};height:${pct(s.height)}`;
+  if (s.x == null || s.w == null || s.w >= width) return base;
+  return `${base};left:${pctX(s.x)};width:${pctX(s.w)};right:auto`;
+};
+const pad = (i: number) => String(i + 1).padStart(2, '0');
+// Sections too short to carry a pinned tag without colliding with the next one (they still get
+// it on hover/target). Phone pages are narrow, so the same tag covers far more of a section.
+const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' ? 0.1 : 0.06);
+---
+
+<div
+  class:list={[
+    'fp',
+    `fp--${device}`,
+    `fp--tags-${tags}`,
+    { 'fp--no-rail': !rail, 'fp--bare': bare, 'fp--fold': fold },
+    className,
+  ]}
+  data-fullpage
+>
+  {rail && (
+    <nav class="fp__rail" aria-label="Sections on this page">
+      <p class="fp__rail-title">
+        {ordered.length} {ordered.length === 1 ? 'section' : 'sections'} on this page
+      </p>
+      <ol class="fp__list">
+        {ordered.map((s, i) => (
+          <li>
+            <a class="fp__item" href={`#section-${s.id}`} data-target={String(s.id)}>
+              {numbered && <span class="fp__n num">{pad(i)}</span>}
+              <span class="fp__label">
+                <span class="fp__name">{s.name}</span>
+                {s.app && <span class="fp__app-name">{s.app.name}</span>}
+              </span>
+              {s.app && (
+                <span class="fp__app" title={`${s.app.name} draws this section`}>
+                  <AppIcon src={s.app.iconUrl} name={s.app.name} size={20} />
+                </span>
+              )}
+            </a>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  )}
+
+  <div class="fp__stage">
+    <div class="fp__view">
+      <div class="fp__canvas" style={`aspect-ratio:${width} / ${height}`} data-theme="light">
+        <img
+          src={src}
+          alt={alt}
+          width={width}
+          height={height}
+          loading={eager ? 'eager' : 'lazy'}
+          fetchpriority={eager ? (poster ? 'low' : 'high') : undefined}
+          decoding="async"
+          onload={
+            poster
+              ? 'this.decode().catch(()=>{}).then(()=>this.parentElement.querySelector(".fp__poster")?.remove())'
+              : undefined
+          }
+        />
+        {poster && (
+          <img
+            class="fp__poster"
+            src={poster}
+            alt=""
+            aria-hidden="true"
+            width={width}
+            height={Math.min(height, Math.round(width * THUMB_TOP[device]))}
+            loading={eager ? 'eager' : 'lazy'}
+            fetchpriority="high"
+            decoding="async"
+          />
+        )}
+        {ordered.map((s, i) => (
+          <div
+            class:list={['fp__region', { 'fp__region--small': isSmall(s) }]}
+            id={`section-${s.id}`}
+            data-region={String(s.id)}
+            data-region-name={s.name}
+            style={regionStyle(s)}
+          >
+            <span class="fp__tag">
+              {numbered && <span class="fp__tag-n num">{pad(i)}</span>}
+              <span class:list={['fp__tag-name', { 'has-app': !!s.app }]}>{s.name}</span>
+              {s.app && <span class="fp__tag-app">{s.app.name}</span>}
+            </span>
+          </div>
+        ))}
+        {lightbox && (
+          <div class="fp__tools">
+            <button
+              type="button"
+              class="fp__expand"
+              data-fp-open
+              aria-label="Open this page full screen"
+            >
+              <Icon name="corners-out" size={18} />
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+    {fold && (
+      <div class="fp__more">
+        <button type="button" class="fp__unfold" data-fp-unfold>
+          Show the whole page
+        </button>
+      </div>
+    )}
+  </div>
+
+  {lightbox && (
+    <dialog class="fp-lb" data-fp-lb aria-label={alt}>
+      <div class="fp-lb__bar">
+        <p class="fp-lb__which" aria-live="polite">
+          <span class="fp-lb__name" data-fp-lb-name></span>
+          <span class="fp-lb__n num" data-fp-lb-n></span>
+        </p>
+        <div class="fp-lb__tools">
+          <button type="button" class="fp-lb__btn" data-fp-zoom-out aria-label="Zoom out">
+            <Icon name="minus" size={18} />
+          </button>
+          <span class="fp-lb__level num" data-fp-zoom-level>
+            100%
+          </span>
+          <button type="button" class="fp-lb__btn" data-fp-zoom-in aria-label="Zoom in">
+            <Icon name="plus" size={18} />
+          </button>
+          <button type="button" class="fp-lb__btn" data-fp-close aria-label="Close">
+            <Icon name="x" size={20} />
+          </button>
+        </div>
+      </div>
+      <div
+        class="fp-lb__stage"
+        data-fp-lb-stage
+        tabindex="0"
+        role="region"
+        aria-label="The page, scrollable"
+      >
+        <div
+          class="fp-lb__shot"
+          data-fp-lb-shot
+          data-full-width={String(width)}
+          style={`aspect-ratio:${width} / ${height}`}
+          data-theme="light"
+        >
+          <img src={src} alt="" width={width} height={height} loading="lazy" decoding="async" />
+          {ordered.map((s, i) => (
+            <div
+              class:list={['fp__region', { 'fp__region--small': isSmall(s) }]}
+              data-fp-lb-region={String(s.id)}
+              style={regionStyle(s)}
+            >
+              <span class="fp__tag">
+                {numbered && <span class="fp__tag-n num">{pad(i)}</span>}
+                <span class:list={['fp__tag-name', { 'has-app': !!s.app }]}>{s.name}</span>
+                {s.app && <span class="fp__tag-app">{s.app.name}</span>}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div class="fp-lb__foot">
+        <button type="button" class="fp-lb__step" data-fp-prev aria-label="Previous section">
+          <Icon name="caret-left" size={18} />
+          <span>Previous section</span>
+        </button>
+        <button type="button" class="fp-lb__step" data-fp-next aria-label="Next section">
+          <span>Next section</span>
+          <Icon name="caret-right" size={18} />
+        </button>
+      </div>
+    </dialog>
+  )}
+</div>
+
+<script>
+  const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const init = (root: HTMLElement) => {
+    if (root.dataset.fpReady) return;
+    root.dataset.fpReady = '1';
+    const all = <T extends HTMLElement>(sel: string) => [...root.querySelectorAll<T>(sel)];
+    const one = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel);
+
+    const items = new Map(all('[data-target]').map((el) => [el.dataset.target!, el]));
+    const regions = new Map(all('[data-region]').map((el) => [el.dataset.region!, el]));
+    const ids = [...regions.keys()];
+
+    const setHover = (id: string | null) => {
+      regions.forEach((el, key) => el.classList.toggle('is-hover', key === id));
+      items.forEach((el, key) => el.classList.toggle('is-hover', key === id));
+    };
+
+    for (let el = root.parentElement; el && el !== document.body; el = el.parentElement)
+      if (/auto|scroll/.test(getComputedStyle(el).overflowY)) root.classList.add('fp--nested');
+
+    // ---- The fold ---------------------------------------------------------------------------
+    const view = one('.fp__view');
+    const unfold = () => root.classList.add('is-open');
+    if (root.classList.contains('fp--fold') && view) {
+      const checkFold = () => {
+        const canvas = view.firstElementChild as HTMLElement | null;
+        // Nothing worth hiding: show it all.
+        if (canvas && canvas.offsetHeight <= view.offsetHeight * 1.2) unfold();
+      };
+      if (location.hash.startsWith('#section-')) unfold();
+      else checkFold();
+      one('[data-fp-unfold]')?.addEventListener('click', () => {
+        unfold();
+        one('.fp__item')?.focus({ preventScroll: true });
+      });
+      window.addEventListener('hashchange', () => {
+        if (regions.has(location.hash.replace('#section-', ''))) unfold();
+      });
+    }
+
+    // ---- The section list -------------------------------------------------------------------
+    const rail = one('.fp__rail');
+    const list = one('.fp__list');
+    // Keep the current item visible by scrolling only the list's own scroller. (scrollIntoView
+    // would also scroll the page and cancel a smooth scroll in progress.)
+    const revealInRail = (el: HTMLElement) => {
+      const r = el.getBoundingClientRect();
+      if (list && list.scrollWidth > list.clientWidth + 1) {
+        const box = list.getBoundingClientRect();
+        list.scrollLeft += r.left - box.left - (box.width - r.width) / 2;
+      } else if (rail && rail.scrollHeight > rail.clientHeight + 1) {
+        const box = rail.getBoundingClientRect();
+        if (r.top < box.top + 40) rail.scrollTop -= box.top - r.top + 48;
+        else if (r.bottom > box.bottom - 8) rail.scrollTop += r.bottom - box.bottom + 16;
+      }
+    };
+    let currentId: string | null = null;
+    const setCurrent = (id: string) => {
+      if (id === currentId) return;
+      currentId = id;
+      items.forEach((el, key) => {
+        if (key === id) {
+          el.setAttribute('aria-current', 'true');
+          revealInRail(el);
+        } else el.removeAttribute('aria-current');
+      });
+    };
+
+    // While a click scrolls the page, the sections it passes must not become current.
+    let holdUntil = 0;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (performance.now() < holdUntil) return;
+        for (const entry of entries)
+          if (entry.isIntersecting) setCurrent((entry.target as HTMLElement).dataset.region!);
+      },
+      { rootMargin: '-40% 0px -59% 0px' },
+    );
+    regions.forEach((el) => observer.observe(el));
+    document.addEventListener('scrollend', () => (holdUntil = 0));
+
+    const scrollToSection = (id: string) => {
+      const region = regions.get(id);
+      if (!region) return;
+      unfold();
+      holdUntil = performance.now() + 1200;
+      setCurrent(id);
+      region.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' });
+      history.replaceState(null, '', `#section-${id}`);
+    };
+
+    items.forEach((el, id) => {
+      el.addEventListener('mouseenter', () => setHover(id));
+      el.addEventListener('mouseleave', () => setHover(null));
+      el.addEventListener('focus', () => setHover(id));
+      el.addEventListener('blur', () => setHover(null));
+      el.addEventListener('click', (event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+        event.preventDefault();
+        scrollToSection(id);
+      });
+    });
+    regions.forEach((el, id) => {
+      el.addEventListener('mouseenter', () => setHover(id));
+      el.addEventListener('mouseleave', () => setHover(null));
+    });
+    // Up and down move through the list, like any menu.
+    list?.addEventListener('keydown', (event) => {
+      const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+      if (!step || event.altKey || event.metaKey || event.ctrlKey) return;
+      const els = [...items.values()];
+      const i = els.indexOf(document.activeElement as HTMLElement);
+      const next = els[i + step];
+      if (i < 0 || !next) return;
+      event.preventDefault();
+      next.focus({ preventScroll: true });
+      revealInRail(next);
+      scrollToSection(next.dataset.target!);
+    });
+
+    // ---- Full screen -----------------------------------------------------------------------
+    const lb = one<HTMLDialogElement>('[data-fp-lb]');
+    const stage = one('[data-fp-lb-stage]');
+    const shot = one('[data-fp-lb-shot]');
+    if (!lb || !stage || !shot) return;
+    const lbRegions = new Map(all('[data-fp-lb-region]').map((el) => [el.dataset.fpLbRegion!, el]));
+    const fullWidth = Number(shot.dataset.fullWidth) || 1440;
+    const zoomIn = one<HTMLButtonElement>('[data-fp-zoom-in]')!;
+    const zoomOut = one<HTMLButtonElement>('[data-fp-zoom-out]')!;
+    const level = one('[data-fp-zoom-level]')!;
+
+    /** Width that fits the stage, and the largest one (the page's real size, or twice the fit). */
+    const fitWidth = () => {
+      const s = getComputedStyle(stage);
+      const inner = stage.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+      return Math.min(inner, 1240, fullWidth);
+    };
+    const maxWidth = () => Math.max(fullWidth, fitWidth() * 2);
+    let zoomed = false;
+    /** Set the drawn width; the point at (px, py) of the stage stays where it is. */
+    const setWidth = (next: number, px = stage.clientWidth / 2, py = stage.clientHeight / 2) => {
+      const fit = fitWidth();
+      const w = Math.min(maxWidth(), Math.max(fit, next));
+      const before = shot.getBoundingClientRect();
+      const box = stage.getBoundingClientRect();
+      const fx = before.width ? (box.left + px - before.left) / before.width : 0.5;
+      const fy = before.height ? (box.top + py - before.top) / before.height : 0;
+      zoomed = w > fit + 1;
+      shot.style.width = `${w}px`;
+      stage.classList.toggle('is-zoomed', zoomed);
+      const after = shot.getBoundingClientRect();
+      stage.scrollLeft += after.left + fx * after.width - (box.left + px);
+      stage.scrollTop += after.top + fy * after.height - (box.top + py);
+      // aria-disabled, not disabled: a disabled button would drop the keyboard focus.
+      zoomIn.setAttribute('aria-disabled', String(w >= maxWidth() - 1));
+      zoomOut.setAttribute('aria-disabled', String(!zoomed));
+      level.textContent = `${Math.round((w / fullWidth) * 100)}%`;
+    };
+    const zoomBy = (factor: number) => setWidth(shot.getBoundingClientRect().width * factor);
+
+    let lbId: string | null = null;
+    const revealLb = (id: string, smooth = true) => {
+      const region = lbRegions.get(id);
+      if (!region) return;
+      lbId = id;
+      const top =
+        region.getBoundingClientRect().top - shot.getBoundingClientRect().top + shot.offsetTop - 16;
+      stage.scrollTo({
+        top: Math.max(0, top),
+        behavior: smooth && !reduceMotion() ? 'smooth' : 'auto',
+      });
+      lbRegions.forEach((el, key) => el.classList.toggle('is-hover', key === id));
+      one('[data-fp-lb-n]')!.textContent = `${ids.indexOf(id) + 1} of ${ids.length}`;
+      one('[data-fp-lb-name]')!.textContent = regions.get(id)?.dataset.regionName ?? '';
+    };
+    const go = (dir: number) => {
+      const next = ids[Math.min(ids.length - 1, Math.max(0, ids.indexOf(lbId ?? '') + dir))];
+      if (next) revealLb(next);
+    };
+    const openLb = (id?: string) => {
+      const target = id ?? currentId ?? ids[0];
+      if (!lb.open) lb.showModal();
+      setWidth(0);
+      if (target) revealLb(target, false);
+      stage.focus({ preventScroll: true });
+    };
+
+    one('[data-fp-open]')?.addEventListener('click', () => openLb());
+    one('[data-fp-close]')?.addEventListener('click', () => lb.close());
+    zoomIn.addEventListener('click', () => zoomBy(1.5));
+    zoomOut.addEventListener('click', () => zoomBy(1 / 1.5));
+    one('[data-fp-prev]')?.addEventListener('click', () => go(-1));
+    one('[data-fp-next]')?.addEventListener('click', () => go(1));
+    regions.forEach((el, id) => el.addEventListener('click', () => openLb(id)));
+    one('.fp__canvas')?.classList.add('fp__canvas--openable');
+    // A click or tap on the page zooms to its real size there, and back.
+    shot.addEventListener('click', (event) => {
+      const box = stage.getBoundingClientRect();
+      const px = event.clientX - box.left;
+      const py = event.clientY - box.top;
+      if (zoomed) setWidth(0, px, py);
+      else setWidth(maxWidth(), px, py);
+    });
+    lb.addEventListener('click', (event) => {
+      if (event.target === lb) lb.close();
+    });
+    lb.addEventListener('close', () => {
+      const id = lbId;
+      lbId = null;
+      if (id) setCurrent(id);
+      one<HTMLButtonElement>('[data-fp-open]')?.focus({ preventScroll: true });
+    });
+    window.addEventListener('resize', () => {
+      if (lb.open && !zoomed) setWidth(0);
+    });
+    lb.addEventListener('keydown', (event) => {
+      if (event.altKey || event.metaKey || event.ctrlKey) return;
+      const act: Record<string, (() => void) | undefined> = {
+        ArrowRight: zoomed ? undefined : () => go(1),
+        ArrowLeft: zoomed ? undefined : () => go(-1),
+        '+': () => zoomBy(1.5),
+        '=': () => zoomBy(1.5),
+        '-': () => zoomBy(1 / 1.5),
+        '0': () => setWidth(0),
+      };
+      const run = act[event.key];
+      if (!run) return;
+      event.preventDefault();
+      run();
+    });
+
+    // Swipe between sections, only while the page fits (zoomed in, a swipe pans it).
+    let start: { x: number; y: number } | null = null;
+    stage.addEventListener(
+      'touchstart',
+      (event) => {
+        const t = event.touches[0];
+        start = event.touches.length === 1 && t ? { x: t.clientX, y: t.clientY } : null;
+      },
+      { passive: true },
+    );
+    stage.addEventListener('touchend', (event) => {
+      const t = event.changedTouches[0];
+      if (!start || !t || zoomed) return;
+      const dx = t.clientX - start.x;
+      const dy = t.clientY - start.y;
+      start = null;
+      if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1);
+    });
+  };
+  document.querySelectorAll<HTMLElement>('[data-fullpage]').forEach(init);
+</script>
+
+<style>
+  .fp {
+    --fp-offset: 0px;
+    --fp-fold: 1100px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+  @media (min-width: 1024px) {
+    .fp {
+      --fp-fold: 1500px;
+      grid-template-columns: 228px minmax(0, 1fr);
+      gap: var(--space-8);
+      align-items: start;
+    }
+    .fp--no-rail {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  /* The section list: one sideways row stuck under the header below 1024, a sticky list beside
+     the page above. */
+  .fp__rail {
+    position: sticky;
+    top: calc(var(--header-h) + var(--fp-offset));
+    z-index: 3;
+    min-width: 0;
+    margin-inline: calc(var(--page-gutter) * -1);
+    background: var(--bg);
+    box-shadow: 0 1px 0 var(--line);
+  }
+  .fp__rail-title {
+    display: none;
+  }
+  .fp__list {
+    display: flex;
+    gap: var(--space-1);
+    padding-inline: var(--page-gutter);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .fp__list::-webkit-scrollbar {
+    display: none;
+  }
+  .fp__item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex: none;
+    height: 48px;
+    padding: 0 var(--space-3);
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-medium);
+    white-space: nowrap;
+    transition: color var(--dur-fast) var(--ease-out);
+  }
+  .fp__item:hover,
+  .fp__item.is-hover,
+  .fp__item[aria-current='true'] {
+    color: var(--ink);
+  }
+  .fp__item[aria-current='true']::after {
+    content: '';
+    position: absolute;
+    right: var(--space-3);
+    bottom: 0;
+    left: var(--space-3);
+    height: 3px;
+    background: var(--ink);
+  }
+  .fp__n {
+    color: var(--ink-3);
+    font-size: var(--text-xs);
+  }
+  .fp__app-name {
+    display: none;
+  }
+
+  @media (min-width: 1024px) {
+    .fp__rail {
+      top: calc(var(--header-h) + var(--fp-offset) + var(--space-5));
+      max-height: calc(100dvh - var(--header-h) - var(--fp-offset) - var(--space-10));
+      margin: 0;
+      overflow-y: auto;
+      overscroll-behavior: auto;
+      background: none;
+      box-shadow: none;
+      scrollbar-width: thin;
+    }
+    .fp__rail-title {
+      display: block;
+      padding: 0 0 var(--space-2) var(--space-3);
+      color: var(--ink-3);
+      font-size: var(--text-sm);
+    }
+    .fp__list {
+      flex-direction: column;
+      gap: 0;
+      padding: 0;
+      overflow: visible;
+    }
+    .fp__item {
+      height: auto;
+      min-height: 40px;
+      padding: 8px var(--space-3);
+      border-radius: var(--radius-control);
+      white-space: normal;
+    }
+    .fp__item:hover,
+    .fp__item.is-hover {
+      background: var(--surface-2);
+    }
+    .fp__item[aria-current='true'] {
+      font-weight: var(--weight-semibold);
+    }
+    .fp__item[aria-current='true']::after {
+      top: 8px;
+      right: auto;
+      bottom: 8px;
+      left: 0;
+      width: 3px;
+      height: auto;
+    }
+    .fp__label {
+      flex: 1;
+      min-width: 0;
+      line-height: 1.3;
+    }
+    .fp__app-name {
+      display: block;
+      overflow: hidden;
+      color: var(--ink-3);
+      font-size: var(--text-xs);
+      font-weight: var(--weight-regular);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  /* The page itself */
+  .fp__stage {
+    position: relative;
+    min-width: 0;
+  }
+  .fp__view {
+    min-width: 0;
+  }
+  .fp__canvas {
+    position: relative;
+    width: 100%;
+    margin-inline: auto;
+    border-radius: var(--radius-well);
+    overflow: hidden;
+    overflow: clip; /* unlike hidden, lets the full-screen button stick */
+    background: var(--capture-bg);
+    container-type: inline-size;
+  }
+  /* The ring is drawn over the image, so white pages still have an edge. */
+  .fp__canvas::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--shot-ring);
+    pointer-events: none;
+  }
+  .fp--mobile .fp__canvas {
+    max-width: 430px;
+  }
+  .fp__canvas img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .fp__canvas .fp__poster {
+    bottom: auto;
+    height: auto;
+    pointer-events: none;
+  }
+  .fp__canvas--openable {
+    cursor: zoom-in;
+  }
+
+  /* The fold: a hard cut, because the page keeps going. */
+  .fp__more {
+    display: none;
+  }
+  :global(html.js) .fp--fold:not(.is-open, :has(.fp__region:target)) .fp__view {
+    max-height: var(--fp-fold);
+    overflow: hidden;
+    overflow: clip;
+    border-bottom: 1px solid var(--line-strong);
+  }
+  :global(html.js) .fp--fold:not(.is-open, :has(.fp__region:target)) .fp__more {
+    display: flex;
+    justify-content: center;
+    padding-top: var(--space-4);
+  }
+  .fp__unfold {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 48px;
+    padding: 0 var(--space-6);
+    border-radius: var(--radius-control);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+    color: var(--ink);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-strong);
+  }
+  .fp__unfold:hover {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  @media (max-width: 639px) {
+    .fp__unfold {
+      width: 100%;
+    }
+  }
+
+  /* Sections on the page: nothing at rest but the tag; an ink outline when hovered or linked. */
+  .fp__region {
+    position: absolute;
+    left: 0;
+    right: 0;
+    scroll-margin-top: calc(var(--fp-offset) + var(--fp-rail-h, 48px));
+  }
+  @media (min-width: 1024px) {
+    .fp__region {
+      --fp-rail-h: 8px;
+    }
+  }
+  .fp__region::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border: 0 solid var(--ink);
+    pointer-events: none;
+  }
+  .fp__region.is-hover::before,
+  .fp__region:target::before {
+    border-width: 2px;
+  }
+
+  /* The swing tag (ui/Tag.astro), hung on each section. */
+  .fp__tag {
+    --cut: 6px;
+    position: absolute;
+    left: 10px;
+    top: 10px;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: calc(100% - 20px);
+    height: 25px;
+    padding: 0 9px 0 19px;
+    overflow: hidden;
+    clip-path: polygon(
+      var(--cut) 0,
+      100% 0,
+      100% 100%,
+      var(--cut) 100%,
+      0 calc(100% - var(--cut)),
+      0 var(--cut)
+    );
+    background: var(--accent);
+    color: var(--accent-fg);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
+    line-height: 1;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .fp__tag::before {
+    content: '';
+    position: absolute;
+    left: 8px;
+    top: 50%;
+    width: 5px;
+    height: 5px;
+    margin-top: -2.5px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .fp__tag-n,
+  .fp__tag-name.has-app {
+    font-weight: var(--weight-regular);
+  }
+  .fp__tag-app {
+    overflow: hidden;
+    line-height: 1.35;
+    text-overflow: ellipsis;
+  }
+  .fp--tags-hover .fp__tag,
+  .fp__region--small .fp__tag {
+    opacity: 0;
+  }
+  .fp__region.is-hover .fp__tag,
+  .fp__region:target .fp__tag {
+    z-index: 3;
+    opacity: 1;
+    background: var(--btn-bg);
+    color: var(--btn-fg);
+  }
+  /* Pages drawn small (a phone page in a card, a desktop page on a phone): compact tags. */
+  @container (max-width: 420px) {
+    .fp__tag {
+      --cut: 4px;
+      left: 6px;
+      top: 6px;
+      gap: 4px;
+      height: 19px;
+      padding: 0 6px 0 14px;
+      font-size: 11px;
+    }
+    .fp__tag::before {
+      left: 6px;
+      width: 4px;
+      height: 4px;
+      margin-top: -2px;
+    }
+  }
+  @container (max-width: 280px) {
+    .fp__tag {
+      height: 17px;
+      font-size: 10px;
+    }
+  }
+
+  /* Full-screen button: stays in the corner while the page scrolls by. */
+  .fp__tools {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 2;
+    padding: 2px;
+    pointer-events: none;
+  }
+  .fp__expand {
+    position: sticky;
+    top: calc(var(--header-h) + var(--fp-offset) + 52px);
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    color: var(--btn-fg);
+    pointer-events: auto;
+  }
+  /* Drawn smaller than it can be tapped, to cover less of a small page. */
+  .fp__expand::before {
+    content: '';
+    position: absolute;
+    inset: 5px;
+    border-radius: var(--radius-control);
+    background: var(--btn-bg);
+    /* Keeps its edge on a dark photo. */
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--btn-fg) 45%, transparent);
+  }
+  .fp__expand > :global(*) {
+    position: relative;
+  }
+  @media (min-width: 1024px) {
+    .fp__expand {
+      top: calc(var(--header-h) + var(--fp-offset) + 12px);
+    }
+  }
+  /* Inside a frame that scrolls by itself there is no site header to clear. */
+  .fp--nested .fp__expand {
+    top: 4px;
+  }
+  .fp__expand:hover::before {
+    background: var(--btn-bg-hover);
+  }
+
+  /* Full screen */
+  .fp-lb {
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: var(--bg);
+    color: var(--ink);
+  }
+  .fp-lb[open] {
+    display: flex;
+    flex-direction: column;
+  }
+  .fp-lb__bar,
+  .fp-lb__foot {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-height: 56px;
+    padding: 0 var(--space-3);
+    background: var(--bg);
+  }
+  .fp-lb__bar {
+    border-bottom: 1px solid var(--line);
+  }
+  .fp-lb__foot {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    border-top: 1px solid var(--line);
+  }
+  .fp-lb__which {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    min-width: 0;
+    padding-left: var(--space-1);
+  }
+  .fp-lb__name {
+    overflow: hidden;
+    font-size: var(--text-body);
+    font-weight: var(--weight-semibold);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .fp-lb__n {
+    flex: none;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .fp-lb__tools {
+    display: flex;
+    flex: none;
+    align-items: center;
+  }
+  .fp-lb__level {
+    min-width: 5ch;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    text-align: center;
+  }
+  .fp-lb__btn,
+  .fp-lb__step {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    height: 44px;
+    min-width: 44px;
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-control);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-medium);
+  }
+  .fp-lb__btn {
+    padding: 0;
+  }
+  .fp-lb__btn:hover,
+  .fp-lb__step:hover {
+    background: var(--surface-2);
+  }
+  .fp-lb__btn[aria-disabled='true'] {
+    color: var(--ink-4);
+    background: none;
+    cursor: default;
+  }
+  .fp-lb :focus-visible {
+    outline-offset: -2px;
+  }
+  .fp-lb__stage {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: var(--space-3);
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: var(--surface-2);
+  }
+  @media (min-width: 1024px) {
+    .fp-lb__stage {
+      padding: var(--space-6);
+    }
+  }
+  .fp-lb__shot {
+    position: relative;
+    margin-inline: auto;
+    background: var(--capture-bg);
+    box-shadow: 0 0 0 1px var(--shot-ring);
+    cursor: zoom-in;
+    container-type: inline-size;
+  }
+  .fp-lb__stage.is-zoomed .fp-lb__shot {
+    cursor: zoom-out;
+  }
+  .fp-lb__shot img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+  }
+</style>

@@ -1,0 +1,78 @@
+---
+/**
+ * What happens to a request, and when, as the four steps it goes through. `done` marks how many
+ * are complete (the confirmation passes 1: the request is in).
+ */
+import Icon from '~/components/ui/Icon.astro';
+import { REMOVAL_RETENTION, REMOVAL_SLA } from './content';
+
+interface Props {
+  title?: string;
+  done?: number;
+  class?: string;
+}
+const { title = 'What happens, and when', done = 0, class: className } = Astro.props;
+const STEPS = [
+  {
+    when: 'Right away',
+    what: 'You get a reference number, and our administrator gets an email.',
+  },
+  {
+    when: 'Then we check it',
+    what: 'We write to the address you gave. If it is at the store’s own domain, that usually settles who you are.',
+  },
+  {
+    when: REMOVAL_SLA.charAt(0).toUpperCase() + REMOVAL_SLA.slice(1),
+    what: 'We aim to be done: the store or its captures are gone from the site and the API, or the detail is fixed.',
+  },
+  {
+    when: 'When it is done',
+    what: `You get an email that says so. We keep the request for ${REMOVAL_RETENTION}, as a record that we handled it.`,
+  },
+];
+---
+
+<section class:list={['steps', className]} aria-labelledby="steps-title">
+  <h2 id="steps-title" class="h2">
+    {title}
+  </h2>
+  <ol>
+    {STEPS.map((s, i) => (
+      <li class:list={{ 'is-done': i < done }}>
+        <h3>
+          {s.when}
+          {i < done && <Icon name="check-bold" size={14} label="Done" />}
+        </h3>
+        <p>{s.what}</p>
+      </li>
+    ))}
+  </ol>
+</section>
+
+<style>
+  .steps ol {
+    margin-top: var(--space-4);
+  }
+  .steps li {
+    padding-block: var(--space-3);
+    border-top: 1px solid var(--line);
+  }
+  .steps li:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+  .steps h3 {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-body);
+  }
+  .steps h3 :global(.icon) {
+    color: var(--positive);
+  }
+  .steps p {
+    margin-top: 2px;
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+    line-height: 1.5;
+  }
+</style>

@@ -1,0 +1,190 @@
+---
+/**
+ * Boards (saved collections). Pro and Team users see and create their own boards; Free users get
+ * the Pro note. Both see the labeled example boards while they have no board of their own.
+ * The old `?save=<type>:<id>` links (before accounts) are forwarded to /account/save.
+ * Data model: collections + collection_items (migrations/0001_init.sql).
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import Button from '~/components/ui/Button.astro';
+import EmptyState from '~/components/ui/EmptyState.astro';
+import Notice from '~/components/ui/Notice.astro';
+import AccountShell from '~/components/static/AccountShell.astro';
+import BoardCard from '~/components/static/BoardCard.astro';
+import BoardForm from '~/components/static/BoardForm.astro';
+import { EXAMPLE_BOARDS, MONTHLY_PRICE } from '~/components/static/content';
+import { loadExampleItems } from '~/components/static/boards';
+import { PRO_ENABLED } from '~/config/flags';
+import { accountCtx, accountDb } from '~/server/account/env';
+import { listBoards, MAX_BOARDS } from '~/server/account/boards';
+import { isPaid } from '~/server/account/entitlements';
+import { boardThumbs } from '~/server/account/views';
+
+Astro.response.headers.set('Cache-Control', 'no-store');
+
+const legacySave = Astro.url.searchParams.get('save');
+if (legacySave) return Astro.redirect(`/account/save?item=${encodeURIComponent(legacySave)}`, 302);
+
+const user = Astro.locals.user!;
+const paid = isPaid(user.plan);
+const boards = paid ? await listBoards(accountDb(), user.id) : [];
+const thumbs = boards.length
+  ? await boardThumbs(
+      await accountCtx(),
+      boards.flatMap((b) => b.thumbSectionIds),
+    )
+  : new Map();
+
+const examples =
+  boards.length === 0
+    ? await Promise.all(
+        EXAMPLE_BOARDS.map(async (board) => ({ board, items: await loadExampleItems(board, 24) })),
+      )
+    : [];
+const shown = examples.filter((e) => e.items.length > 0);
+
+const DONE: Record<string, string> = { deleted: 'Board deleted.' };
+const ERRORS: Record<string, string> = {
+  plan: PRO_ENABLED ? 'Boards come with Pro.' : 'Boards are not open yet.',
+  invalid: 'Give the board a name.',
+  limit: `You can have up to ${MAX_BOARDS} boards.`,
+  not_found: 'That board no longer exists.',
+};
+const done = DONE[Astro.url.searchParams.get('done') ?? ''] ?? null;
+const error = ERRORS[Astro.url.searchParams.get('error') ?? ''] ?? null;
+---
+
+<BaseLayout
+  title="Boards"
+  description="Save stores, pages and sections to boards."
+  noindex
+  canonical="/account/boards"
+>
+  <AccountShell current="boards">
+    {(done || error) && (
+      <div class="bh__flash" role={error ? undefined : 'status'}>
+        <Notice tone={error ? 'critical' : 'positive'}>{error ?? done}</Notice>
+      </div>
+    )}
+
+    <header class="bh">
+      <div>
+        <h1 class="display-md">Boards</h1>
+        <p class="lead">Collections of stores, pages and sections, for a pitch or a brief.</p>
+      </div>
+      {paid && (
+        <BoardForm
+          label="New board"
+          submit="Create board"
+          intent="create"
+          back="/account/boards"
+          open={error === ERRORS.invalid}
+        />
+      )}
+    </header>
+
+    {!paid ? (
+      <EmptyState
+        title={PRO_ENABLED ? 'Boards come with Pro' : 'Boards are not open yet'}
+        body={
+          PRO_ENABLED
+            ? `Save stores, pages and sections, then export them or share them with a client. Pro is $${MONTHLY_PRICE.pro} a month.`
+            : 'Until then, press the bookmark on any store, theme, app or section. It is kept in this browser, under Saved.'
+        }
+      >
+        <Button href={PRO_ENABLED ? '/pro' : '/saved'} variant="primary">
+          {PRO_ENABLED ? 'See Pro' : 'See what you saved'}
+        </Button>
+      </EmptyState>
+    ) : boards.length === 0 ? (
+      <EmptyState
+        title="No boards yet"
+        body="Make one, then press Save on any store, page or section to add to it."
+      >
+        <Button href="/sections" variant="primary">
+          Browse sections
+        </Button>
+        <Button href="/stores" variant="secondary">
+          Browse stores
+        </Button>
+      </EmptyState>
+    ) : (
+      <div class="boards" data-boards>
+        {boards.map((b) => (
+          <BoardCard
+            href={`/account/boards/${b.slug}`}
+            name={b.name}
+            description={b.description ?? undefined}
+            count={b.count}
+            thumbs={b.thumbSectionIds.flatMap((id) => {
+              const t = thumbs.get(id);
+              return t ? [{ src: t.src, width: t.width, height: t.height }] : [];
+            })}
+          />
+        ))}
+      </div>
+    )}
+
+    {shown.length > 0 && (
+      <section class="examples" aria-labelledby="examples-title">
+        <h2 class="h2" id="examples-title">
+          What a board looks like
+        </h2>
+        <p>Three examples, made from our sections library. They are not yours and not saved.</p>
+        <div class="boards">
+          {shown.map(({ board, items }) => (
+            <BoardCard
+              href={`/account/boards/${board.id}`}
+              name={board.name}
+              description={board.description}
+              count={items.length}
+              thumbs={items
+                .slice(0, 3)
+                .map((i) => ({ src: i.crop.src, width: i.crop.width, height: i.crop.height }))}
+            />
+          ))}
+        </div>
+      </section>
+    )}
+  </AccountShell>
+</BaseLayout>
+
+<style>
+  .bh {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding-block: var(--space-8) var(--space-6);
+  }
+  .bh .lead {
+    margin-top: var(--space-2);
+  }
+  .bh__flash {
+    margin-top: var(--space-4);
+  }
+  .examples {
+    margin-top: var(--space-14);
+  }
+  .examples > p {
+    margin-block: var(--space-2) var(--space-5);
+    color: var(--ink-2);
+    font-size: var(--text-body);
+  }
+  .boards {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8) var(--space-6);
+  }
+  @media (min-width: 640px) {
+    .boards {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 1024px) {
+    .boards {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+</style>

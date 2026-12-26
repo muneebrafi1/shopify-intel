@@ -1,0 +1,208 @@
+---
+/**
+ * /teardowns: stores taken apart, grouped by what a shop owner would come to learn. The newest
+ * one with a real capture leads.
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import PageHeader from '~/components/ui/PageHeader.astro';
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import EmptyState from '~/components/ui/EmptyState.astro';
+import Button from '~/components/ui/Button.astro';
+import TeardownCard from '~/components/domain/TeardownCard.astro';
+import { guideBySlug, guideHref } from '~/components/guides/registry';
+import { api } from '~/server/api';
+import { itemList } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
+import type { TeardownListItem } from '~/server/api/v1/types';
+
+/** What each teardown is good for. New ones land in "More stores" until they are filed here. */
+const GROUPS = [
+  {
+    id: 'home-pages',
+    title: 'What to put on a home page',
+    text: 'Products first, categories first, or one picture and nothing else. Five stores, five answers.',
+    slugs: ['thursdayboots', 'youngla', 'switch-nails', 'marinelayer', 'flybyjing'],
+    guide: 'shopify-homepage-examples',
+  },
+  {
+    id: 'free-themes',
+    title: 'How far a free theme goes',
+    text: 'Four stores that kept the free theme and spent the money elsewhere.',
+    slugs: ['negativeunderwear', 'saltandstone', 'gravityblankets', 'thesill'],
+    guide: 'free-vs-paid-shopify-themes',
+  },
+  {
+    id: 'apps',
+    title: 'What all those apps are for',
+    text: 'Three stores with nine to thirteen apps, and which of them you can see on the page.',
+    slugs: ['lskd', 'fishwife', 'fctrylab'],
+    guide: 'most-used-shopify-apps',
+  },
+] as const;
+
+const { data } = await api.listTeardowns({});
+const items = [...data.items].sort(
+  (a, b) =>
+    (b.published_at ?? '').localeCompare(a.published_at ?? '') || b.note_count - a.note_count,
+);
+const lead = items.find((t) => t.cover && !t.cover.is_placeholder) ?? items[0];
+const filed = new Set<string>(GROUPS.flatMap((g) => [...g.slugs]));
+const groups = [
+  ...GROUPS.map((g) => ({
+    ...g,
+    items: g.slugs.flatMap((s) => items.filter((t) => t.slug === s && t !== lead)),
+  })),
+  {
+    id: 'more',
+    title: 'More stores',
+    text: undefined,
+    guide: null,
+    items: items.filter((t) => !filed.has(t.slug) && t !== lead) as TeardownListItem[],
+  },
+].filter((g) => g.items.length > 0);
+
+const jsonLd = itemList(
+  Astro.site ?? Astro.url,
+  'Shopify store teardowns',
+  items.map((t) => ({ name: t.title, href: t.href })),
+);
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+---
+
+<BaseLayout
+  title="Shopify store teardowns: real stores, taken apart"
+  description="Real Shopify stores taken apart, one at a time: notes pinned to their pages, the theme and apps they run, and what you can use in your own store."
+  canonical="/teardowns"
+  crumbs={[{ label: 'Teardowns' }]}
+  jsonLd={jsonLd}
+  ogImage={shareOgSrc('page', 'teardowns')}
+>
+  <div class="container tds">
+    <PageHeader
+      title="Stores taken apart"
+      size="lg"
+      description="One store at a time. Notes pinned to its pages, what it runs on, and what you can use in your own shop."
+    />
+
+    {lead ? (
+      <div class="tds__lead">
+        <h2 class="visually-hidden">Start with this one</h2>
+        <TeardownCard
+          size="lg"
+          slug={lead.slug}
+          title={lead.title}
+          dek={lead.dek}
+          storeLabel={lead.store.display_name}
+          theme={lead.theme?.name}
+          publishedAt={lead.published_at}
+          shot={lead.cover?.image}
+          eager
+        />
+      </div>
+    ) : (
+      <EmptyState
+        title="No teardowns yet"
+        body="The first ones are being written. Browse the stores in the meantime."
+      >
+        <Button href="/stores" size="sm">
+          Browse stores
+        </Button>
+      </EmptyState>
+    )}
+
+    {groups.map((g) => (
+      <section class="tds__group" aria-labelledby={g.id}>
+        <SectionHeader id={g.id} title={g.title} description={g.text} />
+        <div class:list={['tds__grid', `tds__grid--${Math.min(g.items.length, 4)}`]}>
+          {g.items.map((t) => (
+            <TeardownCard
+              slug={t.slug}
+              title={t.title}
+              dek={t.dek}
+              storeLabel={t.store.display_name}
+              theme={t.theme?.name}
+              shot={t.cover?.image}
+            />
+          ))}
+        </div>
+        {g.guide && (
+          <p class="tds__guide">
+            {'The same question across every store we checked: '}
+            <a href={guideHref(g.guide)}>{guideBySlug(g.guide).title}</a>
+          </p>
+        )}
+      </section>
+    ))}
+  </div>
+</BaseLayout>
+
+<style>
+  .tds {
+    padding-bottom: var(--space-20);
+  }
+  .tds__lead {
+    padding-top: var(--space-6);
+    border-top: 2px solid var(--ink);
+  }
+  @media (min-width: 1024px) {
+    .tds__lead {
+      padding-top: var(--space-8);
+    }
+    .tds__lead :global(.td-card) {
+      display: grid;
+      grid-template-columns: minmax(0, 8fr) minmax(0, 5fr);
+      gap: var(--space-12);
+      align-items: end;
+    }
+    .tds__lead :global(.td-card--lg .td-card__title) {
+      font-size: var(--text-display-lg);
+      line-height: 0.98;
+    }
+    .tds__lead :global(.td-card__dek) {
+      margin-top: var(--space-4);
+    }
+  }
+  .tds__group {
+    margin-top: var(--space-20);
+    padding-top: var(--space-6);
+    border-top: 2px solid var(--ink);
+  }
+  .tds__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-10) var(--space-6);
+  }
+  @media (max-width: 639px) {
+    .tds__grid :global(.td-card__dek) {
+      display: none;
+    }
+  }
+  @media (min-width: 640px) {
+    .tds__grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 1024px) {
+    .tds__grid--3 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .tds__grid--4 {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+  .tds__guide {
+    margin-top: var(--space-8);
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+  }
+  .tds__guide a {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.2em;
+  }
+  .tds__guide a:hover {
+    text-decoration-color: currentColor;
+  }
+</style>

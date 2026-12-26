@@ -1,0 +1,205 @@
+---
+/**
+ * The theme on the real stores that run it: page-type tabs, a computer/phone switch, and one
+ * capture per store of that page, so the same page can be compared across stores. Tabs and the
+ * switch are links (URL state: ?page=&device=#seen-on): every view is server-rendered and works
+ * without JavaScript. Every capture opens that store on the same page and device.
+ */
+import Tabs from '~/components/ui/Tabs.astro';
+import Segmented from '~/components/ui/Segmented.astro';
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import EmptyState from '~/components/ui/EmptyState.astro';
+import Button from '~/components/ui/Button.astro';
+import ExampleShot from './ExampleShot.astro';
+import { CORE_PAGE_TYPES, DEVICES, PAGE_TYPES, type Device, type PageType } from '~/lib/taxonomy';
+import type { CuratedStoreShots } from '~/server/api/v1/types';
+import { detailHref, type PlateState } from './params';
+import { storesWord } from './copy';
+
+interface Props {
+  slug: string;
+  name: string;
+  curated: CuratedStoreShots[];
+  state: PlateState;
+  /** Page types that have at least one capture, in display order. */
+  pages: PageType[];
+  /** The page with every hand-picked store on the theme. */
+  all?: { href: string; count: number } | null;
+  /** Extra params to keep on tab links (stores-list paging). */
+  keep?: { cursor?: string | null; p?: number };
+  class?: string;
+}
+const { slug, name, curated, state, pages, all, keep = {}, class: className } = Astro.props;
+
+const pageName = (p: PageType) => PAGE_TYPES.find((x) => x.slug === p)?.name ?? p;
+const href = (page: PageType, device: Device) =>
+  detailHref(slug, { page, device }, { ...keep, hash: 'seen-on' });
+const tabs = (pages.length ? pages : CORE_PAGE_TYPES).map((p) => ({
+  label: pageName(p),
+  href: href(p, state.device),
+  selected: p === state.page,
+}));
+const devices = DEVICES.map((d) => ({
+  label: d.slug === 'desktop' ? 'Computer' : 'Phone',
+  value: d.slug,
+  icon: d.slug === 'desktop' ? ('desktop' as const) : ('device-mobile' as const),
+  href: href(state.page, d.slug),
+  selected: d.slug === state.device,
+}));
+
+const frames = curated.flatMap((c) => {
+  const shot = c.pages.find((p) => p.page_type === state.page)?.[state.device];
+  return shot ? [{ ...c, shot }] : [];
+});
+// Real captures before drawn stand-ins; the order within each is the curated one.
+frames.sort((a, b) => Number(a.shot.is_placeholder) - Number(b.shot.is_placeholder));
+const shown = frames.slice(0, state.device === 'desktop' ? 9 : 10);
+const note = (c: CuratedStoreShots) =>
+  [c.category?.name, c.app_count > 0 ? `${c.app_count} ${c.app_count === 1 ? 'app' : 'apps'}` : '']
+    .filter(Boolean)
+    .join(', ');
+const what = pageName(state.page).toLowerCase();
+---
+
+<section
+  class:list={['seen', className]}
+  id="seen-on"
+  aria-labelledby="seen-title"
+  data-page={state.page}
+  data-device={state.device}
+>
+  <SectionHeader
+    id="seen-title"
+    title={`What stores make of ${name}`}
+    description="The same page on different stores, so you can see what comes from the theme and what each store changed. Open one to see it in full with its apps."
+  />
+
+  {curated.length === 0 ? (
+    <EmptyState
+      title="No pages captured yet"
+      body={`We found ${name} on the stores listed below but have not photographed any of them yet.`}
+      size="sm"
+      level={3}
+    >
+      <Button href="#stores" size="sm" variant="secondary">
+        See the stores using {name}
+      </Button>
+    </EmptyState>
+  ) : (
+    <>
+      <div class="seen__bar">
+        <Tabs items={tabs} label="Page type" class="seen__tabs" />
+        <Segmented items={devices} label="Device" class="seen__device" />
+      </div>
+      <div
+        class:list={[
+          'seen__panel',
+          `seen__panel--${state.device}`,
+          `seen__panel--n${shown.length}`,
+        ]}
+        data-seen-panel
+        data-page={state.page}
+        data-device={state.device}
+      >
+        {shown.map((f) => (
+          <ExampleShot
+            store={f.store}
+            shot={f.shot}
+            device={state.device}
+            page={state.page}
+            pageLabel={`${what} page on ${name}`}
+            note={note(f)}
+          />
+        ))}
+        {shown.length === 0 && (
+          <p class="seen__none">
+            We have no {what} pages of these stores on a{' '}
+            {state.device === 'mobile' ? 'phone' : 'computer'} yet.
+          </p>
+        )}
+      </div>
+      {all && (
+        <Button href={all.href} variant="secondary" size="lg" class="seen__all">
+          {`See all ${all.count} ${storesWord(all.count)} on ${name}`}
+        </Button>
+      )}
+    </>
+  )}
+</section>
+
+<style>
+  .seen__bar {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-5);
+    margin-bottom: var(--space-6);
+    box-shadow: inset 0 -1px 0 var(--line);
+  }
+  .seen__bar :global(.seen__tabs) {
+    min-width: 0;
+    box-shadow: none;
+  }
+  .seen__bar :global(.seen__device) {
+    margin-bottom: var(--space-2);
+  }
+  @media (max-width: 639px) {
+    .seen__bar {
+      flex-direction: column;
+      align-items: stretch;
+      gap: var(--space-3);
+      box-shadow: none;
+    }
+    .seen__bar :global(.seen__tabs) {
+      box-shadow: inset 0 -1px 0 var(--line);
+    }
+    .seen__bar :global(.seen__device) {
+      display: flex;
+      margin-bottom: 0;
+    }
+    .seen__bar :global(.seen__device .seg__item) {
+      flex: 1;
+    }
+  }
+  .seen__panel {
+    display: grid;
+    gap: var(--space-8) var(--space-3);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .seen__panel--desktop {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  @media (min-width: 640px) {
+    .seen__panel {
+      gap: var(--space-8) var(--space-6);
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .seen__panel--desktop {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 1024px) {
+    .seen__panel--mobile {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+    .seen__panel--desktop:not(.seen__panel--n1, .seen__panel--n2, .seen__panel--n4) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  .seen__none {
+    grid-column: 1 / -1;
+    color: var(--ink-3);
+  }
+  .seen :global(.seen__all) {
+    margin-top: var(--space-8);
+  }
+  @media (max-width: 639px) {
+    /* Six stores are enough on a phone; the button leads to all of them. */
+    .seen__panel > :global(:nth-child(n + 7)) {
+      display: none;
+    }
+    .seen :global(.seen__all) {
+      width: 100%;
+    }
+  }
+</style>

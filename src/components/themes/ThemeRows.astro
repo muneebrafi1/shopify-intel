@@ -1,0 +1,71 @@
+---
+/** Themes as plain rows: name, price, how many stores, who picks them. For the long tail. */
+import type { ThemeListItem } from '~/server/api/v1/types';
+import { formatCount } from '~/lib/format';
+import { pickedBy, priceText, seenIn, storesWord } from './copy';
+
+interface Props {
+  themes: ThemeListItem[];
+}
+const { themes } = Astro.props;
+---
+
+<ul class="trows">
+  {themes.map((t) => (
+    <li>
+      <a class="trows__name stretched-link" href={t.href}>
+        {t.name}
+      </a>
+      <span class="trows__price">{priceText(t)}</span>
+      <span class="trows__n">
+        {formatCount(t.usage.stores)} {storesWord(t.usage.stores)}
+      </span>
+      <span class="trows__who">{pickedBy(t.industries) ?? seenIn(t.industries, 3)}</span>
+    </li>
+  ))}
+</ul>
+
+<style>
+  .trows {
+    border-top: 1px solid var(--line);
+  }
+  .trows li {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: baseline;
+    gap: 2px var(--space-4);
+    min-height: 52px;
+    padding-block: var(--space-3);
+    border-bottom: 1px solid var(--line);
+  }
+  .trows li:hover {
+    background: var(--surface-2);
+  }
+  .trows__name {
+    color: var(--ink);
+    font-weight: var(--weight-semibold);
+  }
+  .trows__price {
+    color: var(--ink);
+  }
+  .trows__n,
+  .trows__who {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .trows__who {
+    grid-column: 1 / -1;
+  }
+  .trows__who:empty {
+    display: none;
+  }
+  @media (min-width: 768px) {
+    .trows li {
+      grid-template-columns: 200px 80px 100px minmax(0, 1fr);
+    }
+    .trows__who {
+      grid-column: auto;
+    }
+  }
+</style>

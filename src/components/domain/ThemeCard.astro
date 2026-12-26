@@ -1,0 +1,201 @@
+---
+/**
+ * A theme, shown on up to three real stores: one large page and two smaller ones beside it (a
+ * desktop and a phone when only one store is captured). Then the name, vendor and store count,
+ * with the price as a ticket. One link (stretched title).
+ * `share` (0..1, of the scan) and `rank` (usage rank; ties share it) are optional.
+ */
+import { thumbCropHeight, thumbUrl } from '~/lib/media';
+import Tag from '~/components/ui/Tag.astro';
+
+interface ShotRef {
+  src: string;
+  width: number;
+  height: number;
+  alt?: string;
+  device?: 'desktop' | 'mobile';
+}
+interface Props {
+  slug: string;
+  name: string;
+  vendor: string;
+  priceLabel: string;
+  storesCount: number;
+  shots: ShotRef[];
+  /** Share of scanned stores, 0..1 (shown after the count). */
+  share?: number | null;
+  /** Usage rank (equal usage shares a rank). */
+  rank?: number | null;
+  /** One more line under the maker, e.g. who picks the theme most. */
+  note?: string | null;
+  href?: string;
+  eager?: boolean;
+  /** The first card of a page: load its main picture before the others. */
+  priority?: boolean;
+  class?: string;
+}
+const {
+  slug,
+  name,
+  vendor,
+  priceLabel,
+  storesCount,
+  shots,
+  note,
+  href = `/themes/${slug}`,
+  eager = false,
+  priority = false,
+  class: className,
+} = Astro.props;
+const desktops = shots.filter((s) => (s.device ?? 'desktop') === 'desktop');
+const mobile = shots.find((s) => s.device === 'mobile');
+const deck = desktops.slice(0, 3).map((s) => {
+  const h = thumbCropHeight(s.width, s.height, 'desktop');
+  return { ...s, thumb: thumbUrl(s.src, { cropHeight: h, width: 640 }), cropH: h };
+});
+// One store only: pair its desktop and mobile home pages instead of a lonely single capture.
+const pair =
+  deck.length < 2 && mobile
+    ? (() => {
+        const h = thumbCropHeight(mobile.width, mobile.height, 'mobile');
+        return { ...mobile, thumb: thumbUrl(mobile.src, { cropHeight: h, width: 240 }), cropH: h };
+      })()
+    : null;
+const tiles = pair ? [...deck, pair] : deck;
+const layout = pair ? 'pair' : `n${tiles.length}`;
+---
+
+<article class:list={['theme-card', className]}>
+  <div class:list={['theme-card__tiles', `theme-card__tiles--${layout}`]}>
+    {tiles.length === 0 ? (
+      <span class="theme-card__none">No captured stores yet</span>
+    ) : (
+      tiles.map((s, i) => (
+        <span class="theme-card__tile">
+          <img
+            src={s.thumb}
+            alt={i === 0 ? (s.alt ?? `${name} on a live store`) : ''}
+            width={s.width}
+            height={s.cropH}
+            loading={eager ? 'eager' : 'lazy'}
+            fetchpriority={priority && i === 0 ? 'high' : undefined}
+            decoding="async"
+          />
+        </span>
+      ))
+    )}
+  </div>
+  <div class="theme-card__body">
+    <div class="theme-card__text">
+      <h3 class="theme-card__name">
+        <a href={href} class="stretched-link">
+          {name}
+        </a>
+      </h3>
+      <p class="theme-card__meta">
+        By {vendor}, on {storesCount.toLocaleString('en-US')}{' '}
+        {storesCount === 1 ? 'store' : 'stores'}
+      </p>
+      {note && <p class="theme-card__meta theme-card__note">{note}</p>}
+    </div>
+    <Tag size="sm">{priceLabel}</Tag>
+  </div>
+</article>
+
+<style>
+  .theme-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+  .theme-card:hover .theme-card__name {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .theme-card:hover .theme-card__tiles::after {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .theme-card:has(.stretched-link:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 4px;
+    border-radius: var(--radius-well);
+  }
+  .theme-card .stretched-link:focus-visible {
+    outline: none;
+  }
+  .theme-card__tiles {
+    position: relative;
+    display: grid;
+    gap: 3px;
+    aspect-ratio: 16 / 11;
+    overflow: hidden;
+    border-radius: var(--radius-well);
+    background: var(--surface-3);
+  }
+  .theme-card__tiles::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--shot-ring);
+    pointer-events: none;
+  }
+  .theme-card__tiles--n2 {
+    grid-template-columns: 1fr 1fr;
+  }
+  .theme-card__tiles--n3 {
+    grid-template-columns: 1.9fr 1fr;
+    grid-template-rows: 1fr 1fr;
+  }
+  .theme-card__tiles--n3 .theme-card__tile:first-child {
+    grid-row: span 2;
+  }
+  .theme-card__tiles--pair {
+    grid-template-columns: 2.6fr 1fr;
+  }
+  .theme-card__tile {
+    position: relative;
+    overflow: hidden;
+    min-width: 0;
+    background: var(--capture-bg);
+  }
+  .theme-card__tile img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top center;
+  }
+  .theme-card__none {
+    display: grid;
+    place-items: center;
+    background: var(--surface-2);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .theme-card__body {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+  .theme-card__text {
+    min-width: 0;
+    flex: 1;
+  }
+  .theme-card__name {
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
+    letter-spacing: -0.012em;
+    line-height: 1.25;
+  }
+  .theme-card__meta {
+    margin-top: 2px;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+</style>

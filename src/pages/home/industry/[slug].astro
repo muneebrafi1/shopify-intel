@@ -1,0 +1,22 @@
+---
+/**
+ * One industry's answer as an HTML fragment, for the picker on the home page. The full page for an
+ * industry is /stores/category/[slug]; this fragment is never indexed or linked.
+ */
+import IndustryPanel from '~/components/home/IndustryPanel.astro';
+import { industryStoresInput } from '~/components/home/picks';
+import { api, orNotFound } from '~/server/api';
+
+export const partial = true;
+
+const slug = Astro.params.slug ?? '';
+const res = /^[a-z0-9-]{1,60}$/.test(slug)
+  ? await orNotFound(api.getInsights({ category: slug }))
+  : null;
+if (!res?.data.industry) return new Response(null, { status: 404 });
+const { data: stores } = await api.listStores(industryStoresInput(slug));
+Astro.response.headers.set('Cache-Control', 'public, max-age=300, s-maxage=3600');
+Astro.response.headers.set('X-Robots-Tag', 'noindex');
+---
+
+<IndustryPanel data={res.data} stores={stores.items} />

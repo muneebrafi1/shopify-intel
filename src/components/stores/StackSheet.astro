@@ -1,0 +1,268 @@
+---
+/**
+ * Every app we found on a store, job by job: what the job is, the app, where it shows on the
+ * pages above (a link into the viewer at that section) and the lowest price its listing shows.
+ * Then detections we have no page for yet, and tracking tags.
+ */
+import AppIcon from '~/components/ui/AppIcon.astro';
+import type { AppListItem, StoreDetail } from '~/server/api/v1/types';
+import { formatCount } from '~/lib/format';
+import { plateHref } from './plates';
+import { ASKED_FIRST, appPrice, detectedName, joinList, jobWords } from './words';
+
+interface Props {
+  detail: StoreDetail;
+  /** Listing facts by app slug (price, how many stores run it). */
+  facts: Map<string, AppListItem>;
+  basePath: string;
+  class?: string;
+}
+const { detail, facts, basePath, class: className } = Astro.props;
+const { apps, pixels, pages } = detail;
+
+interface Placement {
+  typeSlug: string;
+  type: string;
+  page: string;
+  pageSlug: string;
+  device: 'desktop' | 'mobile';
+  id: number;
+}
+// Where each app shows on the pages (desktop first; one entry per section type and page).
+const placements = new Map<string, Placement[]>();
+for (const device of ['desktop', 'mobile'] as const) {
+  for (const p of pages) {
+    for (const s of p.screenshots[device]?.sections ?? []) {
+      if (!s.app) continue;
+      const list = placements.get(s.app.slug) ?? [];
+      if (!list.some((x) => x.typeSlug === s.type.slug && x.pageSlug === p.page_type.slug)) {
+        list.push({
+          type: s.type.name,
+          typeSlug: s.type.slug,
+          page: p.page_type.name.toLowerCase(),
+          pageSlug: p.page_type.slug,
+          device,
+          id: s.id,
+        });
+      }
+      placements.set(s.app.slug, list);
+    }
+  }
+}
+
+const place = (slug: string | undefined) => {
+  const i = ASKED_FIRST.indexOf(slug ?? '');
+  return i === -1 ? 99 : i;
+};
+const groups = [...apps.groups].sort((a, b) => place(a.category?.slug) - place(b.category?.slug));
+const unknown = apps.unresolved.slugs.map(detectedName);
+---
+
+<div class:list={['stack', className]}>
+  {groups.map((g) => {
+    const job = jobWords(g.category);
+    return (
+      <section class="stack__group" aria-label={job.title}>
+        <div class="stack__job">
+          <h3 class="stack__title">
+            {g.category ? <a href={g.category.href}>{job.title}</a> : job.title}
+          </h3>
+          {job.does && <p class="stack__does">{job.does}</p>}
+        </div>
+        <ul class="stack__apps">
+          {g.apps.map((a) => {
+            const fact = facts.get(a.slug);
+            const price = fact ? appPrice(fact.pricing) : null;
+            const placed = (placements.get(a.slug) ?? [])
+              .filter((x, i, all) => all.findIndex((y) => y.pageSlug === x.pageSlug) === i)
+              .slice(0, 2);
+            return (
+              <li class="stack__app">
+                <AppIcon src={a.icon_url} name={a.short_name} size={40} />
+                <div class="stack__text">
+                  <a class="stack__label" href={a.href} title={a.name}>
+                    {a.short_name}
+                  </a>
+                  <p class="stack__use">
+                    {fact && fact.usage.stores > 1 && (
+                      <span>On {formatCount(fact.usage.stores)} stores we checked</span>
+                    )}
+                    {placed.map((x, i) => (
+                      <a
+                        class="stack__jump"
+                        href={plateHref(basePath, x.pageSlug, x.device, `#section-${x.id}`)}
+                      >
+                        {i === 0 ? `See it on the ${x.page} page` : `and the ${x.page} page`}
+                      </a>
+                    ))}
+                  </p>
+                </div>
+                <span class="stack__price">{price ?? 'Price not listed'}</span>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    );
+  })}
+
+  {pixels.length > 0 && (
+    <section class="stack__group" aria-label="Tracking">
+      <div class="stack__job">
+        <h3 class="stack__title">Tracking tags</h3>
+        <p class="stack__does">Measures visits and ads</p>
+      </div>
+      <p class="stack__plain">{joinList(pixels.map((p) => p.name))}</p>
+    </section>
+  )}
+  {unknown.length > 0 && (
+    <section class="stack__group" aria-label="Also detected">
+      <div class="stack__job">
+        <h3 class="stack__title">Also detected</h3>
+        <p class="stack__does">Counted, but without a page here</p>
+      </div>
+      <div class="stack__plain">
+        <p>{joinList(unknown)}</p>
+        <p class="stack__why">
+          {unknown.length === 1
+            ? 'We saw its files on the store, but have not matched it to a Shopify App Store listing, so there is no price or rating to show.'
+            : 'We saw their files on the store, but have not matched them to a Shopify App Store listing, so there are no prices or ratings to show.'}
+        </p>
+      </div>
+    </section>
+  )}
+</div>
+
+<style>
+  /* Laid out by its own width: it sits in a narrower column on wide screens than on tablets. */
+  .stack {
+    container-type: inline-size;
+    border-top: 1px solid var(--ink);
+  }
+  .stack__group {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2) var(--space-8);
+    padding-block: var(--space-5);
+    border-bottom: 1px solid var(--line);
+  }
+  .stack__title {
+    font-size: var(--text-body);
+    font-weight: var(--weight-semibold);
+  }
+  .stack__title a:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .stack__does {
+    margin-top: 2px;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+  }
+  .stack__app {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    align-items: center;
+    gap: 2px var(--space-3);
+    padding-block: var(--space-2);
+  }
+  .stack__text {
+    min-width: 0;
+  }
+  .stack__label {
+    display: inline-block;
+    font-size: var(--text-body);
+    font-weight: var(--weight-semibold);
+    line-height: 1.3;
+  }
+  .stack__label:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .stack__use {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-3);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .stack__jump {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .stack__jump:hover {
+    text-decoration-color: currentColor;
+  }
+  .stack__price {
+    grid-column: 2;
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+  }
+  @media (max-width: 1023px) {
+    .stack__label,
+    .stack__jump {
+      padding-block: 8px;
+    }
+    .stack__use,
+    .stack__price {
+      margin-top: -4px;
+    }
+  }
+  .stack__plain {
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+    line-height: 1.5;
+  }
+  .stack__why {
+    margin-top: 2px;
+    max-width: 60ch;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  @container (min-width: 620px) {
+    .stack__group {
+      grid-template-columns: minmax(150px, 200px) minmax(0, 1fr);
+      gap: var(--space-8);
+      padding-block: var(--space-4);
+    }
+    .stack__job,
+    .stack__plain {
+      padding-top: var(--space-2);
+    }
+  }
+  @container (min-width: 760px) {
+    .stack__app {
+      grid-template-columns: 40px minmax(0, 1fr) auto;
+    }
+    .stack__price {
+      grid-column: 3;
+      margin-top: 0;
+      text-align: right;
+    }
+  }
+  /* Touch: a full tap height around a link that stands alone, without moving anything. */
+  @media (pointer: coarse) {
+    .stack__title a,
+    .stack__label,
+    .stack__jump {
+      position: relative;
+    }
+    .stack__title a::before,
+    .stack__label::before,
+    .stack__jump::before {
+      content: '';
+      position: absolute;
+      inset: -10px 0;
+    }
+    .stack__label::before,
+    .stack__jump::before {
+      inset: -4px 0;
+    }
+  }
+</style>

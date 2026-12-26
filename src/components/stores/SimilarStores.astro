@@ -1,0 +1,58 @@
+---
+/**
+ * Stores like this one, each with the reason it is here: the same theme, apps in common, or the
+ * same line of business. Only reasons the data shows.
+ */
+import StoreCard from '~/components/domain/StoreCard.astro';
+import type { SimilarStore } from '~/server/api/v1/types';
+import { industryWord } from './industries';
+import { storeThemeTag } from './query';
+
+interface Props {
+  items: SimilarStore[];
+  /** The industry of the store on this page. */
+  category: { slug: string; name: string } | null;
+}
+const { items, category } = Astro.props;
+const reason = (s: SimilarStore): string => {
+  const apps =
+    s.shared_apps > 0 ? `${s.shared_apps} ${s.shared_apps === 1 ? 'app' : 'apps'} in common` : '';
+  if (s.same_theme) return apps ? `Same theme, ${apps}` : 'Same theme';
+  if (apps) return apps;
+  if (category && s.store.category?.slug === category.slug)
+    return `Also a ${industryWord(category)} store`.replace(/ a (?=[aeiou])/, ' an ');
+  return s.store.category?.name ?? s.store.domain;
+};
+---
+
+<div class="similar">
+  {items.map((s) => (
+    <StoreCard
+      domain={s.store.domain}
+      name={s.store.display_name}
+      href={s.store.href}
+      shot={s.store.preview ? { ...s.store.preview.image, device: s.store.preview.device } : null}
+      theme={storeThemeTag(s.store)}
+      meta={reason(s)}
+    />
+  ))}
+</div>
+
+<style>
+  .similar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8) var(--space-6);
+  }
+  @media (min-width: 560px) {
+    .similar {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 900px) {
+    .similar {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--space-10) var(--space-6);
+    }
+  }
+</style>

@@ -1,0 +1,512 @@
+---
+/**
+ * /search?q=&type=: every result, without JavaScript. The command palette is the instant version.
+ * Results are grouped by kind with tabs (?type=app). An exact match opens the page with a large
+ * picture of it. Before anyone types: the three tools and popular picks. When nothing matches,
+ * or when the query is a web address we have not scanned, the way on is the theme detector.
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import SearchForm from '~/components/search/SearchForm.astro';
+import SearchHitRow from '~/components/search/SearchHitRow.astro';
+import { queryWords } from '~/components/search/highlight';
+import { KIND, isKind } from '~/components/search/kinds';
+import { JOBS, START, asDomain, detectorHref, matchTools } from '~/components/search/tools';
+import Shot from '~/components/media/Shot.astro';
+import Button from '~/components/ui/Button.astro';
+import Chip from '~/components/ui/Chip.astro';
+import EmptyState from '~/components/ui/EmptyState.astro';
+import Icon from '~/components/ui/Icon.astro';
+import Tabs from '~/components/ui/Tabs.astro';
+import { api, isApiError } from '~/server/api';
+import type { SearchHit, SearchKind, SearchOutput } from '~/server/api/v1/types';
+
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+
+/** Per kind (the API's maximum): counts at this number are shown as "20+". */
+const LIMIT = 20;
+/** Rows per kind on the "All" tab. */
+const PREVIEW = 6;
+
+const q = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, 100);
+const typeParam = Astro.url.searchParams.get('type');
+const type: SearchKind | null = q && isKind(typeParam) ? typeParam : null;
+
+type Groups = SearchOutput['groups'];
+let found: Groups = [];
+let popular: Groups = [];
+let failed = false;
+try {
+  if (q) found = (await api.search({ q, limit: LIMIT })).data.groups;
+  if (found.length === 0)
+    popular = (
+      await api.search({ q: '', kinds: ['store', 'theme', 'app', 'app-category'], limit: 20 })
+    ).data.groups;
+} catch (err) {
+  // A rejected query (400) simply has no results; anything else is an outage.
+  if (!isApiError(err) || err.status >= 500) failed = true;
+}
+
+const groups = found.filter((g) => g.items.length > 0);
+const total = groups.reduce((n, g) => n + g.items.length, 0);
+const capped = groups.some((g) => g.items.length >= LIMIT);
+const countOf = (n: number) => (n >= LIMIT ? `${LIMIT}+` : String(n));
+const words = queryWords(q);
+const domain = asDomain(q);
+const tools = q ? matchTools(q) : [];
+
+// The one thing they meant: same name, or the store at that address.
+const needle = q.toLowerCase();
+const exact = groups
+  .flatMap((g) => g.items)
+  .find((h) => h.title.toLowerCase() === needle || (h.kind === 'store' && h.ref === domain));
+// "judge.me" reads like an address, but it is the name of an app.
+const named = groups.some((g) => g.items.some((h) => h.title.toLowerCase().startsWith(needle)));
+const best: SearchHit | undefined =
+  !type && exact?.thumbnail && ['store', 'theme'].includes(exact.kind) ? exact : undefined;
+// An address we have no page for: offer to look at the live store.
+const unknownDomain = domain && !exact && !named ? domain : null;
+
+const shown = (type ? groups.filter((g) => g.kind === type) : groups)
+  .map((g) => ({ ...g, items: g.items.filter((h) => h !== best), count: g.items.length }))
+  .filter((g) => g.items.length > 0);
+
+const searchHref = (query: string, kind?: SearchKind | null) =>
+  `/search?q=${encodeURIComponent(query)}${kind ? `&type=${kind}` : ''}`;
+const tabs =
+  groups.length > 1
+    ? [
+        {
+          label: 'All',
+          href: searchHref(q),
+          selected: !type,
+          count: `${total}${capped ? '+' : ''}`,
+        },
+        ...groups.map((g) => ({
+          label: KIND[g.kind].tab,
+          href: searchHref(q, g.kind),
+          selected: type === g.kind,
+          count: countOf(g.items.length),
+        })),
+      ]
+    : [];
+
+const pick = (kind: SearchKind) => popular.find((g) => g.kind === kind)?.items ?? [];
+const jobs = unknownDomain
+  ? []
+  : JOBS.flatMap((slug) => pick('app-category').filter((j) => j.ref === slug));
+const picks = (unknownDomain ? (['store'] as const) : (['store', 'theme', 'app'] as const))
+  .map((kind) => ({ kind, items: pick(kind).slice(0, 6) }))
+  .filter((g) => g.items.length > 0);
+---
+
+<BaseLayout
+  title={q ? `Results for “${q}”` : 'Search'}
+  description={
+    q
+      ? `Stores, themes, apps and sections matching “${q}”.`
+      : 'Find a Shopify store, theme, app or page section, or check which theme any store runs.'
+  }
+  canonical="/search"
+  noindex
+  wide
+>
+  <div class="container--wide srch">
+    <header class="srch__head">
+      <h1 class="srch__title display-md">
+        {q ? `Results for “${q}”` : 'What are you looking for?'}
+      </h1>
+      <SearchForm q={q} type={type} autofocus={!q} />
+      {tabs.length > 0 && <Tabs items={tabs} label="Result types" class="srch__tabs" />}
+    </header>
+
+    {failed && (
+      <EmptyState
+        title="Search is not answering right now"
+        body="Everything else works. Browse the lists while we get it back."
+      >
+        <Button href="/stores" variant="secondary">
+          Stores
+        </Button>
+        <Button href="/themes" variant="secondary">
+          Themes
+        </Button>
+        <Button href="/apps" variant="secondary">
+          Apps
+        </Button>
+      </EmptyState>
+    )}
+
+    {unknownDomain && !type && (
+      <section class="srch__check" aria-labelledby="srch-check">
+        <div>
+          <h2 id="srch-check" class="h2">
+            {unknownDomain} is not in our library
+          </h2>
+          <p>We can look at the live store now and tell you its theme and apps.</p>
+        </div>
+        <Button href={detectorHref(unknownDomain)} variant="accent" size="lg">
+          Check {unknownDomain}
+        </Button>
+      </section>
+    )}
+
+    {q && total === 0 && !failed && !unknownDomain && (
+      <EmptyState
+        title={`Nothing matches “${q}”`}
+        body="Check the spelling, or try one shorter word. If it is a store, type its web address and we will check it live."
+      >
+        <Button href="/theme-detector" variant="primary">
+          Check a store
+        </Button>
+      </EmptyState>
+    )}
+
+    {best && (
+      <section class="best" aria-label="Best match">
+        <div class="best__pic">
+          <Shot
+            src={best.thumbnail!.src}
+            width={best.thumbnail!.width}
+            height={best.thumbnail!.height}
+            device="desktop"
+            alt=""
+            ratio="16 / 10"
+            eager
+          />
+        </div>
+        <div class="best__text">
+          <p class="best__kind">{KIND[best.kind].one}</p>
+          <h2 class="display-md">
+            <a href={best.href} class="stretched-link">
+              {best.title}
+            </a>
+          </h2>
+          {best.subtitle && <p class="best__sub">{best.subtitle}</p>}
+          <Button href={best.href} variant="primary" size="lg">
+            {best.kind === 'store' ? 'Open the store page' : 'Open the theme page'}
+          </Button>
+        </div>
+      </section>
+    )}
+
+    {tools.length > 0 && !type && (
+      <ul class="srch__tools srch__tools--found" role="list">
+        {tools.map((t) => (
+          <li>
+            <a href={t.href}>
+              <Icon name={t.icon} size={22} />
+              <span>
+                <strong>{t.title}</strong>
+                {t.about}
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    )}
+
+    {type && shown.length === 0 && total > 0 && (
+      <EmptyState title={`No ${KIND[type].many.toLowerCase()} match “${q}”`}>
+        <Button href={searchHref(q)} variant="secondary">
+          See all results
+        </Button>
+      </EmptyState>
+    )}
+
+    {shown.length > 0 && (
+      <div class="srch__groups">
+        {shown.map((g, gi) => {
+          const info = KIND[g.kind];
+          const rows = type ? g.items : g.items.slice(0, PREVIEW);
+          return (
+            <section
+              class="rgroup"
+              id={`results-${g.kind}`}
+              aria-labelledby={`results-${g.kind}-title`}
+            >
+              <div class="rgroup__head">
+                <h2 class="h2" id={`results-${g.kind}-title`}>
+                  {info.many}
+                </h2>
+                {!type && g.items.length > PREVIEW ? (
+                  <a href={searchHref(q, g.kind)} class="rgroup__all link">
+                    Show all {countOf(g.count)}
+                  </a>
+                ) : (
+                  <a href={info.href} class="rgroup__all link">
+                    {info.all}
+                  </a>
+                )}
+              </div>
+              <ul class="rgroup__list" role="list">
+                {rows.map((hit, i) => (
+                  <SearchHitRow hit={hit} words={words} eager={gi === 0 && i < 6} />
+                ))}
+              </ul>
+              {type && g.count >= LIMIT && (
+                <p class="rgroup__foot">
+                  These are the first {LIMIT}. Add a word to narrow it down, or{' '}
+                  <a class="link" href={info.href}>
+                    browse the full list
+                  </a>
+                  .
+                </p>
+              )}
+            </section>
+          );
+        })}
+      </div>
+    )}
+
+    {popular.length > 0 && (
+      <div class="srch__start">
+        {!q && (
+          <ul class="srch__tools" role="list" aria-label="Tools">
+            {START.map((t) => (
+              <li>
+                <a href={t.href}>
+                  <Icon name={t.icon} size={22} />
+                  <span>
+                    <strong>{t.title}</strong>
+                    {t.about}
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+        {jobs.length > 0 && (
+          <section aria-labelledby="srch-jobs">
+            <h2 id="srch-jobs" class="h2">
+              Find an app by the job it does
+            </h2>
+            <ul class="srch__jobs" role="list">
+              {jobs.map((j) => (
+                <li>
+                  <Chip href={j.href}>{j.title}</Chip>
+                </li>
+              ))}
+              <li>
+                <a class="link" href="/apps/categories">
+                  All jobs
+                </a>
+              </li>
+            </ul>
+          </section>
+        )}
+        {picks.map((g, gi) => (
+          <section class="rgroup" id={`results-${g.kind}`} aria-labelledby={`pop-${g.kind}`}>
+            <div class="rgroup__head">
+              <h2 class="h2" id={`pop-${g.kind}`}>
+                {g.kind === 'store'
+                  ? 'Well-known stores'
+                  : g.kind === 'theme'
+                    ? 'The most used themes'
+                    : 'The most used apps'}
+              </h2>
+              <a href={KIND[g.kind].href} class="rgroup__all link">
+                {KIND[g.kind].all}
+              </a>
+            </div>
+            <ul class="rgroup__list" role="list">
+              {g.items.map((hit) => (
+                <SearchHitRow hit={hit} words={[]} eager={gi === 0} />
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    )}
+  </div>
+</BaseLayout>
+
+<style>
+  .srch {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-10);
+    padding-block: var(--space-6) var(--section-y);
+  }
+  .srch__head {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    max-width: 860px;
+  }
+  .srch__title {
+    overflow-wrap: anywhere;
+  }
+  @media (min-width: 1024px) {
+    .srch {
+      gap: var(--space-14);
+      padding-top: var(--space-10);
+    }
+  }
+
+  /* An address we do not know, checked live */
+  .srch__check {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    padding: var(--space-6);
+    border-radius: var(--radius-card);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+  .srch__check h2 {
+    overflow-wrap: anywhere;
+  }
+  .srch__check p {
+    margin-top: var(--space-1);
+    color: var(--ink-2);
+    font-size: var(--text-body);
+  }
+  .srch__check :global(.btn) {
+    max-width: 100%;
+    align-self: flex-start;
+  }
+  @media (min-width: 768px) {
+    .srch__check {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      padding: var(--space-8);
+    }
+    .srch__check :global(.btn) {
+      flex: none;
+      align-self: center;
+    }
+  }
+
+  /* The exact match, large */
+  .best {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-5);
+  }
+  .best__kind {
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+  }
+  .best__text h2 {
+    margin-top: var(--space-1);
+    overflow-wrap: anywhere;
+  }
+  .best:hover .best__pic :global(.shot::after) {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .best__text h2 a:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.14em;
+  }
+  .best__sub {
+    margin-top: var(--space-2);
+    color: var(--ink-2);
+    font-size: var(--text-lead);
+  }
+  .best__text :global(.btn) {
+    position: relative;
+    z-index: 2;
+    margin-top: var(--space-6);
+  }
+  @media (min-width: 768px) {
+    .best {
+      grid-template-columns: minmax(0, 1fr) minmax(280px, 1fr);
+      gap: var(--space-10);
+      max-width: 1160px;
+      align-items: center;
+    }
+  }
+
+  /* Tools */
+  .srch__tools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    border-top: 1px solid var(--line);
+  }
+  .srch__tools a {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-height: 72px;
+    padding-block: var(--space-3);
+    border-bottom: 1px solid var(--line);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .srch__tools strong {
+    display: block;
+    color: var(--ink);
+    font-size: var(--text-body);
+    font-weight: var(--weight-semibold);
+  }
+  .srch__tools a:hover strong {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .srch__tools a :global(svg) {
+    flex: none;
+    color: var(--ink);
+  }
+  @media (min-width: 768px) {
+    .srch__tools {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      column-gap: var(--space-8);
+    }
+  }
+
+  /* Result groups */
+  .srch__groups,
+  .srch__start {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-12);
+  }
+  .rgroup {
+    scroll-margin-top: calc(var(--header-h) + var(--space-6));
+  }
+  .rgroup__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-4);
+    margin-bottom: var(--space-3);
+  }
+  .rgroup__all {
+    flex: none;
+    padding-block: 10px;
+    font-size: var(--text-ui);
+    font-weight: var(--weight-medium);
+  }
+  .rgroup__list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1) var(--space-8);
+  }
+  @media (min-width: 768px) {
+    .rgroup__list {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 1100px) {
+    .rgroup__list {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  .rgroup__foot {
+    margin-top: var(--space-5);
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+  }
+  .srch__jobs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-4);
+  }
+  .srch__jobs li:last-child {
+    margin-left: var(--space-2);
+  }
+</style>

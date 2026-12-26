@@ -1,0 +1,135 @@
+---
+/**
+ * A teardown: the store's page with the ticket of the theme it runs, then the title, one
+ * sentence and the store's name. size="lg" for the lead story. One link (stretched title).
+ */
+import Shot from '~/components/media/Shot.astro';
+import Tag from '~/components/ui/Tag.astro';
+import { formatDate } from '~/lib/format';
+
+interface Props {
+  slug: string;
+  title: string;
+  dek?: string | null;
+  storeLabel: string;
+  /** Theme name for the ticket on the capture. */
+  theme?: string | null;
+  publishedAt?: string | null;
+  shot?: { src: string; width: number; height: number } | null;
+  size?: 'md' | 'lg';
+  isSample?: boolean;
+  eager?: boolean;
+  class?: string;
+}
+const {
+  slug,
+  title,
+  dek,
+  storeLabel,
+  theme,
+  publishedAt,
+  shot,
+  size = 'md',
+  isSample = false,
+  eager = false,
+  class: className,
+} = Astro.props;
+const byline = [storeLabel, publishedAt && formatDate(publishedAt), isSample && 'sample']
+  .filter(Boolean)
+  .join(', ');
+---
+
+<article class:list={['td-card', `td-card--${size}`, className]}>
+  {shot && (
+    <div class="td-card__media">
+      <Shot
+        src={shot.src}
+        width={shot.width}
+        height={shot.height}
+        device="desktop"
+        alt={`${storeLabel} home page`}
+        ratio="16 / 10"
+        eager={eager}
+        priority={eager}
+      />
+      {theme && (
+        <Tag label="Theme" size={size === 'lg' ? 'md' : 'sm'} class="td-card__tag">
+          {theme}
+        </Tag>
+      )}
+    </div>
+  )}
+  <div class="td-card__body">
+    <h3 class="td-card__title">
+      <a href={`/teardowns/${slug}`} class="stretched-link">
+        {title}
+      </a>
+    </h3>
+    {dek && <p class="td-card__dek">{dek}</p>}
+    <p class="td-card__by">{byline}</p>
+  </div>
+</article>
+
+<style>
+  .td-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+  .td-card__media {
+    position: relative;
+  }
+  .td-card__media :global(.td-card__tag) {
+    position: absolute;
+    left: 0;
+    bottom: 14px;
+    z-index: 2;
+    margin-left: -5px;
+  }
+  .td-card:hover .td-card__title {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.18em;
+  }
+  .td-card:hover .td-card__media :global(.shot::after) {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .td-card:has(.stretched-link:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 4px;
+    border-radius: var(--radius-well);
+  }
+  .td-card .stretched-link:focus-visible {
+    outline: none;
+  }
+  .td-card__title {
+    font-size: var(--text-h3);
+    font-weight: var(--weight-semibold);
+    letter-spacing: -0.012em;
+    line-height: 1.25;
+  }
+  .td-card--lg .td-card__title {
+    font-size: var(--text-h2);
+    font-weight: var(--weight-display);
+    font-stretch: var(--stretch-display);
+    letter-spacing: var(--tracking-display);
+    line-height: 1.06;
+  }
+  .td-card__dek {
+    margin-top: var(--space-2);
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+    line-height: 1.5;
+  }
+  .td-card--lg .td-card__dek {
+    max-width: 58ch;
+    font-size: var(--text-lead);
+  }
+  .td-card__by {
+    margin-top: var(--space-2);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+</style>

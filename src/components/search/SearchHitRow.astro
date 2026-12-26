@@ -1,0 +1,132 @@
+---
+/**
+ * One search result: a picture (the top of a page, a section crop, an app icon or a letter), the
+ * title with the matched word starts marked, and one line about it. The whole row is one link.
+ */
+import AppIcon from '~/components/ui/AppIcon.astro';
+import Icon from '~/components/ui/Icon.astro';
+import StoreMark from '~/components/ui/StoreMark.astro';
+import { thumbUrl } from '~/lib/media';
+import type { SearchHit } from '~/server/api/v1/types';
+import { highlightParts } from './highlight';
+import { KIND } from './kinds';
+
+interface Props {
+  hit: SearchHit;
+  words: string[];
+  eager?: boolean;
+}
+const { hit, words, eager = false } = Astro.props;
+const parts = highlightParts(hit.title, words);
+const t = hit.thumbnail;
+const isCrop = hit.kind === 'section-type';
+const cropH = t ? (isCrop ? t.height : Math.min(t.height, Math.round(t.width * 0.65))) : 0;
+const thumb = t ? (isCrop ? t.src : thumbUrl(t.src, { cropHeight: cropH, width: 320 })) : null;
+---
+
+<li class:list={['hit', { 'hit--small': !thumb }]}>
+  <a href={hit.href} class="hit__link">
+    <span class:list={['hit__media', { 'hit__media--shot': thumb }]}>
+      {thumb ? (
+        <img
+          src={thumb}
+          alt=""
+          width={t!.width}
+          height={cropH}
+          loading={eager ? 'eager' : 'lazy'}
+          decoding="async"
+        />
+      ) : hit.kind === 'app' ? (
+        <AppIcon src={hit.icon_url} name={hit.title} size={44} />
+      ) : hit.kind === 'store' ? (
+        <StoreMark domain={hit.ref} name={hit.title} size={44} />
+      ) : (
+        <Icon name={KIND[hit.kind].icon} size={22} />
+      )}
+    </span>
+    <span class="hit__text">
+      <span class="hit__title">{parts.map((p) => (p.hit ? <mark>{p.text}</mark> : p.text))}</span>
+      {hit.subtitle && <span class="hit__sub">{hit.subtitle}</span>}
+    </span>
+  </a>
+</li>
+
+<style>
+  .hit__link {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-4);
+    padding-block: var(--space-2);
+  }
+  .hit__media {
+    display: grid;
+    place-items: center;
+    width: 96px;
+    height: 62px;
+    color: var(--ink-3);
+  }
+  .hit--small .hit__link {
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
+  .hit--small .hit__media {
+    width: 48px;
+    height: 52px;
+    justify-items: start;
+  }
+  .hit__media--shot {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    border-radius: var(--radius-sm);
+    background: var(--capture-bg);
+  }
+  .hit__media--shot::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--shot-ring);
+  }
+  .hit__media--shot img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top;
+  }
+  .hit__link:hover .hit__media--shot::after {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .hit__text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .hit__title {
+    overflow: hidden;
+    font-size: var(--text-body);
+    font-weight: var(--weight-semibold);
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .hit__link:hover .hit__title {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .hit__title mark {
+    background: none;
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.18em;
+  }
+  .hit__sub {
+    overflow: hidden;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+</style>

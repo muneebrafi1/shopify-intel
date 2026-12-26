@@ -1,0 +1,141 @@
+---
+/**
+ * What the theme has built in, from its Theme Store page. The difference comes first: a paid
+ * theme next to the most used free one, a free theme next to the most used paid one. The full
+ * published list is folded below it.
+ */
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import type { ThemeDetail } from '~/server/api/v1/types';
+import { formatDate } from '~/lib/format';
+
+interface Props {
+  name: string;
+  priceLabel: string;
+  isFree: boolean;
+  facts: NonNullable<ThemeDetail['theme_store']>;
+  gap: ThemeDetail['feature_gap'];
+  id?: string;
+}
+const { name, priceLabel, isFree, facts, gap, id = 'built-in' } = Astro.props;
+const mine = new Set(facts.features.flatMap((g) => g.items));
+const theirs = gap ? mine.size - gap.only_here.length + gap.only_there.length : 0;
+const list = gap ? (isFree ? gap.only_there : gap.only_here) : [];
+const missing = gap ? (isFree ? gap.only_here : gap.only_there) : [];
+const other = gap?.theme.name ?? '';
+const title = !gap
+  ? `What ${name} has built in`
+  : isFree
+    ? `What a paid theme has that ${name} does not`
+    : `What ${priceLabel} buys that a free theme does not have`;
+const intro = gap
+  ? `Its Theme Store page lists ${mine.size} built-in features. ${other}, the ${isFree ? `paid theme our stores use most (${gap.price.label})` : 'free theme our stores use most'}, lists ${theirs}. ${
+      isFree
+        ? `These ${list.length} are in ${other} and not in ${name}.`
+        : `These ${list.length} are in ${name} and not in ${other}.`
+    }`
+  : `Its Theme Store page lists ${mine.size} built-in features.`;
+---
+
+<section class="built" {id} aria-labelledby={`${id}-title`}>
+  <SectionHeader id={`${id}-title`} {title} description={intro} />
+  {list.length > 0 && (
+    <ul class="built__list">
+      {list.map((item) => (
+        <li>{item}</li>
+      ))}
+    </ul>
+  )}
+  {missing.length > 0 && gap && (
+    <p class="built__missing">
+      The other way round,{' '}
+      {isFree
+        ? `${name} lists ${missing.join(', ').toLowerCase()} and ${other} does not.`
+        : `${other} lists ${missing.join(', ').toLowerCase()} and ${name} does not.`}
+    </p>
+  )}
+  <details class="disclosure built__all" open={!gap}>
+    <summary>
+      All {mine.size} features {name} lists
+    </summary>
+    <div class="built__groups">
+      {facts.features.map((g) => (
+        <div>
+          <h3 class="h4">{g.group}</h3>
+          <ul>
+            {g.items.map((item) => (
+              <li>{item}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  </details>
+  <p class="built__source">
+    As published by the maker on the{' '}
+    <a class="link" href={facts.url} target="_blank" rel="noopener">
+      Shopify Theme Store
+    </a>
+    , read on {formatDate(facts.checked_at)}. We have not tested each feature.
+  </p>
+</section>
+
+<style>
+  .built__list {
+    border-top: 1px solid var(--line);
+    columns: 1;
+    column-gap: var(--space-10);
+  }
+  .built__list li {
+    padding-block: 9px;
+    border-bottom: 1px solid var(--line);
+    break-inside: avoid;
+    color: var(--ink);
+    font-weight: var(--weight-medium);
+  }
+  @media (max-width: 639px) {
+    .built__list {
+      columns: 2;
+      column-gap: var(--space-4);
+      font-size: var(--text-sm);
+    }
+  }
+  @media (min-width: 640px) {
+    .built__list {
+      columns: 3;
+    }
+  }
+  @media (min-width: 1280px) {
+    .built__list {
+      columns: 4;
+    }
+  }
+  .built__missing {
+    max-width: 72ch;
+    margin-top: var(--space-5);
+    color: var(--ink-2);
+  }
+  .built__all {
+    margin-top: var(--space-6);
+    border-top: 1px solid var(--line);
+  }
+  .built__groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+    gap: var(--space-6) var(--space-10);
+    padding-top: var(--space-2);
+  }
+  .built__groups h3 {
+    margin-bottom: var(--space-2);
+    color: var(--ink);
+  }
+  .built__groups li {
+    padding-block: 3px;
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+  }
+  .built__source {
+    margin-top: var(--space-4);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+</style>

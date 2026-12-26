@@ -1,0 +1,265 @@
+---
+/**
+ * Two themes, same page, side by side: the first thing on a theme comparison. Phones show the
+ * phone captures in two columns, wider screens the desktop ones, with a switch to the other.
+ * Page tabs and the switch are links (?page=&device=), so they work without JS; with JS they
+ * switch in place.
+ */
+import Tabs from '~/components/ui/Tabs.astro';
+import Segmented from '~/components/ui/Segmented.astro';
+import Tag from '~/components/ui/Tag.astro';
+import ThemeMark from '~/components/ui/ThemeMark.astro';
+import type { ThemeDetail } from '~/server/api/v1/types';
+import Picture from './Picture.astro';
+import { pageName, themeStage } from './looks';
+
+interface Props {
+  a: ThemeDetail;
+  b: ThemeDetail;
+  page?: string | null;
+  device?: string | null;
+}
+const { a, b, page, device } = Astro.props;
+const stage = themeStage(a, b);
+const current = stage.find((s) => s.page === page)?.page ?? stage[0]?.page ?? 'home';
+const fixed = device === 'mobile' || device === 'desktop' ? device : null;
+const sides = [
+  { side: 'a' as const, theme: a.theme },
+  { side: 'b' as const, theme: b.theme },
+];
+const href = (p: string, d: string | null) => `?page=${p}${d ? `&device=${d}` : ''}#stage`;
+const tabs = stage.map((s) => ({
+  label: pageName(s.page),
+  href: href(s.page, fixed),
+  selected: s.page === current,
+}));
+const devices = (['desktop', 'mobile'] as const).map((d) => ({
+  label: d === 'desktop' ? 'Desktop' : 'Phone',
+  value: d,
+  icon: d === 'desktop' ? ('desktop' as const) : ('device-mobile' as const),
+  href: href(current, d),
+  selected: d === (fixed ?? 'desktop'),
+}));
+---
+
+<section
+  class="stage"
+  id="stage"
+  aria-label="Both themes on real stores"
+  data-stage
+  data-device={fixed ?? 'auto'}
+>
+  {stage.length > 1 && (
+    <div class="stage__bar">
+      <Tabs label="Page" items={tabs} class="stage__tabs" />
+      <Segmented label="Device" size="sm" items={devices} class="stage__device" />
+    </div>
+  )}
+  <div class="stage__names">
+    {sides.map(({ side, theme }) => (
+      <div class={`stage__name stage__name--${side}`}>
+        <ThemeMark slug={theme.slug} name={theme.name} size={36} class="stage__mark" />
+        <h2 class="h2">
+          <a href={theme.href}>{theme.name}</a>
+        </h2>
+        {theme.price.label && <Tag class="stage__price">{theme.price.label}</Tag>}
+      </div>
+    ))}
+  </div>
+  {stage.map((s, i) => (
+    <div class="stage__pair" data-stage-frame={s.page} hidden={s.page !== current}>
+      {sides.map(({ side, theme }) => {
+        const look = s[side];
+        return (
+          <figure class="stage__side">
+            {look ? (
+              <>
+                <Picture
+                  look={look}
+                  device={fixed}
+                  desktopRatio="16 / 10"
+                  mobileRatio="5 / 8"
+                  eager={i === 0}
+                />
+                <figcaption>
+                  <a href={look.store.href}>{look.store.display_name}</a>
+                  {look.note && <span class="stage__note">{look.note}</span>}
+                  {look.isPlaceholder && <span class="stage__note">Layout sketch</span>}
+                </figcaption>
+              </>
+            ) : (
+              <p class="stage__none">
+                We have no {pageName(s.page).toLowerCase()} page from a store on {theme.name} yet.
+              </p>
+            )}
+          </figure>
+        );
+      })}
+    </div>
+  ))}
+</section>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-stage]').forEach((stage) => {
+    const frames = Array.from(stage.querySelectorAll<HTMLElement>('[data-stage-frame]'));
+    const mark = (link: HTMLElement, value: string) => {
+      link.parentElement
+        ?.querySelectorAll('a')
+        .forEach((x) =>
+          x === link ? x.setAttribute('aria-current', value) : x.removeAttribute('aria-current'),
+        );
+    };
+    const relink = (page: string, device: string | null) => {
+      stage.querySelectorAll<HTMLAnchorElement>('.tabs a, .seg a').forEach((x) => {
+        const u = new URL(x.href);
+        const own = x.closest('.tabs') ? 'page' : 'device';
+        if (own !== 'page') u.searchParams.set('page', page);
+        else if (device) u.searchParams.set('device', device);
+        x.href = u.href;
+      });
+    };
+    stage.addEventListener('click', (event) => {
+      const link = (event.target as Element).closest<HTMLAnchorElement>('.tabs a, .seg a');
+      if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.button) return;
+      event.preventDefault();
+      const url = new URL(link.href);
+      const page = url.searchParams.get('page') ?? 'home';
+      const device = url.searchParams.get('device');
+      frames.forEach((f) => (f.hidden = f.dataset.stageFrame !== page));
+      if (device) {
+        stage.dataset.device = device;
+        stage.querySelectorAll('picture source').forEach((s) => s.remove());
+        stage.querySelectorAll<HTMLImageElement>('picture img').forEach((img) => {
+          const src = device === 'mobile' ? img.dataset.small : img.dataset.wide;
+          if (src && img.getAttribute('src') !== src) img.src = src;
+        });
+      }
+      mark(link, link.closest('.tabs') ? 'page' : 'true');
+      relink(page, device);
+      history.replaceState(null, '', `${url.pathname}${url.search}`);
+    });
+  });
+</script>
+
+<style>
+  .stage {
+    scroll-margin-top: calc(var(--header-h) + var(--space-4));
+  }
+  .stage__bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    margin-bottom: var(--space-4);
+    box-shadow: inset 0 -1px 0 var(--line);
+  }
+  .stage__bar :global(.stage__tabs) {
+    flex: 1;
+    min-width: 0;
+    box-shadow: none;
+  }
+  .stage__bar :global(.stage__device) {
+    display: none;
+  }
+  .stage__names,
+  .stage__pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+  .stage__names {
+    margin-bottom: var(--space-3);
+  }
+  .stage__name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px var(--space-3);
+    min-width: 0;
+  }
+  .stage__name h2 {
+    min-width: 0;
+  }
+  .stage__name a:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.12em;
+  }
+  .stage__name :global(.stage__mark) {
+    display: none;
+  }
+  .stage__side {
+    min-width: 0;
+  }
+  .stage__side figcaption {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-3);
+    margin-top: var(--space-2);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+  }
+  .stage__side figcaption a {
+    font-weight: var(--weight-strong);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.2em;
+  }
+  .stage__side figcaption a:hover {
+    text-decoration-color: currentColor;
+  }
+  .stage__note {
+    color: var(--ink-3);
+  }
+  .stage__none {
+    display: grid;
+    height: 100%;
+    min-height: 160px;
+    place-items: center;
+    padding: var(--space-4);
+    border-radius: var(--radius-well);
+    background: var(--surface-2);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    text-align: center;
+  }
+  @media (max-width: 767px) {
+    .stage__side figcaption {
+      margin-top: 0;
+      align-items: center;
+    }
+    .stage__side figcaption a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+    }
+    .stage[data-device='desktop'] :global(.pic) {
+      aspect-ratio: var(--wide);
+    }
+  }
+  @media (min-width: 768px) {
+    .stage__bar :global(.stage__device) {
+      display: flex;
+    }
+    .stage__names,
+    .stage__pair {
+      gap: var(--space-6);
+    }
+    .stage__name :global(.stage__mark) {
+      display: inline-grid;
+    }
+    .stage__name :global(.stage__price) {
+      margin-left: auto;
+    }
+    .stage[data-device='mobile'] :global(.pic) {
+      width: min(100%, 320px);
+      aspect-ratio: var(--small);
+    }
+  }
+  @media (min-width: 1024px) {
+    .stage__names,
+    .stage__pair {
+      gap: var(--space-8);
+    }
+  }
+</style>

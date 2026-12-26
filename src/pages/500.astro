@@ -1,0 +1,28 @@
+---
+/**
+ * Server error: shown when a page throws (e.g. the database is unreachable). No data calls of
+ * its own; BaseLayout already falls back when its nav counts can't load. Never shows the error.
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import Button from '~/components/ui/Button.astro';
+import DeadEnd from '~/components/static/DeadEnd.astro';
+import { CONTACT } from '~/config/site';
+
+Astro.response.headers.set('Cache-Control', 'no-store');
+
+const retry = Astro.url.pathname === '/500' ? '/' : `${Astro.url.pathname}${Astro.url.search}`;
+---
+
+<BaseLayout title="Something went wrong" description="This page didn’t load." noindex>
+  <DeadEnd
+    title="This page didn’t load"
+    text="That is our fault, not yours. Trying again often works. If it keeps happening, tell us which page it was."
+  >
+    <Button href={retry} variant="primary" size="lg">
+      Try again
+    </Button>
+    <Button href={`mailto:${CONTACT.hello}`} variant="secondary" size="lg">
+      Email us
+    </Button>
+  </DeadEnd>
+</BaseLayout>

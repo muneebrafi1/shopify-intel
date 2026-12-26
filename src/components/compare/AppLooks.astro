@@ -1,0 +1,171 @@
+---
+/**
+ * What the two apps look like on real stores: the same section from different stores, left and
+ * right, cut to one shape per row. Apps that draw nothing on the page show stores running them.
+ */
+import type { ComparisonDetail } from '~/server/api/v1/types';
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import Tag from '~/components/ui/Tag.astro';
+import Picture from './Picture.astro';
+import StoreShots from './StoreShots.astro';
+import { rowRatio, type AppLooks } from './looks';
+import { lowerFirst } from './words';
+
+interface Props {
+  looks: AppLooks;
+  names: [string, string];
+  apps: NonNullable<ComparisonDetail['apps']>;
+}
+const { looks, names, apps } = Astro.props;
+const { mode, subject, rows } = looks;
+const title =
+  mode === 'sections'
+    ? subject
+      ? `${subject.type} on real stores, side by side`
+      : 'What each one adds to the page'
+    : 'Real stores running each';
+const description =
+  mode === 'sections'
+    ? subject
+      ? `The ${lowerFirst(subject.type)} section on the ${subject.page} page of stores running each app. Open one to see the whole page.`
+      : 'Sections from the pages of stores running each app. Open one to see the whole page.'
+    : 'Neither app draws a part of the page we can point at, so these are home pages of stores running each.';
+// The tag names the job. Two App Store categories mean two jobs, so each tag says its own.
+const filed = [apps.a.app.app_store_category, apps.b.app.app_store_category];
+const labels = [apps.a.app.category, apps.b.app.category].map((c, i) =>
+  filed[0] && filed[1] && filed[0] !== filed[1] ? filed[i]! : (c?.name ?? 'App'),
+);
+---
+
+<section class="looks" id="looks" aria-labelledby="looks-title">
+  <SectionHeader id="looks-title" title={title} description={description} />
+  {mode === 'stores' ? (
+    <StoreShots
+      heads={[`Running ${names[0]}`, `Running ${names[1]}`]}
+      looks={{
+        a: rows.flatMap((r) => r.a ?? []),
+        b: rows.flatMap((r) => r.b ?? []),
+      }}
+    />
+  ) : (
+    <>
+      <div class="looks__names">
+        {[apps.a.app, apps.b.app].map((app, i) => (
+          <a href={app.href}>
+            <Tag label={labels[i]}>{names[i]}</Tag>
+          </a>
+        ))}
+      </div>
+      {rows.map((row, i) => (
+        <div class:list={['looks__row', { 'looks__row--extra': i > 1 }]}>
+          {(['a', 'b'] as const).map((side) => {
+            const look = row[side];
+            return look ? (
+              <figure>
+                <Picture
+                  look={look}
+                  desktopRatio={rowRatio(row, 'desktop')}
+                  mobileRatio={rowRatio(row, 'mobile')}
+                />
+                <figcaption>
+                  <a href={look.store.href}>{look.store.display_name}</a>
+                  {look.note && <span>{look.note}</span>}
+                  {look.isPlaceholder && <span>Layout sketch</span>}
+                </figcaption>
+              </figure>
+            ) : (
+              <div />
+            );
+          })}
+        </div>
+      ))}
+    </>
+  )}
+</section>
+
+<style>
+  .looks__names,
+  .looks__row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+  .looks__names a {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 44px;
+  }
+  .looks__names a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .looks__names {
+    justify-items: start;
+    margin-bottom: var(--space-1);
+  }
+  .looks__row + .looks__row {
+    margin-top: var(--space-6);
+  }
+  figure {
+    min-width: 0;
+  }
+  figcaption {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-3);
+    margin-top: var(--space-2);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+  }
+  figcaption a {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.2em;
+  }
+  figcaption a:hover {
+    text-decoration-color: currentColor;
+  }
+  @media (max-width: 767px) {
+    figcaption {
+      margin-top: 0;
+    }
+    figcaption a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+    }
+    figcaption span {
+      align-self: center;
+    }
+    /* Two rows make the point on a phone; the rest is a scroll. */
+    .looks__row--extra {
+      display: none;
+    }
+  }
+  @media (max-width: 639px) {
+    /* Two tags share a phone's width: the job is said in the heading, the name is what matters. */
+    .looks__names :global(.tag__label) {
+      display: none;
+    }
+  }
+  @media (min-width: 768px) {
+    .looks__names,
+    .looks__row {
+      gap: var(--space-6);
+    }
+    .looks__row + .looks__row {
+      margin-top: var(--space-8);
+    }
+  }
+  @media (min-width: 1024px) {
+    .looks__names,
+    .looks__row {
+      gap: var(--space-8);
+    }
+  }
+</style>

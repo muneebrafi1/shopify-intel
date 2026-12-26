@@ -1,0 +1,524 @@
+---
+/**
+ * About: why this exists, shown before it is told. Four very different stores on the same theme
+ * come first, then what a visitor can do here, what we refuse to do, how it earns money, who runs
+ * it and how to reach us.
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import Shot from '~/components/media/Shot.astro';
+import StoreCheckForm from '~/components/detector/StoreCheckForm.astro';
+import Tag from '~/components/ui/Tag.astro';
+import { api } from '~/server/api';
+import type { StoreListItem, ThemeListItem } from '~/server/api/v1/types';
+import { CONTACT, LEGAL_ENTITY, SITE_NAME } from '~/config/site';
+import { PRO_ENABLED } from '~/config/flags';
+import { formatCount } from '~/lib/format';
+import { organization } from '~/lib/seo';
+import { pageTypeName } from '~/lib/taxonomy';
+import { SAME_THEME, sameThemeInput, sameThemeStoresInput } from '~/components/static/live';
+import { loadMeta } from '~/components/static/meta';
+import { scanDates } from '~/components/guides/evidence';
+
+const [meta, insights] = await Promise.all([loadMeta(), api.getInsights({}).catch(() => null)]);
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+
+let theme: ThemeListItem | null = null;
+let shown: { store: StoreListItem; sells: string }[] = [];
+try {
+  const [themes, stores] = await Promise.all([
+    api.listThemes(sameThemeInput),
+    api.listStores(sameThemeStoresInput),
+  ]);
+  theme = themes.data.items[0] ?? null;
+  // A store that has since changed theme, or lost its capture, drops out by itself.
+  shown = SAME_THEME.stores.flatMap(({ domain, sells }) => {
+    const store = stores.data.items.find((s) => s.domain === domain);
+    return store?.preview && store.theme.theme?.slug === SAME_THEME.theme ? [{ store, sells }] : [];
+  });
+} catch (err) {
+  console.error('about: example failed', err);
+}
+const sellers = shown.map((s) => s.sells.replace(/^A /, 'a '));
+const sentence =
+  sellers.length > 1 ? `${sellers.slice(0, -1).join(', ')} and ${sellers.at(-1)}` : '';
+
+const c = meta?.counts ?? null;
+const DO = [
+  {
+    title: 'Find out what a store runs',
+    text: 'Paste its address. You get the theme, the version and the apps, and the trace that gave each one away.',
+    href: '/theme-detector',
+    link: 'Check a store',
+  },
+  {
+    title: 'Pick a theme',
+    text: 'Say what you sell and what you can spend. See which themes stores like yours use, on those stores.',
+    href: '/theme-finder',
+    link: 'Find a theme',
+  },
+  {
+    title: 'Pick an app',
+    text: 'Apps that do the same job, side by side: price, rating, and how many of our stores chose each.',
+    href: '/apps',
+    link: 'Browse apps by job',
+  },
+  {
+    title: 'Design a page',
+    text: 'Real heroes, product pages, reviews and footers to learn from, on desktop and phone.',
+    href: '/sections',
+    link: 'Browse sections',
+  },
+  {
+    title: 'Study one good store',
+    text: 'Articles that take a store apart, section by section, with the app behind each part.',
+    href: '/teardowns',
+    link: 'Read a teardown',
+  },
+  {
+    title: 'Use the data in your own tools',
+    text: 'A free JSON API, and an MCP server for Claude, ChatGPT and Cursor.',
+    href: '/developers',
+    link: 'Read the API docs',
+  },
+];
+
+const NEVER = [
+  {
+    title: 'Guess a store’s revenue',
+    text: 'Sales can’t be seen from outside a store. We would rather leave a gap than print a made-up number.',
+  },
+  {
+    title: 'Sell a place in a list',
+    text: 'Nobody can pay to be listed, ranked higher or described more kindly.',
+  },
+  {
+    title: 'Hide a commission',
+    text: 'If a link earns us money, it says so right next to the button.',
+  },
+  {
+    title: 'Collect data about shoppers',
+    text: 'We look at shops, never at the people who buy there.',
+  },
+];
+
+const INSIDE = c
+  ? [
+      { n: c.stores_curated, text: 'stores picked by hand, sorted by industry and photographed' },
+      {
+        n: c.apps,
+        text: 'apps sorted by the job they do, with price and rating where the App Store lists them',
+      },
+      { n: c.themes, text: 'themes with price, features and the stores that run them' },
+      { n: c.comparisons, text: 'comparisons between two apps or two themes' },
+      { n: c.teardowns, text: 'stores taken apart in an article' },
+    ].filter((row) => row.n > 0)
+  : [];
+
+const DESCRIPTION = `${SITE_NAME} shows Shopify themes and apps on the real stores that run them. Why it exists, what it will never do, how it makes money and who runs it.`;
+const site = Astro.site ?? Astro.url;
+---
+
+<BaseLayout
+  title="About: Shopify themes and apps on real stores"
+  description={DESCRIPTION}
+  canonical="/about"
+  crumbs={[{ label: 'About' }]}
+  jsonLd={{
+    '@type': 'AboutPage',
+    name: `About ${SITE_NAME}`,
+    description: DESCRIPTION,
+    url: new URL('/about', site).href,
+    mainEntity: organization(site),
+  }}
+>
+  <div class="about container">
+    <header class="about__head">
+      <h1 class="display-lg">See it on a real store before you pay for it</h1>
+      <p class="lead">
+        A theme can cost hundreds of dollars and an app bills you every month, yet all you get to
+        look at first is a demo. {SITE_NAME} shows you the real thing: Shopify stores that are open
+        for business, with the theme and the apps behind each one.
+      </p>
+    </header>
+
+    {theme && shown.length > 1 && (
+      <figure class="range" aria-labelledby="range-title">
+        <ul class="range__stores">
+          {shown.map(({ store, sells }, i) => (
+            <li>
+              <Shot
+                src={store.preview!.image.src}
+                width={store.preview!.image.width}
+                height={store.preview!.image.height}
+                device="desktop"
+                alt={`${store.display_name}: ${pageTypeName(store.preview!.page_type)} page`}
+                href={`/stores/${store.domain}`}
+                ratio="10 / 9"
+                eager
+                priority={i === 0}
+              />
+              <p class="range__name">
+                <a href={`/stores/${store.domain}`}>{store.display_name}</a>
+                <span>{sells}</span>
+              </p>
+            </li>
+          ))}
+        </ul>
+        <figcaption class="range__text">
+          <h2 class="h2" id="range-title">
+            All of these run the same{theme.price.is_free ? ' free' : ''} theme
+          </h2>
+          <div>
+            <Tag label="Theme" href={theme.href} size="lg">
+              {theme.name}
+            </Tag>
+            <p>
+              No demo shows you that range: {sentence}, all on {theme.name}. Seeing it on stores
+              like yours tells you more than a sample shop with stock photos ever will.
+            </p>
+          </div>
+        </figcaption>
+      </figure>
+    )}
+
+    <section class="block" aria-labelledby="do">
+      <header class="block__head">
+        <h2 class="h2" id="do">
+          What you can do here
+        </h2>
+        <p>
+          For anyone who runs or builds a Shopify store: owners, designers, agencies and developers.{' '}
+          {!PRO_ENABLED && 'All of it is free, and none of it needs an account.'}
+        </p>
+      </header>
+      <ul class="do">
+        {DO.map((d) => (
+          <li>
+            <h3>{d.title}</h3>
+            <p>{d.text}</p>
+            <a class="link" href={d.href}>
+              {d.link}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <section class="block" aria-labelledby="never">
+      <header class="block__head">
+        <h2 class="h2" id="never">
+          What we will never do
+        </h2>
+        <p>
+          Every number here was counted or copied, never guessed.{' '}
+          <a href="/methodology">How we check stores</a> explains each one, and what we can’t see.
+        </p>
+      </header>
+      <ul class="never">
+        {NEVER.map((n) => (
+          <li>
+            <h3>{n.title}</h3>
+            <p>{n.text}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    {INSIDE.length > 0 && (
+      <section class="block" aria-labelledby="inside">
+        <header class="block__head">
+          <h2 class="h2" id="inside">
+            What is in here today
+          </h2>
+          <p>
+            We would rather show a thousand stores properly than list a hundred thousand names in a
+            table.
+          </p>
+        </header>
+        <dl class="inside">
+          {INSIDE.map((row) => (
+            <div>
+              <dt>{row.text}</dt>
+              <dd>{formatCount(row.n)}</dd>
+            </div>
+          ))}
+        </dl>
+        {insights && <p class="inside__date">Stores scanned {scanDates(insights.data)}.</p>}
+      </section>
+    )}
+
+    <section class="block" aria-labelledby="money">
+      <header class="block__head">
+        <h2 class="h2" id="money">
+          How it makes money
+        </h2>
+      </header>
+      <div class="prose">
+        <p>
+          Some links to apps and themes are affiliate links. If you buy through one, its maker may
+          pay us a share, and the price you pay stays the same. Each of those links is labeled where
+          it appears.
+        </p>
+        <p>
+          It never changes what we find on a store or how we rank it. Many of the apps we show most,
+          such as Klaviyo and Judge.me, pay us nothing.{' '}
+          <a href="/affiliate-disclosure">Read the affiliate disclosure</a>
+        </p>
+      </div>
+    </section>
+
+    <section class="block" aria-labelledby="who">
+      <header class="block__head">
+        <h2 class="h2" id="who">
+          Who runs it, and how to reach us
+        </h2>
+      </header>
+      <div class="prose">
+        <p>
+          {SITE_NAME} is run by {LEGAL_ENTITY}. We are independent: not affiliated with, or endorsed
+          by, Shopify Inc. Theme and app names belong to their owners. The rules we recognize apps
+          with come from StorePeek, our own Chrome extension.
+        </p>
+        <ul>
+          <li>
+            A question, an idea or a mistake you spotted:{' '}
+            <a href={`mailto:${CONTACT.hello}`}>{CONTACT.hello}</a>
+          </li>
+          <li>
+            Your store is listed and you want it changed or gone:{' '}
+            <a href="/opt-out">use this form</a>, no account needed
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="try" aria-labelledby="try">
+      <h2 class="h2" id="try">
+        Start with a store you admire
+      </h2>
+      <p>Type its address and see which theme and apps it runs.</p>
+      <StoreCheckForm size="lg" accent />
+    </section>
+  </div>
+</BaseLayout>
+
+<style>
+  .about__head {
+    max-width: 780px;
+    padding-top: var(--space-8);
+  }
+  .about__head .lead {
+    margin-top: var(--space-4);
+    max-width: 60ch;
+  }
+
+  /* ---------- Four stores, one theme ---------- */
+  .range {
+    margin-top: var(--space-8);
+  }
+  .range__stores {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4) var(--space-3);
+  }
+  .range__name {
+    display: flex;
+    flex-direction: column;
+    margin-top: var(--space-2);
+    font-size: var(--text-ui);
+    line-height: 1.35;
+  }
+  .range__name a {
+    font-weight: var(--weight-semibold);
+  }
+  .range__name a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .range__name span {
+    color: var(--ink-3);
+  }
+  @media (pointer: coarse) {
+    .range__name a {
+      position: relative;
+    }
+    .range__name a::before {
+      content: '';
+      position: absolute;
+      inset: -10px 0;
+    }
+  }
+  .range__text {
+    display: grid;
+    gap: var(--space-4);
+    margin-top: var(--space-6);
+  }
+  .range__text p {
+    max-width: 58ch;
+    margin-top: var(--space-4);
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    line-height: var(--leading-relaxed);
+  }
+
+  /* ---------- Blocks: what it is about on the left, the thing itself on the right ---------- */
+  .block {
+    margin-top: var(--section-y);
+  }
+  .block__head {
+    margin-bottom: var(--space-6);
+  }
+  .block__head p {
+    max-width: 44ch;
+    margin-top: var(--space-3);
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    line-height: 1.55;
+  }
+  .block__head a {
+    text-decoration: underline;
+    text-decoration-color: var(--line-strong);
+    text-underline-offset: 0.2em;
+  }
+  .block h3 {
+    font-size: var(--text-h3);
+    line-height: 1.25;
+  }
+  .block li p {
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    line-height: 1.55;
+  }
+
+  .do li {
+    display: grid;
+    gap: var(--space-1);
+    justify-items: start;
+    padding-block: var(--space-5);
+    border-top: 1px solid var(--line);
+  }
+  .do li:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+  .do .link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: var(--weight-strong);
+  }
+
+  .never {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6) var(--space-8);
+  }
+  .never li {
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--ink);
+  }
+  .never p {
+    margin-top: var(--space-1);
+  }
+
+  .inside > div {
+    display: grid;
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+    align-items: baseline;
+    gap: var(--space-4);
+    padding-block: var(--space-3);
+    border-top: 1px solid var(--line);
+  }
+  .inside > div:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+  .inside dt {
+    order: 2;
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    line-height: 1.45;
+  }
+  .inside dd {
+    font-size: var(--text-3xl);
+    font-weight: var(--weight-display);
+    font-stretch: var(--stretch-display);
+    letter-spacing: var(--tracking-display);
+    line-height: 1;
+  }
+  .inside__date {
+    margin-top: var(--space-3);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+
+  .try {
+    margin-top: var(--section-y);
+    padding-top: var(--space-8);
+    border-top: 1px solid var(--ink);
+  }
+  .try p {
+    margin-block: var(--space-2) var(--space-5);
+    color: var(--ink-2);
+    font-size: var(--text-lead);
+  }
+
+  @media (min-width: 640px) {
+    .never {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .range__stores {
+      gap: var(--space-5);
+    }
+    .do li {
+      grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+      column-gap: var(--space-6);
+    }
+    .do h3 {
+      grid-row: span 2;
+    }
+  }
+  @media (min-width: 1280px) {
+    .do li {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 8fr) 11rem;
+      align-items: baseline;
+    }
+    .do h3 {
+      grid-row: auto;
+    }
+    .do .link {
+      justify-self: end;
+      min-height: 0;
+    }
+  }
+  @media (min-width: 1024px) {
+    .about__head {
+      padding-top: var(--space-14);
+    }
+    .range {
+      margin-top: var(--space-12);
+    }
+    .range__stores {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .range__text {
+      grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+      gap: var(--space-10);
+      margin-top: var(--space-10);
+    }
+    .block {
+      display: grid;
+      grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+      column-gap: var(--space-10);
+      margin-top: var(--space-24);
+    }
+    .block__head {
+      margin-bottom: 0;
+    }
+    .inside__date {
+      grid-column: 2;
+    }
+    .try {
+      margin-top: var(--space-24);
+      padding-top: var(--space-10);
+    }
+  }
+</style>

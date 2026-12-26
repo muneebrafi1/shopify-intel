@@ -1,0 +1,131 @@
+---
+/** No theme to show: what happened, and what to do instead. */
+import Button from '~/components/ui/Button.astro';
+import StoreMark from '~/components/ui/StoreMark.astro';
+import Recheck from './Recheck.astro';
+import type { DetectorProblem } from './view';
+
+interface Props {
+  problem: DetectorProblem;
+}
+const { problem: p } = Astro.props;
+---
+
+<section class="problem" aria-labelledby="problem-title">
+  <h1 id="problem-title" class="display-md problem__title">
+    {p.title}
+  </h1>
+  <p class="problem__body lead">{p.body}</p>
+  {p.matches.length > 0 && (
+    <div class="problem__matches">
+      <h2 class="problem__sub">
+        {p.matches.length === 1 ? 'Did you mean this store?' : 'Did you mean one of these stores?'}
+      </h2>
+      <ul>
+        {p.matches.map((s) => (
+          <li>
+            <StoreMark domain={s.domain} name={s.display_name} size={36} />
+            <span>
+              <a href={`/theme-detector?url=${encodeURIComponent(s.domain)}`}>{s.display_name}</a>
+              <small>{s.domain}</small>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )}
+  {p.tips.length === 1 && <p class="problem__tip">{p.tips[0]}</p>}
+  {p.tips.length > 1 && (
+    <ul class="problem__tips">
+      {p.tips.map((t) => (
+        <li>{t}</li>
+      ))}
+    </ul>
+  )}
+  {(p.retry || p.storeHref) && (
+    <div class="problem__actions">
+      {p.storeHref && (
+        <Button href={p.storeHref} variant="primary">
+          See what we found before
+        </Button>
+      )}
+      {p.retry && p.domain && <Recheck domain={p.domain} label="Try again" />}
+    </div>
+  )}
+</section>
+
+<style>
+  .problem {
+    max-width: 760px;
+    padding-top: var(--space-8);
+  }
+  @media (min-width: 1024px) {
+    .problem {
+      padding-top: var(--space-12);
+    }
+  }
+  .problem__title {
+    overflow-wrap: anywhere;
+  }
+  .problem__body {
+    margin-top: var(--space-4);
+  }
+  .problem__tips {
+    padding-left: 1.2em;
+    list-style: disc;
+  }
+  .problem__tip,
+  .problem__tips {
+    margin-top: var(--space-4);
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    line-height: 1.55;
+  }
+  .problem__tips li + li {
+    margin-top: var(--space-1);
+  }
+  .problem__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-6);
+  }
+  .problem__matches {
+    margin-top: var(--space-6);
+  }
+  .problem__sub {
+    font-size: var(--text-h4);
+  }
+  .problem__matches ul {
+    margin-top: var(--space-2);
+    border-bottom: 1px solid var(--line);
+  }
+  .problem__matches li {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding-block: var(--space-3);
+    border-top: 1px solid var(--line);
+  }
+  .problem__matches li > span:last-child {
+    display: grid;
+    min-width: 0;
+  }
+  .problem__matches a {
+    font-size: var(--text-body);
+    font-weight: var(--weight-semibold);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.2em;
+  }
+  .problem__matches a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+  .problem__matches small {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+</style>

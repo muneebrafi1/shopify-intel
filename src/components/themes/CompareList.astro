@@ -1,0 +1,66 @@
+---
+/**
+ * Comparison pages for a theme as plain rows: "Prestige or Dawn", with what sets the pair apart
+ * at a glance (price and why the pair is listed). The whole row is the link.
+ */
+import type { ComparisonLink } from '~/server/api/v1/types';
+
+interface Props {
+  slug: string;
+  items: ComparisonLink[];
+  class?: string;
+}
+const { slug, items, class: className } = Astro.props;
+const REASONS: Record<string, string> = {
+  'usage-top': 'Both widely used',
+  'same-vendor': 'Same maker',
+  'similar-price': 'Similar price',
+  'shared-apps': 'Used with the same apps',
+};
+---
+
+<ul class:list={['cmp', className]}>
+  {items.map((c) => {
+    const other = c.a.slug === slug ? c.b : c.a;
+    const self = c.a.slug === slug ? c.a : c.b;
+    return (
+      <li>
+        <a href={c.href} class="cmp__link">
+          <span class="cmp__names">
+            {self.name} or {other.name}
+          </span>
+          <span class="cmp__why">{REASONS[c.reason] ?? c.reason.replace(/-/g, ' ')}</span>
+        </a>
+      </li>
+    );
+  })}
+</ul>
+
+<style>
+  .cmp {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+    column-gap: var(--space-8);
+  }
+  .cmp__link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    min-height: 52px;
+    border-top: 1px solid var(--line);
+  }
+  .cmp__names {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+  }
+  .cmp__link:hover .cmp__names {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .cmp__why {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    text-align: right;
+  }
+</style>

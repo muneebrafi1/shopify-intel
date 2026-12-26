@@ -1,0 +1,222 @@
+---
+/**
+ * An app's plans side by side, cheapest first, as listed on the Shopify App Store. Name, price and
+ * trial sit on shared rows (subgrid), so prices line up and can be compared straight across. No
+ * plan is highlighted (we don't sell them). On phones each plan is a row with its price at the
+ * right; long feature lists fold after four lines.
+ */
+import type { AppPlan } from '~/server/api/v1/types';
+import { orderedPlans } from './picks';
+
+interface Props {
+  plans: AppPlan[];
+  class?: string;
+}
+const { plans, class: className } = Astro.props;
+const list = orderedPlans(plans);
+const FOLD = 5;
+const price = (p: AppPlan) =>
+  p.price_label === '$0' ? 'Free' : p.price_label || (p.price_cents === 0 ? 'Free' : 'Ask');
+const per = (p: AppPlan) =>
+  p.price_cents === 0 ? '' : p.period ? `a ${p.period}` : 'no period listed';
+const note = (p: AppPlan) =>
+  p.trial_days
+    ? `${p.trial_days}-day free trial`
+    : p.price_label === 'Free to install'
+      ? 'Extra charges may apply'
+      : '';
+---
+
+<ul
+  class:list={['plans', className]}
+  style={`--plans:${Math.min(list.length, 4)}`}
+  aria-label="Plans"
+>
+  {list.map((p) => (
+    <li class="plan">
+      <h3 class="plan__name">{p.name}</h3>
+      <p class="plan__price">
+        <span class="plan__amount">{price(p)}</span>
+        {per(p) && <span class="plan__per">{per(p)}</span>}
+      </p>
+      <p class="plan__trial">{note(p)}</p>
+      <div class="plan__what">
+        {p.features.length > 0 ? (
+          <>
+            <ul class="plan__features">
+              {p.features.slice(0, FOLD).map((f) => (
+                <li>{f}</li>
+              ))}
+            </ul>
+            {p.features.length > FOLD && (
+              <details class="plan__more">
+                <summary>
+                  {p.features.length - FOLD} more
+                  <span class="visually-hidden"> in {p.name}</span>
+                </summary>
+                <ul class="plan__features">
+                  {p.features.slice(FOLD).map((f) => (
+                    <li>{f}</li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </>
+        ) : (
+          <p class="plan__none">The listing does not say what is included.</p>
+        )}
+      </div>
+    </li>
+  ))}
+</ul>
+
+<style>
+  .plans {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    border-top: 1px solid var(--ink);
+  }
+  .plan {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'name price' 'trial trial' 'what what';
+    align-items: baseline;
+    column-gap: var(--space-4);
+    min-width: 0;
+    padding-block: var(--space-4);
+    border-bottom: 1px solid var(--line);
+  }
+  .plan__name {
+    grid-area: name;
+    min-width: 0;
+    font-size: var(--text-body);
+    font-weight: var(--weight-strong);
+  }
+  .plan__price {
+    grid-area: price;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 6px;
+  }
+  .plan__amount {
+    font-size: 1.75rem;
+    font-weight: var(--weight-display);
+    font-stretch: var(--stretch-display);
+    letter-spacing: var(--tracking-display);
+    line-height: 1.1;
+  }
+  .plan__per {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .plan__trial {
+    grid-area: trial;
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+  }
+  .plan__trial:empty {
+    display: none;
+  }
+  .plan__what {
+    grid-area: what;
+    margin-top: var(--space-2);
+  }
+  .plan__features li {
+    position: relative;
+    padding: 5px 0 5px 14px;
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+    line-height: 1.4;
+  }
+  .plan__features li::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0.95em;
+    width: 6px;
+    height: 1.5px;
+    background: var(--ink-3);
+  }
+  .plan__none {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .plan__more summary {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--ink);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.25em;
+    cursor: pointer;
+    list-style: none;
+  }
+  .plan__more summary::-webkit-details-marker {
+    display: none;
+  }
+  .plan__more {
+    position: relative;
+  }
+  /* Out of sight once open, but still there, so keyboard focus is not lost. */
+  .plan__more[open] summary {
+    position: absolute;
+    min-height: 0;
+    clip-path: inset(50%);
+  }
+  @media (min-width: 768px) {
+    .plans {
+      grid-template-columns: repeat(min(var(--plans), 2), minmax(0, 1fr));
+      grid-auto-flow: row;
+    }
+    .plan {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: 'name' 'price' 'trial' 'what';
+      align-content: start;
+      padding: var(--space-5) var(--space-6);
+    }
+    .plan:nth-child(odd) {
+      padding-left: 0;
+    }
+    .plan:nth-child(even) {
+      border-left: 1px solid var(--line);
+    }
+    .plan__price {
+      margin-top: var(--space-1);
+    }
+    .plan__amount {
+      font-size: 2.25rem;
+    }
+    .plan__trial {
+      margin-top: 2px;
+    }
+    .plan__trial:empty {
+      display: block;
+      min-height: 1.45em;
+    }
+    .plan__what {
+      margin-top: var(--space-3);
+    }
+  }
+  @media (min-width: 1024px) {
+    .plans {
+      grid-template-columns: repeat(var(--plans), minmax(0, 1fr));
+      grid-template-rows: repeat(3, auto) 1fr;
+    }
+    .plan {
+      grid-row: span 4;
+      grid-template-rows: subgrid;
+    }
+    .plan:nth-child(n) {
+      border-left: 1px solid var(--line);
+      padding-left: var(--space-6);
+    }
+    .plan:first-child {
+      border-left: 0;
+      padding-left: 0;
+    }
+  }
+</style>

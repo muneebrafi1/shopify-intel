@@ -1,0 +1,366 @@
+---
+/** Which themes the hand-picked stores run, with what the ranking does and does not say. */
+import Copy from '~/components/guides/Copy.astro';
+import GuideLayout from '~/components/guides/GuideLayout.astro';
+import BarChart, { type Bar } from '~/components/guides/BarChart.astro';
+import SplitBar from '~/components/guides/SplitBar.astro';
+import Shot from '~/components/media/Shot.astro';
+import Tag from '~/components/ui/Tag.astro';
+import { latest, sampleLine } from '~/components/guides/evidence';
+import { THEMES_INPUT } from '~/components/guides/inputs';
+import { capital, join, lead, level, pct, word } from '~/components/guides/text';
+import { categoryDisplayName, formatCount } from '~/lib/format';
+import { ogCaptureSrc } from '~/lib/media';
+import { api } from '~/server/api';
+
+const [{ data: stacks, meta }, { data: list }, { data: catalog }] = await Promise.all([
+  api.listIndustryStacks({}),
+  api.listStores({ scope: 'curated', limit: 1 }),
+  api.listThemes(THEMES_INPUT),
+]);
+const total = stacks.sample.stores;
+const { overall } = stacks;
+const kinds = overall.themes;
+const priced = kinds.free + kinds.paid;
+
+const themes = [...catalog.items].sort((a, b) => b.curated_store_count - a.curated_store_count);
+const bySlug = new Map(themes.map((t) => [t.slug, t]));
+const free = themes.filter((t) => t.price.is_free);
+const paid = themes.filter((t) => t.price.is_free === false);
+const [first, second] = themes;
+const topPaid = paid[0]!;
+
+// Agency starter themes share a name without being something you can pick.
+const STARTER = /template theme|starter|skeleton|foundation|base theme| - sa$/i;
+const ranked = list.facets.themes.filter((f) => !STARTER.test(f.label)).slice(0, 15);
+const rows: Bar[] = ranked.map((f, i) => {
+  const t = bySlug.get(f.value);
+  return {
+    label: f.label,
+    value: f.count,
+    display: i === 0 ? `${f.count} stores` : String(f.count),
+    href: t?.href ?? `/stores?theme=${encodeURIComponent(f.value)}`,
+    note: t?.price.label ?? undefined,
+    highlight: f.value === ranked[0]?.value,
+  };
+});
+const unpriced = ranked.filter((f) => !bySlug.has(f.value)).map((f) => f.label);
+
+const prices = paid
+  .flatMap((t) => (t.price.cents ? [t.price.cents / 100] : []))
+  .sort((a, b) => a - b);
+const usual = prices.filter((p) => p >= 300 && p <= 420).length;
+
+const industries = stacks.industries.map((i) => ({
+  ...i,
+  name: categoryDisplayName(i.industry!.slug) ?? i.industry!.name,
+}));
+const leader = first!;
+// First place in an industry, which two themes can share.
+const firsts = industries.map((i) => ({ ...i, first: level(i.themes.top) }));
+const isLeader = (t: { theme: { slug: string } }) => t.theme.slug === leader.slug;
+const leads = firsts.filter((i) => i.first.length === 1 && isLeader(i.first[0]!));
+const shares = firsts.filter((i) => i.first.length > 1 && i.first.some(isLeader));
+const others = firsts.filter((i) => i.first.length > 0 && !i.first.some(isLeader));
+
+// The least liked themes with enough reviews to say so: one, or several with the same share.
+const rated = themes.filter((t) => t.reviews && t.reviews.count >= 50);
+const lowest = Math.min(...rated.map((t) => t.reviews!.positive_pct));
+const worst = rated.filter((t) => t.reviews!.positive_pct === lowest);
+const worstOnTop = worst.filter((t) => t === leader || t === second);
+
+// Three stores on each of the two leaders and the top paid theme.
+const shown = [leader, second!, topPaid].map((t) => ({
+  theme: t,
+  stores: (t.evidence?.examples ?? [])
+    .filter((e) => e.desktop)
+    .sort((a, b) => Number(a.desktop!.is_placeholder) - Number(b.desktop!.is_placeholder))
+    .slice(0, 3),
+}));
+const cover = shown[0]?.stores[0]?.desktop;
+
+const toc = [
+  { id: 'in-use', label: 'What they look like in use' },
+  { id: 'reading', label: 'How far to trust it' },
+  { id: 'rest', label: 'What everyone else runs' },
+  { id: 'price', label: 'Free against paid' },
+  { id: 'industry', label: 'By industry' },
+  { id: 'choice', label: 'What it means for you' },
+];
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+---
+
+<GuideLayout
+  slug="most-used-shopify-themes"
+  toc={toc}
+  sample={sampleLine(stacks)}
+  dataDate={latest(stacks.sample.scanned_to, meta.data_as_of)}
+  image={ogCaptureSrc(cover)}
+  actions={[
+    {
+      href: '/theme-finder',
+      label: 'Find a theme for what you sell',
+      text: 'Pick what you sell and your budget, and see the themes stores like yours run.',
+    },
+    { href: '/themes', label: 'All themes', text: 'Price, features and live stores for each one.' },
+    {
+      href: `/compare/${[leader.slug, topPaid.slug].sort().join('-vs-')}`,
+      label: `${leader.name} or ${topPaid.name}?`,
+      text: 'The most used free theme next to the most used paid one.',
+    },
+  ]}
+>
+  <Fragment slot="answer">
+    <Copy
+      text={`[${leader.name}](${leader.href}), ${leader.price.is_free ? 'the free theme made by' : 'made by'} ${leader.vendor}, is the most used: ${leader.curated_store_count} of the ${formatCount(total)} stores we checked run it, ${lead(leader.curated_store_count, second!.curated_store_count)} [${second!.name}](${second!.href}) in second place. The most used paid theme is [${topPaid.name}](${topPaid.href}) (${topPaid.price.label}), on ${topPaid.curated_store_count}.
+
+      But no theme dominates. ${leader.name} is on ${pct(leader.curated_store_count / total)} of stores, and ${pct(kinds.one_off / total)} run a theme no other store we checked has.`}
+    />
+  </Fragment>
+
+  <BarChart
+    slot="figure"
+    title={`The ${rows.length} most used themes, by number of stores`}
+    rows={rows}
+  />
+
+  <section id="in-use">
+    <h2>The same theme rarely looks the same twice</h2>
+    <Copy
+      text={`Three stores on each of the two most used themes, then three on ${topPaid.name}. A theme decides how a section behaves. Photos, type and color decide what people see, and those are yours to change on any theme.`}
+    />
+    {shown.map(({ theme, stores }) => (
+      <div class="use g-block">
+        <h3>
+          <a href={theme.href}>{theme.name}</a>
+          <Tag size="sm">{theme.price.label ?? 'Price not listed'}</Tag>
+        </h3>
+        <ul>
+          {stores.map((e) => (
+            <li>
+              <Shot
+                src={e.desktop!.image.src}
+                width={e.desktop!.image.width}
+                height={e.desktop!.image.height}
+                device="desktop"
+                alt={`${e.store.display_name} home page on ${theme.name}`}
+                href={e.store.href}
+                ratio="4 / 3"
+              />
+              <a href={e.store.href}>{e.store.display_name}</a>
+            </li>
+          ))}
+        </ul>
+      </div>
+    ))}
+  </section>
+
+  <section id="reading">
+    <h2>How far you can trust the ranking</h2>
+    <Copy
+      text={`It is a count of ${formatCount(total)} stores we picked, mostly known brands, on the day we checked each one. It is not a count of every store on the internet, and small new shops are under-represented.
+
+      One bias to know about: part of our list came from the example stores the Theme Store shows next to each theme. That puts a few extra stores behind the smaller paid themes. It works against ${leader.name}, not for it.
+
+      Prices are the ones listed on the Theme Store. We have no price for ${join(unpriced)}, so the chart shows none.`}
+    />
+  </section>
+
+  <section id="rest">
+    <h2>{`What the other ${formatCount(total - priced)} stores run`}</h2>
+    <Copy
+      text={`We keep a price and a profile for ${word(themes.length)} themes, and ${formatCount(priced)} stores run one of them. That leaves ${pct((total - priced) / total)} of the list on something else.`}
+    />
+    <SplitBar
+      title={`What ${formatCount(total)} stores run`}
+      parts={[
+        {
+          label: 'A free theme',
+          value: kinds.free,
+          display: formatCount(kinds.free),
+          text: `${join(free.map((t) => t.name))}.`,
+          highlight: true,
+        },
+        {
+          label: 'A paid theme we price',
+          value: kinds.paid,
+          display: formatCount(kinds.paid),
+          text: `${capital(word(paid.length))} themes, led by ${topPaid.name}.`,
+        },
+        {
+          label: 'Another shared name',
+          value: kinds.other_named,
+          display: formatCount(kinds.other_named),
+          text: 'Other themes on sale, and starter themes agencies build on.',
+        },
+        {
+          label: 'A name of their own',
+          value: kinds.one_off,
+          display: formatCount(kinds.one_off),
+          text: 'Custom builds and themes the store renamed.',
+        },
+        {
+          label: 'No theme found',
+          value: kinds.undetected,
+          display: formatCount(kinds.undetected),
+          text: 'Includes stores with a separate front end.',
+        },
+      ]}
+    />
+    <div class="g-so">
+      <Copy
+        text={`If you admire a well-known store and want its theme, expect about one time in ${word(Math.max(2, Math.round(total / priced)))} that there is a theme we can price for you. The rest of the time the useful thing to copy is the layout, and most themes can do that. [Here is how to check a store](/guides/how-to-tell-what-theme-a-store-uses).`}
+      />
+    </div>
+  </section>
+
+  <section id="price">
+    <h2>
+      {`${capital(word(free.length))} free themes hold ${pct(kinds.free / priced)} of the stores we can price`}
+    </h2>
+    <Copy
+      text={`${join(free.map((t) => t.name))} are on ${kinds.free} stores between them. The ${paid.length} paid themes share ${kinds.paid}. Paid prices run from $${prices[0]} to $${prices[prices.length - 1]}, and ${usual} of the ${paid.length} cost between $300 and $420, so price will not settle the choice between two paid themes.
+
+      ${worst.length ? `Use and approval are different things. Only ${lowest}% of the Theme Store reviews of ${join(worst.map((t) => `${t.name} (${formatCount(t.reviews!.count)} reviews)`))} are positive, the lowest share of the themes we follow${worstOnTop.length === 2 ? ', and those two are the most used' : worstOnTop.length === 1 ? `, and ${worstOnTop[0]!.name} is still one of the two most used` : ''}.${topPaid.reviews ? ` ${topPaid.name} is at ${topPaid.reviews.positive_pct}%.` : ''}` : ''}
+
+      [Free or paid theme](/guides/free-vs-paid-shopify-themes) goes through well-known stores on free themes and what the paid ones add.`}
+    />
+  </section>
+
+  <section id="industry">
+    <h2>{`${leader.name} leads in ${leads.length} of ${industries.length} industries`}</h2>
+    <Copy
+      text={`${shares.length ? `It shares first place in ${join(shares.map((i) => `${i.name.toLowerCase()} (with ${join(i.first.filter((t) => !isLeader(t)).map((t) => t.theme.name))})`))}. ` : ''}${others.length ? `Other themes lead in ${join(others.map((i) => `${i.name.toLowerCase()} (${join(i.first.map((t) => t.theme.name))})`))}. ` : ''}These are small groups: first place can mean fewer than ten stores. Use the table to find live examples in your line of business, not as proof that a theme suits it.`}
+    />
+    <div class="table-wrap g-block">
+      <table class="table industry">
+        <thead>
+          <tr>
+            <th scope="col">You sell</th>
+            <th scope="col">Most used themes, with stores</th>
+            <th scope="col" class="is-num industry__count">
+              Stores checked
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {industries.map((i) => (
+            <tr>
+              <th scope="row">
+                <a href={i.industry!.href}>{i.name}</a>
+                <span class="industry__n">{i.stores} stores</span>
+              </th>
+              <td>
+                {i.themes.top.map((t) => (
+                  <span class:list={{ 'is-first': t.stores === i.themes.top[0]!.stores }}>
+                    <a href={t.theme.href}>{t.theme.name}</a>
+                    <span>{t.stores}</span>
+                  </span>
+                ))}
+              </td>
+              <td class="is-num industry__count">{i.stores}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="choice">
+    <h2>What this means for your choice</h2>
+    <Copy
+      text={`A much used theme has one practical advantage: you can look at dozens of live stores on it before you commit. We list [every store we found on ${leader.name}](${leader.href}), and the same for each theme in the chart that has a price. Look for one with a catalog like yours and open it on your phone.
+
+      The ranking cannot tell you which theme sells better. We count what stores run, not how they perform, and a store that does well on ${topPaid.name} might do as well on something else.
+
+      If you are starting out, begin with a free theme and move when you can name the feature you are missing. If you can already name it, [how to choose a theme](/guides/how-to-choose-a-shopify-theme) gives an order to work in.`}
+    />
+  </section>
+</GuideLayout>
+
+<style>
+  .use + .use {
+    margin-top: var(--space-10);
+  }
+  .use h3 {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin-bottom: var(--space-3);
+  }
+  .use h3 a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .use ul {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+  .use li > a:last-child {
+    display: block;
+    margin-top: var(--space-2);
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  .use li > a:last-child:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  @media (min-width: 640px) {
+    .use ul {
+      gap: var(--space-5);
+    }
+    .use li > a:last-child {
+      font-size: var(--text-ui);
+    }
+  }
+  .industry th[scope='row'] {
+    padding: var(--space-3) var(--space-4) var(--space-3) 0;
+    color: var(--ink);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-strong);
+    white-space: normal;
+  }
+  .industry th a:hover,
+  .industry td a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .industry td > span {
+    display: inline-block;
+    margin-right: var(--space-5);
+    color: var(--ink-3);
+  }
+  .industry td > span.is-first {
+    min-width: 7.5rem;
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+  }
+  .industry td > span > span {
+    margin-left: 0.3em;
+  }
+  .industry__n {
+    display: none;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-regular);
+  }
+  @media (max-width: 639px) {
+    /* Side by side, each with a full tap height. */
+    .industry td > span,
+    .industry td > span.is-first {
+      min-width: 0;
+      margin-right: var(--space-3);
+      line-height: 40px;
+    }
+    .industry__n {
+      display: block;
+    }
+    .industry__count {
+      display: none;
+    }
+  }
+</style>

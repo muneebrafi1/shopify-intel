@@ -1,0 +1,863 @@
+---
+/**
+ * Pro pricing: what is free and what Pro adds, a Monthly / Yearly switch, three plans, every
+ * feature side by side (one plan at a time below 640px), questions, the lifetime offer.
+ * Only reachable when PRO_ENABLED is on (config/flags.ts).
+ *
+ * Checkout runs on Whop: with WHOP_CHECKOUT_* links set, paid plan buttons open Whop's checkout
+ * for the selected billing period (members then sign in with the same Whop account). Without
+ * them the buttons go to /sign-in?next=/pro, which explains that accounts open with Pro. Both
+ * switches are URL state and work without JS (?billing=yearly, ?compare=free|pro|team); with JS
+ * they switch in place and keep the URL shareable. Plans and prices live in
+ * src/components/static/content.ts (OWNER: draft).
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import Badge from '~/components/ui/Badge.astro';
+import Button from '~/components/ui/Button.astro';
+import Card from '~/components/ui/Card.astro';
+import Icon from '~/components/ui/Icon.astro';
+import Segmented from '~/components/ui/Segmented.astro';
+import { CONTACT, SITE_NAME } from '~/config/site';
+import { PRO_ENABLED } from '~/config/flags';
+import { whopConfig } from '~/server/account/env';
+import {
+  LIFETIME,
+  MONTHLY_PRICE,
+  PLAN_MATRIX,
+  PLANS,
+  YEARLY_FREE_MONTHS,
+  YEARLY_LABEL,
+  type Billing,
+  type Cell,
+  type Plan,
+  type Price,
+} from '~/components/static/content';
+
+if (!PRO_ENABLED) return Astro.redirect('/', 302);
+
+type PlanId = Plan['id'];
+const params = Astro.url.searchParams;
+const billing: Billing = params.get('billing') === 'yearly' ? 'yearly' : 'monthly';
+const compareParam = params.get('compare');
+const compare: PlanId =
+  compareParam === 'free' || compareParam === 'team' || compareParam === 'pro'
+    ? compareParam
+    : 'pro';
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+
+const checkout = whopConfig().checkout;
+const checkoutFor = (id: PlanId, b: Billing): string | null =>
+  id === 'pro' || id === 'team' ? checkout[`${id}-${b}`] : null;
+const checkoutOpen = !!(checkout['pro-monthly'] || checkout['pro-yearly']);
+/** Plan button target and per-billing alternatives for the in-place switch. */
+const ctaAttrs = (plan: Plan) => {
+  const m = checkoutFor(plan.id, 'monthly');
+  const y = checkoutFor(plan.id, 'yearly');
+  if (!m && !y) return { href: plan.cta.href };
+  return {
+    href: (billing === 'yearly' ? y : m) ?? plan.cta.href,
+    'data-href-monthly': m ?? plan.cta.href,
+    'data-href-yearly': y ?? plan.cta.href,
+  };
+};
+
+/** URL for a given state; defaults are left out so the canonical stays /pro. */
+const stateHref = (b: Billing, c: PlanId, hash = '') => {
+  const q = new URLSearchParams();
+  if (b === 'yearly') q.set('billing', b);
+  if (c !== 'pro') q.set('compare', c);
+  const s = q.toString();
+  return `/pro${s ? `?${s}` : ''}${hash}`;
+};
+
+const perLabel = (p: Price) => (p.per ? `/${p.per}` : '');
+const shortPer = (p: Price) => (p.per === 'month' ? '/mo' : p.per === 'year' ? '/yr' : '');
+const money = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
+const priceText = (p: Price) => money(p.amount);
+
+const yearlyOf = (monthly: number) => monthly * (12 - YEARLY_FREE_MONTHS);
+const FAQ = [
+  {
+    q: 'When can I buy Pro?',
+    a: checkoutOpen
+      ? 'Now. Checkout runs on Whop; after paying, sign in here with the same Whop account and Pro is on. Cancel any time on Whop.'
+      : 'Pro opens together with accounts. Checkout isn’t live yet, so nothing on this page can charge you. The prices here are the planned launch prices.',
+  },
+  {
+    q: 'What stays free?',
+    a: 'Home page screenshots of every store we capture, and the basic theme and app data: which theme a store runs and which apps we detected on it. No account needed.',
+  },
+  {
+    q: 'How does yearly billing work?',
+    a: `You pay for ten months and get twelve. Pro is ${money(yearlyOf(MONTHLY_PRICE.pro))} a year instead of ${money(MONTHLY_PRICE.pro * 12)}, and Team is ${money(yearlyOf(MONTHLY_PRICE.team))} instead of ${money(MONTHLY_PRICE.team * 12)}.`,
+  },
+  {
+    q: 'How many people can use Team?',
+    a: 'Three. Each person signs in with their own email, and boards are shared across the plan.',
+  },
+  {
+    q: 'How will payment work?',
+    a: 'Checkout, billing and memberships run on Whop. You will be able to cancel at any time before your next renewal, and we will publish the refund policy with the prices.',
+  },
+  {
+    q: 'Does Pro change the data I see?',
+    a: 'No. Detections, counts and rankings are the same for everyone. Pro adds depth: every page type, full-page and section screenshots, the full theme and app record, and exports.',
+  },
+  {
+    q: 'Is the API part of Pro?',
+    a: 'The public JSON API stays free within fair use, on every plan. A plan for heavy API and MCP use may come later.',
+  },
+  {
+    q: 'Will you add revenue or traffic estimates?',
+    a: 'No, on any plan. They can’t be measured honestly from outside a store, so we don’t publish them.',
+  },
+];
+
+const cellText = (c: Cell) => (c === true ? 'Included' : c === false ? 'Not included' : c);
+
+const site = Astro.site ?? Astro.url;
+const abs = (path: string) => new URL(path, site).href;
+const jsonLd = [
+  {
+    '@type': 'SoftwareApplication',
+    name: SITE_NAME,
+    applicationCategory: 'BusinessApplication',
+    operatingSystem: 'Web',
+    url: abs('/pro'),
+    offers: [
+      { '@type': 'Offer', name: 'Free', price: '0', priceCurrency: 'USD' },
+      {
+        '@type': 'Offer',
+        name: 'Pro monthly',
+        price: String(MONTHLY_PRICE.pro),
+        priceCurrency: 'USD',
+      },
+      {
+        '@type': 'Offer',
+        name: 'Pro yearly',
+        price: String(yearlyOf(MONTHLY_PRICE.pro)),
+        priceCurrency: 'USD',
+      },
+      {
+        '@type': 'Offer',
+        name: 'Team monthly',
+        price: String(MONTHLY_PRICE.team),
+        priceCurrency: 'USD',
+      },
+      {
+        '@type': 'Offer',
+        name: 'Team yearly',
+        price: String(yearlyOf(MONTHLY_PRICE.team)),
+        priceCurrency: 'USD',
+      },
+    ],
+  },
+  {
+    '@type': 'FAQPage',
+    mainEntity: FAQ.map((item) => ({
+      '@type': 'Question',
+      name: item.q,
+      acceptedAnswer: { '@type': 'Answer', text: item.a },
+    })),
+  },
+];
+---
+
+<BaseLayout
+  title="Pro"
+  description={`${SITE_NAME} pricing. Free: home page screenshots and basic theme and app data. Pro: every page type, full-page and section screenshots, CSV exports. Team: three seats. Planned launch prices.`}
+  canonical="/pro"
+  crumbs={[{ label: 'Pro' }]}
+  jsonLd={jsonLd}
+>
+  <div class="pro" data-billing={billing} data-compare={compare} data-pro>
+    <div class="container">
+      <!-- ============================== Header ============================== -->
+      <header class="pro-head">
+        <h1 class="display-lg">Free to browse. Pro if you build stores for a living</h1>
+        <p class="lead">
+          Pro opens every page type, full-page and section captures, and CSV exports. Team puts
+          three seats on one plan.
+        </p>
+        <div class="billing" data-billing-toggle>
+          <Segmented
+            label="Billing period"
+            items={[
+              {
+                label: 'Monthly',
+                value: 'monthly',
+                href: stateHref('monthly', compare),
+                selected: billing === 'monthly',
+              },
+              {
+                label: 'Yearly',
+                value: 'yearly',
+                href: stateHref('yearly', compare),
+                selected: billing === 'yearly',
+              },
+            ]}
+          />
+          <span class="billing__note">Yearly gives you {YEARLY_LABEL}</span>
+        </div>
+      </header>
+
+      <!-- ============================== Plans ============================== -->
+      <section class="plans" aria-labelledby="plans-title">
+        <h2 class="visually-hidden" id="plans-title">
+          Plans
+        </h2>
+        <div class="plans__grid">
+          {PLANS.map((plan) => {
+            const now = plan.price[billing];
+            return (
+              <Card
+                as="article"
+                padding="lg"
+                accent={!!plan.recommended}
+                class="plan"
+                data-plan={plan.id}
+              >
+                <div class="plan__head">
+                  <h3 class="plan__name">{plan.name}</h3>
+                  {plan.recommended && <Badge size="sm">Recommended</Badge>}
+                </div>
+                <p class="plan__for">{plan.forWho}</p>
+                <p class="plan__price">
+                  <span
+                    class="plan__amount"
+                    data-price
+                    data-monthly={priceText(plan.price.monthly)}
+                    data-yearly={priceText(plan.price.yearly)}
+                  >
+                    {priceText(now)}
+                  </span>
+                  <span
+                    class="plan__per"
+                    data-per
+                    data-monthly={perLabel(plan.price.monthly)}
+                    data-yearly={perLabel(plan.price.yearly)}
+                  >
+                    {perLabel(now)}
+                  </span>
+                </p>
+                <p
+                  class="plan__note"
+                  data-note
+                  data-monthly={plan.price.monthly.note}
+                  data-yearly={plan.price.yearly.note}
+                >
+                  {now.note}
+                </p>
+                <Button
+                  {...ctaAttrs(plan)}
+                  variant={plan.recommended ? 'accent' : 'secondary'}
+                  size="lg"
+                  full
+                  rel={plan.id === 'free' ? undefined : 'nofollow'}
+                  class="plan__cta"
+                >
+                  {plan.cta.label}
+                </Button>
+                <ul class="plan__features" aria-label={`${plan.name} includes`}>
+                  {plan.features.map((f) => (
+                    <li>
+                      <Icon name="check-bold" size={14} class="plan__check" />
+                      <span>{f}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            );
+          })}
+        </div>
+        <p class="plans__fine">
+          Planned launch prices in USD. Checkout runs on Whop and isn’t open yet, so nothing here
+          charges you.
+        </p>
+      </section>
+
+      <!-- ============================== Compare ============================== -->
+      <section class="cmp" id="compare" aria-labelledby="compare-title">
+        <header class="cmp__head">
+          <h2 class="h2" id="compare-title">
+            Compare all features
+          </h2>
+          <p class="cmp__sub">Everything in each plan, with what it means.</p>
+        </header>
+
+        <div class="cmp__bar" data-compare-bar>
+          <div class="cmp__corner">
+            <div class="cmp__switch" data-compare-toggle>
+              <Segmented
+                label="Plan to compare"
+                full
+                items={PLANS.map((p) => ({
+                  label: p.name,
+                  value: p.id,
+                  href: stateHref(billing, p.id, '#compare'),
+                  selected: compare === p.id,
+                }))}
+              />
+            </div>
+            <p class="cmp__corner-note">
+              Prices{' '}
+              <span data-monthly="billed monthly" data-yearly={`billed yearly, ${YEARLY_LABEL}`}>
+                {billing === 'yearly' ? `billed yearly, ${YEARLY_LABEL}` : 'billed monthly'}
+              </span>
+            </p>
+          </div>
+          {PLANS.map((p) => (
+            <div class:list={['cmp__plan', { 'cmp__plan--rec': p.recommended }]} data-col={p.id}>
+              <p class="cmp__plan-name">{p.name}</p>
+              <p class="cmp__plan-price">
+                <span
+                  data-monthly={priceText(p.price.monthly)}
+                  data-yearly={priceText(p.price.yearly)}
+                >
+                  {priceText(p.price[billing])}
+                </span>
+                <span
+                  class="cmp__plan-per"
+                  data-monthly={shortPer(p.price.monthly)}
+                  data-yearly={shortPer(p.price.yearly)}
+                >
+                  {shortPer(p.price[billing])}
+                </span>
+              </p>
+              <Button
+                {...ctaAttrs(p)}
+                variant={p.recommended ? 'primary' : 'secondary'}
+                size="sm"
+                rel={p.id === 'free' ? undefined : 'nofollow'}
+                class="cmp__plan-cta"
+              >
+                {p.cta.label}
+              </Button>
+            </div>
+          ))}
+        </div>
+
+        <table class="cmp__table">
+          <caption class="visually-hidden">What each plan includes</caption>
+          <colgroup>
+            <col class="cmp__col-label" />
+            {PLANS.map((p) => (
+              <col class="cmp__col-plan" data-col={p.id} />
+            ))}
+          </colgroup>
+          <thead class="visually-hidden">
+            <tr>
+              <th scope="col">Feature</th>
+              {PLANS.map((p) => (
+                <th scope="col" data-col={p.id}>
+                  {p.name}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          {PLAN_MATRIX.map((group) => (
+            <tbody>
+              <tr class="cmp__group">
+                <th scope="colgroup" colspan={4}>
+                  {group.group}
+                </th>
+              </tr>
+              {group.rows.map((row) => (
+                <tr class="cmp__row">
+                  <th scope="row">
+                    <span class="cmp__label">{row.label}</span>
+                    {row.note && <span class="cmp__note">{row.note}</span>}
+                  </th>
+                  {PLANS.map((p) => {
+                    const c = row[p.id];
+                    return (
+                      <td data-col={p.id}>
+                        {c === true ? (
+                          <Icon name="check-bold" size={16} label="Included" class="cmp__yes" />
+                        ) : c === false ? (
+                          <span class="cmp__no">
+                            <Icon name="minus" size={16} />
+                            <span class="visually-hidden">Not included</span>
+                          </span>
+                        ) : (
+                          <span
+                            class:list={['cmp__val', { 'cmp__val--never': c === 'Never' }]}
+                            title={cellText(c)}
+                          >
+                            {c}
+                          </span>
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          ))}
+        </table>
+      </section>
+
+      <!-- ============================== FAQ ============================== -->
+      <section class="faq" aria-labelledby="faq-title">
+        <div>
+          <h2 class="h2" id="faq-title">
+            Questions
+          </h2>
+          <p class="faq__sub">
+            Something else? Write to <a href={`mailto:${CONTACT.hello}`}>{CONTACT.hello}</a>.
+          </p>
+        </div>
+        <div class="faq__list">
+          {FAQ.map((item) => (
+            <details class="disclosure faq__item">
+              <summary>{item.q}</summary>
+              <p>{item.a}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+
+      <!-- ============================== Lifetime ============================== -->
+      <section class="lifetime" aria-labelledby="lifetime-title">
+        <div>
+          <h2 class="h2" id="lifetime-title">
+            ${LIFETIME.price} once, for Pro for life
+          </h2>
+          <p>
+            For the first {LIFETIME.cap} accounts when checkout opens. One payment, no renewals, and
+            everything we add to Pro later. These are draft terms and may change before launch.
+          </p>
+        </div>
+        <div>
+          <Button href="/sign-in?next=/pro" variant="secondary" size="lg" rel="nofollow">
+            Get lifetime
+          </Button>
+          <p>Opens with accounts. Nothing is charged today.</p>
+        </div>
+      </section>
+    </div>
+  </div>
+</BaseLayout>
+
+<script>
+  // Billing and compare switches: change in place (the links still work without JS), keep the
+  // URL shareable, and keep every switch link pointing at the full current state.
+  type PlanId = 'free' | 'pro' | 'team';
+  const root = document.querySelector<HTMLElement>('[data-pro]');
+
+  function hrefFor(billing: string, compare: string, hash = '') {
+    const q = new URLSearchParams();
+    if (billing === 'yearly') q.set('billing', billing);
+    if (compare !== 'pro') q.set('compare', compare);
+    const s = q.toString();
+    return `/pro${s ? `?${s}` : ''}${hash}`;
+  }
+
+  function sync(root: HTMLElement) {
+    const billing = root.dataset.billing === 'yearly' ? 'yearly' : 'monthly';
+    const compare = (root.dataset.compare ?? 'pro') as PlanId;
+    root.querySelectorAll<HTMLAnchorElement>('[data-billing-toggle] a[data-value]').forEach((a) => {
+      const on = a.dataset.value === billing;
+      if (on) a.setAttribute('aria-current', 'true');
+      else a.removeAttribute('aria-current');
+      a.href = hrefFor(a.dataset.value ?? 'monthly', compare);
+    });
+    root.querySelectorAll<HTMLAnchorElement>('[data-compare-toggle] a[data-value]').forEach((a) => {
+      const on = a.dataset.value === compare;
+      if (on) a.setAttribute('aria-current', 'true');
+      else a.removeAttribute('aria-current');
+      a.href = hrefFor(billing, a.dataset.value ?? 'pro', '#compare');
+    });
+    root
+      .querySelectorAll<HTMLAnchorElement>('a[data-href-monthly][data-href-yearly]')
+      .forEach((a) => {
+        const next = billing === 'yearly' ? a.dataset.hrefYearly : a.dataset.hrefMonthly;
+        if (next) a.href = next;
+      });
+    root.querySelectorAll<HTMLElement>('[data-monthly][data-yearly]').forEach((el) => {
+      const next = el.dataset[billing];
+      if (next !== undefined && el.textContent !== next) el.textContent = next;
+    });
+  }
+
+  root?.addEventListener('click', (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = (event.target as Element | null)?.closest<HTMLAnchorElement>(
+      '[data-billing-toggle] a[data-value], [data-compare-toggle] a[data-value]',
+    );
+    if (!link) return;
+    event.preventDefault();
+    const value = link.dataset.value ?? '';
+    if (link.closest('[data-billing-toggle]')) root.dataset.billing = value;
+    else root.dataset.compare = value;
+    sync(root);
+    const url = hrefFor(root.dataset.billing ?? 'monthly', root.dataset.compare ?? 'pro');
+    history.replaceState(null, '', url + location.hash);
+  });
+</script>
+
+<style>
+  .pro-head {
+    max-width: 780px;
+    padding-top: var(--space-8);
+  }
+  .pro-head .lead {
+    max-width: 56ch;
+    margin-top: var(--space-4);
+  }
+  .billing {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    margin-top: var(--space-6);
+  }
+  .billing__note {
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+  }
+
+  /* ---------- Plans ---------- */
+  .plans {
+    margin-top: var(--space-6);
+  }
+  .plans__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+  .plan__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-height: 24px;
+  }
+  .plan__name {
+    font-size: var(--text-h3);
+    font-weight: var(--weight-semibold);
+    letter-spacing: -0.015em;
+  }
+  .plan__for {
+    margin-top: var(--space-1);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .plan__price {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    margin-top: var(--space-6);
+  }
+  .plan__amount {
+    color: var(--ink);
+    font-size: var(--text-display-lg);
+    font-weight: var(--weight-display);
+    font-stretch: var(--stretch-display);
+    line-height: 1;
+    letter-spacing: var(--tracking-display);
+  }
+  .plan__per {
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+  }
+  .plan__note {
+    min-height: 1.45em;
+    margin-top: var(--space-2);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .plan :global(.plan__cta) {
+    margin-top: var(--space-6);
+  }
+  .plan__features {
+    display: grid;
+    gap: var(--space-2-5, 10px);
+    margin-top: var(--space-6);
+    padding-top: var(--space-6);
+    border-top: 1px solid var(--line);
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+    line-height: 1.45;
+  }
+  .plan__features li {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2-5, 10px);
+  }
+  .plan__features :global(.plan__check) {
+    margin-top: 3px;
+    color: var(--ink);
+  }
+  .plans__fine {
+    margin-top: var(--space-5);
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+  }
+
+  /* ---------------------------------------------------------------- Compare */
+  .cmp {
+    margin-top: var(--section-y);
+    scroll-margin-top: var(--header-h);
+  }
+  .cmp__head {
+    margin-bottom: var(--space-6);
+  }
+  .cmp__sub {
+    margin-top: var(--space-2);
+    color: var(--ink-2);
+    font-size: var(--text-body);
+  }
+
+  /* Sticky plan header row. Below 640: the plan switcher + the selected plan's CTA. */
+  .cmp__bar {
+    position: sticky;
+    top: var(--header-h);
+    z-index: var(--z-sticky);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-3);
+    margin-inline: calc(var(--page-gutter) * -1);
+    padding: var(--space-2) var(--page-gutter);
+    background: var(--bg);
+    box-shadow: 0 1px 0 var(--line);
+  }
+  .cmp__corner-note {
+    display: none;
+  }
+  .cmp__plan {
+    display: none;
+  }
+  .cmp__plan-name,
+  .cmp__plan-price {
+    display: none;
+  }
+  .cmp__table {
+    width: 100%;
+    font-size: var(--text-ui);
+  }
+  .cmp__group th {
+    padding: var(--space-8) 0 var(--space-3);
+    text-align: left;
+    border-bottom: 1px solid var(--line-strong);
+  }
+  .cmp tbody:first-of-type .cmp__group th {
+    padding-top: var(--space-6);
+  }
+  .cmp__row th,
+  .cmp__row td {
+    padding: var(--space-3) 0;
+    border-bottom: 1px solid var(--line);
+    vertical-align: middle;
+  }
+  .cmp__row th {
+    width: 62%;
+    padding-right: var(--space-4);
+    font-weight: var(--weight-regular);
+    text-align: left;
+  }
+  .cmp__row td {
+    padding-left: var(--space-4);
+  }
+  .cmp__row {
+    transition: background-color var(--dur-fast) var(--ease-out);
+  }
+  .cmp__row:hover {
+    background: var(--surface-2);
+  }
+  .cmp__label {
+    display: block;
+    color: var(--ink);
+    font-weight: var(--weight-medium);
+  }
+  .cmp__note {
+    display: block;
+    margin-top: 2px;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+  }
+  .cmp :global(.cmp__yes) {
+    color: var(--ink);
+    vertical-align: middle;
+  }
+  .cmp__no {
+    display: inline-flex;
+    color: var(--ink-4);
+    vertical-align: middle;
+  }
+  .cmp__val {
+    color: var(--ink);
+    font-size: var(--text-ui);
+  }
+  .cmp__val--never {
+    color: var(--ink-3);
+  }
+
+  /* One plan column at a time below 640 (URL state ?compare=, switched in place with JS). */
+  @media (max-width: 639px) {
+    .pro[data-compare='free'] .cmp [data-col]:not([data-col='free']),
+    .pro[data-compare='pro'] .cmp [data-col]:not([data-col='pro']),
+    .pro[data-compare='team'] .cmp [data-col]:not([data-col='team']) {
+      display: none;
+    }
+    .pro[data-compare='free'] .cmp__plan[data-col='free'],
+    .pro[data-compare='pro'] .cmp__plan[data-col='pro'],
+    .pro[data-compare='team'] .cmp__plan[data-col='team'] {
+      display: block;
+    }
+    .cmp__switch :global(.seg) {
+      max-width: 260px;
+    }
+  }
+
+  /* ---------------------------------------------------------------- FAQ */
+  .faq {
+    display: grid;
+    gap: var(--space-6);
+    margin-top: var(--section-y);
+  }
+  .faq__sub {
+    margin-top: var(--space-2);
+    color: var(--ink-2);
+    font-size: var(--text-body);
+  }
+  .faq__sub a {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--line-strong);
+    text-underline-offset: 0.2em;
+  }
+  .faq__list {
+    min-width: 0;
+    border-top: 1px solid var(--line);
+    interpolate-size: allow-keywords;
+  }
+  .faq__item > summary {
+    min-height: 56px;
+    font-size: var(--text-body);
+  }
+  .faq__item > summary:hover {
+    color: var(--ink);
+  }
+  .faq__item p {
+    max-width: 62ch;
+    font-size: var(--text-body);
+    line-height: var(--leading-relaxed);
+  }
+  /* Smooth open/close where the browser supports animating <details> content. */
+  .faq__item::details-content {
+    block-size: 0;
+    overflow: hidden;
+    transition:
+      block-size var(--dur-slow) var(--ease-out),
+      content-visibility var(--dur-slow) allow-discrete;
+  }
+  .faq__item[open]::details-content {
+    block-size: auto;
+  }
+
+  /* ---------- Lifetime ---------- */
+  .lifetime {
+    display: grid;
+    gap: var(--space-6) var(--space-10);
+    margin-top: var(--section-y);
+    padding-top: var(--space-6);
+    border-top: 1px solid var(--ink);
+  }
+  .lifetime p {
+    max-width: 60ch;
+    margin-top: var(--space-2);
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    line-height: 1.55;
+  }
+  /* ---------------------------------------------------------------- ≥640 */
+  @media (min-width: 640px) {
+    .cmp__bar {
+      grid-template-columns: 40% repeat(3, minmax(0, 1fr));
+      align-items: end;
+      gap: 0;
+      margin-inline: 0;
+      padding: var(--space-4) 0 var(--space-3);
+    }
+    .cmp__switch {
+      display: none;
+    }
+    .cmp__corner-note {
+      display: block;
+      color: var(--ink-3);
+      font-size: var(--text-sm);
+    }
+    .cmp__plan {
+      display: grid;
+      gap: 2px;
+      padding-left: var(--space-4);
+    }
+    .cmp__plan-name {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      color: var(--ink);
+      font-size: var(--text-body);
+      font-weight: var(--weight-semibold);
+    }
+    .cmp__plan-price {
+      display: block;
+      color: var(--ink-2);
+      font-size: var(--text-sm);
+    }
+    .cmp__plan-per {
+      color: var(--ink-3);
+    }
+    .cmp__plan :global(.cmp__plan-cta) {
+      justify-self: start;
+      margin-top: var(--space-2);
+    }
+    .cmp__table {
+      table-layout: fixed;
+    }
+    .cmp__col-label {
+      width: 40%;
+    }
+    .cmp__row th {
+      width: auto;
+    }
+    .faq__item p {
+      padding-right: var(--space-8);
+    }
+  }
+
+  /* ---------------------------------------------------------------- ≥1024 */
+  @media (min-width: 1024px) {
+    .pro-head {
+      padding-top: var(--space-14);
+    }
+    .plans {
+      margin-top: var(--space-8);
+    }
+    .plans__grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--space-5);
+      align-items: stretch;
+    }
+    .cmp__bar {
+      grid-template-columns: 40% repeat(3, minmax(0, 1fr));
+    }
+    .cmp__plan {
+      padding-left: var(--space-6);
+    }
+    .cmp__row td {
+      padding-left: var(--space-6);
+    }
+    .faq {
+      grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+      gap: var(--space-10);
+    }
+    .lifetime {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: end;
+    }
+  }
+</style>

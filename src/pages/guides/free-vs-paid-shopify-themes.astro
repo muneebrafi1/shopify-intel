@@ -1,0 +1,327 @@
+---
+/** Stores on free themes, what paid themes cost and list, and when paying makes sense. */
+import BarChart from '~/components/guides/BarChart.astro';
+import Copy from '~/components/guides/Copy.astro';
+import GuideLayout from '~/components/guides/GuideLayout.astro';
+import StoreFigure from '~/components/guides/StoreFigure.astro';
+import Shot from '~/components/media/Shot.astro';
+import { latest, sampleLine } from '~/components/guides/evidence';
+import { FREE_THEME_STORES, storesInput, THEMES_INPUT } from '~/components/guides/inputs';
+import { capital, join, pct, word } from '~/components/guides/text';
+import { formatCount, formatDate } from '~/lib/format';
+import { ogCaptureSrc } from '~/lib/media';
+import { api } from '~/server/api';
+
+/**
+ * What to look at on each store's capture. Shown only while the store runs a free theme and the
+ * capture on show is of the page the note was written about.
+ */
+const PRODUCT_PAGE = new Set(['everlane.com']);
+const LOOK: Record<string, string> = {
+  'cafebinocle.com':
+    'Hand-drawn type, a yellow page and a crooked grid. Nothing about it says template, and the theme cost nothing.',
+  'patou.com':
+    'One large photo, a small serif wordmark and a lot of white. The restraint is the design.',
+  'vollebak.com':
+    'Full-width product films and photos with two lines of text each. It needs great pictures more than it needs features.',
+  'everlane.com':
+    'A product page: large photos on a plain grid, and every choice in one narrow column beside them.',
+  'plusplususa.com':
+    'Big rounded type over the product, award badges right under it, and bright tiles below.',
+  'sophiebillebrahe.com':
+    'Two still photos side by side instead of a banner with text. Type stays small so the jewelry does the talking.',
+  'drinkfussie.com':
+    'The first screen has the product, the price of a set and an add to cart button on the photo itself.',
+  'givemetap.com':
+    'Text on one side, photo on the other, flat color behind. The standard section, filled in well.',
+};
+const [{ data: stacks, meta }, { data: catalog }, { data: picks }] = await Promise.all([
+  api.listIndustryStacks({}),
+  api.listThemes(THEMES_INPUT),
+  api.listStores(storesInput(FREE_THEME_STORES)),
+]);
+const kinds = stacks.overall.themes;
+const priced = kinds.free + kinds.paid;
+const themes = [...catalog.items].sort((a, b) => b.curated_store_count - a.curated_store_count);
+const free = themes.filter((t) => t.price.is_free);
+const paid = themes.filter((t) => t.price.is_free === false);
+const freeSlugs = new Set(free.map((t) => t.slug));
+const stores = FREE_THEME_STORES.flatMap((domain) => {
+  const s = picks.items.find((x) => x.domain === domain);
+  const page = PRODUCT_PAGE.has(domain) ? 'product' : 'home';
+  return s?.preview?.page_type === page && s.theme.theme && freeSlugs.has(s.theme.theme.slug)
+    ? [s]
+    : [];
+});
+const names = stores.slice(0, 3).map((s) => s.display_name);
+
+const freeFeatures = new Set(free.flatMap((t) => t.evidence?.features ?? []));
+const listed = paid.filter((t) => t.evidence?.features.length);
+const counts = new Map<string, number>();
+for (const t of listed)
+  for (const f of new Set(t.evidence!.features))
+    if (!freeFeatures.has(f)) counts.set(f, (counts.get(f) ?? 0) + 1);
+const only = [...counts]
+  .filter(([, n]) => n >= listed.length / 2)
+  .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+
+const prices = paid
+  .flatMap((t) => (t.price.cents ? [t.price.cents / 100] : []))
+  .sort((a, b) => a - b);
+const middle = prices[Math.floor(prices.length / 2)] ?? 0;
+const rated = themes.filter((t) => t.reviews);
+const paidLow = Math.min(
+  ...paid.flatMap((t) => (t.reviews && t.reviews.count >= 20 ? [t.reviews.positive_pct] : [])),
+);
+const freeRated = free.filter((t) => t.reviews);
+const checked = rated[0]?.reviews?.checked_at;
+const same = kinds.free_apps_median === kinds.paid_apps_median;
+
+const toc = [
+  { id: 'free', label: 'Stores on free themes' },
+  { id: 'cost', label: 'What paid themes cost' },
+  { id: 'features', label: 'What paying adds' },
+  { id: 'pay', label: 'When to pay' },
+  { id: 'stay', label: 'When to stay free' },
+  { id: 'prices', label: 'Every theme and price' },
+];
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+---
+
+<GuideLayout
+  slug="free-vs-paid-shopify-themes"
+  toc={toc}
+  sample={sampleLine(stacks)}
+  dataDate={latest(stacks.sample.scanned_to, meta.data_as_of)}
+  image={ogCaptureSrc(stores[0]?.preview)}
+  actions={[
+    {
+      href: '/theme-finder',
+      label: 'Find a theme for your budget',
+      text: 'Pick what you sell and what you want to spend, free included.',
+    },
+    ...(paid[0]
+      ? [
+          {
+            href: `/compare/${[free[0]!.slug, paid[0].slug].sort().join('-vs-')}`,
+            label: `${free[0]!.name} or ${paid[0].name}`,
+            text: 'The most used free theme next to the most used paid one.',
+          },
+        ]
+      : []),
+    ...(free[1]
+      ? [
+          {
+            href: `/compare/${[free[0]!.slug, free[1].slug].sort().join('-vs-')}`,
+            label: `${free[0]!.name} or ${free[1].name}`,
+            text: 'The two most used free themes, side by side.',
+          },
+        ]
+      : []),
+  ]}
+>
+  <Copy
+    slot="answer"
+    text={`Start free. ${join(names)} all run a free theme, and so do ${pct(kinds.free / priced)} of the stores whose theme we can price. ${same ? `Stores on free and paid themes run the same number of apps, ${word(kinds.free_apps_median)} in the middle, so a free theme does not seem to need more of them.` : `The middle store on a free theme runs ${word(kinds.free_apps_median)} apps, on a paid theme ${word(kinds.paid_apps_median)}.`}
+
+    Pay when you can name the feature you are missing. A paid theme costs $${prices[0]} to $${prices[prices.length - 1]} once, and what it mostly buys is ready-made sales tools and more ways to lay out a page.`}
+  />
+
+  <div slot="figure" class="lead-shots">
+    {stores.slice(0, 3).map((s, i) => (
+      <Shot
+        src={s.preview!.image.src}
+        width={s.preview!.image.width}
+        height={s.preview!.image.height}
+        device="desktop"
+        alt={`${s.display_name}, on the free ${s.theme.theme!.name} theme`}
+        href={s.href}
+        ratio={i === 0 ? '3 / 2' : '4 / 3'}
+        eager
+        priority={i === 0}
+      />
+    ))}
+    <p>{`${join(names)}, all on a free theme.`}</p>
+  </div>
+
+  <section id="free">
+    <h2>Stores that run a free theme well</h2>
+    <Copy
+      text={`These are pages as we captured them. What they share is not a trick of the theme. It is good photos, one or two typefaces, and the nerve to leave space alone.`}
+    />
+    <div class="faces g-block">
+      {stores.map((s) => (
+        <StoreFigure store={s}>{LOOK[s.domain]}</StoreFigure>
+      ))}
+    </div>
+    <Copy
+      text={`One caution. We read the name of the theme, not how much code was changed on top of it. A large brand on ${free[0]!.name} may have had a developer working on it for years. Take these as proof of how far a free theme can go, not of how it looks on day one.`}
+    />
+    <Copy
+      text={`More of them: [every store we found on ${free[0]!.name}](${free[0]!.href})${free[1] ? ` and [on ${free[1].name}](${free[1].href})` : ''}.`}
+    />
+  </section>
+
+  <section id="cost">
+    <h2>{`A paid theme costs about $${middle}, once`}</h2>
+    <Copy
+      text={`The ${paid.length} paid themes we follow run from $${prices[0]} to $${prices[prices.length - 1]}. You pay once, for one store. Theme Store purchases are final, so there is no refund if you change your mind.
+
+      That matters less than it sounds, because you can try a paid theme in your own store before you buy it. You can add your products, change the settings and preview the result. You cannot edit the code or publish until you pay. Shopify explains the rules in [its help pages on adding themes](https://help.shopify.com/en/manual/online-store/themes/adding-themes).
+
+      To put the price in proportion: $${middle} is ${Math.round(middle / 10)} months of a single $10 app.`}
+    />
+  </section>
+
+  <section id="features">
+    <h2>What paid themes list and the free ones do not</h2>
+    <Copy
+      text={`We compared the feature lists on the Theme Store${checked ? `, read on ${formatDate(checked)}` : ''}. These are the features at least half of the ${listed.length} paid themes list and neither ${join(
+        free.map((t) => t.name),
+        'nor',
+      )} does.`}
+    />
+    <BarChart
+      class="g-block"
+      title={`Paid themes that list it, out of ${listed.length}`}
+      rows={only.map(([label, n]) => ({ label, value: n, display: String(n) }))}
+      max={listed.length}
+    />
+    <Copy
+      text={`Most are small sales tools: timers, popups, badges, promo tiles. The rest help with browsing or with showing a product: breadcrumbs, tabs, image hotspots, a before and after slider.
+
+      Read the list as a shopping list. If nothing on it is something you were about to add, a paid theme will change how your store looks but not what it can do.`}
+    />
+  </section>
+
+  <section id="pay">
+    <h2>When paying makes sense</h2>
+    <Copy
+      text={`**You were about to pay for apps that do the same.** A countdown, a popup and a badge app are three monthly bills and three pieces of code. At $10 a month each, that is $360 a year against $${middle} once.
+
+      **Nobody on your team edits code.** Paid themes come with more section styles and settings. On a free theme, the step from fine to distinctive usually needs either strong photography or someone who writes CSS.
+
+      **You have a lot to sort.** Large menus, many collections and products that need tabs or comparison tables are where the extra navigation and product features get used every day.
+
+      **You want support from the people who made it.** ${freeRated.length ? `The gap in Theme Store reviews is wide: ${join(freeRated.map((t) => `${t.name} has ${t.reviews!.positive_pct}% positive`))}, while every paid theme here with at least 20 reviews is at ${paidLow}% or more.` : 'The Theme Store lists who supports each theme.'}`}
+    />
+  </section>
+
+  <section id="stay">
+    <h2>When to stay on a free one</h2>
+    <Copy
+      text={`You have not sold anything yet. You do not know which sections you need, and a theme will not tell you.
+
+      You have fewer than about twenty products. A small range needs a strong home page and a clear product page, and the free themes do both.
+
+      Your photos are not ready. A paid theme’s demo looks good because of its pictures. Spend the $${middle} on a photographer and the free theme will probably look better than the paid one with phone snaps.
+
+      Moving later is not free, but it is not a rebuild either. Products, orders, pages and most apps stay where they are. What you redo is the layout: sections, menus and theme settings.`}
+    />
+  </section>
+
+  <section id="prices">
+    <h2>Every theme we follow, with its price</h2>
+    <Copy text={`Sorted by how many of our ${formatCount(stacks.sample.stores)} stores run it.`} />
+    <div class="table-wrap g-block">
+      <table class="table prices">
+        <thead>
+          <tr>
+            <th scope="col">Theme</th>
+            <th scope="col" class="is-num">
+              Price
+            </th>
+            <th scope="col" class="is-num">
+              Stores
+            </th>
+            <th scope="col" class="is-num">
+              Positive reviews
+            </th>
+            <th scope="col" class="is-num prices__wide">
+              Features listed
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {themes.map((t) => (
+            <tr>
+              <th scope="row">
+                <a href={t.href}>{t.name}</a> <span>{t.vendor}</span>
+              </th>
+              <td class="is-num">{t.price.label ?? 'Price not listed'}</td>
+              <td class="is-num">{t.curated_store_count}</td>
+              <td class="is-num">
+                {t.reviews ? (
+                  <>
+                    {t.reviews.positive_pct}% <span>of {formatCount(t.reviews.count)}</span>
+                  </>
+                ) : (
+                  'Not listed'
+                )}
+              </td>
+              <td class="is-num prices__wide">{t.evidence?.features.length || 'Not listed'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    <Copy
+      text={`${capital(word(free.length))} free themes is not all of them: Shopify offers more, and we follow the ones our stores run enough to say something about.`}
+    />
+  </section>
+</GuideLayout>
+
+<style>
+  .lead-shots {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+  .lead-shots > :global(:first-child) {
+    grid-column: 1 / -1;
+  }
+  .lead-shots p {
+    grid-column: 1 / -1;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .faces {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-10) var(--space-8);
+  }
+  @media (min-width: 640px) {
+    .faces {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .prices th[scope='row'] {
+    padding: var(--space-3) var(--space-3) var(--space-3) 0;
+    color: var(--ink);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-strong);
+    white-space: normal;
+  }
+  .prices th span,
+  .prices td span {
+    color: var(--ink-3);
+    font-weight: var(--weight-regular);
+  }
+  .prices a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  @media (max-width: 639px) {
+    .prices__wide {
+      display: none;
+    }
+    .prices th span,
+    .prices td span {
+      display: block;
+      font-size: var(--text-xs);
+    }
+    .prices thead th {
+      white-space: normal;
+    }
+  }
+</style>

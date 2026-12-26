@@ -1,0 +1,164 @@
+---
+/**
+ * Every detected store running a theme, as a table: store, line of business and the apps it
+ * adds. The store name is the row's one link. Below 640px the line of business and the app names
+ * give way to the number of apps.
+ */
+import StoreMark from '~/components/ui/StoreMark.astro';
+import AppIcon from '~/components/ui/AppIcon.astro';
+
+import type { StoreListItem } from '~/server/api/v1/types';
+
+interface Props {
+  stores: StoreListItem[];
+  label: string;
+  class?: string;
+}
+const { stores, label, class: className } = Astro.props;
+const appsLine = (s: StoreListItem) => {
+  if (s.app_count === 0) return 'None found';
+  const names = [...new Set(s.top_apps.map((a) => a.short_name))].slice(0, 3);
+  const more = s.app_count - names.length;
+  return `${names.join(', ')}${more > 0 ? `${names.length ? ' and ' : ''}${more} more` : ''}`;
+};
+---
+
+<div class:list={['table-wrap', 'tstores', className]}>
+  <table class="table">
+    <caption class="visually-hidden">{label}</caption>
+    <thead>
+      <tr>
+        <th scope="col">Store</th>
+        <th scope="col" class="tstores__opt">
+          Sells
+        </th>
+        <th scope="col">Apps</th>
+      </tr>
+    </thead>
+    <tbody>
+      {stores.map((s) => {
+        const icons = s.top_apps.slice(0, 3);
+        return (
+          <tr>
+            <td>
+              <div class="tstores__store">
+                <span class="tstores__mark">
+                  <StoreMark domain={s.domain} name={s.name} size={28} />
+                </span>
+                <span class="tstores__id">
+                  <a href={s.href} class="tstores__name stretched-link">
+                    {s.display_name}
+                  </a>
+                  <span class="tstores__sub">
+                    {s.domain}
+                    {s.theme.version ? `, version ${s.theme.version}` : ''}
+                  </span>
+                </span>
+              </div>
+            </td>
+            <td class="tstores__opt tstores__quiet">{s.category?.name ?? 'Not sorted yet'}</td>
+            <td>
+              <span class="tstores__apps">
+                {icons.length > 0 && (
+                  <span class="tstores__icons" aria-hidden="true">
+                    {icons.map((a) => (
+                      <AppIcon src={a.icon_url} name={a.short_name} size={24} />
+                    ))}
+                  </span>
+                )}
+                <span class="tstores__names">{appsLine(s)}</span>
+                <span class="tstores__count">{s.app_count}</span>
+              </span>
+            </td>
+          </tr>
+        );
+      })}
+    </tbody>
+  </table>
+</div>
+
+<style>
+  .tstores tbody tr {
+    position: relative;
+  }
+  .tstores tbody td {
+    height: 60px;
+  }
+  .tstores tbody tr:has(.stretched-link:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+  .tstores .stretched-link:focus-visible {
+    outline: none;
+  }
+  .tstores__store {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+  /* Marks differ in width (logos): one column keeps the names in line. */
+  .tstores__mark {
+    display: flex;
+    flex: none;
+    width: 52px;
+  }
+  .tstores__id {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .tstores__name {
+    overflow: hidden;
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tstores tbody tr:hover .tstores__name {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .tstores__sub {
+    overflow: hidden;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tstores__quiet {
+    color: var(--ink-3);
+  }
+  .tstores__apps {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+    color: var(--ink-2);
+  }
+  .tstores__icons {
+    display: inline-flex;
+    gap: var(--space-1);
+  }
+  .tstores__names {
+    font-size: var(--text-sm);
+  }
+  .tstores__count {
+    display: none;
+  }
+  @media (max-width: 639px) {
+    .tstores__opt,
+    .tstores__names,
+    .tstores__icons {
+      display: none;
+    }
+    .tstores__count {
+      display: inline;
+    }
+    .tstores :global(.table) {
+      table-layout: fixed;
+    }
+    .tstores :global(th:nth-child(3)) {
+      width: 56px;
+    }
+  }
+</style>

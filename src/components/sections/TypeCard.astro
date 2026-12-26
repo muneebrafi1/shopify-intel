@@ -1,0 +1,253 @@
+---
+/**
+ * A section type as a card: a few real examples composed to suit its shape (one wide crop over
+ * two, three tall ones side by side, or a stack of strips), then its name and how many examples
+ * there are. The whole card is one link to /sections/<type>.
+ */
+import SectionCrop from '~/components/media/SectionCrop.astro';
+import type { SectionCard } from '~/server/api/v1/types';
+import { STRIP_SCALE, collage, type Collage } from './wall';
+import { fmt } from './library';
+
+interface Props {
+  name: string;
+  href: string;
+  /** Examples on the type's page: one per store. */
+  count: number;
+  examples: readonly SectionCard[];
+  /** A prepared collage (so cards on one page avoid showing the same stores). */
+  pick?: Collage<SectionCard>;
+  /** The card that opens a shelf: twice as wide and tall. */
+  lead?: boolean;
+  /** Twice as wide, one row tall. */
+  broad?: boolean;
+  level?: 3 | 4;
+  eager?: boolean;
+  /** The first card of the page: its picture is likely the largest on the first screen. */
+  priority?: boolean;
+  class?: string;
+}
+const {
+  name,
+  href,
+  count,
+  examples,
+  pick = collage(examples),
+  lead = false,
+  broad = false,
+  level = 3,
+  eager = false,
+  priority = false,
+  class: className,
+} = Astro.props;
+const { shape, picks, ratio } = pick;
+const H = `h${level}` as 'h3' | 'h4';
+// Text that starts at the left edge is cut on the right.
+const startAligned = [
+  'header',
+  'breadcrumbs',
+  'filters',
+  'buy-box',
+  'image-with-text',
+  'rich-text',
+].includes(picks[0]?.type.slug ?? '');
+---
+
+<article
+  class:list={[
+    'tcard',
+    `tcard--${shape}`,
+    `tcard--n${picks.length}`,
+    {
+      'tcard--lead': lead,
+      'tcard--broad': broad,
+      'tcard--start': startAligned,
+      'tcard--flat': ratio > 2.6,
+    },
+    className,
+  ]}
+>
+  <div class="tcard__pics" aria-hidden="true">
+    {picks.map((s) =>
+      shape === 'strips' ? (
+        <span class="tcard__strip" style={`--h:${Math.round(s.crop.height * STRIP_SCALE)}px`}>
+          <img
+            src={s.crop.src}
+            alt=""
+            width={s.crop.width}
+            height={s.crop.height}
+            loading={eager ? 'eager' : 'lazy'}
+            decoding="async"
+          />
+        </span>
+      ) : (
+        <SectionCrop
+          src={s.crop.src}
+          width={s.crop.width}
+          height={s.crop.height}
+          device={s.device}
+          alt=""
+          eager={eager}
+          priority={priority && s === picks[0]}
+          class="tcard__crop"
+        />
+      ),
+    )}
+  </div>
+  <div class="tcard__cap">
+    <H class="tcard__name">
+      <a href={href} class="stretched-link">
+        {name}
+      </a>
+    </H>
+    <p class="tcard__count num">
+      {fmt(count)} {count === 1 ? 'example' : 'examples'}
+    </p>
+  </div>
+</article>
+
+<style>
+  .tcard {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  .tcard__pics {
+    display: grid;
+    flex: 1 1 auto;
+    gap: 6px;
+    aspect-ratio: 4 / 3;
+  }
+  .tcard__pics :global(.tcard__crop) {
+    height: 100%;
+    min-height: 0;
+    aspect-ratio: auto;
+  }
+  /* One wide crop over two. */
+  .tcard--wide .tcard__pics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: minmax(0, 62fr) minmax(0, 38fr);
+  }
+  .tcard--wide .tcard__pics > :global(:first-child) {
+    grid-column: 1 / -1;
+  }
+  .tcard--wide.tcard--n2 .tcard__pics {
+    grid-template: repeat(2, minmax(0, 1fr)) / minmax(0, 1fr);
+  }
+  .tcard--tall .tcard__pics {
+    grid-template: minmax(0, 1fr) / repeat(3, minmax(0, 1fr));
+  }
+  .tcard--tall.tcard--n2 .tcard__pics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tcard--n1:not(.tcard--strips) .tcard__pics {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  /* Twice as wide (from 1100px, see TypeShelf): the first crop on the left, the others beside it.
+     Two flat crops stay stacked. */
+  @media (min-width: 1100px) {
+    .tcard--broad.tcard--n3 .tcard__pics {
+      grid-template: repeat(2, minmax(0, 1fr)) / minmax(0, 64fr) minmax(0, 36fr);
+    }
+    .tcard--broad.tcard--n3 .tcard__pics > :global(:first-child) {
+      grid-column: 1;
+      grid-row: 1 / -1;
+    }
+    .tcard--broad.tcard--n2:not(.tcard--flat) .tcard__pics {
+      grid-template: minmax(0, 1fr) / repeat(2, minmax(0, 1fr));
+    }
+    .tcard--broad.tcard--n2:not(.tcard--flat) .tcard__pics > :global(:first-child) {
+      grid-column: auto;
+    }
+  }
+  .tcard--start .tcard__pics :global(.tcard__crop img) {
+    object-position: left top;
+  }
+  .tcard--flat.tcard--n2 .tcard__pics :global(.tcard__crop img) {
+    object-position: center;
+  }
+  /* Bars, at a size where the words can be read. */
+  .tcard--strips .tcard__pics {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    aspect-ratio: auto;
+    gap: 8px;
+    max-height: 250px;
+  }
+  .tcard__strip {
+    position: relative;
+    flex: 0 1 var(--h);
+    min-height: 0;
+    overflow: hidden;
+    border-radius: var(--radius-sm);
+    background: var(--capture-bg);
+  }
+  .tcard__strip::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--shot-ring);
+  }
+  .tcard__strip img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+  }
+  .tcard--start .tcard__strip img {
+    object-position: left center;
+  }
+
+  .tcard__cap {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 var(--space-3);
+  }
+  .tcard__name {
+    font-size: var(--text-body);
+    font-weight: var(--weight-semibold);
+    letter-spacing: -0.01em;
+    line-height: 1.35;
+  }
+  .tcard__count {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .tcard--lead .tcard__name {
+    font-size: var(--text-h3);
+  }
+  .tcard__name a:focus-visible {
+    outline: none;
+  }
+  .tcard:has(a:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 4px;
+    border-radius: var(--radius-well);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .tcard:hover .tcard__name {
+      text-decoration: underline;
+      text-decoration-thickness: 1.5px;
+      text-underline-offset: 0.18em;
+    }
+    .tcard:hover :global(.tcard__crop::after),
+    .tcard:hover .tcard__strip::after {
+      box-shadow: inset 0 0 0 2px var(--ink);
+    }
+  }
+  @media (max-width: 767px) {
+    .tcard:not(.tcard--lead, .tcard--strips) .tcard__cap {
+      flex-direction: column;
+    }
+    .tcard--strips .tcard__pics {
+      max-height: 210px;
+    }
+  }
+</style>

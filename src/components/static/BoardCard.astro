@@ -1,0 +1,104 @@
+---
+/**
+ * A board in a grid: its first three pictures side by side, then its name, what it is for and how
+ * many things are on it. The name is a stretched link, so the whole thing is one target.
+ */
+import { pluralize } from '~/lib/format';
+
+interface Thumb {
+  src: string;
+  width: number;
+  height: number;
+}
+interface Props {
+  href: string;
+  name: string;
+  count: number;
+  thumbs: Thumb[];
+  description?: string;
+  class?: string;
+}
+const { href, name, count, thumbs, description, class: className } = Astro.props;
+const cells = [thumbs[0], thumbs[1], thumbs[2]];
+/** Very wide crops (headers, bars) are shown whole instead of cut to fill the cell. */
+const isWide = (t: Thumb) => t.width / t.height > 3;
+---
+
+<article class:list={['board', className]}>
+  <div class="board__pics">
+    {cells.map((t) => (
+      <span>
+        {t && (
+          <img
+            class:list={{ 'is-wide': isWide(t) }}
+            src={t.src}
+            width={t.width}
+            height={t.height}
+            alt=""
+            loading="lazy"
+            decoding="async"
+          />
+        )}
+      </span>
+    ))}
+  </div>
+  <h3 class="board__name">
+    <a class="stretched-link" href={href}>
+      {name}
+    </a>
+  </h3>
+  {description && <p>{description}</p>}
+  <p>{pluralize(count, 'item')}</p>
+</article>
+
+<style>
+  .board {
+    position: relative;
+    min-width: 0;
+    border-radius: var(--radius-well);
+  }
+  .board__pics {
+    display: grid;
+    grid-template: repeat(2, minmax(0, 1fr)) / minmax(0, 3fr) minmax(0, 2fr);
+    gap: 2px;
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+    border-radius: var(--radius-well);
+    box-shadow: 0 0 0 1px var(--shot-ring);
+  }
+  .board__pics span {
+    display: flex;
+    align-items: center;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--surface-2);
+  }
+  .board__pics span:first-child {
+    grid-row: span 2;
+  }
+  .board__pics img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top center;
+    background: var(--capture-bg);
+  }
+  .board__pics img.is-wide {
+    height: auto;
+    object-fit: contain;
+  }
+  .board__name {
+    margin-top: var(--space-3);
+    font-size: var(--text-h4);
+  }
+  .board:hover .board__name {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    text-decoration-thickness: 1px;
+  }
+  .board p {
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+    line-height: 1.45;
+  }
+</style>

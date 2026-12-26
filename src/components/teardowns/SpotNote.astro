@@ -1,0 +1,188 @@
+---
+/**
+ * One note next to the spot it is about. Wide screens: a map of the whole page with your place
+ * on it, a window onto the capture with the section outlined, and the note joined to its pin by
+ * a line. Phones: the window, zoomed in, with the note right under it.
+ */
+import CaptureFrame from '~/components/guides/CaptureFrame.astro';
+import { inline } from './markdown';
+import type { Spot } from './spots';
+
+interface Props {
+  spot: Spot;
+  storeName: string;
+}
+const { spot, storeName } = Astro.props;
+const { n, note, shot, view, where } = spot;
+const map = [...shot.sections].sort((a, b) => a.rect.y - b.rect.y);
+const part = (v: number) => `${((v / shot.height) * 100).toFixed(2)}%`;
+---
+
+<li
+  class:list={['spot', `spot--${shot.device}`, { 'spot--bare': !view }]}
+  id={`note-${n}`}
+  style={
+    view
+      ? `--shape:${(view.region.h / view.region.w).toFixed(4)};--at:${view.pinAt.toFixed(4)};--in:${view.pinIn.toFixed(4)}`
+      : undefined
+  }
+>
+  {view && (
+    <>
+      <div class="spot__map" aria-hidden="true">
+        {map.map((s) => (
+          <span
+            class:list={{ 'is-here': s.id === note.section?.id }}
+            style={`top:${part(s.rect.y)};height:${part(s.rect.h)}`}
+          />
+        ))}
+      </div>
+      <CaptureFrame
+        class="spot__frame"
+        src={shot.image.src}
+        width={shot.width}
+        height={shot.height}
+        alt={`${note.section_type.name} on the ${storeName} ${shot.page_type.name.toLowerCase()} page${
+          shot.is_placeholder ? ' (drawn layout, not a screenshot)' : ''
+        }`}
+        region={view.region}
+        phone={view.phone}
+        outline={view.outline}
+        pins={[view.pin]}
+      />
+    </>
+  )}
+  <div class="spot__note">
+    <span class="spot__n">{n}</span>
+    <h4>{note.title}</h4>
+    <p class="spot__body" set:html={inline(note.body)} />
+    <p class="spot__where">{where}</p>
+  </div>
+</li>
+
+<style>
+  .spot {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+    scroll-margin-top: calc(var(--header-h) + var(--space-6));
+  }
+  .spot__map {
+    display: none;
+  }
+  .spot--mobile > :global(.spot__frame) {
+    width: min(100%, 300px);
+  }
+  .spot__note {
+    position: relative;
+    padding-left: 38px;
+  }
+  .spot__n {
+    position: absolute;
+    left: 0;
+    top: 0;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: var(--radius-tag);
+    background: var(--accent);
+    box-shadow: 0 0 0 1.5px var(--accent-fg);
+    color: var(--accent-fg);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-display);
+    line-height: 1;
+  }
+  h4 {
+    font-size: var(--text-h3);
+    line-height: 26px;
+  }
+  .spot__body {
+    margin-top: var(--space-2);
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    line-height: 1.6;
+  }
+  .spot__body :global(a) {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.2em;
+  }
+  .spot__body :global(a:hover) {
+    text-decoration-color: currentColor;
+  }
+  .spot__where {
+    margin-top: var(--space-2);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+
+  @media (min-width: 900px) {
+    /* The note starts level with its pin: --at is the pin's height as a part of the frame's
+       width, so the line between them stays straight at any size. */
+    .spot {
+      --note: 320px;
+      --gap: 48px;
+      --map: 0px;
+      --frame: calc(100cqw - var(--note) - var(--gap) - var(--map));
+      container-type: inline-size;
+      grid-template-columns: minmax(0, 1fr) var(--note);
+      gap: var(--gap);
+      align-items: start;
+    }
+    .spot--bare {
+      grid-template-columns: minmax(0, var(--reading-max));
+    }
+    .spot:not(.spot--bare) .spot__note {
+      margin-top: max(0px, calc(var(--frame) * var(--at) - 13px));
+    }
+    .spot:not(.spot--bare) .spot__note::before {
+      content: '';
+      position: absolute;
+      right: 100%;
+      top: 12px;
+      width: calc(var(--gap) + var(--frame) * var(--in) - 13px);
+      height: 2px;
+      background: var(--ink);
+    }
+    .spot--mobile {
+      --frame: 340px;
+      grid-template-columns: var(--frame) minmax(0, 460px);
+    }
+    .spot--mobile > :global(.spot__frame) {
+      width: 100%;
+    }
+    .spot--mobile:not(.spot--bare) .spot__note {
+      margin-top: max(0px, calc(var(--frame) * var(--at) - 13px));
+    }
+  }
+  @media (min-width: 1200px) {
+    .spot:not(.spot--bare) {
+      --note: 360px;
+      --gap: 56px;
+      --map: calc(44px + var(--gap));
+      grid-template-columns: 44px minmax(0, 1fr) var(--note);
+    }
+    .spot--mobile:not(.spot--bare) {
+      grid-template-columns: 44px var(--frame) minmax(0, 460px);
+    }
+    .spot__map {
+      position: relative;
+      display: block;
+      height: calc(var(--frame) * var(--shape));
+    }
+    .spot--mobile .spot__map {
+      height: calc(var(--frame) * var(--shape));
+    }
+    .spot__map span {
+      position: absolute;
+      inset-inline: 0;
+      border-top: 2px solid var(--bg);
+      background: var(--surface-3);
+    }
+    .spot__map .is-here {
+      background: var(--ink);
+    }
+  }
+</style>

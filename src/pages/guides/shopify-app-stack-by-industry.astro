@@ -1,0 +1,328 @@
+---
+/** What each industry uses apps for, next to all hand-picked stores. */
+import BarChart from '~/components/guides/BarChart.astro';
+import Copy from '~/components/guides/Copy.astro';
+import GuideLayout from '~/components/guides/GuideLayout.astro';
+import IndustryMatrix from '~/components/guides/IndustryMatrix.astro';
+import StoreFigure from '~/components/guides/StoreFigure.astro';
+import { latest, sampleLine } from '~/components/guides/evidence';
+import { INDUSTRY_FACES as FACES, storesInput } from '~/components/guides/inputs';
+import { capital, join, ofStores, pct, word } from '~/components/guides/text';
+import { categoryDisplayName, formatCount } from '~/lib/format';
+import { ogCaptureSrc } from '~/lib/media';
+import { api } from '~/server/api';
+
+const [{ data: stacks, meta }, { data: faces }] = await Promise.all([
+  api.listIndustryStacks({}),
+  api.listStores(storesInput(Object.values(FACES))),
+]);
+const { overall, industries } = stacks;
+const get = (slug: string) => industries.find((i) => i.industry?.slug === slug);
+const nameOf = (slug: string) => categoryDisplayName(slug) ?? slug;
+const job = (industry: string, slug: string) =>
+  get(industry)?.jobs.find((j) => j.category.slug === slug);
+const share = (industry: string, slug: string) => job(industry, slug)?.share ?? 0;
+const all = (slug: string) => overall.jobs.find((j) => j.category.slug === slug)?.share ?? 0;
+const apps = (industry: string) => get(industry)?.apps_median ?? 0;
+const leader = (industry: string, slug: string) => job(industry, slug)?.apps[0]?.app;
+
+/** How far a job swings between industries, in points. */
+const swing = overall.jobs
+  .map((j) => {
+    const shares = industries.map((i) => ({
+      slug: i.industry!.slug,
+      share: i.jobs.find((x) => x.category.slug === j.category.slug)?.share ?? 0,
+    }));
+    shares.sort((a, b) => b.share - a.share);
+    return { j, top: shares.slice(0, 2), low: shares[shares.length - 1]! };
+  })
+  .sort((a, b) => b.top[0]!.share - b.low.share - (a.top[0]!.share - a.low.share));
+const widest = swing[0]!;
+const email = swing.find((s) => s.j.category.slug === 'email-and-sms')!;
+const byApps = [...industries].sort((a, b) => b.apps_median - a.apps_median);
+
+const JOBS = [
+  'email-and-sms',
+  'reviews',
+  'chat-and-support',
+  'upsell-and-bundles',
+  'loyalty-and-rewards',
+  'wishlist-and-back-in-stock',
+  'video-and-ugc',
+  'shipping-and-returns',
+  'subscriptions',
+  'currency-and-translation',
+];
+const bars = (industry: string, slugs: string[]) =>
+  slugs.flatMap((slug) => {
+    const found = job(industry, slug);
+    if (!found) return [];
+    const app = found.apps[0]?.app;
+    return [
+      {
+        label: found.category.name,
+        value: found.share,
+        mark: all(slug),
+        display: pct(found.share),
+        ...(app ? { note: app.short_name, href: app.href } : {}),
+      },
+    ];
+  });
+const groups = [
+  {
+    id: 'clothes',
+    title: 'Clothes and shoes: getting sizes and orders back',
+    chart: 'Activewear',
+    text: `Things that have to fit come back. ${pct(share('activewear', 'shipping-and-returns'))} of activewear stores run a returns or shipping app (${pct(all('shipping-and-returns'))} of all stores do), and ${pct(share('apparel', 'shipping-and-returns'))} of apparel stores do.
+
+    The other mark of clothing is selling abroad: ${pct(share('apparel', 'currency-and-translation'))} of apparel stores have a currency or language app, ${leader('apparel', 'currency-and-translation')?.short_name ?? 'Global-e'} more than any other.
+
+    What they skip is just as clear. Only ${pct(share('apparel', 'reviews'))} of apparel stores have a reviews app, against ${pct(all('reviews'))} of all stores, and subscriptions hardly exist.`,
+    industry: 'activewear',
+    bars: bars('activewear', [
+      'shipping-and-returns',
+      'loyalty-and-rewards',
+      'currency-and-translation',
+      'chat-and-support',
+      'subscriptions',
+    ]),
+  },
+  {
+    id: 'beauty',
+    title: 'Beauty and wellness: the heaviest stacks',
+    chart: 'Beauty',
+    text: `The middle beauty store runs ${word(apps('beauty'))} apps and the middle health and wellness store ${word(apps('health-and-wellness'))}, against ${word(overall.apps_median)} for all stores.
+
+    The extra ones serve repeat buying. Loyalty is on ${pct(share('beauty', 'loyalty-and-rewards'))} of beauty stores and subscriptions on ${pct(share('health-and-wellness', 'subscriptions'))} of wellness stores. Both groups also lean on proof: ${pct(share('beauty', 'reviews'))} of beauty stores have a reviews app and ${pct(share('beauty', 'video-and-ugc'))} show video or customer photos through one.
+
+    Copy the order, not the total. Reviews and email work from the first sale. Loyalty needs customers who come back.`,
+    industry: 'beauty',
+    bars: bars('beauty', [
+      'reviews',
+      'loyalty-and-rewards',
+      'upsell-and-bundles',
+      'video-and-ugc',
+      'subscriptions',
+    ]),
+  },
+  {
+    id: 'food',
+    title: 'Food, drink and pets: subscriptions first',
+    chart: 'Food & drink',
+    text: `People finish a bag of coffee or dog food and need another. ${pct(share('food-and-drink', 'subscriptions'))} of food and drink stores and ${pct(share('pets', 'subscriptions'))} of pet stores run a subscription app. ${leader('food-and-drink', 'subscriptions')?.short_name ?? 'Recharge'} is the usual choice.
+
+    Food stores spend little elsewhere: wishlists, returns and currency apps are all rarer than average. Pet stores add offers: ${pct(share('pets', 'upsell-and-bundles'))} have an upsell or bundle app.
+
+    If your product runs out on a schedule, sort out the subscription option on the product page before anything else in this guide.`,
+    industry: 'food-and-drink',
+    bars: bars('food-and-drink', [
+      'subscriptions',
+      'reviews',
+      'upsell-and-bundles',
+      'wishlist-and-back-in-stock',
+      'shipping-and-returns',
+    ]),
+  },
+  {
+    id: 'jewelry',
+    title: 'Jewelry and bags: fewer apps, more waiting',
+    chart: 'Jewelry',
+    text: `Jewelry stores run the fewest apps of the larger groups: ${word(apps('jewelry'))} in the middle store. They skip what others treat as basic. Only ${pct(share('jewelry', 'reviews'))} have a reviews app, against ${pct(all('reviews'))} of all stores.
+
+    ${pct(share('jewelry', 'wishlist-and-back-in-stock'))} have a wishlist or back-in-stock app, usually ${leader('jewelry', 'wishlist-and-back-in-stock')?.short_name ?? 'Swym'}, and ${pct(share('jewelry', 'chat-and-support'))} have a support app. Both suit something people think about for weeks before they buy it.`,
+    industry: 'jewelry',
+    bars: bars('jewelry', [
+      'chat-and-support',
+      'wishlist-and-back-in-stock',
+      'video-and-ugc',
+      'reviews',
+      'upsell-and-bundles',
+    ]),
+  },
+  {
+    id: 'home',
+    title: 'Home and garden: close to the average store',
+    chart: 'Home & garden',
+    text: `If you sell for the home, the overall numbers in [the apps guide](/guides/most-used-shopify-apps) are a fair picture of you. ${pct(share('home-and-garden', 'reviews'))} of these stores have a reviews app, ${pct(share('home-and-garden', 'upsell-and-bundles'))} an upsell app and ${pct(share('home-and-garden', 'chat-and-support'))} a support app, all near the average.
+
+    Pay-later messages are a little more common (${pct(share('home-and-garden', 'payments-and-bnpl'))} against ${pct(all('payments-and-bnpl'))}), and almost nobody sells abroad through a currency app.`,
+    industry: 'home-and-garden',
+    bars: bars('home-and-garden', [
+      'reviews',
+      'chat-and-support',
+      'upsell-and-bundles',
+      'payments-and-bnpl',
+      'currency-and-translation',
+    ]),
+  },
+  {
+    id: 'gear',
+    title: 'Sports, electronics and toys: help with the choice',
+    chart: 'Sports & outdoors',
+    text: `Gear comes with options and questions. ${pct(share('sports-and-outdoors', 'product-options-and-sizing'))} of sports and outdoor stores run an app for product options or sizing, against ${pct(all('product-options-and-sizing'))} of all stores, and ${pct(share('sports-and-outdoors', 'payments-and-bnpl'))} show a pay-later message.
+
+    Offers matter too: ${pct(share('sports-and-outdoors', 'upsell-and-bundles'))} of sports stores, ${pct(share('electronics', 'upsell-and-bundles'))} of electronics stores and ${pct(share('toys-and-hobbies', 'upsell-and-bundles'))} of toy stores have an upsell or bundle app. Page builders turn up here more than in fashion, on ${pct(share('electronics', 'page-builders-and-sections'))} of electronics stores.`,
+    industry: 'sports-and-outdoors',
+    bars: bars('sports-and-outdoors', [
+      'reviews',
+      'upsell-and-bundles',
+      'product-options-and-sizing',
+      'payments-and-bnpl',
+      'page-builders-and-sections',
+    ]),
+  },
+].map((g) => ({
+  ...g,
+  store: faces.items.find((s) => s.domain === FACES[g.id as keyof typeof FACES]),
+}));
+
+const toc = [
+  { id: 'matrix', label: 'All 14 side by side' },
+  ...groups.map((g) => ({ id: g.id, label: g.title.split(':')[0]! })),
+  { id: 'use', label: 'How to use this' },
+];
+toc[0]!.label = `All ${industries.length} side by side`;
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+---
+
+<GuideLayout
+  slug="shopify-app-stack-by-industry"
+  toc={toc}
+  sample={sampleLine(stacks)}
+  dataDate={latest(stacks.sample.scanned_to, meta.data_as_of)}
+  image={ogCaptureSrc(groups[1]?.store?.preview)}
+  actions={[
+    {
+      href: '/stores',
+      label: 'Browse stores by industry',
+      text: 'Open your industry to see its most used theme, the app stores chose for each job, and the stores themselves.',
+    },
+    {
+      href: '/apps',
+      label: 'All apps by job',
+      text: 'Price, rating and the stores that run each one.',
+    },
+    {
+      href: '/theme-detector',
+      label: 'Check a competitor',
+      text: 'See the theme and apps on any store.',
+    },
+  ]}
+>
+  <Copy
+    slot="answer"
+    text={`What you sell changes ${widest.j.category.name.toLowerCase()} more than anything else. ${pct(widest.top[0]!.share)} of ${nameOf(widest.top[0]!.slug).toLowerCase()} stores and ${pct(widest.top[1]!.share)} of ${nameOf(widest.top[1]!.slug).toLowerCase()} stores run an app for them, against ${ofStores(widest.low.share, nameOf(widest.low.slug).toLowerCase())}.
+
+    Email is the opposite: every industry uses it, from ${pct(email.low.share)} in ${nameOf(email.low.slug).toLowerCase()} to ${pct(email.top[0]!.share)} in ${nameOf(email.top[0]!.slug).toLowerCase()}. The middle ${nameOf(byApps[0]!.industry!.slug).toLowerCase()} store runs ${word(byApps[0]!.apps_median)} apps, the middle ${nameOf(byApps[byApps.length - 1]!.industry!.slug).toLowerCase()} store ${word(byApps[byApps.length - 1]!.apps_median)}.`}
+  />
+
+  <BarChart
+    slot="figure"
+    title="Share of stores with a subscription app"
+    max={1}
+    rows={[...industries]
+      .map((i) => ({
+        slug: i.industry!.slug,
+        href: i.industry!.href,
+        share: share(i.industry!.slug, 'subscriptions'),
+      }))
+      .sort((a, b) => b.share - a.share)
+      .map((r) => ({
+        label: nameOf(r.slug),
+        value: r.share,
+        display: pct(r.share),
+        href: r.href,
+        highlight: r.share >= all('subscriptions') * 1.5,
+      }))}
+  />
+
+  <section id="matrix">
+    <h2>{`All ${industries.length} industries side by side`}</h2>
+    <Copy
+      text={`Find your line of business to see what stores like yours use apps for. Groups run from ${Math.min(...industries.map((i) => i.stores))} to ${Math.max(...industries.map((i) => i.stores))} stores, so ignore a gap of five points. Yellow marks the ones wide enough to act on.`}
+    />
+    <div class="g-block">
+      <IndustryMatrix overall={overall} industries={industries} jobs={JOBS} />
+    </div>
+  </section>
+
+  {groups.map((g) => (
+    <section id={g.id}>
+      <h2>{g.title}</h2>
+      <div class="group g-block">
+        <div>
+          <div class="g-text">
+            <Copy text={g.text} />
+          </div>
+          <BarChart
+            class="group__bars"
+            size="sm"
+            title={`${g.chart} stores with an app for the job`}
+            rows={g.bars}
+            max={1}
+            note="The line marks all stores together. The name after each job is the app most of these stores chose."
+          />
+          <p class="group__more g-alone">
+            <a href={get(g.industry)?.industry?.href}>
+              {`Themes, apps and stores in ${nameOf(g.industry).toLowerCase()}`}
+            </a>
+          </p>
+        </div>
+        {g.store && (
+          <StoreFigure store={g.store} tag={null} ratio="1 / 1" class="group__store">
+            {`${capital(word(g.store.app_count))} ${g.store.app_count === 1 ? 'app' : 'apps'} detected${
+              g.store.top_apps.length
+                ? `, among them ${join(g.store.top_apps.slice(0, 3).map((a) => a.short_name))}`
+                : ''
+            }.`}
+          </StoreFigure>
+        )}
+      </div>
+    </section>
+  ))}
+
+  <section id="use">
+    <h2>How to use this for your store</h2>
+    <Copy
+      text={`Find your row and look at the yellow cells. Those are the jobs stores like yours pay for and others do not, so they deserve a decision, even if the decision is no.
+
+      Then look at what your row skips. If hardly any store in your line runs a kind of app, ask the person selling it to you why you should be first.
+
+      These are ${formatCount(stacks.sample.stores)} mostly established brands. They have staff to run a loyalty program or answer live chat. A shop run by one person should take the first two jobs from the row and leave the rest.
+
+      An app that does two jobs, as Okendo does with reviews and loyalty, is counted under its main one.`}
+    />
+  </section>
+</GuideLayout>
+
+<style>
+  .group {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8);
+  }
+  .group :global(.group__bars) {
+    max-width: var(--reading-max);
+    margin-top: var(--space-8);
+  }
+  .group__more {
+    margin-top: var(--space-5);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-strong);
+  }
+  .group__more a {
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.25em;
+  }
+  .group__more a:hover {
+    text-decoration-color: currentColor;
+  }
+  @media (min-width: 900px) {
+    .group {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+      gap: var(--space-12);
+      align-items: start;
+    }
+  }
+</style>

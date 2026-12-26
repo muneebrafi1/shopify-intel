@@ -1,0 +1,515 @@
+---
+/**
+ * /stores/category/<industry>: what the hand-picked stores in one industry run. It opens with the
+ * answer in two or three sentences and the usual setup as swing tags, then where the industry
+ * differs from the rest, the themes it picks (each on real stores), the apps per job, and every
+ * store. Pages after the first (?cursor=) only hold more stores and are not indexed.
+ * Every sentence is built from getInsights, listIndustryStacks and listStores; counts stand next
+ * to shares because the samples are small (45 to 138 stores).
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import GuideLinks from '~/components/guides/GuideLinks.astro';
+import { scanDates } from '~/components/guides/evidence';
+import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
+import Button from '~/components/ui/Button.astro';
+import PageHeader from '~/components/ui/PageHeader.astro';
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import Differences from '~/components/stores/Differences.astro';
+import IndustryApps from '~/components/stores/IndustryApps.astro';
+import IndustryThemes from '~/components/stores/IndustryThemes.astro';
+import SetupTags from '~/components/stores/SetupTags.astro';
+import IndustryTiles from '~/components/stores/IndustryTiles.astro';
+import StoreGrid from '~/components/stores/StoreGrid.astro';
+import {
+  industryWord,
+  jobDifferences,
+  pickLeads,
+  searchedWord,
+} from '~/components/stores/industries';
+import { INDUSTRY_LEADS, INDUSTRY_PAGE } from '~/components/stores/inputs';
+import { ASKED_FIRST, inWords, jobWords, joinList } from '~/components/stores/words';
+import { api, isApiError, orNotFound } from '~/server/api';
+import type { StoreListItem } from '~/server/api/v1/types';
+import { pluralize } from '~/lib/format';
+import { describe, fitting, itemList, lowercaseHref } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
+
+const lower = lowercaseHref(Astro.url);
+if (lower) return Astro.redirect(lower, 301);
+const slug = Astro.params.slug ?? '';
+if (!/^[a-z0-9][a-z0-9-]{0,60}$/.test(slug)) return Astro.rewrite('/404');
+const canonical = `/stores/category/${slug}`;
+const cursor = Astro.url.searchParams.get('cursor') || undefined;
+const p = cursor
+  ? Math.max(2, Math.min(999, Number.parseInt(Astro.url.searchParams.get('p') ?? '2', 10) || 2))
+  : 1;
+
+const list = { ...INDUSTRY_PAGE, category: slug };
+let first;
+try {
+  first = await api.listStores({ ...list, ...(cursor ? { cursor } : {}) });
+} catch (e) {
+  if (isApiError(e) && e.status === 400 && cursor) return Astro.redirect(canonical, 302);
+  throw e;
+}
+const items = first.data.items;
+if (items.length === 0) return Astro.rewrite('/404');
+const insights = await orNotFound(api.getInsights({ category: slug }));
+if (!insights?.data.industry) return Astro.rewrite('/404');
+const data = insights.data;
+const industry = data.industry!;
+const n = data.sample.stores;
+const word = industryWord(industry);
+const here = `${word} stores`;
+const searched = `${searchedWord(industry)} stores`;
+const Here = here.charAt(0).toUpperCase() + here.slice(1);
+
+const nextOf = (cur: string | null | undefined, page: number) =>
+  cur ? `${canonical}?cursor=${encodeURIComponent(cur)}&p=${page}` : null;
+const nextHref = nextOf(first.meta.pagination?.next_cursor, p + 1);
+
+// ---- The first page: the answer, themes and apps -------------------------------------------
+// Themes on two stores or more, up to four; with fewer than two such themes, show what there is.
+const shared = data.themes.items.filter((t) => t.stores >= 2);
+const themes = (shared.length >= 2 ? shared : data.themes.items).slice(0, 4);
+const others = data.themes.items.filter((t) => !themes.includes(t));
+
+let stacks = null;
+let leads = null;
+const stores: StoreListItem[] = [...items];
+if (!cursor) {
+  [stacks, leads] = await Promise.all([
+    api.listIndustryStacks({}).catch(() => null),
+    api.listStores(INDUSTRY_LEADS).catch(() => null),
+  ]);
+  // The whole industry (three pages at most): real stores for every theme row, and a link to every
+  // store from this page, so none is only reachable through "Show more".
+  let next = first.meta.pagination?.next_cursor ?? null;
+  while (next) {
+    const more = await api.listStores({ ...list, cursor: next });
+    stores.push(...more.data.items);
+    next = more.meta.pagination?.next_cursor ?? null;
+  }
+}
+const rest = stores
+  .slice(items.length)
+  .sort((a, b) => a.display_name.localeCompare(b.display_name, 'en', { sensitivity: 'base' }));
+const kinds = stacks?.data.industries.find((i) => i.industry?.slug === slug)?.themes ?? null;
+const differences = jobDifferences(data);
+
+const top = data.themes.items[0];
+const tied = data.themes.items.filter((t) => t.stores === top?.stores);
+const { free, paid, identified } = data.themes;
+const lean =
+  identified < 5
+    ? null
+    : paid >= identified * 0.6
+      ? `Of the ${identified} whose theme has a price we know, ${paid} paid for it.`
+      : free >= identified * 0.6
+        ? `Of the ${identified} whose theme has a price we know, ${free} use a free one.`
+        : `Free and paid themes are close to even here: ${free} and ${paid}.`;
+/** The most used apps for a job: one, or two when they are level. */
+const jobTop = (job: string) => {
+  const apps = data.jobs.find((x) => x.category.slug === job)?.apps ?? [];
+  const level = apps.filter((a) => a.stores === apps[0]!.stores);
+  return apps[0] && apps[0].stores >= 3 && level.length <= 2 ? level : [];
+};
+const [email] = jobTop('email-and-sms');
+const reviews = jobTop('reviews');
+const { median, overall_median } = data.apps_per_store;
+const gap = Math.round(median - overall_median);
+const apps = Number.isInteger(median) ? `${median}` : `${median - 0.5} or ${median + 0.5}`;
+const typical = `A typical store runs ${apps} apps we can detect${
+  gap === 0
+    ? ', about the same as across all our stores'
+    : `, ${inWords(Math.abs(gap))} ${gap > 0 ? 'more' : 'fewer'} than across all our stores`
+}.`;
+// The usual setup: the most used app for each job that at least a quarter of the stores fill,
+// when at least a tenth of them agree on it.
+const usual = ASKED_FIRST.flatMap((slug) => {
+  const j = data.jobs.find((x) => x.category.slug === slug);
+  const lead = jobTop(slug);
+  return j && lead[0] && j.share >= 0.25 && lead[0].stores >= Math.max(5, n * 0.1)
+    ? [{ job: jobWords(j.category), apps: lead }]
+    : [];
+}).slice(0, 5);
+const setup = [
+  ...(tied.length <= 2 ? tied : []).map((t) => ({
+    label: 'Theme',
+    value: t.theme.name,
+    href: t.theme.href,
+  })),
+  ...usual.flatMap((u) =>
+    u.apps.map((a) => ({ label: u.job.tag, value: a.app.short_name, href: a.app.href })),
+  ),
+];
+const topThemes = joinList(tied.slice(0, 3).map((t) => t.theme.name));
+
+// ---- SEO -----------------------------------------------------------------------------------
+const site = Astro.site ?? Astro.url;
+const offset = (p - 1) * INDUSTRY_PAGE.limit;
+const title = cursor
+  ? `${Here} on Shopify, page ${p}`
+  : fitting(
+      60,
+      `Best Shopify ${searched}: ${n} examples, themes and apps`,
+      `Best Shopify ${searched}: ${n} examples and themes`,
+      `Best Shopify ${searched}: ${n} examples`,
+    );
+const description = describe(
+  `${n} hand-picked Shopify ${searched}${top ? `: ${topThemes} ${tied.length === 1 ? 'is the most used theme' : 'are the most used themes'}` : ''}${email ? `, ${email.app.short_name} the most used email app` : ''}.`,
+  [
+    'See every store, its theme, its apps and its pages.',
+    'See every store with its theme and apps.',
+    'See each one’s theme and apps.',
+  ],
+);
+const crumbs = [
+  { label: 'Stores', href: '/stores' },
+  { label: industry.name, href: canonical },
+  ...(cursor ? [{ label: `Page ${p}` }] : []),
+];
+const jsonLd = itemList(
+  site,
+  `Shopify ${here}`,
+  items.map((s) => ({ name: s.display_name, href: s.href })),
+  { total: n, offset },
+);
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  canonical={canonical}
+  crumbs={crumbs}
+  jsonLd={jsonLd}
+  ogImage={shareOgSrc('industry', slug)}
+  wide
+>
+  <div class="container hub">
+    {cursor ? (
+      <PageHeader title={`${Here}, page ${p}`} description={`${n} stores we picked by hand.`}>
+        <Breadcrumbs slot="top" items={crumbs} />
+      </PageHeader>
+    ) : (
+      <>
+        <header class:list={['hub__head', { 'hub__head--wide': differences.length < 2 }]}>
+          <div class="hub__answer">
+            <Breadcrumbs items={crumbs} />
+            <h1 class="display-md hub__title">The best {here} and what they run on</h1>
+            <p class="lead hub__lead">
+              {top && tied.length === 1 && (
+                <>
+                  <a href={top.theme.href}>{top.theme.name}</a>
+                  {` is the theme we see most on ${here}: ${top.stores} of ${n} use it. `}
+                </>
+              )}
+              {top &&
+                tied.length > 1 &&
+                tied.length <= 3 &&
+                `${joinList(tied.map((t) => t.theme.name))} are the themes we see most on ${here}, on ${top.stores} of ${n} each. `}
+              {lean}{' '}
+              {email && (
+                <>
+                  <a href={email.app.href}>{email.app.short_name}</a>
+                  {` does the email for ${email.stores}`}
+                  {reviews.length > 0 && ', and '}
+                  {reviews.map((r, i) => (
+                    <>
+                      {i > 0 && ' and '}
+                      <a href={r.app.href}>{r.app.short_name}</a>
+                    </>
+                  ))}
+                  {reviews.length === 1 &&
+                    ` is the reviews app we see most, on ${reviews[0]!.stores}`}
+                  {reviews.length === 2 &&
+                    ` are the reviews apps we see most, on ${reviews[0]!.stores} each`}
+                  {'. '}
+                </>
+              )}
+              {typical}
+            </p>
+            {setup.length > 1 && (
+              <div class="hub__usual">
+                <p class="hub__usual-title">The most used choice for each job</p>
+                <SetupTags class="hub__tags" tags={setup} />
+              </div>
+            )}
+            <nav class="hub__jump" aria-label="On this page">
+              <a href="#themes">Themes they pick</a>
+              <a href="#apps">Apps for each job</a>
+              <a href="#stores">All {n} stores</a>
+            </nav>
+          </div>
+          {differences.length >= 2 && (
+            <Differences
+              id="differs"
+              title={`Where ${here} differ from the rest`}
+              rows={differences}
+              here={here}
+              class="hub__diff"
+            />
+          )}
+        </header>
+
+        <section id="themes" class="hub__block" aria-labelledby="themes-title">
+          <SectionHeader
+            id="themes-title"
+            title={`Themes ${here} pick`}
+            description={
+              kinds
+                ? `We know the theme and its price for ${identified} of the ${n}: ${paid} paid, ${free} free. ${kinds.one_off} more use a theme name we found on no other store, so it is custom or renamed.`
+                : `We know the theme and its price for ${identified} of the ${n}: ${paid} paid, ${free} free.`
+            }
+          />
+          <IndustryThemes themes={themes} stores={stores} sample={n} industry={{ slug, word }} />
+          <div class="hub__after">
+            {others.length > 0 && (
+              <p class="hub__others">
+                Also in use:{' '}
+                {others.map((t, i) => (
+                  <>
+                    {i > 0 && (i === others.length - 1 ? ' and ' : ', ')}
+                    <a class="link" href={t.theme.href}>
+                      {t.theme.name}
+                    </a>{' '}
+                    ({t.stores})
+                  </>
+                ))}
+                .
+              </p>
+            )}
+            <Button href={`/theme-finder?sells=${slug}`} variant="primary">
+              Find a theme for your store
+            </Button>
+          </div>
+        </section>
+
+        <section id="apps" class="hub__block" aria-labelledby="apps-title">
+          <SectionHeader
+            id="apps-title"
+            title={`Apps ${here} run, by job`}
+            description={`The most used apps for each job, counted on these ${n} stores. Prices are the lowest listed on the Shopify App Store.`}
+            href="/apps"
+            linkLabel="Compare all apps"
+          />
+          <IndustryApps jobs={data.jobs} sample={n} />
+        </section>
+      </>
+    )}
+
+    <section id="stores" class:list={[{ hub__block: !cursor }]} aria-labelledby="stores-title">
+      {cursor ? (
+        <h2 id="stores-title" class="visually-hidden">
+          Stores
+        </h2>
+      ) : (
+        <SectionHeader
+          id="stores-title"
+          title={`All ${n} ${here}`}
+          description="Open a store to see its pages section by section, and which app draws what."
+          href={`/stores?category=${slug}&view=index`}
+          linkLabel="Filter and sort them"
+        />
+      )}
+      <StoreGrid
+        items={items}
+        offset={offset}
+        total={n}
+        nextHref={nextHref}
+        firstHref={cursor ? canonical : null}
+        eager={cursor ? 3 : 0}
+      />
+      {rest.length > 0 && (
+        <div class="hub__names">
+          <h3 class="h3">The other {rest.length}, by name</h3>
+          <ul>
+            {rest.map((s) => (
+              <li>
+                <a href={s.href}>{s.display_name}</a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+
+    {leads && (
+      <section class="hub__block" aria-labelledby="more-title">
+        <SectionHeader
+          id="more-title"
+          title="Look at another industry"
+          href="/stores/category"
+          linkLabel="Compare all industries"
+        />
+        <IndustryTiles
+          industries={data.industries.filter((i) => i.slug !== slug)}
+          leads={pickLeads(leads.data.items)}
+        />
+      </section>
+    )}
+
+    {!cursor && (
+      <GuideLinks
+        title="Guides from the same stores"
+        slugs={[
+          'shopify-app-stack-by-industry',
+          'most-used-shopify-themes',
+          'shopify-homepage-examples',
+        ]}
+      />
+    )}
+
+    {!cursor && (
+      <p class="hub__note">
+        Counted on {pluralize(n, 'store')} we picked by hand
+        {stacks ? `, scanned ${scanDates(stacks.data)}` : ''}. The list leans to well-known brands,
+        so read the shares as what these stores do, not as all of Shopify.{' '}
+        <a href="/methodology">How we detect themes and apps</a>
+      </p>
+    )}
+  </div>
+</BaseLayout>
+
+<style>
+  .hub {
+    padding-bottom: var(--space-20);
+  }
+  .hub__head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-10);
+    padding-block: var(--space-6) 0;
+  }
+  .hub__title {
+    margin-top: var(--space-4);
+  }
+  .hub__lead {
+    margin-top: var(--space-4);
+    max-width: 62ch;
+  }
+  .hub__lead a {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .hub__lead a:hover {
+    text-decoration-color: currentColor;
+  }
+  .hub__usual {
+    margin-top: var(--space-6);
+  }
+  .hub__usual-title {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .hub :global(.hub__tags) {
+    margin-top: var(--space-2);
+  }
+  .hub__jump {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-6);
+    margin-top: var(--space-5);
+  }
+  .hub__jump a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: var(--weight-strong);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.25em;
+  }
+  .hub__jump a:hover {
+    text-decoration-color: currentColor;
+    text-decoration-thickness: 2px;
+  }
+  @media (min-width: 1024px) {
+    .hub__head {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+      gap: var(--space-16);
+      align-items: start;
+      padding-top: var(--space-10);
+    }
+    /* Level with the title, not with the breadcrumb above it. */
+    .hub__head :global(.hub__diff) {
+      margin-top: var(--space-10);
+    }
+    .hub__head--wide {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .hub__block {
+    margin-top: var(--section-y);
+    scroll-margin-top: var(--space-4);
+  }
+  .hub__after {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-5);
+    margin-top: var(--space-5);
+  }
+  @media (min-width: 1024px) {
+    .hub__after {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-10);
+    }
+  }
+  .hub__others {
+    max-width: 78ch;
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+    line-height: 1.7;
+  }
+  .hub__names {
+    margin-top: var(--space-10);
+  }
+  .hub__names ul {
+    columns: 9.5rem;
+    column-gap: var(--space-6);
+    margin-top: var(--space-4);
+  }
+  .hub__names li {
+    break-inside: avoid;
+  }
+  .hub__names a {
+    display: block;
+    padding-block: 5px;
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  .hub__names a:hover {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  @media (pointer: coarse) {
+    .hub__names a {
+      padding-block: 12px;
+    }
+  }
+  .hub__note {
+    max-width: 78ch;
+    margin-top: var(--section-y);
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--line);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.6;
+  }
+  .hub__note a {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+</style>

@@ -1,0 +1,674 @@
+---
+/**
+ * /stores/<domain>: "what theme and apps does this store use?".
+ * The first screen answers it: the name, one sentence built from the data, swing tags for the
+ * theme and key apps, and the store's own page right under them. Then the theme question and the
+ * app list job by job, with what it takes to start with the same setup and the store's facts
+ * beside them, and stores like it with the reason each one is there.
+ * Unknown and opted-out domains 404 (the API only serves active stores). A store without
+ * photos keeps every answer but the viewer, and is not indexed.
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
+import Button from '~/components/ui/Button.astro';
+import Facts, { type Fact } from '~/components/ui/Facts.astro';
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import StoreMark from '~/components/ui/StoreMark.astro';
+import LocalSave from '~/components/domain/LocalSave.astro';
+import SaveButton from '~/components/domain/SaveButton.astro';
+import ShareLink from '~/components/domain/ShareLink.astro';
+import NotCaptured from '~/components/stores/NotCaptured.astro';
+import SetupCost from '~/components/stores/SetupCost.astro';
+import { setupCost } from '~/components/stores/cost';
+import SetupTags from '~/components/stores/SetupTags.astro';
+import SimilarStores from '~/components/stores/SimilarStores.astro';
+import StackSheet from '~/components/stores/StackSheet.astro';
+import StoreTeardown from '~/components/stores/StoreTeardown.astro';
+import StoreViewer from '~/components/stores/StoreViewer.astro';
+import { industryWord } from '~/components/stores/industries';
+import { SIMILAR_POOL, stackInput } from '~/components/stores/inputs';
+import { parsePlate } from '~/components/stores/plates';
+import { themeKind, themeName } from '~/components/stores/query';
+import { appPrice, joinList, keyApps } from '~/components/stores/words';
+import { api, orNotFound } from '~/server/api';
+import { formatDate, formatPrice, pluralize, storeDisplayName } from '~/lib/format';
+import { storeLogoSrc } from '~/lib/icons';
+import { refillSimilarStores, SIMILAR_TARGET } from '~/lib/related-rails';
+import { describe, fitting } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
+import { canonicalStoreDomain } from '~/lib/store-aliases';
+
+const param = (Astro.params.domain ?? '').trim();
+const aliasTo = param ? canonicalStoreDomain(param) : null;
+if (aliasTo) {
+  return Astro.redirect(`/stores/${aliasTo}${Astro.url.search}`, 301);
+}
+const res = param ? await orNotFound(api.getStore({ domain: param })) : null;
+if (!res) return Astro.rewrite('/404');
+
+const detail = res.data;
+const store = detail.store;
+// Canonical domain (case, www., trailing dots): one URL per store.
+if (store.domain !== param) {
+  return Astro.redirect(`${store.href}${Astro.url.search}`, 301);
+}
+
+const title = storeDisplayName(store.name, store.domain);
+const basePath = store.href;
+const hasPlates = detail.pages.length > 0;
+const { page, device } = parsePlate(
+  Astro.url,
+  detail.pages.map((p) => p.page_type.slug),
+);
+
+// ---- Everything the answers need besides the store itself ----------------------------------
+const known = store.theme.theme;
+const category = store.category;
+const stack = stackInput(detail);
+const short = detail.similar.length < SIMILAR_TARGET;
+const [insightsRes, appsRes, sameTheme, sameCategory] = await Promise.all([
+  api.getInsights(category ? { category: category.slug } : {}).catch(() => null),
+  stack.slugs.length ? api.listApps(stack).catch(() => null) : null,
+  short && known ? api.listStores({ ...SIMILAR_POOL, theme: known.slug }).catch(() => null) : null,
+  short && category
+    ? api.listStores({ ...SIMILAR_POOL, category: category.slug }).catch(() => null)
+    : null,
+]);
+const insights = insightsRes?.data ?? null;
+const facts = new Map((appsRes?.data.items ?? []).map((a) => [a.slug, a]));
+const inIndustry = sameCategory?.data.items ?? [];
+const similar = short
+  ? refillSimilarStores(
+      detail.similar,
+      {
+        both: known ? inIndustry.filter((s) => s.theme.theme?.slug === known.slug) : [],
+        category: inIndustry,
+        theme: sameTheme?.data.items ?? [],
+      },
+      { domain: store.domain, themeSlug: known?.slug ?? null },
+    )
+  : detail.similar;
+
+// ---- The answer ----------------------------------------------------------------------------
+const theme = themeName(store.theme);
+const kind = themeKind(store);
+const total = detail.apps.total;
+const key = keyApps(detail.apps.groups, 4);
+const runs = {
+  known: `the ${theme} theme`,
+  named: `a theme called ${theme}`,
+  custom: 'a theme of its own',
+  none: '',
+}[kind];
+const including = joinList(key.slice(0, 3).map((k) => `${k.app.short_name} ${k.job.use}`.trim()));
+const appsPhrase =
+  total === 0
+    ? ''
+    : total === 1 && including
+      ? `one app we could detect, ${including}`
+      : `${pluralize(total, 'app')} we could detect${including ? `${total <= Math.min(3, key.length) ? ':' : ', including'} ${including}` : ''}`;
+const answer =
+  kind === 'none'
+    ? total > 0
+      ? `${title} runs ${appsPhrase}. We could not tell which theme it uses.`
+      : `We scanned ${title} but could not tell which theme it uses, and found no apps we recognize.`
+    : `${title} runs ${runs}${total > 0 ? ` with ${appsPhrase}` : '. We found no apps on it that we recognize'}.`;
+const tags = [
+  ...(known
+    ? [{ label: 'Theme', value: known.name, href: `${known.href}` }]
+    : kind === 'named' || kind === 'custom'
+      ? [{ label: 'Theme', value: kind === 'custom' ? 'Custom' : theme, href: '#theme' }]
+      : []),
+  ...key.map((k) => ({
+    label: k.job.tag,
+    value: k.app.short_name,
+    href: k.app.href,
+    title: k.app.name,
+  })),
+];
+
+// The theme in its industry: how many of the stores we picked run it, and what others pick.
+const word = category ? industryWord(category) : null;
+const inSample = known
+  ? (insights?.themes.items.find((t) => t.theme.slug === known.slug) ?? null)
+  : null;
+const sample = insights?.sample.stores ?? 0;
+const themePrice = inSample?.price ?? null;
+const others = (insights?.themes.items ?? [])
+  .filter((t) => t.theme.slug !== known?.slug)
+  .slice(0, 3)
+  .map((t) => ({
+    label: t.theme.name,
+    value: t.price.is_free ? 'Free' : t.price.cents ? formatPrice(t.price.cents) : 'Paid',
+    href: t.theme.href,
+  }));
+const whose = word ? `${word} stores` : 'stores';
+
+// ---- Facts ---------------------------------------------------------------------------------
+let country: string | null = store.country;
+try {
+  country = store.country
+    ? (new Intl.DisplayNames(['en'], { type: 'region' }).of(store.country) ?? store.country)
+    : null;
+} catch {
+  /* Unknown region code: show it as it is. */
+}
+const previous = detail.theme.history.filter((h) => h.replaced_at);
+const rows: (Fact | null)[] = [
+  category ? { label: 'Sells', value: category.name, href: category.href } : null,
+  country ? { label: 'Country', value: country } : null,
+  store.currency ? { label: 'Currency', value: store.currency } : null,
+  store.theme.version ? { label: 'Theme version', value: store.theme.version } : null,
+  ...previous.slice(0, 2).map((h) => ({
+    label: `Until ${formatDate(h.replaced_at)}`,
+    value: themeName(h),
+    ...(h.theme ? { href: h.theme.href } : {}),
+  })),
+  ...(detail.detection.last_seen.slice(0, 10) === detail.detection.first_seen.slice(0, 10)
+    ? [{ label: 'Scanned', value: formatDate(detail.detection.last_seen) }]
+    : [
+        { label: 'First scanned', value: formatDate(detail.detection.first_seen) },
+        { label: 'Last scanned', value: formatDate(detail.detection.last_seen) },
+      ]),
+  { label: 'Web address', value: store.domain },
+];
+// Worth a box once there are a few prices to add up.
+const priced = [...facts.values()].filter((a) => appPrice(a.pricing) !== null).length;
+const cost =
+  priced >= 3
+    ? setupCost(
+        {
+          name: kind === 'known' || kind === 'named' ? `${theme} theme` : 'Theme',
+          cents: themePrice?.cents ?? null,
+          note:
+            kind === 'custom'
+              ? 'Custom, not for sale'
+              : kind === 'none'
+                ? 'Not known'
+                : 'Price not listed',
+        },
+        [...facts.values()],
+        total,
+      )
+    : null;
+
+// ---- SEO -----------------------------------------------------------------------------------
+const site = Astro.site ?? Astro.url;
+const pageUrl = new URL(basePath, site).href;
+const itsApps = total > 0 ? `, plus ${pluralize(total, 'app')}` : '';
+const itsTheme = kind === 'custom' ? 'custom' : theme;
+const seoTitle =
+  kind !== 'none'
+    ? fitting(
+        60,
+        `What Shopify theme does ${title} use? ${kind === 'custom' ? 'A custom theme' : theme}${itsApps}`,
+        `${title} Shopify theme: ${itsTheme}${itsApps}`,
+        `${title} Shopify theme: ${itsTheme}`,
+        `${title}: Shopify theme and apps`,
+      )
+    : total > 0
+      ? fitting(
+          60,
+          `Which Shopify apps does ${title} use? The ${total === 1 ? 'one' : total} we found`,
+          `${title}: the ${pluralize(total, 'Shopify app')} we found`,
+        )
+      : `${title}: its Shopify store, page by page`;
+/** The answer again, short enough to show whole: fewer apps named, then none. */
+const namedApps = (n: number) =>
+  joinList(key.slice(0, n).map((k) => `${k.app.short_name} ${k.job.use}`.trim()));
+const runsWhat = kind === 'none' ? '' : ` runs ${kind === 'custom' ? 'a custom theme' : runs}`;
+const inShort = (n: number) =>
+  total === 0
+    ? answer
+    : `${title}${runsWhat ? `${runsWhat} and` : ' runs'} ${pluralize(total, 'app')} we could detect${n > 0 ? `${n >= total ? ':' : ', including'} ${namedApps(n)}` : ''}.`;
+const seoDescription = describe(
+  fitting(
+    155,
+    ...[3, 2, 1].filter((n) => n <= key.length).map(inShort),
+    total === 0 ? answer : inShort(0),
+  ),
+  hasPlates && [
+    `See its ${joinList(detail.pages.slice(0, 3).map((p) => p.page_type.name.toLowerCase()))} pages with every section marked.`,
+    'See its pages with every section marked.',
+    'See its pages, section by section.',
+  ],
+  ['What the theme costs, and stores like it.', 'With prices and similar stores.'],
+);
+const crumbs = [
+  { label: 'Stores', href: '/stores' },
+  ...(category ? [{ label: category.name, href: category.href }] : []),
+  { label: title },
+];
+const jsonLd = {
+  '@type': 'WebPage',
+  name: seoTitle,
+  description: answer,
+  url: pageUrl,
+  dateModified: detail.detection.last_seen.slice(0, 10),
+  about: {
+    '@type': 'OnlineStore',
+    name: title,
+    url: store.url,
+    ...(store.country
+      ? { address: { '@type': 'PostalAddress', addressCountry: store.country } }
+      : {}),
+  },
+};
+
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+---
+
+<BaseLayout
+  title={seoTitle}
+  description={seoDescription}
+  canonical={basePath}
+  noindex={!hasPlates}
+  ogImage={shareOgSrc('store', store.domain)}
+  ogImageAlt={`${title}: ${answer}`}
+  crumbs={crumbs}
+  jsonLd={jsonLd}
+  wide
+>
+  <div class="container store">
+    <header class="sid">
+      <Breadcrumbs items={crumbs} />
+      <div class="sid__row">
+        <div class="sid__main">
+          <div class="sid__title">
+            <StoreMark domain={store.domain} name={title} size={52} class="sid__mark" />
+            <h1 class="display-md">{title}</h1>
+          </div>
+          <p class="lead sid__answer">{answer}</p>
+        </div>
+        <div class="sid__actions">
+          <Button href={store.url} variant="primary" external class="sid__visit">
+            Visit the store
+          </Button>
+          <LocalSave
+            kind="store"
+            id={store.domain}
+            name={title}
+            href={basePath}
+            thumb={
+              store.preview && !store.preview.image.is_placeholder
+                ? store.preview.image.src
+                : storeLogoSrc(store.domain)
+            }
+            size="md"
+          />
+          <ShareLink title={title} size="md" />
+          <SaveButton itemType="store" itemId={store.domain} size="md" />
+        </div>
+      </div>
+      {tags.length > 0 && (
+        <SetupTags tags={tags} class="sid__tags">
+          {total > key.length && (
+            <li>
+              <a class="sid__all" href="#apps">
+                All {total} apps
+              </a>
+            </li>
+          )}
+        </SetupTags>
+      )}
+      {cost && (
+        <p class="sid__cost">
+          <a href="#cost">{cost.short}</a>
+        </p>
+      )}
+    </header>
+
+    {hasPlates ? (
+      <StoreViewer
+        basePath={basePath}
+        storeLabel={title}
+        pages={detail.pages}
+        page={page}
+        device={device}
+      />
+    ) : (
+      <NotCaptured
+        storeLabel={title}
+        scannedOn={detail.detection.last_seen}
+        url={store.url}
+        hub={category ? { href: category.href, label: `See ${whose} with photos` } : null}
+      />
+    )}
+
+    <div class="store__layout">
+      <div class="store__main">
+        <section id="theme" class="store__block" aria-labelledby="theme-title">
+          <h2 id="theme-title" class="h2">
+            What theme does {title} use?
+          </h2>
+          <div class="store__text">
+            {kind === 'known' && known && (
+              <>
+                <p>
+                  <a href={known.href}>{known.name}</a>
+                  {themePrice &&
+                    (themePrice.is_free
+                      ? ', a free theme'
+                      : themePrice.cents
+                        ? `, a ${formatPrice(themePrice.cents)} theme`
+                        : '')}
+                  {known.vendor && (themePrice ? ` by ${known.vendor}` : `, by ${known.vendor}`)}.
+                  {store.theme.version &&
+                    ` We saw version ${store.theme.version} on ${formatDate(store.last_seen)}.`}
+                  {inSample &&
+                    (inSample.stores > 1
+                      ? ` Of the ${sample} ${whose} we picked, ${inSample.stores} run it.`
+                      : ` It is the only one of the ${sample} ${whose} we picked that runs it.`)}
+                </p>
+                <div class="store__links">
+                  <Button href={known.href} variant="primary">
+                    What {known.name} offers
+                  </Button>
+                  <Button href={`${known.href}/stores`}>Other stores on {known.name}</Button>
+                </div>
+              </>
+            )}
+            {kind === 'named' && (
+              <p>
+                A theme called {theme}. We do not have a page for that theme yet, so we cannot show
+                its price or compare it.
+              </p>
+            )}
+            {kind === 'custom' && (
+              <p>
+                {theme === 'Custom theme'
+                  ? 'One of its own: the name it gives does not match any theme for sale that we know.'
+                  : `One of its own, going by the name: ${theme}.`}{' '}
+                That points to a theme built or renamed for {title}, so you cannot buy the same one.
+              </p>
+            )}
+            {kind === 'none' && (
+              <p>
+                We could not read it. The store does not show a theme name in its pages, so we would
+                be guessing.
+              </p>
+            )}
+            {kind !== 'known' && others.length > 0 && (
+              <div class="store__others">
+                <p>
+                  {category ? (
+                    <>
+                      The themes we see most on other <a href={category.href}>{whose}</a>:
+                    </>
+                  ) : (
+                    'The themes we see most on the stores we picked by hand:'
+                  )}
+                </p>
+                <SetupTags tags={others} />
+              </div>
+            )}
+          </div>
+        </section>
+
+        <section id="apps" class="store__block" aria-labelledby="apps-title">
+          <h2 id="apps-title" class="h2">
+            What apps does {title} use?
+          </h2>
+          {total > 0 || detail.pixels.length > 0 ? (
+            <>
+              <p class="store__text">
+                {total > 0
+                  ? `We found ${pluralize(total, 'app')} in its pages on ${formatDate(store.last_seen)}. Apps that only work in the admin leave no trace there, so there may be more.`
+                  : 'We found no apps, only tracking tags. Apps that only work in the admin leave no trace in a store’s pages.'}
+              </p>
+              <StackSheet detail={detail} facts={facts} basePath={basePath} class="store__stack" />
+            </>
+          ) : (
+            <p class="store__text">
+              None that we recognize. Apps that only work in the admin leave no trace in a store’s
+              pages, so it may still use some.
+            </p>
+          )}
+        </section>
+      </div>
+
+      <aside class="store__aside" aria-label="Costs and facts">
+        {cost && <SetupCost id="cost" storeLabel={title} cost={cost} />}
+        <section aria-labelledby="facts-title" class="store__facts">
+          <h2 id="facts-title" class="store__facts-title">
+            Store facts
+          </h2>
+          <Facts items={rows.filter((f): f is Fact => f !== null)} />
+        </section>
+        {detail.teardown && (
+          <StoreTeardown href={detail.teardown.href} title={detail.teardown.title} />
+        )}
+        <p class="store__own">
+          <a href="/methodology">How we read a store</a>
+          <a href={`/opt-out?domain=${encodeURIComponent(store.domain)}`}>
+            This is my store, take it off
+          </a>
+        </p>
+      </aside>
+    </div>
+
+    {similar.length > 0 && (
+      <section id="similar" class="store__similar" aria-labelledby="similar-title">
+        <SectionHeader
+          id="similar-title"
+          title={`Stores like ${title}`}
+          description="Picked for the same theme, apps in common or the same kind of products."
+          href={category?.href}
+          linkLabel={category ? `All ${whose}` : undefined}
+        />
+        <SimilarStores items={similar} category={category} />
+      </section>
+    )}
+  </div>
+</BaseLayout>
+
+<style>
+  .store {
+    padding-bottom: var(--space-20);
+  }
+
+  /* The answer */
+  .sid {
+    padding-block: var(--space-6);
+  }
+  .sid__row {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    margin-top: var(--space-4);
+  }
+  .sid__title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+  .sid__title h1 {
+    min-width: 0;
+  }
+  .sid__answer {
+    margin-top: var(--space-4);
+    max-width: 68ch;
+  }
+  .sid__actions {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .sid__actions > :global(*) {
+    height: 40px;
+  }
+  .sid :global(.sid__tags) {
+    margin-top: var(--space-5);
+  }
+  .sid__all {
+    display: inline-flex;
+    align-items: center;
+    min-height: 28px;
+    padding-inline: var(--space-1);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .sid__all:hover {
+    text-decoration-color: currentColor;
+  }
+  .sid__cost {
+    margin-top: var(--space-3);
+    font-size: var(--text-ui);
+    line-height: 1.4;
+  }
+  .sid__cost a {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .sid__cost a:hover {
+    text-decoration-color: currentColor;
+  }
+  @media (max-width: 1023px) {
+    /* The tags are the answer: they come before the buttons. */
+    .sid {
+      display: flex;
+      flex-direction: column;
+    }
+    .sid__row {
+      display: contents;
+    }
+    .sid__main {
+      margin-top: var(--space-4);
+    }
+    .sid :global(.sid__tags) {
+      margin-top: var(--space-3);
+    }
+    .sid__cost {
+      margin-top: 0;
+    }
+    .sid__cost a {
+      min-height: 44px;
+    }
+    .sid__actions {
+      order: 3;
+      margin-top: var(--space-3);
+    }
+    .sid__actions > :global(*) {
+      height: 44px;
+    }
+    .sid__all {
+      min-height: 44px;
+      font-size: var(--text-ui);
+    }
+  }
+  @media (max-width: 639px) {
+    .sid__actions :global(.sid__visit) {
+      flex: 1 1 auto;
+    }
+  }
+  @media (min-width: 1024px) {
+    .sid {
+      padding-block: var(--space-8) var(--space-6);
+    }
+    .sid__row {
+      flex-direction: row;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: var(--space-10);
+    }
+    .sid__actions {
+      margin-top: 6px;
+    }
+  }
+
+  /* Theme and apps, with costs and facts beside them */
+  .store__layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-12);
+    margin-top: var(--section-y);
+  }
+  .store__main {
+    min-width: 0;
+  }
+  .store__block + .store__block {
+    margin-top: var(--space-14);
+  }
+  .store__text {
+    margin-top: var(--space-3);
+    max-width: 66ch;
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    line-height: 1.6;
+  }
+  .store__text a:not(:global(.btn), :global(.stags__link)) {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .store__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-5);
+  }
+  .store__others {
+    display: grid;
+    gap: var(--space-3);
+    margin-top: var(--space-4);
+  }
+  .store :global(.store__stack) {
+    margin-top: var(--space-6);
+  }
+  .store__aside {
+    display: grid;
+    align-content: start;
+    gap: var(--space-8);
+    min-width: 0;
+  }
+  .store__facts-title {
+    margin-bottom: var(--space-3);
+    font-size: var(--text-h4);
+    font-weight: var(--weight-semibold);
+  }
+  .store__own {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-5);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .store__own a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.2em;
+  }
+  .store__own a:hover {
+    color: var(--ink);
+  }
+  @media (min-width: 1024px) {
+    .store__layout {
+      grid-template-columns: minmax(0, 1fr) 340px;
+      gap: var(--space-14);
+    }
+    .store__aside {
+      position: sticky;
+      top: calc(var(--header-h) + var(--space-6));
+      align-self: start;
+    }
+  }
+  .store__similar {
+    margin-top: var(--section-y);
+  }
+</style>

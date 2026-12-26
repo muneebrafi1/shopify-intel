@@ -1,0 +1,155 @@
+---
+/**
+ * A window onto part of a real capture, with numbered pins on it. `region` is the part of the
+ * page to show, in CSS px of the capture; `phone` can name a tighter part for small screens, so
+ * the thing being talked about stays readable. Pins outside a region are left out by the frame.
+ */
+export interface Region {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+export interface Pin {
+  n: number;
+  x: number;
+  y: number;
+  /** Where the pin goes on phones, when that part of the page is cropped differently. */
+  phoneX?: number;
+}
+interface Props {
+  src: string;
+  /** Size of the whole capture, CSS px. */
+  width: number;
+  height: number;
+  alt: string;
+  region: Region;
+  phone?: Region;
+  pins?: Pin[];
+  /** Outline one part of the page. */
+  outline?: Region;
+  eager?: boolean;
+  class?: string;
+}
+const {
+  src,
+  width,
+  height,
+  alt,
+  region,
+  phone = region,
+  pins = [],
+  outline,
+  eager = false,
+  class: className,
+} = Astro.props;
+const vars = (r: Region, k: string) =>
+  `--x${k}:${r.x};--y${k}:${r.y};--w${k}:${r.w};--h${k}:${r.h}`;
+---
+
+<div
+  class:list={['cf', className]}
+  style={`${vars(phone, 's')};${vars(region, 'l')};--iw:${width}`}
+  data-theme="light"
+>
+  <img
+    src={src}
+    alt={alt}
+    width={width}
+    height={height}
+    loading={eager ? 'eager' : 'lazy'}
+    fetchpriority={eager ? 'high' : undefined}
+    decoding="async"
+  />
+  {outline && (
+    <span
+      class="cf__outline"
+      style={`--ox:${outline.x};--oy:${outline.y};--ow:${outline.w};--oh:${outline.h}`}
+      aria-hidden="true"
+    />
+  )}
+  {pins.map((p) => (
+    <span
+      class="cf__pin"
+      style={`--pxl:${p.x};--pxs:${p.phoneX ?? p.x};--py:${p.y}`}
+      aria-hidden="true"
+    >
+      {p.n}
+    </span>
+  ))}
+</div>
+
+<style>
+  .cf {
+    --x: var(--xs);
+    --y: var(--ys);
+    --w: var(--ws);
+    --h: var(--hs);
+    position: relative;
+    aspect-ratio: var(--w) / var(--h);
+    overflow: hidden;
+    border-radius: var(--radius-well);
+    background: var(--capture-bg);
+    isolation: isolate;
+  }
+  @media (min-width: 640px) {
+    .cf {
+      --x: var(--xl);
+      --y: var(--yl);
+      --w: var(--wl);
+      --h: var(--hl);
+    }
+  }
+  .cf::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--shot-ring);
+    pointer-events: none;
+  }
+  .cf img {
+    position: absolute;
+    left: calc(-100% * var(--x) / var(--w));
+    top: calc(-100% * var(--y) / var(--h));
+    width: calc(100% * var(--iw) / var(--w));
+    max-width: none;
+    height: auto;
+  }
+  .cf__outline {
+    position: absolute;
+    left: calc(100% * (var(--ox) - var(--x)) / var(--w));
+    top: calc(100% * (var(--oy) - var(--y)) / var(--h));
+    width: calc(100% * var(--ow) / var(--w));
+    height: calc(100% * var(--oh) / var(--h));
+    box-shadow:
+      inset 0 0 0 3px var(--accent),
+      inset 0 0 0 4px var(--accent-fg);
+    pointer-events: none;
+  }
+  .cf__pin {
+    --px: var(--pxs);
+    position: absolute;
+    left: calc(100% * (var(--px) - var(--x)) / var(--w));
+    top: calc(100% * (var(--py) - var(--y)) / var(--h));
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: var(--radius-tag);
+    background: var(--accent);
+    box-shadow: 0 0 0 1.5px var(--accent-fg);
+    color: var(--accent-fg);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-display);
+    line-height: 1;
+    transform: translate(-50%, -50%);
+  }
+  @media (min-width: 640px) {
+    .cf__pin {
+      --px: var(--pxl);
+    }
+  }
+</style>

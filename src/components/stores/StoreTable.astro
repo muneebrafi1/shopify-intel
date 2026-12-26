@@ -1,0 +1,364 @@
+---
+/**
+ * Stores as a table: number, store (mark, name, address), theme and version, what it sells, apps
+ * (top icons and count), country and currency. One link per row (the store name is a stretched
+ * link). Rows with a photo float it next to the cursor on pointer devices. Below 768px only the
+ * store (with its theme under it) and the app count remain.
+ */
+import StoreMark from '~/components/ui/StoreMark.astro';
+import AppIcon from '~/components/ui/AppIcon.astro';
+import type { StoreListItem } from '~/server/api/v1/types';
+import { thumbCropHeight, thumbUrl } from '~/lib/media';
+import { themeName } from './query';
+
+interface Props {
+  stores: StoreListItem[];
+  label: string;
+  /** Row numbers start after this many rows (they continue across pages). */
+  offset?: number;
+  class?: string;
+}
+const { stores, label, offset = 0, class: className } = Astro.props;
+
+const previewFor = (s: StoreListItem) =>
+  s.preview
+    ? thumbUrl(s.preview.image.src, {
+        cropHeight: thumbCropHeight(
+          s.preview.image.width,
+          s.preview.image.height,
+          s.preview.device,
+        ),
+        width: 600,
+      })
+    : undefined;
+const market = (s: StoreListItem) =>
+  [s.country, s.currency].filter(Boolean).join(', ') || 'Not known';
+---
+
+<div class:list={['stable', className]} data-store-table>
+  <div class="table-wrap stable__wrap">
+    <table class="table stable__table" aria-label={label}>
+      <thead>
+        <tr>
+          <th scope="col" class="stable__n is-num">
+            <span class="visually-hidden">Number</span>
+          </th>
+          <th scope="col" class="stable__store">
+            Store
+          </th>
+          <th scope="col" class="stable__theme stable__wide">
+            Theme
+          </th>
+          <th scope="col" class="stable__industry stable__wide">
+            Industry
+          </th>
+          <th scope="col" class="stable__apps is-num">
+            Apps
+          </th>
+          <th scope="col" class="stable__market stable__wide">
+            Sells in
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {stores.map((s, i) => {
+          const theme = themeName(s.theme);
+          const version = s.theme.version;
+          return (
+            <tr
+              class="srow"
+              data-preview={previewFor(s)}
+              data-preview-device={s.preview ? s.preview.device : undefined}
+            >
+              <td class="srow__n is-num num">{offset + i + 1}</td>
+              <td class="srow__store">
+                <span class="srow__id">
+                  <span class="srow__mark">
+                    <StoreMark domain={s.domain} name={s.display_name} size={28} />
+                  </span>
+                  <span class="srow__text">
+                    <a href={s.href} class="srow__name stretched-link">
+                      {s.display_name}
+                    </a>
+                    <span class="srow__domain">{s.domain}</span>
+                    <span class="srow__sub">{theme}</span>
+                  </span>
+                </span>
+              </td>
+              <td class="srow__theme stable__wide">
+                <span class:list={{ srow__muted: !s.theme.name }}>{theme}</span>
+                {version && <span class="srow__version num">{version}</span>}
+              </td>
+              <td class="srow__industry stable__wide">{s.category?.name ?? ''}</td>
+              <td class="srow__apps is-num">
+                <span class="srow__apps-in">
+                  {s.top_apps.length > 0 && (
+                    <span class="srow__icons" aria-hidden="true">
+                      {s.top_apps.slice(0, 4).map((a) => (
+                        <AppIcon src={a.icon_url} name={a.short_name} size={20} />
+                      ))}
+                    </span>
+                  )}
+                  <span class="num srow__count">{s.app_count}</span>
+                </span>
+              </td>
+              <td class="srow__market stable__wide">
+                <span class:list={{ srow__muted: !s.currency }}>{market(s)}</span>
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  </div>
+  <div class="stable__preview" aria-hidden="true">
+    <img alt="" decoding="async" />
+  </div>
+</div>
+
+<script>
+  // Hovering a row with a capture floats it beside the cursor (pointer devices only).
+  if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    document.querySelectorAll<HTMLElement>('[data-store-table]').forEach((root) => {
+      const box = root.querySelector<HTMLElement>('.stable__preview');
+      const img = box?.querySelector('img');
+      if (!box || !img) return;
+      let frame = 0;
+      let x = 0;
+      let y = 0;
+      const place = () => {
+        frame = 0;
+        const left = Math.min(window.innerWidth - box.offsetWidth - 16, x + 28);
+        const top = Math.min(
+          window.innerHeight - box.offsetHeight - 16,
+          Math.max(16, y - box.offsetHeight / 2),
+        );
+        box.style.transform = `translate3d(${left}px, ${top}px, 0)`;
+      };
+      root.addEventListener('pointermove', (event) => {
+        const row = (event.target as HTMLElement).closest<HTMLElement>('tr[data-preview]');
+        if (!row) {
+          box.classList.remove('is-on');
+          return;
+        }
+        const src = row.dataset.preview!;
+        if (img.getAttribute('src') !== src) img.setAttribute('src', src);
+        box.dataset.device = row.dataset.previewDevice ?? 'desktop';
+        box.classList.add('is-on');
+        x = event.clientX;
+        y = event.clientY;
+        if (!frame) frame = requestAnimationFrame(place);
+      });
+      root.addEventListener('pointerleave', () => box.classList.remove('is-on'));
+    });
+  }
+</script>
+
+<style>
+  .stable__wrap {
+    /* The table never needs to scroll sideways: columns drop out below 768px instead. */
+    overflow-x: visible;
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+  .stable__table {
+    table-layout: auto;
+  }
+  .stable__table th {
+    font-weight: var(--weight-medium);
+  }
+  .stable__n {
+    width: 48px;
+  }
+  .stable__store {
+    width: 34%;
+  }
+  .stable__apps {
+    width: 132px;
+  }
+  @media (max-width: 1023px) {
+    .stable__apps {
+      width: 64px;
+    }
+  }
+  @media (max-width: 639px) {
+    .stable__store {
+      width: auto;
+    }
+    .stable__wrap {
+      overflow-x: clip;
+    }
+  }
+  .stable__industry {
+    width: 18%;
+  }
+  .stable__market {
+    width: 136px;
+    padding-left: var(--space-6);
+  }
+  .srow {
+    position: relative;
+  }
+  .srow:has(.stretched-link:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+  .srow .stretched-link:focus-visible {
+    outline: none;
+  }
+  .srow__n {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .srow__id {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+  /* Wordmarks are wider than initials: one column for both, so every name starts at one line. */
+  .srow__mark {
+    display: flex;
+    flex: none;
+    width: 52px;
+  }
+  .srow__text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .srow__name {
+    min-width: 0;
+    color: var(--ink);
+    font-weight: var(--weight-medium);
+    letter-spacing: -0.005em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .srow__domain {
+    color: var(--ink-3);
+    font-size: var(--text-xs);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .srow__sub {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .srow__theme {
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  .srow__version {
+    margin-left: var(--space-2);
+    color: var(--ink-3);
+    font-size: var(--text-xs);
+  }
+  .srow__muted {
+    color: var(--ink-3);
+  }
+  .srow__apps-in {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-3);
+  }
+  .srow__icons {
+    display: none;
+  }
+  .srow__icons > :global(.app-icon) {
+    box-shadow: 0 0 0 2px var(--bg);
+    transition: box-shadow var(--dur-fast) var(--ease-out);
+  }
+  .srow:hover .srow__icons > :global(.app-icon) {
+    box-shadow: 0 0 0 2px var(--surface-2);
+  }
+  .srow__icons > :global(.app-icon + .app-icon) {
+    margin-left: -6px;
+  }
+  .srow__count {
+    min-width: 2ch;
+    color: var(--ink);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-strong);
+  }
+  .srow__industry,
+  .srow__market {
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+    white-space: nowrap;
+  }
+
+  /* Small screens: store and app count, with the theme under the store. */
+  .stable__wide,
+  .stable__n,
+  .srow__n {
+    display: none;
+  }
+  .srow__store {
+    padding-block: var(--space-2);
+  }
+  .srow__domain {
+    display: none;
+  }
+  @media (min-width: 768px) {
+    .stable__wide,
+    .stable__n,
+    .srow__n {
+      display: table-cell;
+    }
+    .srow__domain {
+      display: block;
+    }
+    .srow__sub {
+      display: none;
+    }
+  }
+  @media (min-width: 1024px) {
+    .srow__icons {
+      display: inline-flex;
+    }
+  }
+
+  /* Cursor preview */
+  .stable__preview {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: var(--z-overlay);
+    width: 300px;
+    padding: 6px;
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    box-shadow:
+      0 0 0 1px var(--line-strong),
+      var(--shadow-lg);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--ease-out);
+  }
+  .stable__preview[data-device='mobile'] {
+    width: 170px;
+  }
+  .stable__preview.is-on {
+    opacity: 1;
+  }
+  .stable__preview img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1440 / 1000;
+    border-radius: var(--radius-sm);
+    object-fit: cover;
+    object-position: top;
+    background: var(--capture-bg);
+  }
+  .stable__preview[data-device='mobile'] img {
+    aspect-ratio: 390 / 760;
+  }
+</style>

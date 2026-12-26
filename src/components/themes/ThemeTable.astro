@@ -1,0 +1,220 @@
+---
+/**
+ * The themes as a table (?view=index), for comparing at a glance: usage rank (ties share it), a
+ * small crop on a real store, price, stores, who picks it, Theme Store reviews and the number of
+ * built-in features. The theme name is the row's one link. Columns fold away as space runs out:
+ * below 640px a row is the theme, its price and its stores.
+ */
+import { thumbCropHeight, thumbUrl } from '~/lib/media';
+import { formatCount, formatPercent } from '~/lib/format';
+import type { ThemeListItem } from '~/server/api/v1/types';
+import { rankLabel } from './params';
+import { pickedBy, priceText, seenIn } from './copy';
+
+interface Props {
+  themes: ThemeListItem[];
+  /** Built-in features per theme slug. */
+  features?: Map<string, number>;
+  label?: string;
+  class?: string;
+}
+const { themes, features, label = 'Themes', class: className } = Astro.props;
+const thumb = (t: ThemeListItem) => {
+  const shot = t.previews.find((p) => p.device === 'desktop') ?? null;
+  if (!shot) return null;
+  const h = thumbCropHeight(shot.image.width, shot.image.height, 'desktop');
+  return {
+    src: thumbUrl(shot.image.src, { cropHeight: h, width: 240 }),
+    width: shot.image.width,
+    height: h,
+  };
+};
+---
+
+<div class:list={['table-wrap', 'ttable', className]}>
+  <table class="table">
+    <caption class="visually-hidden">{label}</caption>
+    <thead>
+      <tr>
+        <th scope="col" class="ttable__rank">
+          <span class="visually-hidden">Rank by use</span>
+        </th>
+        <th scope="col">Theme</th>
+        <th scope="col">Price</th>
+        <th scope="col">Stores</th>
+        <th scope="col" class="ttable__m">
+          Who picks it
+        </th>
+        <th scope="col" class="ttable__l">
+          Theme Store reviews
+        </th>
+        <th scope="col" class="ttable__l is-num">
+          Built-in features
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      {themes.map((t) => {
+        const img = thumb(t);
+        return (
+          <tr>
+            <td
+              class="ttable__rank num"
+              title={t.usage.rank ? `Rank ${t.usage.rank} by stores using it` : undefined}
+            >
+              {rankLabel(t.usage.rank)}
+            </td>
+            <td>
+              <div class="ttable__theme">
+                <span class="ttable__thumb" aria-hidden="true">
+                  {img && (
+                    <img
+                      src={img.src}
+                      alt=""
+                      width={img.width}
+                      height={img.height}
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  )}
+                </span>
+                <span class="ttable__id">
+                  <a href={t.href} class="ttable__name stretched-link">
+                    {t.name}
+                  </a>
+                  <span class="ttable__sub">{t.vendor ?? 'Unknown maker'}</span>
+                </span>
+              </div>
+            </td>
+            <td class="ttable__price">{priceText(t)}</td>
+            <td class="ttable__stores">
+              {formatCount(t.usage.stores)}
+              <span>{formatPercent(t.usage.share * 100)}</span>
+            </td>
+            <td class="ttable__m ttable__who">
+              {pickedBy(t.industries) ?? seenIn(t.industries, 3)}
+            </td>
+            <td class="ttable__l ttable__quiet">
+              {t.reviews
+                ? `${t.reviews.positive_pct}% positive of ${formatCount(t.reviews.count)}`
+                : 'Not read'}
+            </td>
+            <td class="ttable__l is-num ttable__quiet">{features?.get(t.slug) || '—'}</td>
+          </tr>
+        );
+      })}
+    </tbody>
+  </table>
+</div>
+
+<style>
+  .ttable tbody tr {
+    position: relative;
+  }
+  .ttable tbody tr:has(.stretched-link:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+  .ttable .stretched-link:focus-visible {
+    outline: none;
+  }
+  .ttable tbody td {
+    height: 72px;
+  }
+  .ttable__rank {
+    width: 48px;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .ttable__theme {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+  .ttable__thumb {
+    position: relative;
+    flex: none;
+    width: 88px;
+    height: 56px;
+    overflow: hidden;
+    border-radius: var(--radius-sm);
+    background: var(--capture-bg);
+  }
+  .ttable__thumb::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--shot-ring);
+  }
+  .ttable__thumb img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .ttable__id {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .ttable__name {
+    color: var(--ink);
+    font-size: var(--text-body);
+    font-weight: var(--weight-semibold);
+    line-height: 1.3;
+  }
+  .ttable tbody tr:hover .ttable__name {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .ttable__sub,
+  .ttable__quiet,
+  .ttable__who {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .ttable__who {
+    max-width: 300px;
+    line-height: 1.4;
+  }
+  .ttable__price {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+    white-space: nowrap;
+  }
+  .ttable__stores {
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .ttable__stores span {
+    margin-left: var(--space-1);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  @media (max-width: 1151px) {
+    .ttable__l {
+      display: none;
+    }
+  }
+  @media (max-width: 767px) {
+    .ttable__m {
+      display: none;
+    }
+  }
+  @media (max-width: 639px) {
+    .ttable__rank {
+      width: 34px;
+    }
+    .ttable__thumb {
+      width: 60px;
+      height: 44px;
+    }
+    .ttable__theme {
+      gap: var(--space-3);
+    }
+    .ttable__stores span {
+      display: none;
+    }
+  }
+</style>

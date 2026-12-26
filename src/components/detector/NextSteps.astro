@@ -1,0 +1,108 @@
+---
+/** Where to go with the answer: the theme, a comparison, a theme that fits what you sell. */
+import type { DetectorAnswer } from './view';
+
+interface Props {
+  answer: DetectorAnswer;
+}
+const { answer: a } = Astro.props;
+
+interface Next {
+  href: string;
+  title: string;
+  text: string;
+}
+const next: Next[] = [];
+if (a.theme?.href) {
+  next.push({
+    href: a.theme.href,
+    title: `Look at ${a.theme.name} up close`,
+    text: 'Its price, features and reviews, and how it looks on the stores that run it.',
+  });
+  const pair = a.comparisons[0];
+  if (pair) {
+    const other = pair.a.slug === a.theme.slug ? pair.b : pair.a;
+    next.push({
+      href: pair.href,
+      title: `${a.theme.name} or ${other.name}?`,
+      text: 'The two side by side: what they cost, what differs, and who uses which.',
+    });
+  }
+} else {
+  next.push({
+    href: '/themes',
+    title: 'See themes you can install',
+    text: 'The themes we see most, with their price and real stores that run them.',
+  });
+}
+next.push({
+  href: '/theme-finder',
+  title: 'Find a theme for what you sell',
+  text: 'Pick your kind of products and your budget. We rank themes by the stores like yours that use them.',
+});
+if (next.length < 3)
+  next.push({
+    href: '/stores',
+    title: 'Browse stores by industry',
+    text: 'See what well-known stores in your line of business run.',
+  });
+---
+
+<section class="next" aria-labelledby="next-title">
+  <h2 id="next-title" class="h2">
+    What to do with this
+  </h2>
+  <ul>
+    {next.map((n) => (
+      <li>
+        <h3>
+          <a href={n.href}>{n.title}</a>
+        </h3>
+        <p>{n.text}</p>
+      </li>
+    ))}
+  </ul>
+</section>
+
+<style>
+  .next ul {
+    display: grid;
+    gap: 0 var(--space-8);
+    margin-top: var(--space-5);
+  }
+  @media (min-width: 768px) {
+    .next ul {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  .next li {
+    position: relative;
+    padding-block: var(--space-4) var(--space-5);
+    border-top: 1px solid var(--ink);
+  }
+  .next h3 {
+    font-size: var(--text-h3);
+    letter-spacing: -0.012em;
+  }
+  .next a {
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .next a:hover {
+    text-decoration-color: currentColor;
+  }
+  .next a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+  .next p {
+    margin-top: var(--space-2);
+    max-width: 46ch;
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    line-height: 1.5;
+  }
+</style>

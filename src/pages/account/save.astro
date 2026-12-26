@@ -1,0 +1,195 @@
+---
+/**
+ * Save an item to a board: /account/save?item=<type>:<ref>&back=<path>. SaveButton links here;
+ * signed-out visitors are sent to sign-in first (middleware) and come back. Free users get the
+ * Pro note. Pro/Team pick a board (or name a new one) and post to /account/actions.
+ * After saving (?saved=added|already&board=<slug>) it confirms and links back.
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import Button from '~/components/ui/Button.astro';
+import Input from '~/components/ui/Input.astro';
+import Notice from '~/components/ui/Notice.astro';
+import AccountShell from '~/components/static/AccountShell.astro';
+import { MONTHLY_PRICE, safeNext } from '~/components/static/content';
+import { PRO_ENABLED } from '~/config/flags';
+import { accountDb } from '~/server/account/env';
+import { isItemType, itemLabel, listBoards, NAME_MAX, resolveItem } from '~/server/account/boards';
+import { isPaid } from '~/server/account/entitlements';
+import { pluralize } from '~/lib/format';
+
+Astro.response.headers.set('Cache-Control', 'no-store');
+const user = Astro.locals.user!;
+const params = Astro.url.searchParams;
+const item = params.get('item') ?? '';
+const [type = '', ref = ''] = item.split(':');
+const back = safeNext(params.get('back'), '/account/boards');
+const NOUN: Record<string, string> = {
+  screenshot: 'page',
+  section: 'section',
+  store: 'store',
+  theme: 'theme',
+  app: 'app',
+};
+const db = accountDb();
+const itemId = isItemType(type) ? await resolveItem(db, type, ref) : null;
+if (!isItemType(type) || itemId === null) return Astro.rewrite('/404');
+const noun = NOUN[type] ?? 'item';
+const paid = isPaid(user.plan);
+const boards = paid ? await listBoards(db, user.id) : [];
+const saved = params.get('saved');
+const savedBoard = saved ? boards.find((b) => b.slug === params.get('board')) : undefined;
+const ERRORS: Record<string, string> = {
+  limit: 'That board is full, or you have the most boards allowed. Pick another one.',
+  not_found: 'That board no longer exists. Pick another one.',
+  invalid: 'Give the new board a name.',
+  unknown_item: 'That item is no longer available.',
+};
+const error = ERRORS[params.get('error') ?? ''] ?? null;
+const self = `/account/save?item=${encodeURIComponent(item)}&back=${encodeURIComponent(back)}`;
+const label = (await itemLabel(db, type, itemId)) ?? ref;
+---
+
+<BaseLayout title={`Save this ${noun}`} description="Save to a board." noindex>
+  <AccountShell current="boards">
+    <div class="sv">
+      {savedBoard ? (
+        <div role="status" data-saved>
+          <h1 class="display-md">
+            {saved === 'already' ? 'Already on' : 'Saved to'} “{savedBoard.name}”
+          </h1>
+          <p class="lead">
+            {label}. The board now has {pluralize(savedBoard.count, 'item')}.
+          </p>
+          <div class="sv__actions">
+            <Button href={back} variant="primary">
+              Back to where you were
+            </Button>
+            <Button href={`/account/boards/${savedBoard.slug}`} variant="secondary">
+              Open board
+            </Button>
+          </div>
+        </div>
+      ) : !paid ? (
+        <>
+          <h1 class="display-md">
+            {PRO_ENABLED ? 'Boards come with Pro' : 'Boards are not open yet'}
+          </h1>
+          <p class="lead">
+            {PRO_ENABLED
+              ? `Save this ${noun} and anything else to boards, then export or share them. Pro is $${MONTHLY_PRICE.pro} a month.`
+              : `You can keep this ${noun} without one: press the bookmark on its page and find it under Saved, in this browser.`}
+          </p>
+          <div class="sv__actions">
+            <Button href={PRO_ENABLED ? '/pro' : back} variant="primary">
+              {PRO_ENABLED ? 'See Pro' : 'Go back to it'}
+            </Button>
+            <Button href={PRO_ENABLED ? back : '/saved'} variant="secondary">
+              {PRO_ENABLED ? 'Back' : 'See what you saved'}
+            </Button>
+          </div>
+        </>
+      ) : (
+        <form method="post" action="/account/actions" data-save-form>
+          <h1 class="display-md">Save this {noun}</h1>
+          <p class="lead">{label}</p>
+          {error && (
+            <Notice tone="critical" class="sv__error">
+              {error}
+            </Notice>
+          )}
+          <input type="hidden" name="intent" value="save" />
+          <input type="hidden" name="item" value={item} />
+          <input type="hidden" name="back" value={self} />
+          <fieldset class="sv__boards">
+            <legend>On which board?</legend>
+            {boards.map((b, i) => (
+              <label class="sv__opt">
+                <input type="radio" name="board" value={b.slug} checked={i === 0} />
+                <span>{b.name}</span>
+                <span class="sv__n">{pluralize(b.count, 'item')}</span>
+              </label>
+            ))}
+            <label class="sv__opt">
+              <input type="radio" name="board" value="__new" checked={boards.length === 0} />
+              <span>A new board</span>
+            </label>
+            <Input
+              class="sv__name"
+              name="name"
+              maxlength={NAME_MAX}
+              placeholder="Its name, for example Client pitch"
+              aria-label="New board name"
+            />
+          </fieldset>
+          <div class="sv__actions">
+            <Button type="submit" variant="primary">
+              Save
+            </Button>
+            <Button href={back} variant="secondary">
+              Cancel
+            </Button>
+          </div>
+        </form>
+      )}
+    </div>
+  </AccountShell>
+</BaseLayout>
+
+<style>
+  .sv {
+    max-width: 560px;
+    padding-top: var(--space-8);
+  }
+  .sv .lead {
+    margin-top: var(--space-3);
+    overflow-wrap: anywhere;
+  }
+  .sv :global(.sv__error) {
+    margin-top: var(--space-4);
+  }
+  .sv__boards {
+    margin: var(--space-6) 0 0;
+    padding: 0;
+    border: 0;
+  }
+  .sv__boards legend {
+    margin-bottom: var(--space-2);
+    padding: 0;
+    font-weight: var(--weight-strong);
+  }
+  .sv__opt {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 48px;
+    border-top: 1px solid var(--line);
+    font-size: var(--text-body);
+    font-weight: var(--weight-medium);
+    cursor: pointer;
+    overflow-wrap: anywhere;
+  }
+  .sv__opt:hover {
+    background: var(--surface-2);
+  }
+  .sv__opt input {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    accent-color: var(--btn-bg);
+  }
+  .sv__n {
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-regular);
+  }
+  .sv__boards:not(:has([value='__new']:checked)) :global(.sv__name) {
+    display: none;
+  }
+  .sv__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-6);
+  }
+</style>

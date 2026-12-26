@@ -1,0 +1,292 @@
+---
+/**
+ * Home. A first-time visitor should know within one screen what this is (real stores with their
+ * theme and apps), and be able to check any store. Then, in the order people need it: what stores
+ * in their own industry run, stores to look at, sections to learn from, pairs to decide between,
+ * one teardown, and where the data comes from.
+ *
+ * What is shown is picked by eye in data/curation/home-picks.json; every number comes from the API.
+ * Budget: 44 D1 statements of 45 without the page cache (npm run budget:queries), one eager image.
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import HomeHero from '~/components/home/HomeHero.astro';
+import type { WindowStore } from '~/components/home/StoreWindow.astro';
+import IndustryPicker from '~/components/home/IndustryPicker.astro';
+import Gallery, { type GalleryStore } from '~/components/home/Gallery.astro';
+import Sections from '~/components/home/Sections.astro';
+import type { SectionExample } from '~/components/home/SectionCut.astro';
+import Decide, { type Question } from '~/components/home/Decide.astro';
+import Learn from '~/components/home/Learn.astro';
+import DataNote from '~/components/home/DataNote.astro';
+import {
+  FIRST_INDUSTRY,
+  GALLERY,
+  HOME_GUIDES,
+  KNOWN,
+  SECTIONS,
+  TEARDOWN,
+  WINDOW,
+  compareAppsInput,
+  industryStoresInput,
+  pickPairs,
+  sectionInput,
+  storesInput,
+} from '~/components/home/picks';
+import { appDifference, appTags } from '~/components/home/copy';
+import { scanDates } from '~/components/guides/evidence';
+import { GUIDES } from '~/components/guides/registry';
+import phoneTiles from '../../data/curation/home-gallery.json';
+import { api } from '~/server/api';
+import type { StoreListItem } from '~/server/api/v1/types';
+import { formatCount, pluralize } from '~/lib/format';
+import { captureDevice, thumbCropHeight, thumbUrl, topThumbKey } from '~/lib/media';
+import { organization, website } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
+
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+
+const [
+  { data: overall },
+  { data: industry },
+  { data: storeList },
+  { data: types },
+  { data: teardowns },
+  { data: comparisons },
+  { data: industryStores },
+  ...crops
+] = await Promise.all([
+  api.getInsights({}),
+  api.getInsights({ category: FIRST_INDUSTRY }),
+  api.listStores(storesInput),
+  api.listSectionTypes({}),
+  api.listTeardowns({}),
+  api.listComparisons({ limit: 200 }),
+  api.listStores(industryStoresInput(FIRST_INDUSTRY)),
+  ...SECTIONS.map((s) =>
+    api.listSections(sectionInput(s) as Parameters<typeof api.listSections>[0]),
+  ),
+]);
+
+const pairs = pickPairs(comparisons.items);
+const { data: pairApps } = await api.listApps(compareAppsInput(pairs));
+
+const curated = overall.sample.stores;
+const scanned = scanDates(overall);
+const storeBy = new Map(storeList.items.map((s) => [s.domain, s]));
+const themeBy = new Map(overall.themes.items.map((t) => [t.theme.slug, t]));
+
+const priceOf = (s: StoreListItem) => {
+  const price = s.theme.theme ? themeBy.get(s.theme.theme.slug)?.price : undefined;
+  return price?.is_free ? 'free' : (price?.label ?? null);
+};
+/** A theme named after the shop is its own; "not detected" is left out rather than guessed. */
+const themeOf = (s: StoreListItem) => {
+  const plain = (v: string | null) => (v ?? '').toLowerCase().replace(/[^a-z]/g, '');
+  if (s.theme.theme) return { name: s.theme.theme.name, price: priceOf(s), custom: false };
+  if (s.theme.is_custom || (s.theme.name && plain(s.theme.name).startsWith(plain(s.name))))
+    return { name: s.theme.name ?? '', price: null, custom: true };
+  return s.theme.name ? { name: s.theme.name, price: null, custom: false } : null;
+};
+/** The top of the page: enough for any tile, and never the full-length capture. */
+const top = (image: { src: string; width: number; height: number }) => {
+  const device = captureDevice(image.src) ?? 'desktop';
+  return thumbUrl(image.src, { cropHeight: thumbCropHeight(image.width, image.height, device) });
+};
+
+// ---- The window: stores with a theme anyone can get, so the first tag names it and its price.
+const windowStores: WindowStore[] = WINDOW.flatMap(({ domain, tags }) => {
+  const s = storeBy.get(domain);
+  if (!s?.preview || !s.theme.theme) return [];
+  const { src, width, height } = s.preview.image;
+  return [
+    {
+      domain,
+      name: s.display_name,
+      href: s.href,
+      image: { src, top: top(s.preview.image), width, height },
+      theme: { name: s.theme.theme.name, price: priceOf(s), href: s.theme.theme.href },
+      apps: appTags(s.top_apps, 4),
+      tags,
+    },
+  ];
+});
+
+// ---- Gallery: phone captures come from the manifest and are used while they match the store's
+// current capture; after a re-capture the slot falls back to the desktop page.
+const phoneBy = new Map(phoneTiles.tiles.map((t) => [t.domain, t]));
+const gallery: GalleryStore[] = GALLERY.flatMap((g) => {
+  const s = storeBy.get(g.domain);
+  if (!s?.preview) return [];
+  const phone = g.device === 'mobile' ? phoneBy.get(g.domain) : undefined;
+  const usePhone = !!phone && s.preview.image.src.endsWith(phone.desktop.src);
+  const names = appTags(s.top_apps, usePhone ? 1 : 2).map((a) => a.name);
+  return [
+    {
+      name: s.display_name,
+      href: s.href,
+      device: usePhone ? ('mobile' as const) : ('desktop' as const),
+      image: usePhone
+        ? { src: `/media/${topThumbKey(phone.mobile.src)}`, width: 600, height: 1740 }
+        : {
+            src: top(s.preview.image),
+            ...(captureDevice(s.preview.image.src) ? { full: s.preview.image.src } : {}),
+            width: 960,
+            height: 960,
+          },
+      theme: themeOf(s),
+      apps: names.length
+        ? `${pluralize(s.app_count, 'app')}, with ${names.join(' and ')}`
+        : pluralize(s.app_count, 'app'),
+    },
+  ];
+});
+
+// ---- Sections: one real crop per type, the type's own preview when the pick is gone.
+const SECTION_COPY: Record<string, { title: string; use: string }> = {
+  'buy-box': {
+    title: 'Buy boxes',
+    use: 'Price, sizes, delivery promises and the button: what goes above it and what waits below.',
+  },
+  header: {
+    title: 'Headers and navigation',
+    use: 'How many links, where search sits, and what gets a line of its own.',
+  },
+  'collection-list': {
+    title: 'Category tiles',
+    use: 'Ways to split a catalog so people find their aisle from the home page.',
+  },
+  reviews: {
+    title: 'Review blocks',
+    use: 'Stars alone, full quotes or customer photos, and which app draws them.',
+  },
+};
+const typeBy = new Map(types.items.map((t) => [t.slug as string, t]));
+const sections: SectionExample[] = SECTIONS.flatMap((pick, i) => {
+  const type = typeBy.get(pick.type);
+  const card = crops[i]?.data.items[0] ?? type?.preview;
+  const copy = SECTION_COPY[pick.type];
+  if (!type || !card || !copy) return [];
+  return [
+    {
+      ...copy,
+      type: pick.type,
+      href: type.href,
+      examples: pluralize(type.stores, 'example'),
+      store: card.store.display_name,
+      storeHref: card.store.href,
+      image: card.crop,
+    },
+  ];
+});
+const MORE_TYPES = [
+  'hero',
+  'faq',
+  'product-gallery',
+  'upsell',
+  'testimonials',
+  'newsletter',
+  'footer',
+];
+const moreTypes = MORE_TYPES.flatMap((slug) => {
+  const t = typeBy.get(slug);
+  return t && t.stores > 0
+    ? [{ name: t.name, href: t.href, count: pluralize(t.stores, 'example') }]
+    : [];
+});
+
+// ---- Pairs: one fact each, from the App Store listings, the Theme Store and our own counts.
+const appBy = new Map(pairApps.items.map((a) => [a.slug, a]));
+const questions: Question[] = pairs.flatMap((p) => {
+  if (p.kind === 'theme') {
+    const [a, b] = [themeBy.get(p.a.slug), themeBy.get(p.b.slug)];
+    if (!a || !b) return [];
+    const cost =
+      a.price.is_free && b.price.is_free
+        ? 'Both are free.'
+        : a.price.cents === b.price.cents
+          ? `Both cost ${a.price.label}.`
+          : `${a.theme.name} costs ${a.price.label}, ${b.theme.name} ${b.price.label}.`;
+    return [
+      {
+        a: a.theme.name,
+        b: b.theme.name,
+        href: p.href,
+        line: `${cost} ${a.theme.name} runs ${a.stores} of the ${formatCount(curated)} stores we picked, ${b.theme.name} runs ${b.stores}.`,
+      },
+    ];
+  }
+  // The one more stores run goes first: that is how people ask.
+  const [a, b] = [appBy.get(p.a.slug), appBy.get(p.b.slug)].sort(
+    (x, y) => (y?.usage.stores ?? 0) - (x?.usage.stores ?? 0),
+  );
+  if (!a || !b) return [];
+  return [
+    {
+      a: a.short_name,
+      b: b.short_name,
+      href: p.href,
+      line: appDifference(a, b, curated),
+    },
+  ];
+});
+
+// ---- One teardown, with a real capture.
+const teardown =
+  teardowns.items.find((t) => t.slug === TEARDOWN && t.cover) ??
+  teardowns.items.find((t) => t.cover && !t.cover.is_placeholder) ??
+  null;
+
+const guides = HOME_GUIDES.flatMap((slug) => GUIDES.find((g) => g.slug === slug) ?? []);
+
+const site = Astro.site ?? Astro.url;
+const description = `Check which theme and apps any Shopify store uses, and see what ${formatCount(curated)} real stores run in your industry: themes, reviews, email, loyalty and more, page by page.`;
+const jsonLd = [organization(site), website(site, description)];
+---
+
+<BaseLayout
+  title="See the theme and apps behind any Shopify store"
+  description={description}
+  ogImage={shareOgSrc('page', 'home')}
+  jsonLd={jsonLd}
+  canonical="/"
+>
+  <div class="home">
+    <div class="container home__inner">
+      <HomeHero stores={windowStores} total={curated} known={KNOWN} />
+      <IndustryPicker
+        data={industry}
+        stores={industryStores.items}
+        total={curated}
+        scanned={scanned}
+      />
+      {gallery.length > 0 && <Gallery stores={gallery} total={formatCount(curated)} />}
+      {sections.length > 0 && <Sections items={sections} more={moreTypes} />}
+      {questions.length > 0 && <Decide items={questions} />}
+      <Learn
+        teardown={
+          teardown?.cover
+            ? {
+                title: teardown.title,
+                dek: teardown.dek,
+                href: teardown.href,
+                store: teardown.store.display_name,
+                image: { src: top(teardown.cover.image), width: 960, height: 960 },
+              }
+            : null
+        }
+        guides={guides}
+      />
+      <DataNote stores={curated} scanned={scanned} />
+    </div>
+  </div>
+</BaseLayout>
+
+<style>
+  /* The hero capture and the phone scrollers run to the edge of the screen. */
+  .home {
+    overflow-x: clip;
+  }
+  .home__inner > :global(section:not(:first-child)) {
+    margin-top: calc(var(--section-y) * 1.4);
+  }
+</style>

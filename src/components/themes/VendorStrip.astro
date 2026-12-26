@@ -1,0 +1,57 @@
+---
+/** Theme makers as a plain list of links to their themes, in columns. */
+interface Props {
+  vendors: { label: string; href: string; count: number; selected?: boolean }[];
+  label?: string;
+  class?: string;
+}
+const { vendors, label = 'Theme makers', class: className } = Astro.props;
+---
+
+<nav class:list={['vstrip', className]} aria-label={label}>
+  <ul class="vstrip__list">
+    {vendors.map((v) => (
+      <li>
+        <a href={v.href} class="vstrip__item" aria-current={v.selected ? 'true' : undefined}>
+          <span class="vstrip__name">{v.label}</span>
+          <span class="vstrip__count">
+            {v.count} {v.count === 1 ? 'theme' : 'themes'}
+          </span>
+        </a>
+      </li>
+    ))}
+  </ul>
+</nav>
+
+<style>
+  .vstrip__list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+    column-gap: var(--space-8);
+  }
+  .vstrip__item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-height: 44px;
+    border-top: 1px solid var(--line);
+  }
+  .vstrip__name {
+    color: var(--ink);
+    font-weight: var(--weight-medium);
+  }
+  .vstrip__item:hover .vstrip__name,
+  .vstrip__item[aria-current] .vstrip__name {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .vstrip__item[aria-current] .vstrip__name {
+    font-weight: var(--weight-semibold);
+  }
+  .vstrip__count {
+    flex: none;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+</style>

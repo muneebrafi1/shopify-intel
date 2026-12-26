@@ -1,0 +1,422 @@
+---
+/**
+ * /themes: the themes we cover, each on real stores, with its price and who picks it. A first
+ * sentence with the free/paid split, a way into the finder, then BrowseBar (search, price pills,
+ * maker, sort, grid/table), the themes, what paid ones add over free ones, and the makers.
+ * Filters are URL state: q, price (free, paid or a price band), vendor, sort, view, p; see
+ * params.ts. Ranks are the API's usage ranks (equal usage shares a rank).
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import GuideLinks from '~/components/guides/GuideLinks.astro';
+import { scanDates } from '~/components/guides/evidence';
+import PageHeader from '~/components/ui/PageHeader.astro';
+import BrowseBar, { type FilterGroup } from '~/components/ui/BrowseBar.astro';
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import EmptyState from '~/components/ui/EmptyState.astro';
+import Button from '~/components/ui/Button.astro';
+import Pagination from '~/components/ui/Pagination.astro';
+import Chip from '~/components/ui/Chip.astro';
+import ThemeCard from '~/components/domain/ThemeCard.astro';
+import ThemeTable from '~/components/themes/ThemeTable.astro';
+import VendorStrip from '~/components/themes/VendorStrip.astro';
+import FreeOrPaid from '~/components/themes/FreeOrPaid.astro';
+import { pickedBy, priceText, seenIn } from '~/components/themes/copy';
+import {
+  SORTS,
+  apiPriceInput,
+  indexHref,
+  priceChoices,
+  priceLabel,
+  readIndexState,
+  type IndexState,
+  type PriceFilter,
+} from '~/components/themes/params';
+import { api } from '~/server/api';
+import { encodeCursor } from '~/server/api/v1/pagination';
+import type { ThemeListItem } from '~/server/api/v1/types';
+import { formatCount } from '~/lib/format';
+import { itemList } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
+
+const PAGE_SIZE = 48;
+const state = readIndexState(Astro.url.searchParams);
+const filtered = !!(state.price || state.vendor || state.q);
+
+const plain = !filtered && state.p === 1;
+
+const [list, all, insightsRes, evidenceRes] = await Promise.all([
+  api.listThemes({
+    ...apiPriceInput(state.price),
+    vendor: state.vendor,
+    q: state.q,
+    sort: state.sort,
+    limit: PAGE_SIZE,
+    // The theme catalog is small and offset-paged (docs/API.md), so page N is a known offset.
+    cursor: state.p > 1 ? encodeCursor([(state.p - 1) * PAGE_SIZE]) : undefined,
+  }),
+  // Unfiltered facets for the header numbers and the vendor index.
+  filtered ? api.listThemes({ limit: 1 }) : null,
+  api.getInsights(),
+  // Every theme with its published features (shared with /theme-finder).
+  api.listThemes({ evidence: true, limit: 100, facets: false }),
+]);
+
+const themes: ThemeListItem[] = list.data.items;
+const total = list.meta.pagination?.total ?? themes.length;
+const facets = list.data.facets;
+const allFacets = (all ?? list).data.facets;
+const allTotal = (all ?? list).meta.pagination?.total ?? total;
+const insights = insightsRes.data;
+const everyTheme = evidenceRes.data.items;
+const featureCounts = new Map(everyTheme.map((t) => [t.slug, t.evidence?.features.length ?? 0]));
+
+// Page past the end (e.g. after a filter change): back to the first page.
+if (state.p > 1 && themes.length === 0) return Astro.redirect(indexHref(state, { p: 1 }), 302);
+
+// ---- Browse bar ----------------------------------------------------------------------------
+// Only prices that lead somewhere: a maker without a free theme gets no "Free" to press.
+const sameMaker = state.vendor
+  ? everyTheme.filter((t) => t.vendor_info?.slug === state.vendor)
+  : everyTheme;
+const priceOptions = [undefined, ...priceChoices(sameMaker, state.price)];
+
+const vendorLabel = (slug: string) =>
+  allFacets.vendors.find((v) => v.value === slug)?.label ??
+  facets.vendors.find((v) => v.value === slug)?.label ??
+  slug;
+const vendorOptions = [...facets.vendors];
+if (state.vendor && !vendorOptions.some((v) => v.value === state.vendor)) {
+  vendorOptions.push({ value: state.vendor, label: vendorLabel(state.vendor), count: 0 });
+}
+
+const groups: FilterGroup[] = [
+  {
+    key: 'price',
+    label: 'Price',
+    options: priceOptions.map((price) => ({
+      label: price ? priceLabel(price) : 'Any price',
+      href: indexHref(state, { price }),
+      selected: state.price === price,
+    })),
+  },
+  {
+    key: 'vendor',
+    label: 'Maker',
+    options: [
+      {
+        label: 'Any maker',
+        href: indexHref(state, { vendor: undefined }),
+        selected: !state.vendor,
+      },
+      ...vendorOptions.map((v) => ({
+        label: v.label,
+        href: indexHref(state, { vendor: v.value }),
+        selected: state.vendor === v.value,
+        count: v.count,
+      })),
+    ],
+  },
+];
+const sort = SORTS.map((s) => ({
+  label: s.label,
+  href: indexHref(state, { sort: s.value }),
+  selected: state.sort === s.value,
+}));
+const clearHref = indexHref({ sort: state.sort, view: state.view, p: 1 });
+
+// ---- Copy, SEO ---------------------------------------------------------------------------
+/** "up to $400"; free and paid go in front of the noun instead. */
+const priceWords = (price: PriceFilter | undefined) => {
+  if (!price || price === 'free' || price === 'paid') return '';
+  const label = priceLabel(price);
+  return label.charAt(0).toLowerCase() + label.slice(1);
+};
+/** "Free Maestrooo themes", "Themes up to $400"; the title adds "Shopify", the H1 never does. */
+const headingFor = (subject: string, maker = state.vendor ? vendorLabel(state.vendor) : '') =>
+  [
+    state.price === 'free' ? 'Free' : state.price === 'paid' ? 'Paid' : '',
+    maker,
+    subject,
+    priceWords(state.price),
+  ]
+    .filter(Boolean)
+    .join(' ');
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const facetFiltered = !!(state.price || state.vendor);
+const title = state.q
+  ? `Themes matching “${state.q}”`
+  : facetFiltered
+    ? headingFor('Shopify themes')
+    : 'Shopify themes on real stores, with prices';
+// One maker is Shopify itself; its name stays in the sentence under the title.
+const byShopify = state.vendor === 'shopify';
+const h1 =
+  facetFiltered && !state.q
+    ? capital(byShopify ? headingFor('themes', '') : headingFor('themes'))
+    : 'Themes';
+const names = themes.slice(0, 3).map((t) => t.name);
+const split = insights.themes;
+const lead = facetFiltered
+  ? total > 0
+    ? `${total === 1 ? 'One theme' : `${formatCount(total)} themes`}${byShopify ? ' made by Shopify' : ''}, on the stores that run ${total === 1 ? 'it' : 'them'}.`
+    : undefined
+  : `${allTotal} themes, each shown on stores that run it. Of the ${formatCount(insights.sample.stores)} stores we picked by hand, ${split.identified} run one of them: ${split.free} a free one and ${split.paid} a paid one.`;
+const description = facetFiltered
+  ? `${formatCount(total)} ${headingFor('Shopify themes')}${names.length ? `, including ${names.join(', ')}` : ''}: price, who uses each one and how it looks on real stores.`
+  : `${allTotal} Shopify themes on real stores: price, how many of ${formatCount(insights.sample.stores)} stores use each, which industries pick it and what paid themes add over free ones.`;
+
+const jsonLd = itemList(
+  Astro.site ?? Astro.url,
+  title,
+  themes.map((t) => ({ name: t.name, href: t.href })),
+  { total, offset: (state.p - 1) * PAGE_SIZE },
+);
+
+const vendors = allFacets.vendors.map((v) => ({
+  label: v.label,
+  count: v.count,
+  href: indexHref({ sort: state.sort, view: state.view, p: 1 }, { vendor: v.value }),
+  selected: state.vendor === v.value,
+}));
+
+const viewState = (view: IndexState['view']) => indexHref(state, { view, p: state.p });
+const noun = total === 1 ? 'theme' : 'themes';
+
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+---
+
+<BaseLayout
+  {title}
+  {description}
+  canonical="/themes"
+  crumbs={[{ label: 'Themes' }]}
+  {jsonLd}
+  ogImage={shareOgSrc('page', 'themes')}
+  wide
+>
+  <div class="container--wide ti">
+    <PageHeader title={h1} description={lead}>
+      <Fragment slot="actions">
+        <Button href="/theme-finder" variant="primary">
+          Find one for your store
+        </Button>
+        <Button href="/compare?kind=theme" variant="secondary">
+          Compare two
+        </Button>
+      </Fragment>
+    </PageHeader>
+
+    {plain && (
+      <nav class="ti-ask" aria-labelledby="ti-ask">
+        <p id="ti-ask">See what stores like yours run. What do you sell?</p>
+        <div class="ti-ask__row">
+          {insights.industries.map((i) => (
+            <Chip href={`/theme-finder?sells=${i.slug}`}>{i.name}</Chip>
+          ))}
+        </div>
+      </nav>
+    )}
+
+    <BrowseBar
+      {groups}
+      pills="price"
+      {total}
+      {noun}
+      {sort}
+      view={{ current: state.view, gridHref: viewState('grid'), indexHref: viewState('index') }}
+      {clearHref}
+      search={{
+        action: '/themes',
+        value: state.q ?? '',
+        placeholder: 'Search themes',
+        hidden: {
+          price: state.price,
+          vendor: state.vendor,
+          sort: state.sort !== 'usage' ? state.sort : undefined,
+          view: state.view === 'index' ? 'index' : undefined,
+        },
+      }}
+    />
+
+    <section class="ti-results" aria-labelledby="ti-results">
+      <h2 id="ti-results" class="visually-hidden">
+        {total === 1 ? 'One theme' : `${formatCount(total)} themes`}
+      </h2>
+      {themes.length === 0 ? (
+        <EmptyState
+          title={
+            state.q && !facetFiltered
+              ? `No themes match “${state.q}”`
+              : 'No themes match these filters'
+          }
+          body={
+            state.q
+              ? `We search the names and makers of the ${allTotal} themes we cover. Try a shorter word${facetFiltered ? ', or clear the filters' : ''}.`
+              : `Try another price or maker, or clear the filters to see all ${allTotal}.`
+          }
+          class="ti-empty"
+        >
+          <Button
+            href={indexHref({ sort: state.sort, view: state.view, p: 1 })}
+            variant="secondary"
+            size="sm"
+          >
+            {state.q && !facetFiltered ? 'Clear search' : 'Clear filters'}
+          </Button>
+        </EmptyState>
+      ) : state.view === 'grid' ? (
+        <div class="grid grid--themes ti-grid">
+          {themes.map((t, i) => (
+            <ThemeCard
+              slug={t.slug}
+              name={t.name}
+              href={t.href}
+              vendor={t.vendor ?? 'an unknown maker'}
+              priceLabel={priceText(t)}
+              storesCount={t.usage.stores}
+              note={pickedBy(t.industries) ?? seenIn(t.industries)}
+              eager={i < 4}
+              priority={i === 0}
+              shots={t.previews.map((p) => ({
+                src: p.image.src,
+                width: p.image.width,
+                height: p.image.height,
+                device: p.device,
+                alt: `${t.name} theme on a live store`,
+              }))}
+            />
+          ))}
+        </div>
+      ) : (
+        <ThemeTable themes={themes} features={featureCounts} label={title} />
+      )}
+
+      {total > PAGE_SIZE && (
+        <Pagination
+          page={state.p}
+          pageSize={PAGE_SIZE}
+          {total}
+          hrefFor={(p) => indexHref(state, { p })}
+          {noun}
+          class="ti-pager"
+        />
+      )}
+    </section>
+
+    {plain && (
+      <section class="ti-block" aria-labelledby="ti-paid">
+        <FreeOrPaid id="ti-paid" themes={everyTheme} />
+      </section>
+    )}
+
+    {vendors.length > 0 && (
+      <section class="ti-block" aria-labelledby="ti-vendors-title">
+        <SectionHeader
+          id="ti-vendors-title"
+          title="Browse by maker"
+          description="If you like how one theme works, see what else its maker sells."
+        />
+        <VendorStrip vendors={vendors} />
+      </section>
+    )}
+
+    <GuideLinks
+      title="Guides to choosing a theme"
+      slugs={[
+        'how-to-choose-a-shopify-theme',
+        'free-vs-paid-shopify-themes',
+        'most-used-shopify-themes',
+      ]}
+    />
+
+    <p class="ti-source">
+      Store counts are from the {formatCount(insights.sample.stores)} stores we picked by hand,
+      checked {scanDates(insightsRes.data)}. Prices and reviews are from the Shopify Theme Store.{' '}
+      <a class="link" href="/methodology">
+        How we check
+      </a>
+    </p>
+  </div>
+</BaseLayout>
+
+<style>
+  .ti-ask {
+    display: grid;
+    gap: var(--space-3);
+    margin-bottom: var(--space-2);
+    padding-block: var(--space-4);
+    border-block: 1px solid var(--line);
+  }
+  .ti-ask p {
+    color: var(--ink);
+    font-weight: var(--weight-semibold);
+  }
+  .ti-ask__row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  @media (max-width: 1023px) {
+    .ti-ask__row {
+      flex-wrap: nowrap;
+      margin-inline: calc(var(--page-gutter) * -1);
+      padding: 2px var(--page-gutter);
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      scrollbar-width: none;
+    }
+    .ti-ask__row::-webkit-scrollbar {
+      display: none;
+    }
+    .ti-ask__row :global(.chip:focus-visible) {
+      outline-offset: -2px;
+    }
+  }
+  /* Every price fits on one line here, so nothing needs to fade out at the end. */
+  @media (min-width: 1280px) {
+    .ti :global(.fbar__pills) {
+      mask-image: none;
+    }
+  }
+  .ti-results {
+    padding-top: var(--space-6);
+  }
+  .ti-grid {
+    row-gap: var(--space-10);
+  }
+  @media (min-width: 1280px) {
+    .ti-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+  /* Phones: two columns (20 themes in ten rows, not twenty screens). */
+  @media (max-width: 639px) {
+    .ti-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-8) var(--space-3);
+    }
+    .ti-grid :global(.theme-card__body) {
+      flex-direction: column-reverse;
+      gap: var(--space-2);
+    }
+  }
+  :global(.ti-empty) {
+    margin-top: var(--space-2);
+  }
+  :global(.ti-pager) {
+    margin-top: var(--space-10);
+  }
+  .ti-block {
+    margin-top: var(--space-16);
+    padding-top: var(--space-12);
+    border-top: 1px solid var(--line);
+  }
+  .ti-source {
+    max-width: 80ch;
+    margin-top: var(--space-16);
+    padding-bottom: var(--space-12);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.55;
+  }
+</style>

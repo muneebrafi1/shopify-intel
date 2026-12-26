@@ -1,0 +1,364 @@
+---
+/**
+ * /stores/category: every industry side by side. One row each: how many stores we picked, the
+ * theme, email app and reviews app they use most, the job they stand out for, and how many apps a
+ * typical store runs. Each row opens the industry's own page. Counted by listIndustryStacks.
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
+import PageHeader from '~/components/ui/PageHeader.astro';
+import { scanDates } from '~/components/guides/evidence';
+import { pickLeads } from '~/components/stores/industries';
+import { INDUSTRY_LEADS } from '~/components/stores/inputs';
+import { jobWords } from '~/components/stores/words';
+import { api } from '~/server/api';
+import type { IndustryStack } from '~/server/api/v1/types';
+import { formatCount, formatPrice, pluralize } from '~/lib/format';
+import { itemList } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
+import { thumbCropHeight, thumbUrl } from '~/lib/media';
+
+const [{ data }, leadStores] = await Promise.all([
+  api.listIndustryStacks({}),
+  api.listStores(INDUSTRY_LEADS),
+]);
+const leads = pickLeads(leadStores.data.items);
+const pct = (n: number) => `${Math.round(n * 100)}%`;
+
+const usual = new Map(data.overall.jobs.map((j) => [j.category.slug, j.share]));
+/** The job this industry fills most above the usual share (at least eight points, ten stores). */
+const standout = (row: IndustryStack) =>
+  row.jobs
+    .map((j) => ({ ...j, gap: j.share - (usual.get(j.category.slug) ?? 0) }))
+    .filter((j) => j.gap >= 0.08 && j.stores >= 10)
+    .sort((a, b) => b.gap - a.gap)[0];
+/** The first of a ranked list with everything level with it, when at least three stores agree. */
+const leaders = <T extends { stores: number }>(list: readonly T[] = []): T[] =>
+  (list[0]?.stores ?? 0) >= 3 ? list.filter((x) => x.stores === list[0]!.stores) : [];
+const topApps = (row: IndustryStack, job: string) =>
+  leaders(row.jobs.find((j) => j.category.slug === job)?.apps).map((a) => ({
+    name: a.app.short_name,
+    href: a.app.href,
+    stores: a.stores,
+  }));
+/** A median of 6.5 reads as "6 to 7". */
+const typical = (n: number) => (Number.isInteger(n) ? `${n}` : `${n - 0.5} to ${n + 0.5}`);
+const rows = data.industries.flatMap((row) => {
+  if (!row.industry) return [];
+  const shot = leads.get(row.industry.slug)?.preview ?? null;
+  const cropHeight = shot && thumbCropHeight(shot.image.width, shot.image.height, shot.device);
+  return [
+    {
+      ...row,
+      industry: row.industry,
+      theme: leaders(row.themes.top),
+      email: topApps(row, 'email-and-sms'),
+      reviews: topApps(row, 'reviews'),
+      more: standout(row),
+      img: shot && cropHeight ? thumbUrl(shot.image.src, { cropHeight, width: 360 }) : null,
+    },
+  ];
+});
+const price = (t: IndustryStack['themes']['top'][number]) =>
+  t.price.is_free ? 'free' : t.price.cents ? formatPrice(t.price.cents) : null;
+
+const crumbs = [{ label: 'Stores', href: '/stores' }, { label: 'Industries' }];
+const jsonLd = itemList(
+  Astro.site ?? Astro.url,
+  'Shopify stores by industry',
+  rows.map((r) => ({ name: r.industry.name, href: r.industry.href })),
+);
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+---
+
+<BaseLayout
+  title="Shopify stores by industry: themes and apps side by side"
+  description={`${formatCount(data.sample.stores)} hand-picked Shopify stores in ${rows.length} industries: the theme each kind of store uses most, its email and reviews apps, and how many apps it runs.`}
+  canonical="/stores/category"
+  crumbs={crumbs}
+  jsonLd={jsonLd}
+  ogImage={shareOgSrc('page', 'industries')}
+  wide
+>
+  <div class="container inds-page">
+    <PageHeader
+      title="What each kind of store runs"
+      description={`${rows.length} industries side by side, counted on ${formatCount(data.sample.stores)} stores we picked by hand. Open one to see its themes, its apps and every store.`}
+    >
+      <Breadcrumbs slot="top" items={crumbs} />
+    </PageHeader>
+
+    <table class="itable">
+      <thead>
+        <tr>
+          <th scope="col">Industry</th>
+          <th scope="col">Theme used most</th>
+          <th scope="col">Email app</th>
+          <th scope="col">Reviews app</th>
+          <th scope="col">Stands out for</th>
+          <th scope="col" class="itable__num">
+            Apps on a typical store
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr>
+            <th scope="row" class="itable__ind">
+              <a href={r.industry.href}>
+                <span class="itable__shot">
+                  {r.img && (
+                    <img
+                      src={r.img}
+                      alt=""
+                      width="96"
+                      height="72"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  )}
+                </span>
+                <span>
+                  <span class="itable__name">{r.industry.name}</span>
+                  <span class="itable__sub">
+                    {pluralize(r.stores, 'store')}
+                    <span class="itable__apps">
+                      , {typical(r.apps_median)} apps on a typical one
+                    </span>
+                  </span>
+                </span>
+              </a>
+            </th>
+            <td data-label="Theme used most">
+              {r.theme.map((t) => (
+                <a class="itable__v" href={t.theme.href}>
+                  {t.theme.name}
+                </a>
+              ))}
+              <span class="itable__sub">
+                {r.theme.length === 0
+                  ? 'None stands out'
+                  : r.theme.length === 1
+                    ? [pluralize(r.theme[0]!.stores, 'store'), price(r.theme[0]!)]
+                        .filter(Boolean)
+                        .join(', ')
+                    : `${pluralize(r.theme[0]!.stores, 'store')} each`}
+              </span>
+            </td>
+            {[
+              { label: 'Email app', top: r.email },
+              { label: 'Reviews app', top: r.reviews },
+            ].map(({ label, top }) => (
+              <td data-label={label}>
+                {top.map((a) => (
+                  <a class="itable__v" href={a.href}>
+                    {a.name}
+                  </a>
+                ))}
+                <span class="itable__sub">
+                  {top[0]
+                    ? `${pct(top[0].stores / r.stores)} of stores${top.length > 1 ? ' each' : ''}`
+                    : 'None stands out'}
+                </span>
+              </td>
+            ))}
+            <td data-label="Stands out for">
+              {r.more ? (
+                <>
+                  <a class="itable__v" href={r.more.category.href}>
+                    {jobWords(r.more.category).title}
+                  </a>
+                  <span class="itable__sub">
+                    {pct(r.more.share)}, usually {pct(usual.get(r.more.category.slug) ?? 0)}
+                  </span>
+                </>
+              ) : (
+                <span class="itable__sub">Close to the average</span>
+              )}
+            </td>
+            <td class="itable__num">
+              <span class="itable__v num">{typical(r.apps_median)}</span>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+
+    <p class="inds-page__note">
+      Shares are of the stores we picked in each industry, scanned {scanDates(data)}. “Stands out
+      for” is the job they fill more often than the average across all our stores.{' '}
+      <a href="/methodology">How we detect themes and apps</a>
+    </p>
+  </div>
+</BaseLayout>
+
+<style>
+  .inds-page {
+    padding-bottom: var(--space-20);
+  }
+  .itable {
+    width: 100%;
+    font-size: var(--text-ui);
+    text-align: left;
+  }
+  .itable thead th {
+    position: sticky;
+    top: var(--header-h);
+    z-index: 2;
+    height: 48px;
+    padding-right: var(--space-5);
+    border-bottom: 1px solid var(--ink);
+    background: var(--bg);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    line-height: 1.25;
+    vertical-align: middle;
+  }
+  .itable tbody :is(th, td) {
+    padding: var(--space-3) var(--space-5) var(--space-3) 0;
+    border-bottom: 1px solid var(--line);
+    font-weight: var(--weight-regular);
+    vertical-align: middle;
+  }
+  .itable__apps {
+    display: none;
+  }
+  .itable :is(thead, tbody) .itable__num {
+    width: 8em;
+    padding-right: 0;
+    text-align: right;
+  }
+  .itable__ind a {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+  }
+  .itable__shot {
+    position: relative;
+    flex: none;
+    width: 96px;
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+    border-radius: var(--radius-sm);
+    background: var(--surface-3);
+  }
+  .itable__shot::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--shot-ring);
+  }
+  .itable__shot img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top center;
+  }
+  .itable__name {
+    display: block;
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
+    letter-spacing: -0.01em;
+    line-height: 1.25;
+  }
+  .itable__ind a:hover .itable__name,
+  .itable a.itable__v:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .itable__ind a:hover .itable__shot::after {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .itable__v {
+    display: block;
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+    line-height: 1.35;
+  }
+  .itable__sub {
+    display: block;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  /* Below 900 each industry is a block of label and value pairs. */
+  @media (max-width: 899px) {
+    .itable thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .itable,
+    .itable tbody {
+      display: block;
+    }
+    .itable tr {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-3) var(--space-5);
+      padding-block: var(--space-5);
+      border-top: 1px solid var(--line-strong);
+    }
+    .itable__apps {
+      display: inline;
+    }
+    .itable tbody .itable__num {
+      display: none;
+    }
+    .itable tbody :is(th, td):not(.itable__num) {
+      display: block;
+      width: auto;
+      padding: 0;
+      border: 0;
+      text-align: left;
+    }
+    .itable__ind {
+      grid-column: 1 / -1;
+    }
+    .itable tbody td::before {
+      content: attr(data-label);
+      display: block;
+      color: var(--ink-3);
+      font-size: var(--text-sm);
+    }
+    .itable a.itable__v {
+      padding-block: 4px;
+    }
+    .itable__v + .itable__sub {
+      margin-top: -2px;
+    }
+  }
+  @media (min-width: 640px) and (max-width: 899px) {
+    .itable tr {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+  .inds-page__note {
+    max-width: 78ch;
+    margin-top: var(--space-8);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.6;
+  }
+  .inds-page__note a {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  /* Touch: a full tap height around a link that stands alone, without moving anything. */
+  @media (pointer: coarse) {
+    .itable .itable__v:is(a) {
+      position: relative;
+    }
+    .itable .itable__v:is(a)::before {
+      content: '';
+      position: absolute;
+      inset: -8px 0;
+    }
+  }
+</style>

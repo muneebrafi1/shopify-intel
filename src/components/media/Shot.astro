@@ -1,0 +1,171 @@
+---
+/**
+ * Screenshot tile: the top of a full-page capture, edge to edge in its frame with a hairline
+ * ring. The capture runs off the bottom on purpose: the page keeps going. Captures are always
+ * light store pages; the ring keeps them off the background in both themes.
+ * `flush`: no corners or ring (when the parent already draws the frame).
+ */
+import type { Device } from '~/lib/taxonomy';
+import { thumbCropHeight, thumbUrl } from '~/lib/media';
+
+interface Props {
+  src: string;
+  /** Full capture size in CSS px. */
+  width: number;
+  height: number;
+  device: Device;
+  alt: string;
+  href?: string;
+  /** Load immediately (above-the-fold tiles). */
+  eager?: boolean;
+  /** Mark the LCP image. Only the first visible tile should set this. */
+  priority?: boolean;
+  /** Well aspect ratio; defaults per device. */
+  ratio?: string;
+  /** Small label in the top-left corner, e.g. the page type. */
+  tag?: string;
+  /** `sizes` hint for responsive images. */
+  sizes?: string;
+  /** Sit flush inside a parent frame (Card media well): no radius, no border. */
+  flush?: boolean;
+  class?: string;
+}
+
+const {
+  src,
+  width,
+  height,
+  device,
+  alt,
+  href,
+  eager = false,
+  priority = false,
+  ratio,
+  tag,
+  flush = false,
+  class: className,
+} = Astro.props;
+const cropH = thumbCropHeight(width, height, device);
+const thumb = thumbUrl(src, { cropHeight: cropH, width: device === 'desktop' ? 720 : 360 });
+const Tag = href ? 'a' : 'div';
+---
+
+<Tag
+  href={href}
+  class:list={['shot', `shot--${device}`, { 'shot--flush': flush }, className]}
+  style={ratio ? `--ratio:${ratio}` : undefined}
+  data-shot
+>
+  <img
+    class:list={['shot__img', { 'is-ready': eager || priority }]}
+    src={thumb}
+    alt={alt}
+    width={width}
+    height={cropH}
+    loading={eager || priority ? 'eager' : 'lazy'}
+    decoding="async"
+    fetchpriority={priority ? 'high' : undefined}
+    onload="this.classList.add('is-ready')"
+  />
+  {tag && <span class="shot__tag">{tag}</span>}
+  <slot />
+</Tag>
+
+<style>
+  .shot {
+    --ratio: 4 / 3;
+    position: relative;
+    display: block;
+    aspect-ratio: var(--ratio);
+    overflow: hidden;
+    border-radius: var(--radius-well);
+    background: var(--surface-2);
+    isolation: isolate;
+  }
+  .shot--mobile {
+    --ratio: 9 / 16;
+  }
+  .shot--flush {
+    border-radius: 0;
+  }
+  /* The ring sits above the image so white pages still have an edge. */
+  .shot::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--shot-ring);
+    pointer-events: none;
+  }
+  .shot--flush::after {
+    content: none;
+  }
+  .shot::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        90deg,
+        transparent 0%,
+        color-mix(in srgb, var(--surface) 55%, transparent) 45%,
+        transparent 80%
+      )
+      0 0 / 240% 100%;
+    animation: shot-shimmer 1.25s var(--ease-in-out) infinite;
+    pointer-events: none;
+  }
+  .shot:has(.is-ready)::before {
+    content: none;
+    animation: none;
+  }
+  @keyframes shot-shimmer {
+    to {
+      background-position: -300% 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .shot::before {
+      animation: none;
+    }
+  }
+  .shot__img {
+    position: absolute;
+    inset: 0 0 auto;
+    width: 100%;
+    height: auto;
+    min-height: 100%;
+    object-fit: cover;
+    object-position: top center;
+    background: var(--capture-bg);
+    opacity: 0;
+    transition: opacity 200ms linear;
+  }
+  .shot__img.is-ready {
+    opacity: 1;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .shot__img {
+      opacity: 1;
+      transition: none;
+    }
+  }
+  a.shot:hover::after {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .shot__tag {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: var(--radius-tag);
+    background: var(--btn-bg);
+    color: var(--btn-fg);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-strong);
+  }
+</style>

@@ -1,0 +1,407 @@
+---
+/** Product pages of real stores: one buy box read closely, more to borrow from, what goes below. */
+import BarChart from '~/components/guides/BarChart.astro';
+import CaptureFrame, { type Pin } from '~/components/guides/CaptureFrame.astro';
+import Copy from '~/components/guides/Copy.astro';
+import GuideLayout from '~/components/guides/GuideLayout.astro';
+import SectionFigure from '~/components/guides/SectionFigure.astro';
+import SectionLadder from '~/components/guides/SectionLadder.astro';
+import { captureLine, latest } from '~/components/guides/evidence';
+import { BUY_BOXES, PRODUCT_ANATOMY, READ_CLOSELY } from '~/components/guides/inputs';
+import { join, pct, plainType, typesInText } from '~/components/guides/text';
+import { formatCount } from '~/lib/format';
+import { ogCaptureSrc } from '~/lib/media';
+import { api } from '~/server/api';
+
+/** The page we read closely, and the capture its pins were placed on. */
+const READ = { domain: READ_CLOSELY, capture: '20261125T230503Z' };
+const NOTES: (Omit<Pin, 'n'> & { title: string; text: string })[] = [
+  {
+    x: 990,
+    y: 184,
+    title: 'Name left, price right',
+    text: 'Both on one line, so the price is found without looking for it. The old price sits under it in small type.',
+  },
+  {
+    x: 990,
+    y: 230,
+    title: 'Stars under the name',
+    text: 'With the number of reviews next to them. 115 reviews says more than four stars alone.',
+  },
+  {
+    x: 990,
+    y: 283,
+    title: 'The chosen color in words',
+    text: 'The swatches are round and unlabeled, so the name of the selected one is spelled out above them.',
+  },
+  {
+    x: 990,
+    y: 457,
+    title: 'Every size visible',
+    text: 'Buttons, not a drop-down. You see at a glance whether your size exists.',
+  },
+  {
+    x: 990,
+    y: 571,
+    title: 'Fit help where the doubt is',
+    text: 'The height and size of the model, and the size guide, sit between the sizes and the button.',
+  },
+  {
+    x: 990,
+    y: 633,
+    title: 'One full-width button',
+    text: 'The darkest thing in the column. Nothing next to it competes.',
+  },
+  {
+    x: 990,
+    y: 723,
+    title: 'Shipping, returns, a person to ask',
+    text: 'Right under the button, with amounts and a date instead of "fast and free".',
+  },
+];
+/** What to notice in other buy boxes. */
+const BOXES: Record<string, string> = {
+  'misen.com':
+    'One paragraph on why you would want it comes before the options, and the saving is given in dollars as well as a percentage. Three promises under the button.',
+  'hiutdenim.co.uk':
+    'Waist and length side by side, then "Last pair in stock" in plain gray. No timer needed. Free repairs for life is the reason to pay more.',
+  'tecovas.com':
+    'The button says "Select your size" until you do. It tells you the next step instead of showing an error.',
+  'awaytravel.com':
+    'The price is on the button. Under it, how much you save today and a shop where you can collect the same day.',
+  'kiyohome.com':
+    'A dispatch date above the button answers "when will I get it" at the moment people ask.',
+  'harrys.com':
+    'The free shipping threshold sits under the button, and three small add-ons with their own buttons help you reach it.',
+};
+const [{ data: anatomy, meta }, { data: insights }] = await Promise.all([
+  api.getPageAnatomy(PRODUCT_ANATOMY),
+  api.getInsights({}),
+]);
+const { sample } = anatomy;
+const of = (slug: string) => anatomy.sections.find((s) => s.type.slug === slug);
+const boxes = of('buy-box')?.examples ?? [];
+const read = [...boxes, ...(of('product-gallery')?.examples ?? [])].find(
+  (e) => e.store.domain === READ.domain,
+);
+const pinned = !!read?.screenshot.image.src.includes(READ.capture);
+const others = BUY_BOXES.flatMap((d) => boxes.filter((b) => b.store.domain === d));
+
+// A banner on a product page is nearly always the photo area read as one; it is not counted here.
+const FRAME = new Set(['announcement-bar', 'header', 'breadcrumbs', 'footer', 'hero', 'slideshow']);
+const TOP = new Set(['product-gallery', 'buy-box']);
+const body = anatomy.sections.filter((s) => !FRAME.has(s.type.slug));
+const below = body.filter((s) => !TOP.has(s.type.slug) && s.pages > 1);
+const ladder = body.filter(
+  (s) => s.type.slug !== 'buy-box' && s.pages > 1 && s.examples.length > 0,
+);
+const common = [...below].sort((a, b) => b.share - a.share).slice(0, 3);
+const job = (slug: string) => insights.jobs.find((j) => j.category.slug === slug);
+
+const advice: Record<string, string> = {
+  'product-gallery':
+    'Start with the product on a plain background, then in use, then close up, then the size next to something familiar. Show the thing people worry about: the lining, the sole, the back. Six to eight photos are enough for most products.',
+  'product-details':
+    'What it is made of, how big it is, how to look after it, what is in the box. Fold long parts away, but name each fold so people can find delivery and sizing without opening everything.',
+  reviews:
+    'Full reviews go here; the stars go up by the price and link down to them. Let people filter by size or use if you have enough. [Reviews apps stores use](/apps/categories/reviews).',
+  upsell:
+    'Things that go with this product, or a close alternative for someone who is not convinced. Keep it under the main button. Above it, it is an exit.',
+  'image-with-text':
+    'One selling point per block, with a photo that proves it. This is the part most stores skip, and the part that makes an expensive product feel worth it.',
+  video:
+    'Ten seconds of the product being used. Put it after the photos, and never in place of them.',
+  'trust-badges':
+    'Guarantee, returns, payment methods. They work best right under the button, as text with a small icon.',
+  faq: 'Copy the questions from your inbox. If the same one keeps coming in, the answer belongs higher up the page.',
+  'recently-viewed':
+    'A way back for people comparing. Harmless, and only useful with a large range.',
+  'ugc-gallery':
+    'Customer photos show size and color more honestly than yours. Worth it for clothes and furniture.',
+  'rich-text': 'Rarely needed here. If it matters to the decision, it should be in the details.',
+  'logo-list': 'Press quotes about this product, not about the brand.',
+  testimonials: 'Use real reviews of this product instead when you have them.',
+  newsletter:
+    'Below everything else. Someone reading a product page is closer to buying than to subscribing.',
+};
+const parts = [
+  { slug: 'reviews', part: 'Star rating and reviews' },
+  { slug: 'subscriptions', part: 'Subscribe and save' },
+  { slug: 'payments-and-bnpl', part: 'Pay later under the price' },
+  { slug: 'wishlist-and-back-in-stock', part: 'Tell me when it is back' },
+  { slug: 'upsell-and-bundles', part: 'Bundles and offers' },
+  { slug: 'product-options-and-sizing', part: 'Extra options, size charts' },
+].flatMap((p) => {
+  const j = job(p.slug);
+  return j ? [{ ...p, job: j }] : [];
+});
+
+const toc = [
+  ...(read ? [{ id: 'one', label: 'One buy box, read closely' }] : []),
+  ...(others.length ? [{ id: 'more', label: 'More buy boxes to borrow from' }] : []),
+  ...(ladder.length ? [{ id: 'below', label: 'Photos, and what goes below' }] : []),
+  { id: 'apps', label: 'Which parts need an app' },
+  { id: 'yours', label: 'Check your own page' },
+];
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+---
+
+<GuideLayout
+  slug="shopify-product-page-examples"
+  toc={toc}
+  figure={sample.pages > 0}
+  sample={captureLine(sample, 'product pages')}
+  dataDate={latest(sample.captured_to, meta.data_as_of)}
+  image={ogCaptureSrc(read?.screenshot)}
+  actions={[
+    {
+      href: '/sections/buy-box',
+      label: 'See more buy boxes',
+      text: 'Every buy box we have cut out of a real product page, by store and theme.',
+    },
+    {
+      href: '/sections/reviews',
+      label: 'Review sections',
+      text: 'How stores lay out ratings and reviews.',
+    },
+    {
+      href: '/theme-finder',
+      label: 'Find a theme',
+      text: 'See themes on stores that sell what you sell.',
+    },
+  ]}
+>
+  <Copy
+    slot="answer"
+    text={`Before anyone scrolls, a product page has to show what it is, what it costs, which one to pick and how to get it. ${read || others.length ? 'The ones shown here put nearly all of that in one narrow column next to the photos.' : ''}
+
+    Under it, stores differ. ${common.length ? `The most common sections below the buy box are ${join(common.map((s) => `${typesInText(s.type)} (${pct(s.share)})`))}.` : ''} Add a section only when it answers a question that stops people buying.`}
+  />
+
+  <BarChart
+    slot="figure"
+    title="Sections on a product page, from top to bottom"
+    rows={body
+      .filter((s) => s.pages > 1)
+      .slice(0, 12)
+      .map((s) => ({
+        label: plainType(s.type),
+        value: s.share,
+        display: pct(s.share),
+        href: s.type.href,
+        highlight: s.type.slug === 'buy-box',
+      }))}
+    max={1}
+    note={
+      sample.whole_page
+        ? 'Share of product pages with at least one. Header, announcement bar and footer left out.'
+        : 'Share of product pages with at least one. Most of these captures stop after the first screens, so sections further down are undercounted.'
+    }
+  />
+
+  {read && (
+    <section id="one">
+      <h2>{`One buy box, read from top to bottom: ${read.store.display_name}`}</h2>
+      <Copy
+        text={`A plain sweater page with nothing clever on it. Every line answers the next question in the order people ask it.`}
+      />
+      <div class="read g-block">
+        <CaptureFrame
+          src={read.screenshot.image.src}
+          width={read.screenshot.width}
+          height={read.screenshot.height}
+          alt={`${read.store.display_name} product page: photos on the left, buying options on the right`}
+          region={{ x: 480, y: 90, w: 960, h: 960 }}
+          phone={{ x: 950, y: 120, w: 490, h: 770 }}
+          pins={pinned ? NOTES.map((n, i) => ({ n: i + 1, x: n.x, y: n.y })) : []}
+        />
+        <ol class:list={{ 'is-pinned': pinned }}>
+          {NOTES.map((n) => (
+            <li>
+              <h3>{n.title}</h3>
+              <p>{n.text}</p>
+            </li>
+          ))}
+        </ol>
+      </div>
+      <p class="g-alone">
+        <a href={read.store.href}>{`Theme and apps on ${read.store.display_name}`}</a>
+      </p>
+    </section>
+  )}
+
+  {others.length > 0 && (
+    <section id="more">
+      <h2>More buy boxes to borrow from</h2>
+      <Copy text="One idea from each. None of them needs a special theme." />
+      <div class="boxes g-block">
+        {others.map((b) => (
+          <div>
+            <SectionFigure section={b} tallest={1.25} />
+            <p>{BOXES[b.store.domain]}</p>
+          </div>
+        ))}
+      </div>
+    </section>
+  )}
+
+  {ladder.length > 0 && (
+    <section id="below">
+      <h2>Photos, and what goes below</h2>
+      <Copy
+        text={`In the order stores place them. The percentage is how many product pages have the section.`}
+      />
+      <div class="g-block">
+        <SectionLadder
+          sections={ladder}
+          advice={advice}
+          pages={sample.pages}
+          pageName="product pages"
+        />
+      </div>
+    </section>
+  )}
+
+  <section id="apps">
+    <h2>Which parts need an app</h2>
+    <Copy
+      text={`Photos, options, details and related products come with every theme. These usually do not. The share is of all ${formatCount(insights.sample.stores)} stores we checked, and the app is the one most of them chose.`}
+    />
+    <div class="table-wrap g-block">
+      <table class="table needs">
+        <thead>
+          <tr>
+            <th scope="col">On the page</th>
+            <th scope="col">Most used app</th>
+            <th scope="col" class="is-num">
+              Stores with an app
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {parts.map((p) => (
+            <tr>
+              <th scope="row">
+                <a href={p.job.category.href}>{p.part}</a>
+              </th>
+              <td>
+                {p.job.apps[0] && (
+                  <a href={p.job.apps[0].app.href}>{p.job.apps[0].app.short_name}</a>
+                )}
+              </td>
+              <td class="is-num">{pct(p.job.share)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    <Copy
+      text={`Each of these adds a widget with its own style. After you install one, look at the page again and match its font, corners and colors to the rest, or the buy box starts to look like a notice board.`}
+    />
+  </section>
+
+  <section id="yours">
+    <h2>Check your own page</h2>
+    <Copy
+      text={`Open your best-selling product on your phone and answer these without scrolling back and forth.
+
+      - Can you see the photo, the name and the price before you scroll?
+      - Is the option you picked written in words?
+      - Does the button say what happens next?
+      - Do you know what delivery costs and how long you have to send it back?
+      - Is there one thing on the page, a review, a photo or a fact, that a stranger would believe?
+
+      Fix the first no before you add anything new.
+
+      A word on what this guide can prove. We see how ${sample.pages > 0 ? `${formatCount(sample.pages)} known stores` : 'known stores'} build the page. We do not see their sales, so treat the examples as good answers to common questions, not as tested winners.`}
+    />
+  </section>
+</GuideLayout>
+
+<style>
+  .read {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+  .read ol {
+    counter-reset: note;
+  }
+  .read li {
+    padding-block: var(--space-3);
+    border-bottom: 1px solid var(--line);
+  }
+  .read ol.is-pinned li {
+    counter-increment: note;
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr);
+    column-gap: var(--space-3);
+  }
+  .read ol.is-pinned li::before {
+    content: counter(note);
+    display: grid;
+    grid-row: span 2;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: var(--radius-tag);
+    background: var(--accent);
+    box-shadow: 0 0 0 1.5px var(--accent-fg);
+    color: var(--accent-fg);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-display);
+  }
+  .read h3 {
+    font-size: var(--text-body);
+    line-height: 26px;
+  }
+  .read li p {
+    margin-top: 2px;
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+    line-height: 1.5;
+  }
+  @media (min-width: 900px) {
+    .read {
+      grid-template-columns: minmax(0, 8fr) minmax(0, 5fr);
+      gap: var(--space-8);
+      align-items: start;
+    }
+  }
+  .boxes {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-10) var(--space-8);
+    align-items: start;
+  }
+  .boxes p {
+    margin-top: var(--space-2);
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+    line-height: 1.55;
+  }
+  @media (min-width: 640px) {
+    .boxes {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 1100px) {
+    .boxes {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  .needs th[scope='row'] {
+    padding: var(--space-3) var(--space-4) var(--space-3) 0;
+    color: var(--ink);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-strong);
+    white-space: normal;
+  }
+  .needs a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .needs thead th {
+    white-space: normal;
+  }
+</style>

@@ -1,0 +1,320 @@
+---
+/**
+ * /theme-detector: which theme and apps does this store run?
+ *
+ * Without a query it is a page of its own: the box, stores to open right away, the themes we see
+ * most, what a check can and cannot tell, and how to do it by hand. With ?url=<address> it is the
+ * answer: from our own data when we know the store, otherwise from one live visit to its home
+ * page (src/server/detect). ?fresh=1 looks again. Answers are noindex; the page is the canonical.
+ */
+import { env } from 'cloudflare:workers';
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import GuideLinks from '~/components/guides/GuideLinks.astro';
+import { scanDates } from '~/components/guides/evidence';
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import StoreCard from '~/components/domain/StoreCard.astro';
+import StoreCheckForm from '~/components/detector/StoreCheckForm.astro';
+import Answer from '~/components/detector/Answer.astro';
+import AppsByJob from '~/components/detector/AppsByJob.astro';
+import Problem from '~/components/detector/Problem.astro';
+import NextSteps from '~/components/detector/NextSteps.astro';
+import Printed from '~/components/detector/Printed.astro';
+import TryStores from '~/components/detector/TryStores.astro';
+import ThemesSeen from '~/components/detector/ThemesSeen.astro';
+import Limits from '~/components/detector/Limits.astro';
+import ByHand from '~/components/detector/ByHand.astro';
+import Faq from '~/components/detector/Faq.astro';
+import { questions } from '~/components/detector/content';
+import { buildView, pickTryStores, type DetectorView } from '~/components/detector/view';
+import { SITE_NAME } from '~/config/site';
+import { pluralize } from '~/lib/format';
+import { shareOgSrc } from '~/lib/share-og';
+import { api } from '~/server/api';
+import { d1Db } from '~/server/db/d1';
+import { appPagesFor } from '~/server/detect/apps';
+import { LIVE_CHECKS_PER_HOUR } from '~/server/detect/rate-limit';
+import { checkStoreOnWorker } from '~/server/detect/worker';
+
+const site = Astro.site ?? Astro.url;
+const typed = Astro.url.searchParams.get('url');
+const asked = typed !== null;
+
+let view: DetectorView | null = null;
+if (asked) {
+  const result = await checkStoreOnWorker(typed, {
+    fresh: Astro.url.searchParams.get('fresh') === '1',
+    url: Astro.url,
+    site,
+    request: Astro.request,
+  });
+  view = await buildView(api, (slugs) => appPagesFor(d1Db(env.DB), slugs), result, typed);
+  if (view.kind === 'problem' && view.httpStatus !== 200) {
+    Astro.response.status = view.httpStatus;
+    if (view.retryAfter) Astro.response.headers.set('Retry-After', String(view.retryAfter));
+  }
+  Astro.response.headers.set('X-Robots-Tag', 'noindex');
+}
+const answer = view?.kind === 'answer' ? view : null;
+const problem = view?.kind === 'problem' ? view : null;
+// A store without a theme has nothing to look up by hand.
+const showSteps = !!answer && (answer.source === 'catalog' || answer.printed.length > 0);
+
+// Answers from our own data can be shared by everyone; a live answer or a failure cannot.
+Astro.response.headers.set(
+  'Cache-Control',
+  !asked || answer?.source === 'catalog' ? 'public, max-age=60, s-maxage=600' : 'private, no-store',
+);
+
+// The page without an answer: stores to open and the themes we see most.
+const landing = answer
+  ? null
+  : await Promise.all([
+      api.listStores({ scope: 'curated', sort: 'best', limit: 60 }),
+      api.listThemes({ sort: 'usage', limit: 48 }),
+      api.getInsights({}),
+    ]).then(([stores, themes, insights]) => ({
+      stores: pickTryStores(stores.data.items, 8),
+      themes: themes.data.items,
+      insights: insights.data,
+      scanned: scanDates(insights.data),
+    }));
+const top = landing?.insights.themes.items[0] ?? null;
+const faq = questions(LIVE_CHECKS_PER_HOUR);
+
+const TITLE = 'Shopify theme detector: see any store’s theme and apps';
+const DESCRIPTION =
+  'Paste a store’s address to see its Shopify theme, version and price, and the apps it runs. Free, no account. Includes how to check a theme by hand.';
+const canonical = '/theme-detector';
+const jsonLd = asked
+  ? undefined
+  : [
+      {
+        '@type': 'WebApplication',
+        name: `${SITE_NAME} theme detector`,
+        url: new URL(canonical, site).href,
+        description: DESCRIPTION,
+        applicationCategory: 'BusinessApplication',
+        operatingSystem: 'Any',
+        browserRequirements: 'Works in any browser, with or without JavaScript',
+        isAccessibleForFree: true,
+        offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+      },
+      {
+        '@type': 'FAQPage',
+        mainEntity: faq.map((i) => ({
+          '@type': 'Question',
+          name: i.q,
+          acceptedAnswer: { '@type': 'Answer', text: i.a },
+        })),
+      },
+    ];
+---
+
+<BaseLayout
+  title={answer ? `${answer.headline}: theme and apps` : problem ? problem.title : TITLE}
+  description={DESCRIPTION}
+  canonical={canonical}
+  crumbs={[{ label: 'Theme detector' }]}
+  jsonLd={jsonLd}
+  ogImage={shareOgSrc('page', 'theme-detector')}
+  wide
+>
+  {!asked && landing && (
+    <>
+      <div class="container hero">
+        <h1 class="display-lg">See the theme and apps behind any store</h1>
+        <p class="lead hero__lead">
+          Paste the address of a Shopify store. We open its home page and tell you which theme it
+          runs, what that theme costs, and which apps do which job.
+        </p>
+        <StoreCheckForm size="lg" accent class="hero__form" />
+        <p class="hero__note">Free, without an account.</p>
+      </div>
+
+      {landing.stores.length > 0 && (
+        <section class="container try-block" aria-labelledby="try-title">
+          <h2 id="try-title" class="h3">
+            Or open a store we have already read
+          </h2>
+          <TryStores stores={landing.stores} />
+        </section>
+      )}
+
+      {top && (
+        <section class="container block" aria-labelledby="seen-title">
+          <SectionHeader
+            id="seen-title"
+            title={`${top.theme.name} is the theme we see most`}
+            description={`Counted on the ${landing.insights.sample.stores.toLocaleString('en-US')} well-known stores we picked by hand, scanned ${landing.scanned}. ${landing.insights.themes.identified.toLocaleString('en-US')} of them run one of the ${landing.themes.length} themes we have a page on. The others run a custom theme, a theme we have not covered, or show none.`}
+            href="/themes"
+            linkLabel="All themes"
+          />
+          <ThemesSeen themes={landing.themes} insights={landing.insights} />
+        </section>
+      )}
+
+      <div class="container block">
+        <Limits />
+      </div>
+
+      <div class="container block">
+        <ByHand />
+      </div>
+
+      <div class="container block">
+        <Faq items={faq} />
+        <GuideLinks
+          title="Read more about themes"
+          slugs={[
+            'how-to-tell-what-theme-a-store-uses',
+            'most-used-shopify-themes',
+            'free-vs-paid-shopify-themes',
+          ]}
+        />
+      </div>
+    </>
+  )}
+
+  {asked && (
+    <div class="container result">
+      <div class="result__form">
+        <StoreCheckForm
+          value={typed.slice(0, 2048)}
+          label="Check another store"
+          buttonLabel="Check"
+          inline
+          accent={!!problem}
+          errorId={problem && !problem.domain ? 'problem-title' : undefined}
+        />
+      </div>
+
+      {answer && (
+        <>
+          <Answer answer={answer} />
+
+          <div class="result__block">
+            <AppsByJob answer={answer} />
+          </div>
+
+          {answer.siblings.items.length > 0 && answer.theme && (
+            <section class="result__block" aria-labelledby="same-title">
+              <SectionHeader
+                id="same-title"
+                title={`Other stores on ${answer.theme.name}`}
+                description="The same theme can look very different. These are their home pages."
+                href={answer.siblings.href ?? undefined}
+                linkLabel={
+                  answer.siblings.total > answer.siblings.items.length
+                    ? `All ${pluralize(answer.siblings.total, 'store')}`
+                    : 'See them in a list'
+                }
+              />
+              <div class="same">
+                {answer.siblings.items.map((s) => (
+                  <StoreCard
+                    domain={s.domain}
+                    name={s.name}
+                    href={s.href}
+                    shot={{ ...s.preview.image, device: s.preview.device }}
+                    meta={s.domain}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+
+          <div class="result__block">
+            <NextSteps answer={answer} />
+          </div>
+
+          {answer.preview && answer.printed.length > 0 && (
+            <div class="result__block result__printed">
+              <Printed rows={answer.printed} domain={answer.domain} />
+            </div>
+          )}
+
+          {showSteps && (
+            <div class="result__block">
+              <ByHand title="Check it yourself" />
+            </div>
+          )}
+        </>
+      )}
+
+      {problem && landing && (
+        <>
+          <Problem problem={problem} />
+          {problem.byHand && (
+            <div class="result__block">
+              <ByHand />
+            </div>
+          )}
+          {landing.stores.length > 0 && (
+            <section class="result__block" aria-labelledby="try-title">
+              <SectionHeader
+                id="try-title"
+                title="Stores we have already read"
+                description="Open one to see what an answer looks like."
+              />
+              <TryStores stores={landing.stores.slice(0, 4)} />
+            </section>
+          )}
+        </>
+      )}
+    </div>
+  )}
+</BaseLayout>
+
+<style>
+  .hero {
+    padding-block: var(--space-8) var(--space-8);
+  }
+  .hero__lead {
+    max-width: 58ch;
+    margin-top: var(--space-4);
+  }
+  .hero :global(.hero__form) {
+    margin-top: var(--space-6);
+  }
+  .hero__note {
+    margin-top: var(--space-3);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  @media (min-width: 1024px) {
+    .hero {
+      padding-block: var(--space-14) var(--space-10);
+    }
+  }
+  .try-block h2 {
+    margin-bottom: var(--space-4);
+  }
+  .block {
+    margin-top: var(--section-y);
+  }
+
+  .result {
+    padding-block: var(--space-6) var(--section-y);
+  }
+  .result__form {
+    padding-bottom: var(--space-6);
+    border-bottom: 1px solid var(--line);
+  }
+  .result__block {
+    margin-top: var(--section-y);
+  }
+  .result__printed {
+    max-width: 640px;
+  }
+  .same {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-6) var(--space-4);
+  }
+  @media (min-width: 1024px) {
+    .same {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: var(--space-8) var(--space-6);
+    }
+  }
+</style>

@@ -1,0 +1,371 @@
+---
+/**
+ * /guides: a front page. Every guide leads with what it found and a picture made from its own
+ * data; the store teardowns are the second half.
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import PageHeader from '~/components/ui/PageHeader.astro';
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import BarChart from '~/components/guides/BarChart.astro';
+import CaptureFrame from '~/components/guides/CaptureFrame.astro';
+import Story from '~/components/guides/Story.astro';
+import Shot from '~/components/media/Shot.astro';
+import TeardownCard from '~/components/domain/TeardownCard.astro';
+import { GUIDES, guideBySlug, guideHref } from '~/components/guides/registry';
+import { sampleLine } from '~/components/guides/evidence';
+import { FRONT_BUY_BOX, FRONT_FREE, FRONT_HOME, storesInput } from '~/components/guides/inputs';
+import { join, pct, word } from '~/components/guides/text';
+import { categoryDisplayName, formatCount } from '~/lib/format';
+import { itemList } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
+import { api } from '~/server/api';
+
+const [
+  { data: stacks },
+  { data: insights },
+  { data: faces },
+  { data: boxes },
+  { data: teardowns },
+] = await Promise.all([
+  api.listIndustryStacks({}),
+  api.getInsights({}),
+  api.listStores(storesInput([...FRONT_FREE, FRONT_HOME])),
+  api.listSections(FRONT_BUY_BOX),
+  api.listTeardowns({}),
+]);
+const total = stacks.sample.stores;
+const topThemes = insights.themes.items.slice(0, 6);
+const [dawn, runnerUp] = topThemes;
+const face = (d: string) => faces.items.find((s) => s.domain === d && s.preview);
+const freeSlugs = new Set(
+  insights.themes.items.filter((t) => t.price.is_free).map((t) => t.theme.slug),
+);
+const free = FRONT_FREE.flatMap((d) => {
+  const s = face(d);
+  return s?.theme.theme && freeSlugs.has(s.theme.theme.slug) ? [s] : [];
+});
+const home = face(FRONT_HOME);
+const box = boxes.items[0];
+
+const subs = stacks.industries
+  .map((i) => ({
+    name: categoryDisplayName(i.industry!.slug) ?? i.industry!.name,
+    share: i.jobs.find((j) => j.category.slug === 'subscriptions')?.share ?? 0,
+  }))
+  .sort((a, b) => b.share - a.share);
+const subsRows = [...subs.slice(0, 4), ...subs.slice(-2)];
+const low = subs[subs.length - 1]!;
+const topJobs = insights.jobs.slice(0, 5);
+
+const latest = [...teardowns.items].sort(
+  (a, b) =>
+    (b.published_at ?? '').localeCompare(a.published_at ?? '') || b.note_count - a.note_count,
+);
+// Lead with a teardown whose page really was captured.
+const [mainTeardown, ...rest] = [...latest].sort(
+  (a, b) => Number(a.cover?.is_placeholder ?? true) - Number(b.cover?.is_placeholder ?? true),
+);
+
+// Two guides without a picture of their own, and any whose picture we do not have right now.
+const listed = [
+  'how-to-choose-a-shopify-theme',
+  'how-to-tell-what-theme-a-store-uses',
+  ...(free.length === FRONT_FREE.length ? [] : ['free-vs-paid-shopify-themes']),
+  ...(box ? [] : ['shopify-product-page-examples']),
+  ...(home ? [] : ['shopify-homepage-examples']),
+].map(guideBySlug);
+
+const jsonLd = itemList(
+  Astro.site ?? Astro.url,
+  'Shopify store guides',
+  GUIDES.map((g) => ({ name: g.seoTitle, href: guideHref(g.slug) })),
+);
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+---
+
+<BaseLayout
+  title="Shopify guides, written from real stores"
+  description={`Which Shopify themes and apps stores really use, how they lay out home and product pages, and how to choose for yours. Counted on ${formatCount(total)} real stores.`}
+  canonical="/guides"
+  crumbs={[{ label: 'Guides' }]}
+  jsonLd={jsonLd}
+  ogImage={shareOgSrc('page', 'guides')}
+>
+  <div class="container guides-page">
+    <PageHeader
+      title="Guides"
+      size="lg"
+      description={`What ${formatCount(total)} real stores run and how they build their pages, counted by us and written up so you can use it for your own store.`}
+    />
+
+    <section class="front" aria-labelledby="front-title">
+      <h2 id="front-title" class="visually-hidden">
+        All guides, each with its main finding
+      </h2>
+      {dawn && runnerUp && (
+        <Story
+          slug="most-used-shopify-themes"
+          size="lg"
+          side
+          class="front__lead"
+          finding={`${dawn.theme.name} runs ${dawn.stores} of ${formatCount(total)} stores. Next is ${runnerUp.theme.name}, with ${runnerUp.stores}.`}
+        >
+          <BarChart
+            rows={topThemes.map((t, i) => ({
+              label: t.theme.name,
+              value: t.stores,
+              display: i === 0 ? `${t.stores} stores` : String(t.stores),
+              note: t.price.label ?? undefined,
+              highlight: i === 0,
+            }))}
+          />
+        </Story>
+      )}
+
+      <div class="front__pair">
+        {free.length === FRONT_FREE.length && (
+          <Story
+            slug="free-vs-paid-shopify-themes"
+            finding={`${join(free.map((s) => s.display_name))} run a theme that costs nothing`}
+          >
+            <div class="faces">
+              {free.map((s) => (
+                <Shot
+                  src={s.preview!.image.src}
+                  width={s.preview!.image.width}
+                  height={s.preview!.image.height}
+                  device="desktop"
+                  alt={`${s.display_name} home page`}
+                  ratio="4 / 5"
+                  eager
+                />
+              ))}
+            </div>
+          </Story>
+        )}
+        <Story
+          slug="shopify-app-stack-by-industry"
+          finding={`${pct(subs[0]!.share)} of ${subs[0]!.name.toLowerCase()} stores run a subscription app. ${low.share === 0 ? `In ${low.name.toLowerCase()}, none do.` : `In ${low.name.toLowerCase()} it is ${pct(low.share)}.`}`}
+        >
+          <BarChart
+            size="sm"
+            title="Stores with a subscription app"
+            max={1}
+            rows={subsRows.map((r, i) => ({
+              label: r.name,
+              value: r.share,
+              display: pct(r.share),
+              highlight: i === 0,
+            }))}
+          />
+        </Story>
+      </div>
+
+      <div class="front__pair">
+        {box && (
+          <Story
+            slug="shopify-product-page-examples"
+            finding="What a good buy box says, line by line"
+          >
+            <CaptureFrame
+              src={box.screenshot.image.src}
+              width={box.screenshot.width}
+              height={box.screenshot.height}
+              alt={`Buy box on ${box.store.display_name}`}
+              region={{ x: 480, y: 100, w: 960, h: 600 }}
+              phone={{ x: 960, y: 130, w: 480, h: 540 }}
+            />
+          </Story>
+        )}
+        {home && (
+          <Story
+            slug="shopify-homepage-examples"
+            finding="One picture, then a way in: how stores open their home page"
+          >
+            <Shot
+              src={home.preview!.image.src}
+              width={home.preview!.image.width}
+              height={home.preview!.image.height}
+              device="desktop"
+              alt={`${home.display_name} home page`}
+              ratio="16 / 10"
+            />
+          </Story>
+        )}
+      </div>
+
+      <div class="front__rest">
+        <Story
+          slug="most-used-shopify-apps"
+          finding={`The typical store runs ${word(stacks.overall.apps_median)} apps, and ${pct(topJobs[0]!.apps[0]!.share)} run ${topJobs[0]!.apps[0]!.app.short_name}`}
+        >
+          <BarChart
+            size="sm"
+            title="Stores with an app for the job"
+            max={1}
+            rows={topJobs.map((j, i) => ({
+              label: j.category.name,
+              value: j.share,
+              display: pct(j.share),
+              highlight: i === 0,
+            }))}
+          />
+        </Story>
+        <ul class="more">
+          {listed.map((g) => (
+            <li>
+              <h3>
+                <a href={guideHref(g.slug)} class="stretched-link">
+                  {g.title}
+                </a>
+              </h3>
+              <p>{g.summary}</p>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <p class="front__sample">
+        {sampleLine(stacks)} <a href="/methodology">How we count</a>
+      </p>
+    </section>
+
+    {mainTeardown && (
+      <section class="stores" aria-labelledby="stores-title">
+        <SectionHeader
+          id="stores-title"
+          title="Stores taken apart"
+          size="lg"
+          description="One store at a time: notes pinned to the page, what it runs on, and what you can take from it."
+          href="/teardowns"
+          linkLabel={`All ${teardowns.items.length} teardowns`}
+        />
+        <div class="stores__grid">
+          <TeardownCard
+            size="lg"
+            slug={mainTeardown.slug}
+            title={mainTeardown.title}
+            dek={mainTeardown.dek}
+            storeLabel={mainTeardown.store.display_name}
+            theme={mainTeardown.theme?.name}
+            shot={mainTeardown.cover?.image}
+          />
+          <ul>
+            {rest.slice(0, 6).map((t) => (
+              <li>
+                <h3>
+                  <a href={t.href} class="stretched-link">
+                    {t.title}
+                  </a>
+                </h3>
+                <p>
+                  {[t.store.display_name, t.theme && `runs ${t.theme.name}`]
+                    .filter(Boolean)
+                    .join(', ')}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+    )}
+  </div>
+</BaseLayout>
+
+<style>
+  .guides-page {
+    padding-bottom: var(--space-20);
+  }
+  .front {
+    display: grid;
+    gap: var(--space-16);
+    padding-top: var(--space-8);
+    border-top: 2px solid var(--ink);
+  }
+  .front__pair,
+  .front__rest {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-14);
+    padding-top: var(--space-8);
+    border-top: 1px solid var(--line);
+  }
+  .faces {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+  .more li,
+  .stores li {
+    position: relative;
+    padding-block: var(--space-5);
+    border-bottom: 1px solid var(--line);
+  }
+  .more li:first-child,
+  .stores li:first-child {
+    padding-top: 0;
+  }
+  .more h3 {
+    font-size: var(--text-2xl);
+    font-stretch: var(--stretch-display);
+    font-weight: var(--weight-display);
+    letter-spacing: var(--tracking-display);
+    line-height: 1.08;
+  }
+  .more p {
+    margin-top: var(--space-2);
+    color: var(--ink-2);
+    line-height: 1.5;
+  }
+  :is(.more, .stores) li:hover h3 {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.15em;
+  }
+  .front__sample {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .front__sample a {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .stores {
+    margin-top: var(--space-20);
+    padding-top: var(--space-8);
+    border-top: 2px solid var(--ink);
+  }
+  .stores__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-10);
+  }
+  .stores li h3 {
+    font-size: var(--text-h4);
+    line-height: 1.3;
+  }
+  .stores li p {
+    margin-top: 2px;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  @media (min-width: 1024px) {
+    .front {
+      padding-top: var(--space-12);
+    }
+    .front__pair,
+    .front__rest {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-12);
+      padding-top: var(--space-10);
+    }
+    .stores__grid {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+      gap: var(--space-14);
+    }
+    .stores {
+      margin-top: var(--space-24);
+      padding-top: var(--space-12);
+    }
+  }
+</style>

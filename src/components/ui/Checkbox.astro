@@ -1,0 +1,55 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+
+type Props = Omit<HTMLAttributes<'input'>, 'type'> & {
+  label: string;
+  hint?: string;
+  type?: 'checkbox' | 'radio';
+};
+const { label, hint, type = 'checkbox', class: className, ...rest } = Astro.props;
+---
+
+<label class:list={['check', className]}>
+  <input type={type} {...rest} />
+  <span class="check__text">
+    <span class="check__label">{label}</span>
+    {hint && <span class="check__hint">{hint}</span>}
+  </span>
+</label>
+
+<style>
+  .check {
+    display: flex;
+    gap: var(--space-3);
+    align-items: flex-start;
+    cursor: pointer;
+    font-size: var(--text-ui);
+  }
+  .check input {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin: 2px 0 0;
+    accent-color: var(--btn-bg);
+  }
+  @media (max-width: 639px), (pointer: coarse) {
+    .check {
+      min-height: 44px;
+      padding-block: var(--space-2);
+    }
+    .check input {
+      width: 22px;
+      height: 22px;
+      margin-top: 0;
+    }
+  }
+  .check__text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .check__hint {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+</style>

@@ -1,0 +1,139 @@
+---
+/** How to read a store's theme in your own browser, with the line you are looking for. */
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import { BY_HAND_STEPS } from './content';
+
+interface Props {
+  title?: string;
+  class?: string;
+}
+const { title = 'How to check a Shopify theme by hand', class: className } = Astro.props;
+---
+
+<section id="by-hand" class:list={['hand', className]} aria-labelledby="by-hand-title">
+  <SectionHeader
+    id="by-hand-title"
+    title={title}
+    description="Every store built with a Shopify theme prints its name in the page source. It takes a computer and about a minute."
+  />
+  <div class="hand__grid">
+    <ol class="hand__steps">
+      {BY_HAND_STEPS.map((s) => (
+        <li>
+          <h3>{s.title}</h3>
+          <p set:html={s.html} />
+        </li>
+      ))}
+    </ol>
+    <figure class="hand__sample">
+      <pre
+        tabindex="0"
+        aria-label="Example of the line to look for"
+      ><code><span class="c">Shopify.theme</span> = {'{'}
+  "name": <span class="v">"Summer sale copy"</span>,
+  "id": 150000000001,
+  <mark>"schema_name": "Prestige"</mark>,
+  <mark>"schema_version": "10.5.1"</mark>,
+  <mark>"theme_store_id": 855</mark>,
+  "role": "main"
+{'}'};</code></pre>
+      <figcaption>
+        An example, spread over several lines. This store called its copy “Summer sale copy”. The
+        marked lines give it away: it is Prestige, version 10.5.1, number 855 in the Theme Store.
+      </figcaption>
+    </figure>
+  </div>
+</section>
+
+<style>
+  .hand__grid {
+    display: grid;
+    gap: var(--space-8) var(--space-14);
+  }
+  @media (min-width: 1024px) {
+    .hand__grid {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-items: start;
+    }
+  }
+  .hand__steps {
+    counter-reset: step;
+    border-bottom: 1px solid var(--line);
+  }
+  .hand__steps li {
+    display: grid;
+    grid-template-columns: 2rem minmax(0, 1fr);
+    padding-block: var(--space-4);
+    border-top: 1px solid var(--line);
+    counter-increment: step;
+  }
+  .hand__steps li::before {
+    content: counter(step);
+    grid-row: span 2;
+    font-size: var(--text-h4);
+    font-weight: var(--weight-semibold);
+    line-height: 1.35;
+  }
+  .hand__steps h3 {
+    font-size: var(--text-h4);
+    line-height: 1.35;
+  }
+  .hand__steps p {
+    margin-top: var(--space-1);
+    max-width: 58ch;
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    line-height: 1.55;
+  }
+  .hand__steps :global(kbd) {
+    padding: 1px 6px;
+    border-radius: var(--radius-sm);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+    font-family: inherit;
+    font-size: 0.9em;
+    white-space: nowrap;
+  }
+  .hand__steps :global(code) {
+    font-family: var(--font-code);
+    font-size: 0.92em;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  .hand__sample {
+    min-width: 0;
+  }
+  .hand__sample pre {
+    overflow-x: auto;
+    padding: var(--space-5);
+    border-radius: var(--radius-card);
+    background: var(--surface-2);
+    font-family: var(--font-code);
+    font-size: var(--text-sm);
+    line-height: 1.9;
+  }
+  @media (min-width: 640px) {
+    .hand__sample pre {
+      padding: var(--space-6);
+      font-size: var(--text-ui);
+    }
+  }
+  .hand__sample code {
+    font-family: inherit;
+  }
+  .hand__sample .c {
+    font-weight: var(--weight-strong);
+  }
+  .hand__sample mark {
+    padding: 3px 5px;
+    margin-inline: -5px;
+    border-radius: var(--radius-tag);
+    background: var(--accent);
+    color: var(--accent-fg);
+  }
+  .hand__sample figcaption {
+    margin-top: var(--space-3);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.55;
+  }
+</style>

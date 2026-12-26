@@ -1,0 +1,45 @@
+---
+/** "Check again now": opens the store live instead of answering from our own data. */
+import Button from '~/components/ui/Button.astro';
+
+interface Props {
+  domain: string;
+  label?: string;
+  class?: string;
+}
+const { domain, label = 'Check again now', class: className } = Astro.props;
+---
+
+<form class:list={['recheck', className]} action="/theme-detector" method="get" data-store-check>
+  <input type="hidden" name="url" value={domain} />
+  <input type="hidden" name="fresh" value="1" />
+  <Button type="submit" variant="secondary" size="md">
+    {label}
+  </Button>
+  <p class="recheck__status" role="status" data-check-status></p>
+</form>
+
+<script>
+  import './client/check';
+</script>
+
+<style>
+  .recheck {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+  .recheck__status {
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+  }
+  .recheck__status:empty {
+    display: none;
+  }
+  @media (max-width: 639px) {
+    .recheck :global(.btn) {
+      height: 44px;
+    }
+  }
+</style>

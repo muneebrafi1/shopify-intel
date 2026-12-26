@@ -1,0 +1,1057 @@
+---
+/**
+ * /apps/<slug>: "is it any good, and what does it cost?" The first screen answers with what the
+ * app does, price, rating, how many stores run it and its rank for the job, next to a real page
+ * where it shows (its section outlined, or a store that runs it, with a yellow tag). Then where it
+ * appears, its plans side by side, the stores that run it by name, alternatives with one line of
+ * difference each, what else those stores run, and the listing facts with dates.
+ *
+ * Alias slugs 301 to the canonical slug; unknown slugs are 404s. Apps we know little about get a
+ * short page: every block drops out when it has nothing to say.
+ * URL state: ?device=mobile (captures), ?p=<n> (stores).
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import GuideLinks from '~/components/guides/GuideLinks.astro';
+import { describe, itemList, lowercaseHref } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
+import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
+import AppIcon from '~/components/ui/AppIcon.astro';
+import Button from '~/components/ui/Button.astro';
+import Icon from '~/components/ui/Icon.astro';
+import Pagination from '~/components/ui/Pagination.astro';
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import Segmented from '~/components/ui/Segmented.astro';
+import StoreMark from '~/components/ui/StoreMark.astro';
+import Tag from '~/components/ui/Tag.astro';
+import Shot from '~/components/media/Shot.astro';
+import AffiliateCta from '~/components/domain/AffiliateCta.astro';
+import LocalSave from '~/components/domain/LocalSave.astro';
+import SaveButton from '~/components/domain/SaveButton.astro';
+import ShareLink from '~/components/domain/ShareLink.astro';
+import StoreCard from '~/components/domain/StoreCard.astro';
+import AltList, { type Alternative } from '~/components/apps/AltList.astro';
+import CaptureCard from '~/components/apps/CaptureCard.astro';
+import PinnedCapture from '~/components/apps/PinnedCapture.astro';
+import Plans from '~/components/apps/Plans.astro';
+import ShareList from '~/components/apps/ShareList.astro';
+import { api, orNotFound } from '~/server/api';
+import type { AppStoreRow, StoreListItem } from '~/server/api/v1/types';
+import type { Device } from '~/lib/taxonomy';
+import { formatDate, pluralize } from '~/lib/format';
+import { pinFitsTopThumb } from '~/lib/media';
+import { themeTag } from '~/components/stores/query';
+import { jobFor, sentenceCase } from '~/components/apps/jobs';
+import { priceAnswer, priceShort } from '~/components/apps/picks';
+import {
+  appStoreSource,
+  intParam,
+  listNames,
+  pageName,
+  pctShort,
+  sectionViewerHref,
+  sliceFromCursorList,
+  unbroken,
+  urlWith,
+} from '~/components/apps/helpers';
+import { industryWord } from '~/components/compare/words';
+import { PRICE_UNKNOWN, RATING_UNKNOWN } from '~/lib/listing';
+
+const STORES_PAGE = 24;
+const lowercase = lowercaseHref(Astro.url);
+if (lowercase) return Astro.redirect(lowercase, 301);
+const slug = Astro.params.slug ?? '';
+if (!/^[a-z0-9][a-z0-9._-]*$/.test(slug)) return Astro.rewrite('/404');
+
+const res = await orNotFound(api.getApp({ slug, stores_limit: STORES_PAGE }));
+if (!res) return Astro.rewrite('/404');
+const { data: detail, meta } = res;
+const app = detail.app;
+if (app.slug !== slug) {
+  const qs = Astro.url.search;
+  return Astro.redirect(`${meta.canonical ?? app.href}${qs}`, 301);
+}
+
+const url = Astro.url;
+const device: Device = url.searchParams.get('device') === 'mobile' ? 'mobile' : 'desktop';
+const storesPage = intParam(url.searchParams.get('p'));
+const storesTotal = detail.stores.total;
+const storesPages = Math.max(1, Math.ceil(storesTotal / STORES_PAGE));
+if (storesPage > storesPages) return Astro.redirect(urlWith(url, { p: null }) + '#stores', 302);
+
+let storeRows: AppStoreRow[] = detail.stores.items;
+if (storesPage > 1) {
+  storeRows = (
+    await sliceFromCursorList(
+      async (limit, cursor) => {
+        const r = await api.listAppStores({ slug: app.slug, limit, cursor });
+        return {
+          items: r.data.items,
+          next: r.meta.pagination?.next_cursor ?? null,
+          total: r.meta.pagination?.total ?? null,
+        };
+      },
+      (storesPage - 1) * STORES_PAGE,
+      STORES_PAGE,
+    )
+  ).items;
+}
+
+// Captured stores running it (their home pages), who runs it, and other apps for the job.
+const [shotStores, usage, alternatives, categories] = await Promise.all([
+  api
+    .listStores({ app: app.slug, captured: true, limit: 12, facets: false })
+    .then((r) => r.data.items.filter((s) => s.preview))
+    .catch((): StoreListItem[] => []),
+  api
+    .getAppUsage({ slug: app.slug })
+    .then((r) => r.data)
+    .catch(() => null),
+  api.getAlternatives({ slug: app.slug, kind: 'app' }).catch(() => null),
+  api.listAppCategories({}).catch(() => null),
+]);
+
+// ---- The answers ----
+const n = (x: number) => x.toLocaleString('en-US');
+const plainName = app.short_name;
+const name = unbroken(plainName);
+const full = app.name !== plainName ? app.name : null;
+const cat = app.category;
+const job = cat ? jobFor(cat) : null;
+const catInfo = categories?.data.items.find((c) => c.slug === cat?.slug);
+const listingRead = Boolean(app.checked_on);
+const hasRating = typeof app.rating === 'number' && app.rating > 0;
+const price = priceAnswer(app.pricing);
+const scanned = app.usage.denominator;
+const listed = app.app_store_url !== null;
+
+// One plain sentence: the job, then the listing's own line. "A reviews app: collect unlimited…"
+const tagline = app.tagline?.trim().replace(/[.…]+$/, '') ?? null;
+const lower = tagline && /^[A-Z][a-z]/.test(tagline) ? tagline[0]!.toLowerCase() : tagline?.[0];
+const ownName = tagline?.toLowerCase().startsWith(plainName.toLowerCase()) ?? false;
+const what = tagline
+  ? job && !ownName
+    ? `${sentenceCase(job.one)}: ${lower}${tagline.slice(1)}.`
+    : `${tagline}.`
+  : job
+    ? `${sentenceCase(job.one)}. ${job.does}`
+    : `An app for Shopify stores.`;
+
+interface Answer {
+  label: string;
+  value: string;
+  note: string;
+  href?: string;
+  star?: boolean;
+}
+const unknownNote = listed
+  ? 'we could not read it from its App Store page'
+  : 'we know no App Store page for it';
+const answers: Answer[] = [
+  {
+    label: 'Price',
+    value: price?.main ?? PRICE_UNKNOWN,
+    note: price?.sub ?? unknownNote,
+    href: app.plans.length ? '#plans' : undefined,
+  },
+  {
+    label: 'Rating',
+    value: hasRating ? app.rating!.toFixed(1) : RATING_UNKNOWN,
+    note: hasRating ? `from ${pluralize(app.reviews ?? 0, 'App Store review')}` : unknownNote,
+    star: hasRating,
+  },
+  {
+    label: 'Stores running it',
+    value: n(app.usage.stores),
+    note: `${pctShort(app.usage.share)} of the ${n(scanned)} we checked`,
+    href: app.usage.stores > 0 ? '#stores' : undefined,
+  },
+  ...(cat && job && app.category_rank && catInfo && catInfo.app_count > 1
+    ? [
+        {
+          label: 'Rank by use',
+          value: `#${app.category_rank}`,
+          note: `of ${n(catInfo.app_count)} ${job.plural}`,
+          href: cat.href,
+        },
+      ]
+    : []),
+];
+
+// ---- Call to action: App Store listings read "Install"; affiliate links are labeled by
+// AffiliateCta right under the button; other links keep the API's label.
+const ctaLabel = app.cta
+  ? app.cta.is_affiliate
+    ? `Get ${name}`
+    : /^https:\/\/apps\.shopify\.com\//.test(app.cta.href)
+      ? 'Install on Shopify'
+      : app.cta.label
+  : null;
+
+// ---- On real pages ----
+const all = [...detail.seen_on.sections].sort(
+  (a, b) => Number(a.is_placeholder) - Number(b.is_placeholder),
+);
+const byDevice = {
+  desktop: all.filter((s) => s.device === 'desktop'),
+  mobile: all.filter((s) => s.device === 'mobile'),
+};
+const shownDevice: Device =
+  byDevice[device].length > 0 ? device : ((byDevice.desktop[0] ?? all[0])?.device ?? device);
+// The lead picture: always a desktop page, preferably one served from the small pre-cut top image.
+const LEAD_RATIO = 4 / 3;
+const lead =
+  byDevice.desktop.find((s) => pinFitsTopThumb(s, LEAD_RATIO)) ?? byDevice.desktop[0] ?? null;
+const leadStore = lead ? null : (shotStores[0] ?? null);
+const spots: typeof all = [];
+const spotStores = new Set(lead && shownDevice === 'desktop' ? [lead.store.domain] : []);
+for (const s of byDevice[shownDevice]) {
+  if (spots.length >= (shownDevice === 'mobile' ? 8 : 6) || spotStores.has(s.store.domain))
+    continue;
+  spotStores.add(s.store.domain);
+  spots.push(s);
+}
+// Full rows only on desktop: three or six pictures, never four.
+const fullRows = <T,>(items: T[]) =>
+  items.length > 3 && items.length < 6 ? items.slice(0, 3) : items;
+const places = shownDevice === 'desktop' ? fullRows(spots) : spots;
+const surface = detail.surfaces[0];
+const pagesLine = usage?.pages.length
+  ? `We photographed it on ${listNames(
+      usage.pages
+        .slice(0, 3)
+        .map((p) => `the ${p.name.toLowerCase()} page of ${pluralize(p.stores, 'store')}`),
+    )}.`
+  : 'The part of the page it draws is outlined.';
+/** The page for that kind of section exists once we have photographed one. */
+const surfacePage =
+  surface && all.some((s) => s.type.slug === surface.slug && !s.is_placeholder) ? surface : null;
+const allSections = surfacePage
+  ? `${surfacePage.href}?app=${encodeURIComponent(app.slug)}`
+  : `/sections?app=${encodeURIComponent(app.slug)}`;
+const cards = fullRows(shotStores.filter((s) => s.domain !== leadStore?.domain).slice(0, 6));
+
+/** "Dawn theme", "Custom theme"; null when we could not tell. */
+const themeLabel = (t: Parameters<typeof themeTag>[0]) => {
+  const label = themeTag(t);
+  return label && (/theme$/i.test(label) ? label : `${label} theme`);
+};
+
+// ---- Who runs it ----
+const industries = (usage?.industries ?? []).filter((i) => i.sample >= 15 && i.stores >= 3);
+const above = industries.filter((i) => i.share > (usage?.share ?? 0)).slice(0, 2);
+const whoLine = [
+  `Found on ${n(storesTotal)} of the ${n(scanned)} stores we checked.`,
+  usage && above.length > 0 && industries.length >= 3
+    ? `Most common among ${listNames(above.map((i) => `${industryWord(i.industry.slug, i.industry.name)} stores (${pctShort(i.share)})`))}, against ${pctShort(usage.share)} of all stores we checked.`
+    : '',
+]
+  .filter(Boolean)
+  .join(' ');
+
+// ---- Other apps ----
+const altItems = alternatives?.data.items ?? [];
+const alts: Alternative[] = (
+  altItems.length
+    ? altItems.flatMap((i) =>
+        i.app ? [{ app: i.app, compareHref: i.compare_available ? i.compare_href : null }] : [],
+      )
+    : detail.alternatives.map((a) => ({ app: a, compareHref: null }))
+)
+  .filter((a) => a.app.usage.stores > 0)
+  .slice(0, 5);
+const compareFirst = alts.find((a) => a.compareHref) ?? null;
+const compareHref = compareFirst?.compareHref ?? detail.comparisons[0]?.href ?? null;
+
+const coInstalled = detail.co_installed
+  .filter((c) => c.stores >= 2)
+  .slice(0, 8)
+  .map((c) => ({
+    href: c.app.href,
+    name: c.app.short_name,
+    sub: c.app.category?.name ?? null,
+    iconUrl: c.app.icon_url,
+    share: c.share,
+  }));
+const themes = detail.themes
+  .filter((t) => t.stores >= 2)
+  .slice(0, 8)
+  .map((t) => ({ href: t.theme.href, name: t.theme.name, sub: t.theme.vendor, share: t.share }));
+
+// ---- Facts with dates ----
+const { features } = app;
+const facts: { label: string; value: string; href?: string }[] = [
+  ...(app.developer ? [{ label: 'Made by', value: app.developer }] : []),
+  ...(app.launched_on
+    ? [{ label: 'On the App Store since', value: formatDate(app.launched_on) }]
+    : []),
+  ...(typeof app.built_for_shopify === 'boolean'
+    ? [
+        {
+          label: 'Built for Shopify badge',
+          value: app.built_for_shopify ? 'Yes' : 'No',
+        },
+      ]
+    : []),
+  ...(app.pricing.trial_days
+    ? [{ label: 'Free trial', value: `${app.pricing.trial_days} days` }]
+    : []),
+  ...(app.works_with.length ? [{ label: 'Works with', value: app.works_with.join(', ') }] : []),
+  ...(app.languages.length ? [{ label: 'Languages', value: app.languages.join(', ') }] : []),
+];
+const sources = [
+  listingRead
+    ? `Price, rating and listing facts: ${appStoreSource(app.checked_on)}.`
+    : listed
+      ? 'We have not read its App Store listing in full yet, so prices and features are missing here.'
+      : 'We have no Shopify App Store listing on record for it, so there is no price or rating to show.',
+  `Stores: our own count on ${n(scanned)} stores we picked by hand, ${formatDate(app.usage.as_of)}. We can only count stores where the app leaves a trace on public pages.`,
+];
+
+// ---- Page meta ----
+const crumbs = [
+  { label: 'Apps', href: '/apps' },
+  ...(cat ? [{ label: cat.name, href: cat.href }] : []),
+  { label: plainName, href: app.href },
+];
+const title =
+  [
+    `${plainName} for Shopify: price, rating and stores that use it`,
+    `${plainName}: price, rating and the stores that use it`,
+    `${plainName}: price, rating and stores`,
+  ].find((t) => t.length <= 60) ?? `${plainName}: price and rating`;
+const description = describe(
+  `${plainName} is ${job ? job.one : 'an app'} for Shopify${hasRating ? `, rated ${app.rating!.toFixed(1)} from ${n(app.reviews ?? 0)} App Store reviews` : ''}.`,
+  price && `${priceShort(app.pricing)}.`,
+  app.usage.stores > 0 && [
+    `See the ${pluralize(app.usage.stores, 'store')} we found running it${alts.length ? ', and the closest alternatives' : ''}.`,
+    `See the ${pluralize(app.usage.stores, 'store')} we found running it.`,
+  ],
+  [
+    'What it does, what it costs and which apps do the same job.',
+    'What it does and what it costs.',
+  ],
+);
+
+const base = Astro.site ?? url;
+const offers = app.plans
+  .filter((p) => typeof p.price_cents === 'number')
+  .map((p) => ({
+    '@type': 'Offer',
+    name: p.name,
+    price: ((p.price_cents ?? 0) / 100).toFixed(2),
+    priceCurrency: 'USD',
+    ...(p.period ? { description: `per ${p.period}` } : {}),
+  }));
+// No aggregateRating: the reviews are the App Store's, not collected here, so claiming them in
+// our markup would go against Google's review rules. The page shows them with their source.
+const softwareLd: Record<string, unknown> = {
+  '@type': 'SoftwareApplication',
+  name: app.name,
+  alternateName: full ? plainName : undefined,
+  url: new URL(app.href, base).href,
+  applicationCategory: 'BusinessApplication',
+  applicationSubCategory: cat?.name,
+  operatingSystem: 'Web',
+  description: app.tagline ?? undefined,
+  image: app.icon_url ? new URL(app.icon_url, base).href : undefined,
+  datePublished: app.launched_on ?? undefined,
+  author: app.developer ? { '@type': 'Organization', name: app.developer } : undefined,
+  sameAs: app.app_store_url ?? undefined,
+  ...(offers.length ? { offers } : {}),
+};
+const storesLd = itemList(
+  base,
+  `Stores running ${plainName}`,
+  storeRows.slice(0, 20).map((row) => ({ name: row.store.display_name, href: row.store.href })),
+  { total: storesTotal, offset: (storesPage - 1) * STORES_PAGE },
+);
+const jsonLd = [softwareLd, ...(storesTotal > 0 ? [storesLd] : [])];
+
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+---
+
+<BaseLayout
+  title={title}
+  description={description}
+  canonical={app.href}
+  noindex={app.usage.stores === 0}
+  crumbs={crumbs}
+  ogImage={shareOgSrc('app', slug)}
+  ogImageAlt={`${plainName} on real stores`}
+  jsonLd={jsonLd}
+>
+  <div class="container app">
+    <Breadcrumbs items={crumbs} class="app__crumbs" />
+
+    <header class:list={['head', { 'head--solo': !lead && !leadStore }]}>
+      <div class="head__main">
+        <div class="head__id">
+          <AppIcon
+            src={app.icon_url}
+            name={name}
+            size={72}
+            class="head__icon"
+            vt={`app-${app.slug}`}
+            eager
+          />
+          <div class="head__names">
+            <h1 class="display-md head__name">{name}</h1>
+            {full && <p class="head__full">{full}</p>}
+          </div>
+        </div>
+        <p class="lead head__what">{what}</p>
+
+        <dl class="answers">
+          {answers.map((a) => (
+            <div class="answers__item">
+              <dt>{a.label}</dt>
+              <dd>
+                <span class="answers__value">
+                  {a.star && <Icon name="star-fill" size={20} class="answers__star" />}
+                  {a.href ? <a href={a.href}>{a.value}</a> : a.value}
+                </span>
+                <span class="answers__note">{a.note}</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+
+        <div class="head__actions">
+          {app.cta && ctaLabel ? (
+            <AffiliateCta
+              href={app.cta.href}
+              label={ctaLabel}
+              isAffiliate={app.cta.is_affiliate}
+              size="lg"
+              class="head__cta"
+            />
+          ) : null}
+          {compareHref && (
+            <Button href={compareHref} size="lg" class="head__compare">
+              {compareFirst ? `Compare with ${compareFirst.app.short_name}` : 'Compare'}
+            </Button>
+          )}
+          <div class="head__small">
+            <LocalSave
+              kind="app"
+              id={app.slug}
+              name={plainName}
+              href={app.href}
+              thumb={app.icon_url}
+              size="md"
+              class="head__save"
+            />
+            <ShareLink title={plainName} size="md" class="head__save" />
+            <SaveButton itemType="app" itemId={app.slug} size="md" class="head__save" />
+          </div>
+        </div>
+      </div>
+
+      {lead && (
+        <figure class="head__shot">
+          <PinnedCapture
+            section={lead}
+            label={lead.type.name}
+            app={name}
+            alt={`${name}: ${lead.type.name.toLowerCase()} section on ${lead.store.display_name}, ${pageName(lead.page_type).toLowerCase()} page${lead.is_placeholder ? ' (layout preview)' : ''}`}
+            ratio={LEAD_RATIO}
+            href={sectionViewerHref(lead)}
+            eager
+            class="head__pin"
+          />
+          <figcaption>
+            {name} on the {pageName(lead.page_type).toLowerCase()} page of{' '}
+            <a href={lead.store.href} class="link">
+              {lead.store.display_name}
+            </a>
+          </figcaption>
+        </figure>
+      )}
+      {leadStore?.preview && (
+        <figure class="head__shot">
+          <div class="head__tagged">
+            <Shot
+              src={leadStore.preview.image.src}
+              width={leadStore.preview.image.width}
+              height={leadStore.preview.image.height}
+              device={leadStore.preview.device}
+              alt={`Home page of ${leadStore.display_name}, a store that runs ${name}`}
+              href={leadStore.href}
+              ratio="4 / 3"
+              priority
+            />
+            <Tag label={cat?.name ?? 'App'} size="lg" class="head__tag">
+              {name}
+            </Tag>
+          </div>
+          <figcaption>
+            <a href={leadStore.href} class="link">
+              {leadStore.display_name}
+            </a>{' '}
+            runs {name}
+            {themeLabel(leadStore.theme) ? `. ${themeLabel(leadStore.theme)}.` : '.'}
+          </figcaption>
+        </figure>
+      )}
+    </header>
+
+    {places.length > 0 && (
+      <section class="block" id="where" aria-labelledby="where-title">
+        <SectionHeader
+          title={`Where ${name} shows up on the page`}
+          id="where-title"
+          description={pagesLine}
+        >
+          {byDevice.desktop.length > 0 && byDevice.mobile.length > 0 && (
+            <Segmented
+              label="Device"
+              items={[
+                {
+                  label: 'Desktop',
+                  value: 'desktop',
+                  icon: 'desktop',
+                  href: `${urlWith(url, { device: null }, true)}#where`,
+                  selected: shownDevice === 'desktop',
+                },
+                {
+                  label: 'Phone',
+                  value: 'mobile',
+                  icon: 'device-mobile',
+                  href: `${urlWith(url, { device: 'mobile' }, true)}#where`,
+                  selected: shownDevice === 'mobile',
+                },
+              ]}
+            />
+          )}
+        </SectionHeader>
+        <ul class:list={['grid', shownDevice === 'mobile' ? 'phones' : 'grid--shots']}>
+          {places.map((s) => (
+            <li>
+              <CaptureCard
+                section={s}
+                href={sectionViewerHref(s)}
+                label={s.type.name}
+                app={name}
+                alt={`${name}: ${s.type.name.toLowerCase()} section on ${s.store.display_name}, ${pageName(s.page_type).toLowerCase()} page (${s.device}${s.is_placeholder ? ', layout preview' : ''})`}
+                title={s.store.display_name}
+                meta={`${pageName(s.page_type)} page${s.theme ? `, ${s.theme.name} theme` : ''}`}
+                icon={{ kind: 'store', domain: s.store.domain, name: s.store.name }}
+              />
+            </li>
+          ))}
+        </ul>
+        {detail.seen_on.section_total > places.length + 1 && (
+          <p class="block__foot">
+            <a href={allSections} class="link">
+              More {surfacePage ? `${surfacePage.name.toLowerCase()} ` : ''}sections by {name}
+            </a>
+          </p>
+        )}
+      </section>
+    )}
+
+    {app.plans.length > 0 && (
+      <section class="block" id="plans" aria-labelledby="plans-title">
+        <SectionHeader
+          title={`What ${name} costs`}
+          id="plans-title"
+          description={`Plans and prices in US dollars as listed on the ${appStoreSource(app.checked_on)}.`}
+        />
+        <Plans plans={app.plans} />
+      </section>
+    )}
+
+    {storesTotal > 0 && (
+      <section class="block" id="stores" aria-labelledby="stores-title">
+        <SectionHeader title={`Stores that run ${name}`} id="stores-title" description={whoLine} />
+        {storesPage === 1 && cards.length >= 3 && (
+          <div class="grid grid--shots stores__cards">
+            {cards.map((s) => (
+              <StoreCard
+                domain={s.domain}
+                name={s.display_name}
+                href={s.href}
+                shot={s.preview ? { ...s.preview.image, device: s.preview.device } : null}
+                meta={themeLabel(s.theme) ?? s.domain}
+              />
+            ))}
+          </div>
+        )}
+        <div class:list={['who', { 'who--split': industries.length >= 4 }]}>
+          <div class="who__names">
+            <h3 class="who__title">By name, best known first</h3>
+            <ul class="names" aria-label={`Stores running ${name}`}>
+              {storeRows.map((row) => (
+                <li>
+                  <a href={row.store.href} class="names__link">
+                    <span class="names__mark">
+                      <StoreMark domain={row.store.domain} name={row.store.name} size={24} />
+                    </span>
+                    <span class="names__text">
+                      <span class="names__name">{row.store.display_name}</span>
+                      <span class="names__sub">{themeLabel(row.theme) ?? row.store.domain}</span>
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+            <Pagination
+              class="names__pager"
+              page={storesPage}
+              pageSize={STORES_PAGE}
+              total={storesTotal}
+              noun="stores"
+              hrefFor={(p) => `${urlWith(url, { p: p > 1 ? String(p) : null }, true)}#stores`}
+            />
+          </div>
+          {industries.length >= 4 && usage && (
+            <div class="who__industries">
+              <h3 class="who__title">Share of stores by line of business</h3>
+              <ShareList
+                items={industries.slice(0, 8).map((i) => ({
+                  href: i.industry.href,
+                  name: i.industry.name,
+                  share: i.share,
+                }))}
+                shareOf={`of these stores run ${name}`}
+                label={`Industries where ${name} is most common`}
+                mark={usage.share}
+              />
+              <p class="who__note">
+                The line marks {pctShort(usage.share)}, the share across all {n(usage.sample)}{' '}
+                stores.
+              </p>
+            </div>
+          )}
+        </div>
+      </section>
+    )}
+
+    {alts.length > 0 && (
+      <section class="block" id="alternatives" aria-labelledby="alts-title">
+        <SectionHeader
+          title={`Closest alternatives to ${name}`}
+          id="alts-title"
+          description={job ? `The most used ${job.plural}, and how each one differs.` : undefined}
+          href={`/alternatives/${app.slug}`}
+          linkLabel="All alternatives"
+        />
+        <AltList app={app} items={alts} ratingSource={appStoreSource(null)} />
+        {cat && job && job.checks.length > 0 && (
+          <p class="block__foot">
+            Still choosing? Read{' '}
+            <a href={`${cat.href}#check`} class="link">
+              what to check before you choose {job.one}
+            </a>
+            .
+          </p>
+        )}
+      </section>
+    )}
+
+    {(coInstalled.length >= 3 || themes.length >= 3) && (
+      <section class="block" id="related" aria-labelledby="related-title">
+        <SectionHeader
+          title={`What else ${name} stores run`}
+          id="related-title"
+          description={`Share of the ${pluralize(storesTotal, 'store')} running ${name} that also run each app or theme.`}
+        />
+        <div class="pair-cols">
+          {coInstalled.length >= 3 && (
+            <div>
+              <h3 class="who__title">Apps</h3>
+              <ShareList
+                items={coInstalled}
+                icons
+                shareOf={`of ${name} stores`}
+                label={`Apps on stores running ${name}`}
+              />
+            </div>
+          )}
+          {themes.length >= 3 && (
+            <div>
+              <h3 class="who__title">Themes</h3>
+              <ShareList
+                items={themes}
+                shareOf={`of ${name} stores`}
+                label={`Themes on stores running ${name}`}
+              />
+            </div>
+          )}
+        </div>
+      </section>
+    )}
+
+    <section class="block" id="facts" aria-labelledby="facts-title">
+      <SectionHeader title="Details and sources" id="facts-title" />
+      <div class:list={['ref', { 'ref--split': features.length > 0 }]}>
+        {features.length > 0 && (
+          <div>
+            <h3 class="who__title">What its maker says it does</h3>
+            <ul class="says">
+              {features.map((f) => (
+                <li>{f}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <div>
+          {facts.length > 0 && (
+            <dl class="facts">
+              {facts.map((f) => (
+                <div>
+                  <dt>{f.label}</dt>
+                  <dd>{f.value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          <div class="sources">
+            {sources.map((x) => (
+              <p>{x}</p>
+            ))}
+            <p>
+              <a href="/methodology" class="link">
+                How we check stores
+              </a>
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <GuideLinks
+      title="Guides to choosing apps"
+      slugs={[
+        'most-used-shopify-apps',
+        'shopify-app-stack-by-industry',
+        'shopify-product-page-examples',
+      ]}
+    />
+  </div>
+</BaseLayout>
+
+<style>
+  .app {
+    padding-bottom: var(--space-20);
+  }
+  :global(.app__crumbs) {
+    padding-top: var(--space-6);
+  }
+  .block {
+    margin-top: var(--section-y);
+  }
+  .block__foot {
+    margin-top: var(--space-6);
+    color: var(--ink-2);
+  }
+  /* A link that stands alone gets a full-size target; the line stays where it is. */
+  .block__foot > a:only-child,
+  .sources p > a:only-child,
+  .answers__value a {
+    position: relative;
+  }
+  .block__foot > a:only-child::before,
+  .sources p > a:only-child::before,
+  .answers__value a::before {
+    content: '';
+    position: absolute;
+    inset: -11px 0;
+  }
+
+  /* ---- First screen: the answers beside a real page ---- */
+  .head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8);
+    padding-top: var(--space-5);
+  }
+  .head__main {
+    min-width: 0;
+  }
+  .head__id {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+  .head__names {
+    min-width: 0;
+  }
+  .head__name {
+    overflow-wrap: anywhere;
+  }
+  .head__full {
+    margin-top: 2px;
+    color: var(--ink-3);
+  }
+  .head__what {
+    margin-top: var(--space-4);
+    max-width: 56ch;
+  }
+  .answers {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-6);
+    margin-top: var(--space-6);
+    border-top: 1px solid var(--ink);
+  }
+  .answers__item {
+    min-width: 0;
+    padding-block: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--line);
+  }
+  .answers dt {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .answers__value {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+    font-size: 1.75rem;
+    font-weight: var(--weight-display);
+    font-stretch: var(--stretch-display);
+    letter-spacing: var(--tracking-display);
+    line-height: 1.1;
+  }
+  .answers__value a {
+    text-decoration: underline;
+    text-decoration-color: var(--line-strong);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.14em;
+  }
+  .answers__value a:hover {
+    text-decoration-color: currentColor;
+  }
+  .answers__note {
+    display: block;
+    margin-top: 3px;
+    color: var(--ink-2);
+    line-height: 1.4;
+  }
+  .head__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-2);
+    margin-top: var(--space-6);
+  }
+  .head__small {
+    display: flex;
+    flex: 1 1 100%;
+    gap: var(--space-2);
+  }
+  .head__small :global(.head__save) {
+    flex: 1;
+    height: 44px;
+  }
+  /* The install button and its affiliate note join this row: the buttons sit side by side and
+     the note stays right under them. */
+  .head__actions :global(.head__cta) {
+    display: contents;
+  }
+  .head__actions :global(.head__cta .cta__note) {
+    order: 1;
+    flex: 1 1 100%;
+    max-width: none;
+  }
+  .head__small {
+    order: 2;
+  }
+  @media (max-width: 639px) {
+    .head__actions :global(.head__cta .btn),
+    .head__actions :global(.head__compare) {
+      flex: 1 1 100%;
+      min-width: 0;
+    }
+    .head__actions :global(.head__compare .btn__label) {
+      line-height: 1.15;
+      white-space: normal;
+    }
+  }
+  @media (min-width: 640px) {
+    .head__small :global(.head__save) {
+      flex: none;
+    }
+  }
+  .head__shot {
+    min-width: 0;
+  }
+  .head__shot :global(.head__pin) {
+    border-radius: var(--radius-well);
+  }
+  .head__shot figcaption {
+    margin-top: var(--space-3);
+    color: var(--ink-2);
+  }
+  .head__tagged {
+    position: relative;
+  }
+  .head__tagged :global(.head__tag) {
+    position: absolute;
+    left: var(--space-4);
+    bottom: var(--space-4);
+    z-index: 2;
+    max-width: calc(100% - 2 * var(--space-4));
+    pointer-events: none;
+  }
+  @media (min-width: 1024px) {
+    .head {
+      grid-template-columns: minmax(0, 11fr) minmax(0, 12fr);
+      gap: var(--space-14);
+      align-items: start;
+    }
+    .head--solo {
+      grid-template-columns: minmax(0, 760px);
+    }
+  }
+
+  /* ---- Captures ---- */
+  .grid > li {
+    min-width: 0;
+  }
+  .phones {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-6) var(--space-3);
+  }
+  @media (min-width: 640px) {
+    .phones {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: var(--space-8) var(--space-5);
+    }
+  }
+
+  /* ---- Stores ---- */
+  .stores__cards {
+    margin-bottom: var(--space-10);
+  }
+  /* Phones: three stacked pictures make the point; the rest are one tap away. */
+  @media (max-width: 639px) {
+    .stores__cards > :global(:nth-child(n + 4)),
+    .grid--shots > li:nth-child(n + 4) {
+      display: none;
+    }
+    .pair-cols :global(.shares > li:nth-child(n + 6)) {
+      display: none;
+    }
+  }
+  .who,
+  .pair-cols,
+  .ref {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-10);
+  }
+  .who__title {
+    margin-bottom: var(--space-3);
+    font-size: var(--text-h4);
+  }
+  .who__note {
+    margin-top: var(--space-3);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .names {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-4);
+  }
+  .names li {
+    min-width: 0;
+    border-top: 1px solid var(--line);
+  }
+  .names__link {
+    display: grid;
+    grid-template-columns: 46px minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 56px;
+    padding-block: 6px;
+  }
+  .names__mark {
+    display: flex;
+  }
+  /* Two columns of names fit a phone when the marks step aside. */
+  @media (max-width: 639px) {
+    .names__link {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .names__mark {
+      display: none;
+    }
+  }
+  .names__text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .names__name,
+  .names__sub {
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  .names__name {
+    font-weight: var(--weight-medium);
+  }
+  .names__link:hover .names__name {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .names__sub {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .who__names :global(.names__pager) {
+    margin-top: 0;
+    padding-top: var(--space-4);
+  }
+  @media (min-width: 1024px) {
+    .who--split {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+      gap: var(--space-14);
+    }
+    .who:not(.who--split) .names {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .pair-cols,
+    .ref--split {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-14);
+    }
+  }
+  @media (min-width: 1280px) {
+    .who--split .names {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  /* ---- Reference ---- */
+  .says li {
+    padding-block: var(--space-3);
+    border-top: 1px solid var(--line);
+    color: var(--ink-2);
+  }
+  .facts > div {
+    display: grid;
+    grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
+    gap: var(--space-4);
+    padding-block: var(--space-3);
+    border-top: 1px solid var(--line);
+  }
+  .facts dt {
+    color: var(--ink-3);
+  }
+  .sources {
+    display: grid;
+    gap: var(--space-2);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--line);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+    max-width: 68ch;
+  }
+</style>

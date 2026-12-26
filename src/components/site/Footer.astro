@@ -1,0 +1,224 @@
+---
+/**
+ * Global footer: what the site is in one sentence, the two tools, then link columns whose
+ * labels say what is behind them. Bottom row: legal entity and the Shopify disclaimer.
+ */
+import { LEGAL_ENTITY, SITE_NAME, TOOLS_NAV } from '~/config/site';
+import { PRO_ENABLED } from '~/config/flags';
+import Logo from './Logo.astro';
+import ThemeSwitch from '~/components/ui/ThemeSwitch.astro';
+
+interface Props {
+  /** Align with gallery pages (1440 content) instead of 1200. */
+  wide?: boolean;
+}
+const { wide = false } = Astro.props;
+
+const COLUMNS = [
+  {
+    title: 'Browse',
+    links: [
+      { href: '/stores', label: 'Stores' },
+      { href: '/themes', label: 'Themes' },
+      { href: '/apps', label: 'Apps' },
+      { href: '/apps/categories', label: 'App categories' },
+      { href: '/sections', label: 'Page sections' },
+      { href: '/saved', label: 'Saved' },
+    ],
+  },
+  {
+    title: 'Decide',
+    links: [
+      ...TOOLS_NAV.map(({ href, label }) => ({ href, label })),
+      { href: '/compare', label: 'Compare apps and themes' },
+      { href: '/alternatives', label: 'App alternatives' },
+    ],
+  },
+  {
+    title: 'Learn',
+    links: [
+      { href: '/guides', label: 'Guides' },
+      { href: '/teardowns', label: 'Store teardowns' },
+      { href: '/methodology', label: 'How we check stores' },
+      { href: '/developers', label: 'API and MCP server' },
+      ...(PRO_ENABLED ? [{ href: '/pro', label: 'Pro' }] : []),
+    ],
+  },
+  {
+    title: 'About',
+    links: [
+      { href: '/about', label: 'About' },
+      { href: '/affiliate-disclosure', label: 'Affiliate disclosure' },
+      { href: '/opt-out', label: 'Remove my store' },
+      { href: '/privacy', label: 'Privacy' },
+      { href: '/terms', label: 'Terms' },
+    ],
+  },
+];
+const year = new Date().getFullYear();
+---
+
+<footer class="footer">
+  <div class:list={['footer__grid', wide ? 'container--wide' : 'container']}>
+    <div class="footer__brand">
+      <a href="/" aria-label={`${SITE_NAME}, home`} class="footer__logo">
+        <Logo />
+      </a>
+      <p class="footer__line">
+        Real Shopify stores, page by page, with the theme and apps behind each one.
+      </p>
+      <ThemeSwitch class="footer__theme" />
+    </div>
+    {COLUMNS.map((col) => (
+      <nav class="footer__col" aria-label={col.title}>
+        <h2 class="footer__title">{col.title}</h2>
+        <ul>
+          {col.links.map((link) => (
+            <li>
+              <a href={link.href}>{link.label}</a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    ))}
+  </div>
+  <div class:list={['footer__legal', wide ? 'container--wide' : 'container']}>
+    <p>
+      © {year} {LEGAL_ENTITY}
+    </p>
+    <p class="footer__disclaimer">Not affiliated with Shopify Inc.</p>
+  </div>
+</footer>
+
+<style>
+  .footer {
+    margin-top: var(--space-16);
+    border-top: 1px solid var(--line);
+    background: var(--bg-subtle);
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+  }
+  @media (max-width: 1023px) {
+    .footer {
+      padding-bottom: calc(var(--space-8) + var(--bnav-h, 0px));
+    }
+    .footer__col a,
+    .footer__legal {
+      scroll-margin-bottom: calc(var(--bnav-h, 0px) + var(--space-4));
+    }
+  }
+  @media (min-width: 1024px) {
+    .footer {
+      margin-top: var(--space-24);
+    }
+  }
+  .footer__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-8) var(--space-6);
+    padding-block: var(--space-8);
+  }
+  .footer__brand {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-4);
+    max-width: 320px;
+  }
+  .footer__logo {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 4px;
+    margin: -4px;
+    border-radius: var(--radius-control);
+  }
+  .footer__brand :global(.footer__theme) {
+    margin-top: var(--space-1);
+  }
+  .footer__line {
+    color: var(--ink-2);
+    text-wrap: pretty;
+  }
+  .footer__title {
+    margin-bottom: var(--space-2);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-semibold);
+    color: var(--ink);
+  }
+  .footer__col li + li {
+    margin-top: 2px;
+  }
+  .footer__col a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    color: var(--ink-2);
+    line-height: 1.3;
+    transition: color var(--dur-fast) var(--ease-out);
+  }
+  @media (pointer: coarse), (max-width: 639px) {
+    .footer__col li + li {
+      margin-top: 0;
+    }
+    .footer__col a {
+      min-width: 44px;
+      min-height: 44px;
+    }
+  }
+  .footer__col a:hover,
+  .footer__col a:active {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .footer__col a:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+    border-radius: 2px;
+    color: var(--ink);
+  }
+  .footer__legal {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    padding-block: var(--space-5) var(--space-8);
+    border-top: 1px solid var(--line);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+  }
+  /* The hairline spans the content width, not the gutters. */
+  .footer__legal {
+    border-top: 0;
+    background: linear-gradient(var(--line), var(--line)) top / calc(100% - 2 * var(--page-gutter))
+      1px no-repeat;
+  }
+  @media (min-width: 768px) {
+    .footer__grid {
+      grid-template-columns: minmax(0, 1.7fr) repeat(4, minmax(0, 1fr));
+      padding-block: var(--space-12) var(--space-10);
+    }
+    .footer__brand {
+      grid-column: auto;
+      padding-right: var(--space-6);
+    }
+    .footer__legal {
+      flex-direction: row;
+      align-items: center;
+      gap: var(--space-6);
+    }
+    .footer__disclaimer {
+      margin-left: auto;
+    }
+  }
+  @media (min-width: 768px) and (max-width: 1023px) {
+    .footer__grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .footer__brand {
+      grid-column: 1 / -1;
+    }
+  }
+</style>

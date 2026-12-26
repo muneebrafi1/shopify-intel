@@ -1,0 +1,129 @@
+---
+/**
+ * Underline tabs for page sub-views (page types on a store, request status in admin).
+ * Links (URL state), so they work without JS; a 2px --ink indicator slides between them when a
+ * page switches aria-current in place (client/indicator.ts).
+ *
+ *   <Tabs label="Page type" items={[{ label: 'Home', href: '?page=home', selected: true, count: 9 }, …]} />
+ */
+export interface TabItem {
+  label: string;
+  href: string;
+  selected?: boolean;
+  /** A number, or a preformatted string such as "20+" for a capped count. */
+  count?: number | string | null;
+}
+interface Props {
+  items: TabItem[];
+  label: string;
+  class?: string;
+}
+const { items, label, class: className } = Astro.props;
+---
+
+<nav class:list={['tabs', className]} aria-label={label} data-indicator>
+  {items.map((item) => (
+    <a href={item.href} class="tabs__item" aria-current={item.selected ? 'page' : undefined}>
+      {item.label}
+      {(typeof item.count === 'number' || typeof item.count === 'string') && (
+        <span class="tabs__count num">
+          {typeof item.count === 'number' ? item.count.toLocaleString('en-US') : item.count}
+        </span>
+      )}
+    </a>
+  ))}
+</nav>
+
+<script>
+  import '~/components/ui/client/indicator';
+</script>
+
+<style>
+  .tabs {
+    position: relative;
+    display: flex;
+    gap: var(--space-6);
+    box-shadow: inset 0 -1px 0 var(--line);
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-right: 2px;
+  }
+  .tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .tabs__item {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    height: 44px;
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-strong);
+    white-space: nowrap;
+    transition: color var(--dur-fast) var(--ease-out);
+  }
+  .tabs__item:hover,
+  .tabs__item[aria-current='page'] {
+    color: var(--ink);
+  }
+  .tabs__item:focus-visible {
+    outline-offset: -2px;
+    border-radius: var(--radius-sm);
+  }
+  .tabs__count {
+    display: inline-flex;
+    align-items: center;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    color: var(--ink-3);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-medium);
+  }
+  .tabs__item[aria-current='page'] .tabs__count {
+    background: var(--surface-3);
+    color: var(--ink-2);
+  }
+
+  /* Static indicator (no JS yet) … */
+  .tabs__item[aria-current='page']::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    border-radius: 0;
+    background: var(--ink);
+  }
+  /* … replaced by one sliding indicator once client/indicator.ts has measured. */
+  .tabs[data-indicator-ready] .tabs__item::after {
+    content: none;
+  }
+  .tabs[data-indicator-ready]::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: var(--ind-w, 0);
+    height: 3px;
+    border-radius: 0;
+    background: var(--ink);
+    opacity: var(--ind-o, 0);
+    transform: translateX(var(--ind-x, 0));
+  }
+  .tabs.is-sliding::after {
+    transition:
+      transform var(--dur-base) var(--ease-out),
+      width var(--dur-base) var(--ease-out);
+  }
+  @media (max-width: 639px) {
+    .tabs {
+      -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent);
+      mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent);
+    }
+  }
+</style>

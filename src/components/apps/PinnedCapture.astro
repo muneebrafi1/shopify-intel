@@ -1,0 +1,228 @@
+---
+/**
+ * One section shown in place on its real page: the store's full-page capture, framed around the
+ * section an app renders, outlined, with the same yellow swing tag as ui/Tag ("Reviews Judge.me")
+ * hanging from its corner. The rest of the page stays visible but paler, so the eye lands on the
+ * app. The apps area's core visual (app page, category page, grid view of the index).
+ *
+ * The frame has a fixed aspect ratio (`ratio`, width / height). The capture is scaled to the
+ * frame width and shifted up (negative margin-top, a percentage of the width) so the section
+ * sits in view with some page above and below it. Overlays are positioned in percentages of
+ * the image, so drawn placeholders and real captures behave the same. The capture area always
+ * uses the light tokens (store pages are light; the label must read the same in both themes).
+ */
+import type { SectionCard } from '~/server/api/v1/types';
+import { thumbUrl } from '~/lib/media';
+
+interface Props {
+  section: Pick<SectionCard, 'rect' | 'screenshot' | 'device'>;
+  /** The kind of section, set in regular weight: "Reviews". */
+  label: string;
+  /** Who renders it, set in bold after the label: "Judge.me". */
+  app?: string | null;
+  alt: string;
+  /** Frame aspect ratio as width / height (e.g. 1.6 for 16:10). */
+  ratio: number;
+  href?: string;
+  eager?: boolean;
+  /** Tag size: md (lead frames), sm (cards). */
+  size?: 'sm' | 'md';
+  class?: string;
+}
+const {
+  section,
+  label,
+  app,
+  alt,
+  ratio,
+  href,
+  eager = false,
+  size = 'md',
+  class: className,
+} = Astro.props;
+
+const shot = section.screenshot;
+const imgW = shot.width;
+const imgH = shot.height;
+const { x, y, w, h } = section.rect;
+const frameH = imgW / ratio;
+// Context above the section: center it when it fits, else show its top with some page above it
+// (where on the page it sits matters more than its last pixels).
+const ctx = Math.max(imgW * (section.device === 'mobile' ? 0.14 : 0.1), (frameH - h) / 2);
+const offset = Math.round(Math.max(0, Math.min(y - ctx, imgH - frameH)));
+// Only the slice down to the bottom of the frame is requested (placeholders render just that).
+const served = Math.min(imgH, Math.ceil(offset + frameH + 2));
+const src = thumbUrl(shot.image.src, {
+  cropHeight: served,
+  width: section.device === 'mobile' ? 480 : 1200,
+});
+const pct = (n: number, of: number) => `${((n / of) * 100).toFixed(4)}%`;
+const full = x <= 0 && w >= imgW - 1;
+// Narrow side-by-side slices (a buy box beside the gallery): let the label run past the slice,
+// anchored to the side of the frame it sits on, so it stays readable.
+const narrow = !full && w < imgW * 0.6;
+const atEnd = narrow && x + w / 2 > imgW / 2;
+// Thin strips would hide under their own tag: hang it above them, or below at the page top.
+const thin = h < imgW * 0.13;
+const place = !thin ? 'in' : y - offset > imgW * 0.07 ? 'above' : 'below';
+const regionStyle = [
+  `top:${pct(y, served)}`,
+  `height:${pct(Math.min(h, served - y), served)}`,
+  full ? 'left:0;right:0' : `left:${pct(x, imgW)};width:${pct(w, imgW)}`,
+].join(';');
+const Tag = href ? 'a' : 'div';
+---
+
+<Tag
+  href={href}
+  class:list={['pin', `pin--${section.device}`, `pin--${size}`, className]}
+  style={`aspect-ratio:${ratio.toFixed(4)}`}
+  data-theme="light"
+>
+  <div
+    class="pin__canvas"
+    style={`margin-top:-${pct(offset, imgW)};aspect-ratio:${imgW} / ${served}`}
+  >
+    <img
+      src={src}
+      alt={alt}
+      width={imgW}
+      height={served}
+      loading={eager ? 'eager' : 'lazy'}
+      decoding="async"
+      fetchpriority={eager ? 'high' : undefined}
+    />
+    <span
+      class:list={[
+        'pin__region',
+        `pin__region--${place}`,
+        { 'pin__region--narrow': narrow, 'pin__region--end': atEnd },
+      ]}
+      style={regionStyle}
+    >
+      <span class="pin__tag">
+        <span class="pin__tag-type">{label}</span>
+        {app && <span class="pin__tag-app">{app}</span>}
+      </span>
+    </span>
+  </div>
+</Tag>
+
+<style>
+  .pin {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    container-type: inline-size;
+    background: var(--capture-bg);
+    isolation: isolate;
+  }
+  .pin__canvas {
+    position: relative;
+    width: 100%;
+  }
+  .pin__canvas img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top;
+  }
+  /* The hairline ring keeps white pages off a white background. */
+  .pin::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--shot-ring);
+    pointer-events: none;
+  }
+  /* The section: an ink outline; the page around it is paler (a spread shadow the frame clips). */
+  .pin__region {
+    position: absolute;
+    box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--bg) 42%, transparent);
+    pointer-events: none;
+  }
+  .pin__region::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border: 2px solid var(--ink);
+  }
+  .pin__tag {
+    --cut: 6px;
+    position: absolute;
+    z-index: 1;
+    left: 0;
+    top: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+    height: 28px;
+    padding: 0 14px 0 11px;
+    clip-path: polygon(
+      0 0,
+      calc(100% - var(--cut)) 0,
+      100% var(--cut),
+      100% calc(100% - var(--cut)),
+      calc(100% - var(--cut)) 100%,
+      0 100%
+    );
+    background: var(--accent);
+    color: var(--accent-fg);
+    font-size: var(--text-sm);
+    line-height: 1;
+    white-space: nowrap;
+    transition: background-color var(--dur-fast) var(--ease-out);
+  }
+  .pin__tag-type {
+    flex: none;
+  }
+  .pin__tag-app {
+    overflow: hidden;
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    font-weight: var(--weight-semibold);
+  }
+  .pin__region--above .pin__tag {
+    top: auto;
+    bottom: 100%;
+  }
+  .pin__region--below .pin__tag {
+    top: 100%;
+  }
+  .pin__region--narrow .pin__tag {
+    max-width: 100cqw;
+  }
+  .pin__region--end .pin__tag {
+    left: auto;
+    right: 0;
+    padding: 0 11px 0 14px;
+    clip-path: polygon(
+      var(--cut) 0,
+      100% 0,
+      100% 100%,
+      var(--cut) 100%,
+      0 calc(100% - var(--cut)),
+      0 var(--cut)
+    );
+  }
+  .pin--sm .pin__tag {
+    --cut: 5px;
+    height: 22px;
+    padding: 0 11px 0 8px;
+    font-size: var(--text-2xs);
+  }
+  .pin--sm .pin__region--end .pin__tag {
+    padding: 0 8px 0 11px;
+  }
+  .pin--sm .pin__region::after {
+    border-width: 1.5px;
+  }
+  a.pin:hover .pin__tag,
+  a.pin:focus-visible .pin__tag {
+    background: var(--accent-hover);
+  }
+</style>

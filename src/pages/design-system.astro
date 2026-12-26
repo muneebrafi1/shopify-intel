@@ -1,0 +1,759 @@
+---
+/**
+ * The design system on one page: tokens, type and every shared component, drawn by the components
+ * themselves so it can't go stale. Not linked from the site, noindex. The rules behind it are in
+ * docs/DESIGN.md. Pictures are real captures from the library; where none is available (a fresh
+ * database) the same layouts are drawn.
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import AffiliateCta from '~/components/domain/AffiliateCta.astro';
+import SectionCard from '~/components/domain/SectionCard.astro';
+import StoreCard from '~/components/domain/StoreCard.astro';
+import TeardownCard from '~/components/domain/TeardownCard.astro';
+import ThemeCard from '~/components/domain/ThemeCard.astro';
+import FullPage, { type FullPageSection } from '~/components/media/FullPage.astro';
+import Shot from '~/components/media/Shot.astro';
+import CodeBlock from '~/components/static/CodeBlock.astro';
+import AppIcon from '~/components/ui/AppIcon.astro';
+import Badge from '~/components/ui/Badge.astro';
+import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
+import Button from '~/components/ui/Button.astro';
+import Facts from '~/components/ui/Facts.astro';
+import Card from '~/components/ui/Card.astro';
+import Checkbox from '~/components/ui/Checkbox.astro';
+import Chip from '~/components/ui/Chip.astro';
+import ChipRow from '~/components/ui/ChipRow.astro';
+import Dialog from '~/components/ui/Dialog.astro';
+import EmptyState from '~/components/ui/EmptyState.astro';
+import Field from '~/components/ui/Field.astro';
+import Input from '~/components/ui/Input.astro';
+import Kbd from '~/components/ui/Kbd.astro';
+import Notice from '~/components/ui/Notice.astro';
+import PageHeader from '~/components/ui/PageHeader.astro';
+import Pagination from '~/components/ui/Pagination.astro';
+import Rating from '~/components/ui/Rating.astro';
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import Segmented from '~/components/ui/Segmented.astro';
+import Skeleton from '~/components/ui/Skeleton.astro';
+import StoreMark from '~/components/ui/StoreMark.astro';
+import Tabs from '~/components/ui/Tabs.astro';
+import Tag from '~/components/ui/Tag.astro';
+import ThemeMark from '~/components/ui/ThemeMark.astro';
+import { api } from '~/server/api';
+import type { StoreDetail } from '~/server/api/v1/types';
+import { sectionTypeName } from '~/lib/taxonomy';
+import { renderPlaceholderSvg } from '~/server/media/placeholder-svg';
+
+/* ---------- Pictures: real captures, or the same page drawn ---------- */
+interface Pic {
+  src: string;
+  width: number;
+  height: number;
+  device: 'desktop' | 'mobile';
+}
+const LAYOUT: [string, number][] = [
+  ['header', 124],
+  ['hero', 680],
+  ['featured-collection', 640],
+  ['image-with-text', 600],
+  ['testimonials', 380],
+  ['footer', 440],
+];
+function drawn(label: string): { pic: Pic; sections: FullPageSection[] } {
+  let y = 0;
+  const sections = LAYOUT.map(([type, height], i) => {
+    const s = { id: i, type, name: sectionTypeName(type), y, height };
+    y += height;
+    return s;
+  });
+  const svg = renderPlaceholderSvg({
+    seed: label,
+    label,
+    device: 'desktop',
+    pageType: 'home',
+    width: 1440,
+    height: y,
+    sections,
+  });
+  const src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  return { pic: { src, width: 1440, height: y, device: 'desktop' }, sections };
+}
+
+const SHOWN = [
+  { domain: 'patou.com', name: 'Patou', theme: 'Dawn' },
+  { domain: 'thursdayboots.com', name: 'Thursday Boot Co.', theme: 'Atlantic' },
+  { domain: 'youngla.com', name: 'YoungLA', theme: 'Prestige' },
+];
+const details = await Promise.all(
+  SHOWN.map(({ domain }) =>
+    api
+      .getStore({ domain })
+      .then((r): StoreDetail | null => r.data)
+      .catch(() => null),
+  ),
+);
+const homes = SHOWN.map((s, i) => {
+  const shot = details[i]?.pages.find((p) => p.page_type.slug === 'home')?.screenshots.desktop;
+  if (!shot || shot.is_placeholder || shot.sections.length < 4) return { ...s, ...drawn(s.name) };
+  return {
+    ...s,
+    pic: {
+      src: shot.image.src,
+      width: shot.width,
+      height: shot.height,
+      device: 'desktop' as const,
+    },
+    sections: shot.sections.map((x) => ({
+      id: x.id,
+      type: x.type.slug,
+      name: x.type.name,
+      y: x.rect.y,
+      height: x.rect.h,
+      x: x.rect.x,
+      w: x.rect.w,
+    })),
+  };
+});
+const [patou, thursday, youngla] = homes as [
+  (typeof homes)[number],
+  (typeof homes)[number],
+  (typeof homes)[number],
+];
+const crops = details.flatMap((d) =>
+  (d?.pages.find((p) => p.page_type.slug === 'home')?.screenshots.desktop?.sections ?? [])
+    .filter((s) => !s.is_placeholder && s.rect.h > 300 && s.rect.h < 900)
+    .slice(0, 1)
+    .map((s) => ({ section: s, store: d!.store })),
+);
+
+/* ---------- Tokens ---------- */
+const SWATCHES: { token: string; use: string }[] = [
+  { token: '--bg', use: 'The page' },
+  { token: '--bg-subtle', use: 'Footer, quiet panels' },
+  { token: '--surface-2', use: 'Inputs, code, quiet fills' },
+  { token: '--surface-3', use: 'Hover on surface-2' },
+  { token: '--line', use: 'Hairlines' },
+  { token: '--line-strong', use: 'Outlines of controls' },
+  { token: '--ink-3', use: 'Captions' },
+  { token: '--ink-2', use: 'Body text' },
+  { token: '--ink', use: 'Titles, buttons' },
+  { token: '--accent', use: 'Tags, the one key action' },
+  { token: '--focus', use: 'Focus outline' },
+  { token: '--critical', use: 'Errors' },
+];
+const TYPE: { cls: string; size: string; use: string; sample: string }[] = [
+  { cls: 'display-xl', size: '48 to 88', use: 'Home page only', sample: 'Know what they run' },
+  { cls: 'display-lg', size: '40 to 60', use: 'Guides, About', sample: 'See it on a real store' },
+  { cls: 'display-md', size: '36 to 48', use: 'Page titles', sample: 'Themes real stores use' },
+  { cls: 'h2', size: '28 to 34', use: 'Block titles', sample: 'Dawn runs on 8 in 100' },
+  { cls: 'h3', size: '20', use: 'Items in a list', sample: 'Find out what a store runs' },
+  { cls: 'h4', size: '17', use: 'Cards, side notes', sample: 'Something wrong?' },
+  {
+    cls: 'lead',
+    size: '17 to 19',
+    use: 'Under a title',
+    sample: 'One or two sentences that say what the page is for.',
+  },
+  {
+    cls: 'text-body',
+    size: '16',
+    use: 'Reading',
+    sample: 'Plain words, short sentences, nothing smaller than 12 pixels anywhere.',
+  },
+];
+const SPACE = [4, 8, 12, 16, 24, 32, 48, 64, 96];
+const RADII = [
+  { token: '--radius-tag', use: 'Tags' },
+  { token: '--radius-well', use: 'Captures' },
+  { token: '--radius-control', use: 'Controls' },
+  { token: '--radius-card', use: 'Panels' },
+];
+const NAV = [
+  { id: 'color', label: 'Color' },
+  { id: 'type', label: 'Type' },
+  { id: 'space', label: 'Space and corners' },
+  { id: 'tag', label: 'Tag' },
+  { id: 'buttons', label: 'Buttons' },
+  { id: 'controls', label: 'Filters and switches' },
+  { id: 'forms', label: 'Forms' },
+  { id: 'captures', label: 'Captures' },
+  { id: 'facts', label: 'Facts and numbers' },
+  { id: 'messages', label: 'Messages' },
+  { id: 'wayfinding', label: 'Finding the way' },
+];
+---
+
+<BaseLayout
+  title="Design system"
+  description="Tokens and components, drawn by the components themselves."
+  noindex
+>
+  <div class="ds container">
+    <PageHeader
+      title="Design system"
+      size="lg"
+      description="A street of shop windows: real stores shown large and plain, each with a yellow ticket that says what it runs. This page shows every shared piece. The rules are in docs/DESIGN.md."
+    />
+
+    <ul class="ds__rules">
+      <li>
+        <strong>The stores bring the color</strong> White, black and gray for us. Captures sit on
+        the plain page with a hairline ring.
+      </li>
+      <li>
+        <strong>One yellow, one job</strong> It marks what a store runs, or the single most
+        important button. It is never text on white.
+      </li>
+      <li>
+        <strong>One typeface, two widths</strong> Condensed and bold for titles, normal for the
+        rest. No capitals, no monospace labels.
+      </li>
+      <li>
+        <strong>Flat and calm</strong> No boxes around captures, no gradients, no lift, nothing that
+        fades in. Lines and space group things.
+      </li>
+    </ul>
+
+    <nav class="ds__nav" aria-label="On this page">
+      {NAV.map((n) => (
+        <a href={`#${n.id}`}>{n.label}</a>
+      ))}
+    </nav>
+
+    <section id="color">
+      <SectionHeader
+        title="Color"
+        description="The same names in light and dark. A component uses the token and never asks which theme it is in."
+      />
+      <div class="ds__themes">
+        {(['light', 'dark'] as const).map((mode) => (
+          <div class="ds-themepanel" data-theme={mode}>
+            <h3 class="h4">{mode === 'light' ? 'Light' : 'Dark'}</h3>
+            <ul class="ds__swatches">
+              {SWATCHES.map((s) => (
+                <li>
+                  <span style={`background:var(${s.token})`} />
+                  <code>{s.token}</code>
+                  <span class="ds__use">{s.use}</span>
+                </li>
+              ))}
+            </ul>
+            <div class="ds__row">
+              <Tag label="Theme">Prestige</Tag>
+              <Button variant="primary">Check a store</Button>
+              <Button variant="secondary">Compare</Button>
+              <Badge tone="positive">Fixed</Badge>
+              <Badge tone="caution">Waiting</Badge>
+              <Badge tone="critical">Failed</Badge>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+
+    <section id="type">
+      <SectionHeader
+        title="Type"
+        description="Titles use the condensed cut, bold and tight, like a shop sign. Sizes are in pixels and grow with the screen where two are given."
+      />
+      <ul class="ds__type">
+        {TYPE.map((t) => (
+          <li>
+            <span class={t.cls}>{t.sample}</span>
+            <span class="ds__use">
+              <code>.{t.cls}</code> {t.size}. {t.use}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <section id="space">
+      <SectionHeader
+        title="Space and corners"
+        description="Everything sits on a 4 pixel grid. Corners differ on purpose: the smaller the thing, the sharper it is."
+      />
+      <div class="ds__two">
+        <ul class="ds__space">
+          {SPACE.map((n) => (
+            <li>
+              <code>--space-{n / 4}</code>
+              <span style={`width:var(--space-${n / 4})`} />
+              <span class="ds__use">{n}</span>
+            </li>
+          ))}
+        </ul>
+        <ul class="ds__radii">
+          {RADII.map((r) => (
+            <li>
+              <span style={`border-radius:var(${r.token})`} />
+              <code>{r.token}</code>
+              <span class="ds__use">{r.use}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+
+    <section id="tag">
+      <SectionHeader
+        title="Tag"
+        description="The one bold mark. It always says what a store runs: its theme, an app, a section. Never for status, counts or filters."
+      />
+      <div class="ds__row">
+        <Tag label="Theme" size="lg" href="#tag">
+          Prestige
+        </Tag>
+        <Tag label="Reviews" href="#tag">
+          Okendo
+        </Tag>
+        <Tag size="sm">Hero</Tag>
+        <Tag tone="ink" label="Theme">
+          Custom
+        </Tag>
+        <Tag tone="plain" size="sm">
+          Free
+        </Tag>
+      </div>
+      <CodeBlock
+        class="ds__code"
+        label="Astro"
+        code={`<Tag label="Theme" href="/themes/prestige">Prestige</Tag>\n<Tag size="sm">Hero</Tag>`}
+      />
+    </section>
+
+    <section id="buttons">
+      <SectionHeader
+        title="Buttons"
+        description="The label says what happens: “Check this store”, not “Submit”. Black for the main action, yellow at most once on a page, no arrows after the text."
+      />
+      <div class="ds__row">
+        <Button variant="accent" size="lg">
+          Check this store
+        </Button>
+        <Button variant="primary" size="lg">
+          Compare two themes
+        </Button>
+        <Button variant="primary">Save</Button>
+        <Button variant="secondary">Open board</Button>
+        <Button variant="quiet">Show all</Button>
+        <Button variant="ghost">Cancel</Button>
+        <Button variant="link">Read more</Button>
+        <Button variant="secondary" icon="download-simple">
+          Export CSV
+        </Button>
+        <Button variant="secondary" icon="x" label="Close" />
+        <Button variant="primary" disabled>
+          Sending
+        </Button>
+      </div>
+      <div class="ds__row">
+        <Button variant="primary" size="sm">
+          Small, 32
+        </Button>
+        <Button variant="primary">Medium, 40</Button>
+        <Button variant="primary" size="lg">
+          Large, 48
+        </Button>
+        <span class="ds__use">On touch screens every size has a 44 pixel target.</span>
+      </div>
+      <div class="ds__row">
+        <AffiliateCta href="#buttons" label="View on App Store" isAffiliate size="md" />
+      </div>
+    </section>
+
+    <section id="controls">
+      <SectionHeader
+        title="Filters and switches"
+        description="Chips filter a list, a segmented switch picks one of two or three views, tabs move between parts of a page. All of them are links, so they work without JavaScript and can be shared."
+      />
+      <ChipRow label="Industry">
+        <Chip href="#controls" selected count={1023}>
+          All
+        </Chip>
+        <Chip href="#controls" count={77}>
+          Jewelry
+        </Chip>
+        <Chip href="#controls">Beauty</Chip>
+        <Chip href="#controls">Footwear</Chip>
+        <Chip size="sm" selected removable>
+          Theme: Prestige
+        </Chip>
+      </ChipRow>
+      <div class="ds__row">
+        <Segmented
+          label="Billing"
+          name="ds-billing"
+          items={[
+            { label: 'Monthly', value: 'monthly', selected: true },
+            { label: 'Yearly', value: 'yearly' },
+          ]}
+        />
+        <Segmented
+          label="Device"
+          size="sm"
+          name="ds-device"
+          items={[
+            { label: 'Desktop', value: 'desktop', icon: 'desktop', selected: true },
+            { label: 'Phone', value: 'mobile', icon: 'device-mobile' },
+          ]}
+        />
+      </div>
+      <Tabs
+        label="Page type"
+        items={[
+          { label: 'Home', href: '#home', selected: true, count: 9 },
+          { label: 'Collection', href: '#collection', count: 7 },
+          { label: 'Product', href: '#product', count: 8 },
+        ]}
+      />
+    </section>
+
+    <section id="forms">
+      <SectionHeader
+        title="Forms"
+        description="A label above, a hint below, an error that says what to do in place of the hint. 48 pixels tall on phones."
+      />
+      <div class="ds__form">
+        <Field
+          label="Store address"
+          for="ds-domain"
+          hint="The one shoppers visit, like example.com."
+        >
+          <Input id="ds-domain" placeholder="example.com" aria-describedby="ds-domain-hint" />
+        </Field>
+        <Field label="Your email" for="ds-email" error="Enter an email address so we can reply.">
+          <Input id="ds-email" type="email" aria-invalid="true" aria-describedby="ds-email-error" />
+        </Field>
+        <Field label="Industry" for="ds-industry">
+          <Input as="select" id="ds-industry">
+            <option>Jewelry</option>
+            <option>Beauty</option>
+          </Input>
+        </Field>
+        <Field label="Anything we should know?" for="ds-note" optional>
+          <Input as="textarea" id="ds-note" rows={3} />
+        </Field>
+        <Checkbox name="ds-own" label="I own or manage this store." hint="We may ask for proof." />
+        <div>
+          <Button variant="secondary" data-dialog-open="ds-dialog">
+            Open a dialog
+          </Button>
+        </div>
+      </div>
+      <Dialog id="ds-dialog" title="Remove this board?" size="sm">
+        <p>Its five items stay in the library. The board itself can’t be brought back.</p>
+        <Fragment slot="footer">
+          <Button variant="secondary" data-dialog-close>
+            Keep it
+          </Button>
+          <Button variant="primary" data-dialog-close>
+            Remove board
+          </Button>
+        </Fragment>
+      </Dialog>
+    </section>
+
+    <section id="captures">
+      <SectionHeader
+        title="Captures"
+        description="The page edge to edge, a hairline ring, a caption underneath on the plain page. Never a card around it, never a fade."
+      />
+      <div class="grid grid--shots">
+        {homes.map((h) => (
+          <StoreCard domain={h.domain} name={h.name} theme={h.theme} shot={h.pic} />
+        ))}
+      </div>
+      <div class="grid grid--sections">
+        {crops.map(({ section, store }) => (
+          <SectionCard
+            href={section.href}
+            crop={section.crop}
+            device="desktop"
+            typeName={section.type.name}
+            storeLabel={store.display_name}
+            meta="Home page"
+          />
+        ))}
+        <Shot {...patou.pic} alt="Patou home page, without a caption" />
+      </div>
+      <div class="ds__two">
+        <ThemeCard
+          slug="prestige"
+          name="Prestige"
+          vendor="Maestrooo"
+          priceLabel="$400"
+          storesCount={35}
+          shots={[youngla.pic, thursday.pic]}
+        />
+        <TeardownCard
+          slug="youngla"
+          title="How YoungLA builds its home page"
+          storeLabel="YoungLA"
+          theme="Prestige"
+          shot={youngla.pic}
+        />
+      </div>
+      <h3 class="h3 ds__h">The page viewer, with its sections pinned on it</h3>
+      <FullPage
+        src={thursday.pic.src}
+        width={thursday.pic.width}
+        height={thursday.pic.height}
+        device="desktop"
+        alt="Thursday Boot Co. home page, top to bottom"
+        sections={thursday.sections}
+        fold
+      />
+      <div class="ds__row">
+        <StoreMark domain="youngla.com" name="YoungLA" />
+        <StoreMark domain="patou.com" name="Patou" size={28} />
+        <ThemeMark slug="prestige" name="Prestige" />
+        <AppIcon name="Klaviyo" size={32} />
+        <Rating rating={4.7} reviews={2900} />
+        <Rating rating={null} />
+      </div>
+    </section>
+
+    <section id="facts">
+      <SectionHeader
+        title="Facts and numbers"
+        description="A label, a value, a hairline. Say once on a page where the numbers come from and when they were true."
+      />
+      <div class="ds__two">
+        <Facts
+          items={[
+            { label: 'Made by', value: 'Maestrooo', href: '#facts' },
+            { label: 'Price', value: '$400, once' },
+            { label: 'Newest version', value: '10.5.1', mono: true },
+          ]}
+        />
+        <Card>
+          <h3 class="h4">Card</h3>
+          <p class="text-body">
+            A plain outlined panel. For forms, facts and tools only, never around a capture.
+          </p>
+        </Card>
+      </div>
+    </section>
+
+    <section id="messages">
+      <SectionHeader
+        title="Messages"
+        description="Say what happened and what to do next. Color only when something is good, needs care or went wrong."
+      />
+      <div class="ds__two">
+        <Notice title="This is an example board">Made from our sections library.</Notice>
+        <Notice tone="positive">Board created. Press Save on any store to add to it.</Notice>
+        <Notice tone="caution" title="Not signed in">
+          That sign-in took too long. Try again.
+        </Notice>
+        <Notice tone="critical" title="Please check these">
+          Enter the store’s address.
+        </Notice>
+      </div>
+      <div class="ds__two">
+        <EmptyState
+          title="No themes match these filters"
+          body="Try fewer filters, or look at every theme."
+        >
+          <Button variant="primary">Clear filters</Button>
+        </EmptyState>
+        <div class="ds__loading">
+          <Skeleton variant="tile" />
+          <Skeleton lines={2} />
+        </div>
+      </div>
+    </section>
+
+    <section id="wayfinding">
+      <SectionHeader
+        title="Finding the way"
+        description="Every page opens with a title and a sentence that says what it is for. Block titles state the finding or the use."
+        href="#wayfinding"
+        linkLabel="All themes"
+      />
+      <Breadcrumbs
+        items={[
+          { label: 'Themes', href: '#wayfinding' },
+          { label: 'Prestige', href: '#wayfinding' },
+          { label: 'Stores' },
+        ]}
+      />
+      <Pagination page={3} pageSize={24} total={330} noun="stores" hrefFor={() => '#wayfinding'} />
+      <p class="ds__use">
+        Keys look like this: <Kbd>Ctrl</Kbd> <Kbd>K</Kbd>
+      </p>
+    </section>
+  </div>
+</BaseLayout>
+
+<style>
+  .ds__rules {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-5) var(--space-8);
+  }
+  .ds__rules li {
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--ink);
+    color: var(--ink-2);
+    line-height: 1.5;
+  }
+  .ds__rules strong {
+    display: block;
+    color: var(--ink);
+    font-size: var(--text-h4);
+    font-weight: var(--weight-semibold);
+  }
+  .ds__nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-5);
+    margin-top: var(--space-8);
+  }
+  .ds__nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.2em;
+  }
+  .ds > section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+    margin-top: var(--section-y);
+    scroll-margin-top: calc(var(--header-h) + var(--space-6));
+  }
+  .ds > section > :global(.sh) {
+    margin-bottom: 0;
+  }
+  .ds code {
+    font-family: var(--font-code);
+    font-size: var(--text-xs);
+  }
+  .ds__use {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .ds__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .ds__two,
+  .ds__themes {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+    align-items: start;
+  }
+  .ds__h {
+    margin-top: var(--space-6);
+  }
+
+  .ds-themepanel {
+    padding: var(--space-5);
+    border-radius: var(--radius-card);
+    background: var(--bg);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .ds__swatches {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: var(--space-4) var(--space-3);
+    margin-block: var(--space-4) var(--space-6);
+  }
+  .ds__swatches li {
+    display: grid;
+    gap: 2px;
+    align-content: start;
+  }
+  .ds__swatches li > span:first-child {
+    height: 44px;
+    margin-bottom: 4px;
+    border-radius: var(--radius-sm);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+
+  .ds__type li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2) var(--space-8);
+    align-items: baseline;
+    padding-block: var(--space-4);
+    border-top: 1px solid var(--line);
+  }
+  .ds__type li > span:first-child {
+    overflow-wrap: anywhere;
+  }
+  .ds__type .ds__use code {
+    margin-right: var(--space-2);
+    color: var(--ink);
+  }
+
+  .ds__space li {
+    display: grid;
+    grid-template-columns: 6.5rem auto 1fr;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 28px;
+  }
+  .ds__space li > span:first-of-type {
+    height: 14px;
+    background: var(--ink);
+  }
+  .ds__radii {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-5);
+  }
+  .ds__radii li {
+    display: grid;
+    gap: 2px;
+  }
+  .ds__radii li > span:first-child {
+    height: 72px;
+    margin-bottom: var(--space-1);
+    background: var(--surface-2);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+
+  .ds :global(.ds__code) {
+    max-width: 640px;
+  }
+  .ds__form {
+    display: grid;
+    gap: var(--space-5);
+    max-width: 440px;
+  }
+  .ds__loading {
+    display: grid;
+    gap: var(--space-3);
+    max-width: 320px;
+  }
+
+  @media (min-width: 640px) {
+    .ds__rules {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 768px) {
+    .ds__two {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .ds__type li {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+    }
+  }
+  @media (min-width: 1024px) {
+    .ds__rules {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .ds__themes {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+</style>

@@ -1,0 +1,623 @@
+---
+/**
+ * Global header: 60px (56 on phones), sticky, white with a hairline.
+ *
+ * ≥1024: logo, nav, search field, saved, theme toggle, "Check a store" (opens the detector).
+ * <1024: logo, "Check a store", menu button → full-height sheet (native <dialog>: focus trap,
+ *        Esc, scroll lock). Search and the four catalogs are in the bottom bar.
+ */
+import { PRIMARY_NAV, SITE_NAME, TOOLS_NAV } from '~/config/site';
+import { PRO_ENABLED } from '~/config/flags';
+import Logo from './Logo.astro';
+import Icon from '~/components/ui/Icon.astro';
+import Kbd from '~/components/ui/Kbd.astro';
+import Button from '~/components/ui/Button.astro';
+import ThemeToggle from '~/components/ui/ThemeToggle.astro';
+import ThemeSwitch from '~/components/ui/ThemeSwitch.astro';
+
+interface Props {
+  /** Minimal chrome: logo + theme toggle only (focused flows such as sign-in). */
+  minimal?: boolean;
+  /** Align with gallery pages (1440 content) instead of 1200. */
+  wide?: boolean;
+}
+const { minimal = false, wide = false } = Astro.props;
+const path = Astro.url.pathname;
+const under = (href: string) => path === href || path.startsWith(`${href}/`);
+// Teardowns live under Guides in the navigation.
+const isActive = (href: string) => under(href) || (href === '/guides' && under('/teardowns'));
+
+const SECONDARY_NAV = [
+  { href: '/saved', label: 'Saved' },
+  { href: '/teardowns', label: 'Teardowns' },
+  { href: '/alternatives', label: 'App alternatives' },
+  { href: '/apps/categories', label: 'App categories' },
+  { href: '/methodology', label: 'How we check' },
+  { href: '/developers', label: 'API and MCP' },
+  { href: '/about', label: 'About' },
+  ...(PRO_ENABLED ? [{ href: '/pro', label: 'Pricing' }] : []),
+];
+---
+
+<header class="header" data-header>
+  <div class:list={['header__inner', wide ? 'container--wide' : 'container']}>
+    <a href="/" class="header__logo" aria-label={`${SITE_NAME}, home`}>
+      <Logo />
+    </a>
+
+    {!minimal && (
+      <nav class="header__nav" aria-label="Main">
+        {PRIMARY_NAV.map((item) => (
+          <a
+            href={item.href}
+            class="header__link"
+            aria-current={isActive(item.href) ? 'page' : undefined}
+          >
+            {item.label}
+          </a>
+        ))}
+      </nav>
+    )}
+
+    <div class="header__actions">
+      {!minimal && (
+        <a href="/search" class="search-trigger" data-palette-open>
+          <Icon name="magnifying-glass" size={16} />
+          <span class="search-trigger__label">Search</span>
+          <span class="search-trigger__kbd" data-kbd-hint>
+            <Kbd>⌘</Kbd>
+            <Kbd>K</Kbd>
+          </span>
+        </a>
+      )}
+      {!minimal && (
+        <a
+          href="/saved"
+          class="header__saved"
+          aria-label="Saved"
+          data-saved-nav
+          aria-current={path === '/saved' || path.startsWith('/saved/') ? 'page' : undefined}
+        >
+          <Icon name="bookmark-simple" size={18} />
+        </a>
+      )}
+      <ThemeToggle class="header__desktop" />
+      {!minimal && !under('/theme-detector') && (
+        <Button href="/theme-detector" variant="primary" class="header__check">
+          Check a store
+        </Button>
+      )}
+      {!minimal && (
+        <>
+          {PRO_ENABLED && (
+            <>
+              <Button href="/sign-in" variant="ghost" class="header__desktop" data-auth-link>
+                Sign in
+              </Button>
+              <Button href="/pro" variant="primary" class="header__desktop header__pro">
+                Get Pro
+              </Button>
+            </>
+          )}
+          <button
+            type="button"
+            class="header__menu-btn"
+            aria-label="Open menu"
+            aria-haspopup="dialog"
+            data-menu-open
+          >
+            <Icon name="list" size={20} />
+          </button>
+        </>
+      )}
+    </div>
+  </div>
+
+  {!minimal && (
+    <dialog class="menu" aria-label="Menu" data-menu>
+      <div class="menu__top container">
+        <a href="/" class="header__logo" aria-label={`${SITE_NAME}, home`}>
+          <Logo />
+        </a>
+        <button type="button" class="header__menu-btn" aria-label="Close menu" data-menu-close>
+          <Icon name="x" size={20} />
+        </button>
+      </div>
+      <div class="menu__scroll">
+        <nav class="menu__body container" aria-label="Main">
+          <button type="button" class="menu__search" data-menu-search>
+            <Icon name="magnifying-glass" size={18} />
+            <span>Search</span>
+          </button>
+          <ul class="menu__primary">
+            {PRIMARY_NAV.map((item) => (
+              <li>
+                <a href={item.href} aria-current={isActive(item.href) ? 'page' : undefined}>
+                  <span>{item.label}</span>
+                  <Icon name="caret-right" size={14} class="menu__caret" />
+                </a>
+              </li>
+            ))}
+          </ul>
+          <ul class="menu__tools">
+            {TOOLS_NAV.map((item) => (
+              <li>
+                <a href={item.href}>
+                  <strong>{item.label}</strong>
+                  <span>{item.hint}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+          <ul class="menu__secondary">
+            {SECONDARY_NAV.map((item) => (
+              <li>
+                <a href={item.href}>{item.label}</a>
+              </li>
+            ))}
+          </ul>
+          <div class="menu__theme">
+            <span>Appearance</span>
+            <ThemeSwitch labels />
+          </div>
+        </nav>
+      </div>
+      {PRO_ENABLED && (
+        <div class="menu__cta container">
+          <Button href="/sign-in" variant="secondary" size="lg" full data-auth-link>
+            Sign in
+          </Button>
+          <Button href="/pro" variant="primary" size="lg" full>
+            Get Pro
+          </Button>
+        </div>
+      )}
+    </dialog>
+  )}
+</header>
+
+<script>
+  // Public pages are cached for everyone, so "signed in" is read from the readable vt_in flag
+  // cookie (no credential in it) and the header link is swapped here.
+  if (/(?:^|;\s*)vt_in=1(?:;|$)/.test(document.cookie)) {
+    document.querySelectorAll<HTMLAnchorElement>('a[data-auth-link]').forEach((a) => {
+      a.href = '/account';
+      const label = a.querySelector('.btn__label') ?? a;
+      label.textContent = 'Account';
+    });
+  }
+
+  // Search trigger: if the command palette is mounted it handles the event; otherwise we fall
+  // through to the /search page (works without JS too).
+  document.querySelectorAll<HTMLAnchorElement>('[data-palette-open]').forEach((el) => {
+    el.addEventListener('click', (event) => {
+      const handled = !document.dispatchEvent(
+        new CustomEvent('palette:open', { cancelable: true }),
+      );
+      if (handled) event.preventDefault();
+    });
+  });
+
+  // Show the right shortcut for the platform.
+  if (!/Mac|iPhone|iPad/.test(navigator.platform)) {
+    document.querySelectorAll('[data-kbd-hint] kbd:first-child').forEach((k) => {
+      k.textContent = 'Ctrl';
+    });
+  }
+
+  // Mobile sheet. showModal() makes the page inert (focus stays inside) and Esc closes it.
+  const menu = document.querySelector<HTMLDialogElement>('[data-menu]');
+  const opener = document.querySelector<HTMLButtonElement>('[data-menu-open]');
+  let menuHandoff = false;
+  opener?.addEventListener('click', () => {
+    menu?.showModal();
+    opener.setAttribute('aria-expanded', 'true');
+  });
+  menu?.addEventListener('close', () => {
+    opener?.setAttribute('aria-expanded', 'false');
+    if (menuHandoff) {
+      menuHandoff = false;
+      return;
+    }
+    opener?.focus();
+  });
+  menu?.querySelector('[data-menu-close]')?.addEventListener('click', () => menu.close());
+  menu?.querySelector('[data-menu-search]')?.addEventListener('click', () => {
+    menuHandoff = true;
+    menu?.close();
+    document.dispatchEvent(
+      new CustomEvent('palette:open', { cancelable: true, detail: { q: '' } }),
+    );
+  });
+  menu?.addEventListener('click', (event) => {
+    if (event.target === menu) menu.close();
+  });
+  // The sheet only exists below 1024px; close it if the window grows past that.
+  matchMedia('(min-width: 1024px)').addEventListener('change', (event) => {
+    if (event.matches && menu?.open) menu.close();
+  });
+</script>
+
+<script>
+  import { readSaved, SAVED_EVENT } from '~/components/domain/client/saved';
+
+  const sync = () => {
+    const on = readSaved().length > 0;
+    document.querySelectorAll<HTMLElement>('[data-saved-nav]').forEach((el) => {
+      el.dataset.hasSaved = on ? 'true' : 'false';
+    });
+  };
+  sync();
+  document.addEventListener(SAVED_EVENT, sync);
+</script>
+
+<style>
+  .header {
+    position: sticky;
+    top: 0;
+    z-index: var(--z-header);
+    view-transition-name: vt-site-header;
+    background: var(--bg);
+    box-shadow: 0 1px 0 var(--line);
+  }
+  .header__inner {
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
+    height: var(--header-h);
+  }
+  .header__logo {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 4px;
+    margin: -4px;
+    border-radius: var(--radius-control);
+  }
+
+  /* Nav */
+  .header__nav {
+    display: none;
+    align-items: center;
+    gap: 2px;
+  }
+  .header__link {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    height: var(--header-h);
+    padding: 0 12px;
+    font-size: var(--text-ui);
+    font-weight: var(--weight-medium);
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .header__link::after {
+    content: '';
+    position: absolute;
+    right: 12px;
+    bottom: 0;
+    left: 12px;
+    height: 3px;
+    background: transparent;
+  }
+  .header__link:hover::after {
+    background: var(--line-strong);
+  }
+  .header__link[aria-current='page']::after {
+    background: var(--ink);
+  }
+  .header__link:focus-visible {
+    outline-offset: -6px;
+  }
+
+  /* Right side */
+  .header__actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    margin-left: auto;
+  }
+  .header__actions :global(.header__desktop) {
+    display: none;
+  }
+  .search-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-control);
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      box-shadow var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out);
+  }
+  .header__saved {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-control);
+    color: var(--ink-2);
+  }
+  .header__saved:hover,
+  .header__saved[data-has-saved='true'] {
+    color: var(--ink);
+  }
+  .header__saved:hover {
+    background: var(--surface-2);
+  }
+  .header__saved:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .header__saved[aria-current='page'] {
+    color: var(--ink);
+  }
+  .search-trigger:hover {
+    background: var(--surface-2);
+    color: var(--ink);
+  }
+  .search-trigger:focus-visible,
+  .header__menu-btn:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .search-trigger:active,
+  .header__menu-btn:active,
+  .header__saved:active {
+    background: var(--surface-3);
+  }
+  .search-trigger__kbd {
+    display: none;
+  }
+  /* The icon stands alone where there is no room; the word still names the link. */
+  @media (max-width: 1199px) {
+    .search-trigger__label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+  .header__menu-btn {
+    display: inline-grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-right: -10px;
+    border-radius: var(--radius-control);
+    color: var(--ink);
+    transition: background-color var(--dur-fast) var(--ease-out);
+  }
+  .header__menu-btn:hover {
+    background: var(--surface-2);
+  }
+
+  @media (min-width: 1024px) {
+    .header__nav {
+      display: flex;
+    }
+    .header__actions {
+      gap: var(--space-2);
+    }
+    .header__actions :global(.header__desktop) {
+      display: inline-flex;
+    }
+    .header__actions :global(.header__pro) {
+      margin-left: 2px;
+    }
+    .header__menu-btn {
+      display: none;
+    }
+    .header__actions :global(.header__check) {
+      margin-left: var(--space-2);
+    }
+  }
+  /* The search field needs room next to six links; below 1200 it stays an icon. */
+  @media (min-width: 1200px) {
+    .header__inner {
+      gap: var(--space-8);
+    }
+    .search-trigger {
+      justify-content: flex-start;
+      width: 176px;
+      height: 40px;
+      padding: 0 6px 0 11px;
+      background: var(--surface-2);
+      color: var(--ink-3);
+    }
+    .search-trigger:hover {
+      background: var(--surface-3);
+      color: var(--ink-2);
+    }
+    .search-trigger__label {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .search-trigger__kbd {
+      display: inline-flex;
+      gap: 2px;
+    }
+  }
+  @media (min-width: 1360px) {
+    .search-trigger {
+      width: 240px;
+    }
+  }
+  /* Phones: search and saved are in the bottom bar and the menu. */
+  @media (max-width: 639px) {
+    .search-trigger,
+    .header__saved {
+      display: none;
+    }
+    .header__actions {
+      gap: var(--space-2);
+    }
+    .header__actions :global(.header__check) {
+      --btn-h: 36px;
+      --btn-px: 12px;
+      font-size: var(--text-sm);
+    }
+  }
+
+  /* Mobile menu sheet */
+  .menu {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: var(--bg);
+    color: var(--ink);
+    flex-direction: column;
+  }
+  .menu[open] {
+    display: flex;
+    animation: menu-in var(--dur-slow) var(--ease-out);
+  }
+  .menu::backdrop {
+    background: transparent;
+  }
+  :global(html:has(dialog.menu[open])) {
+    overflow: hidden;
+  }
+  @keyframes menu-in {
+    from {
+      opacity: 0;
+      transform: translateY(-8px);
+    }
+  }
+  .menu__top {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    height: var(--header-h);
+    border-bottom: 1px solid var(--line);
+  }
+  .menu__scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .menu__body {
+    padding-block: var(--space-2) var(--space-8);
+  }
+  .menu__search {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    width: 100%;
+    height: 48px;
+    margin-bottom: var(--space-5);
+    padding: 0 var(--space-4);
+    border: 0;
+    border-radius: var(--radius-card);
+    background: var(--surface-2);
+    box-shadow: inset 0 0 0 1px var(--line);
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    text-align: left;
+    cursor: pointer;
+  }
+  .menu__search:hover {
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+  .menu__search:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .menu__primary a {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 56px;
+    border-bottom: 1px solid var(--line);
+    font-size: 1.75rem;
+    font-weight: var(--weight-display);
+    font-stretch: var(--stretch-display);
+    letter-spacing: var(--tracking-display);
+  }
+  .menu__primary a span:first-child {
+    flex: 1;
+  }
+  .menu__primary a[aria-current='page'] {
+    color: var(--ink);
+  }
+  .menu__primary a[aria-current='page'] span:first-child::after {
+    content: '';
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-left: 10px;
+    border-radius: 50%;
+    background: var(--accent);
+    vertical-align: middle;
+  }
+  .menu :global(.menu__caret) {
+    color: var(--ink-4);
+  }
+  .menu__tools {
+    display: grid;
+    gap: var(--space-2);
+    margin-top: var(--space-5);
+  }
+  .menu__tools a {
+    display: grid;
+    gap: 2px;
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-control);
+    background: var(--surface-2);
+  }
+  .menu__tools span {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .menu__secondary {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 var(--space-4);
+    margin-top: var(--space-5);
+  }
+  .menu__secondary a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: var(--text-body);
+    color: var(--ink-2);
+  }
+  .menu__theme {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    margin-top: var(--space-5);
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--line);
+  }
+  .menu__cta {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-3);
+    flex: none;
+    padding-block: var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: var(--bg);
+  }
+</style>

@@ -1,0 +1,187 @@
+---
+/** Every app we could name, under the job it does for the store: what it is, what it costs. */
+import AppIcon from '~/components/ui/AppIcon.astro';
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import { appPrice, joinList, share } from '~/components/stores/words';
+import type { DetectorAnswer } from './view';
+
+interface Props {
+  answer: DetectorAnswer;
+}
+const { answer: a } = Astro.props;
+const denominator = a.jobs[0]?.apps[0]?.usage.denominator ?? 0;
+const title =
+  a.appsState === 'no-rules'
+    ? 'We could only read the theme this time'
+    : a.appCount === 0
+      ? 'No apps we can name'
+      : a.appCount === 1
+        ? 'One app, and the job it does'
+        : `${a.appCount} apps, by the job they do`;
+const description =
+  a.appsState === 'no-rules'
+    ? 'The list that tells us which script belongs to which app is not available right now, so we did not look for apps. Check again later to see them.'
+    : a.appCount === 0
+      ? 'Nothing on the home page belongs to an app we know. The store may run apps that only show on product pages, at checkout, or not at all.'
+      : `Prices come from each app’s Shopify App Store page. ${denominator ? `The percentage is the share of the ${denominator.toLocaleString('en-US')} stores we picked that run the app.` : ''}`;
+---
+
+<section id="apps" class="jobs" aria-labelledby="apps-title">
+  <SectionHeader id="apps-title" title={title} description={description.trim()} />
+  {a.jobs.length > 0 && (
+    <div class="jobs__list">
+      {a.jobs.map((job) => (
+        <div class="jobs__job">
+          <h3 class="jobs__name">{job.href ? <a href={job.href}>{job.name}</a> : job.name}</h3>
+          <ul class="jobs__apps">
+            {job.apps.map((app) => (
+              <li class="app">
+                <AppIcon src={app.icon_url} name={app.short_name} size={40} />
+                <div class="app__text">
+                  <a class="app__name" href={app.href}>
+                    {app.short_name}
+                  </a>
+                  {app.tagline && <p class="app__does">{app.tagline}</p>}
+                </div>
+                <p class="app__price">{appPrice(app.pricing) ?? 'Price not listed'}</p>
+                <p class="app__share">
+                  {app.usage.stores > 0
+                    ? `${share(app.usage.stores, app.usage.denominator).replace(/^u/, 'U')} of stores`
+                    : ''}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  )}
+  {a.otherApps.length > 0 && (
+    <p class="jobs__other">
+      {a.jobs.length > 0 ? 'We also saw the files of ' : 'We saw the files of '}
+      {joinList(a.otherApps)}. We count {a.otherApps.length === 1 ? 'it' : 'them'}, but have not
+      matched
+      {a.otherApps.length === 1 ? ' it' : ' them'} to a Shopify App Store listing, so there is no
+      page, price or rating to show.
+    </p>
+  )}
+</section>
+
+<style>
+  .jobs__list {
+    border-bottom: 1px solid var(--line);
+  }
+  .jobs__job {
+    display: grid;
+    gap: var(--space-2) var(--space-8);
+    padding-block: var(--space-5);
+    border-top: 1px solid var(--line);
+  }
+  @media (min-width: 1024px) {
+    .jobs__job {
+      grid-template-columns: 180px minmax(0, 1fr);
+      padding-block: var(--space-4);
+    }
+    .jobs__name {
+      padding-top: 18px;
+    }
+  }
+  @media (min-width: 1280px) {
+    .jobs__job {
+      grid-template-columns: 240px minmax(0, 1fr);
+    }
+  }
+  .jobs__name {
+    font-size: var(--text-h4);
+    letter-spacing: -0.006em;
+  }
+  .jobs__name a {
+    text-decoration: underline;
+    text-decoration-color: var(--line-strong);
+    text-underline-offset: 0.25em;
+  }
+  .jobs__name a:hover {
+    text-decoration-color: currentColor;
+  }
+  .app {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: var(--space-4);
+    align-items: center;
+    padding-block: var(--space-3);
+  }
+  .app + .app {
+    border-top: 1px solid var(--line);
+  }
+  .app__text {
+    min-width: 0;
+  }
+  .app__name {
+    font-size: var(--text-body);
+    font-weight: var(--weight-semibold);
+    text-decoration: underline;
+    text-decoration-color: transparent;
+    text-underline-offset: 0.2em;
+  }
+  .app__name:hover {
+    text-decoration-color: currentColor;
+  }
+  .app__does {
+    margin-top: 1px;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+  }
+  .app__price,
+  .app__share {
+    font-size: var(--text-sm);
+  }
+  .app__price {
+    color: var(--ink);
+  }
+  .app__share {
+    color: var(--ink-3);
+  }
+  @media (max-width: 767px) {
+    .app {
+      align-items: start;
+    }
+    .app__price,
+    .app__share {
+      grid-column: 2;
+      margin-top: 2px;
+    }
+    .app__share:empty {
+      display: none;
+    }
+  }
+  @media (min-width: 768px) {
+    .app {
+      grid-template-columns: auto minmax(0, 1fr) 14rem 8.25rem;
+    }
+    .app__share {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+  .jobs__other {
+    margin-top: var(--space-4);
+    max-width: 75ch;
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+    line-height: 1.55;
+  }
+  /* Touch: a full tap height around a link that stands alone, without moving anything. */
+  @media (pointer: coarse) {
+    .jobs__name a,
+    .app__name {
+      position: relative;
+    }
+    .jobs__name a::before,
+    .app__name::before {
+      content: '';
+      position: absolute;
+      inset: -9px 0;
+    }
+  }
+</style>

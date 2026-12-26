@@ -1,0 +1,228 @@
+---
+/**
+ * /themes/<slug>/stores: every hand-picked store on a theme, by what it sells. The theme page
+ * shows a few of them; this is the full set, for people who look for stores using a theme.
+ * ?sells=<industry> narrows it (not indexed), ?cursor= pages. Themes without a hand-picked
+ * store are 404s; with fewer than four the page is not indexed (the theme page shows them all).
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import PageHeader from '~/components/ui/PageHeader.astro';
+import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
+import Button from '~/components/ui/Button.astro';
+import Chip from '~/components/ui/Chip.astro';
+import StoreCard from '~/components/domain/StoreCard.astro';
+import { industryStores, joinList, priceText, storesWord } from '~/components/themes/copy';
+import { api, isApiError, orNotFound } from '~/server/api';
+import type { StoreListItem } from '~/server/api/v1/types';
+import { formatCount } from '~/lib/format';
+import { MIN_GALLERY_STORES, describe, itemList } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
+
+const PAGE = 48;
+const slug = (Astro.params.slug ?? '').toLowerCase();
+if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(slug)) return Astro.rewrite('/404');
+const sp = Astro.url.searchParams;
+const cursor = sp.get('cursor') || undefined;
+const page = Math.max(1, Math.min(999, Number.parseInt(sp.get('p') ?? '1', 10) || 1));
+
+const themeRes = await orNotFound(api.getTheme({ slug, stores_limit: 0 }));
+if (!themeRes) return Astro.rewrite('/404');
+const theme = themeRes.data.theme;
+const path = `${theme.href}/stores`;
+if (theme.slug !== Astro.params.slug) return Astro.redirect(path, 301);
+
+const wanted = sp.get('sells')?.trim().toLowerCase();
+const industry = theme.industries.find((i) => i.slug === wanted) ?? null;
+if (wanted && !industry) return Astro.redirect(path, 302);
+
+let res;
+try {
+  res = await api.listStores({
+    theme: slug,
+    scope: 'curated',
+    sort: 'best',
+    limit: PAGE,
+    ...(industry ? { category: industry.slug } : {}),
+    ...(cursor ? { cursor } : {}),
+  });
+} catch (e) {
+  if (isApiError(e) && e.status === 400) return Astro.redirect(path, 302);
+  throw e;
+}
+const items: StoreListItem[] = res.data.items;
+if (items.length === 0) return Astro.rewrite('/404');
+const total = res.meta.pagination?.total ?? items.length;
+const next = res.meta.pagination?.next_cursor ?? null;
+const everyStore = theme.curated_store_count;
+
+const hrefFor = (sells?: string, extra: Record<string, string> = {}) => {
+  const q = new URLSearchParams({ ...(sells ? { sells } : {}), ...extra }).toString();
+  return q ? `${path}?${q}` : path;
+};
+const cardLine = (s: StoreListItem) => {
+  const names = [...new Set(s.top_apps.map((a) => a.short_name))].slice(0, 2);
+  const more = s.app_count - names.length;
+  const apps = names.length
+    ? `${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}`
+    : 'No apps found';
+  return !industry && s.category ? `${s.category.name}. ${apps}` : apps;
+};
+
+// ---- Copy, SEO -------------------------------------------------------------------------------
+const price = priceText(theme);
+const what = theme.price.is_free ? 'a free theme' : `a ${price} theme`;
+const top = theme.industries.slice(0, 3).map((i) => `${i.name.toLowerCase()} (${i.stores})`);
+const heading = industry
+  ? `${industryStores(industry).replace(/^./, (c) => c.toUpperCase())} on ${theme.name}`
+  : `Stores on ${theme.name}`;
+const lead = industry
+  ? `${total} of the ${industry.of} ${industryStores(industry)} we picked by hand run ${theme.name}. Open one to see its pages and apps.`
+  : `${formatCount(everyStore)} ${storesWord(everyStore)} we picked by hand ${everyStore === 1 ? 'runs' : 'run'} ${theme.name}, ${what}${top.length > 1 ? `, most often in ${joinList(top)}` : ''}. Open one to see its pages and apps.`;
+const title = industry
+  ? `${heading}: ${total} ${total === 1 ? 'example' : 'examples'}`
+  : `Stores using the ${theme.name} Shopify theme`;
+const description = describe(
+  `${everyStore} real Shopify ${storesWord(everyStore)} using the ${theme.name} theme${top.length ? `, including ${joinList(top)}` : ''}.`,
+  [
+    'See each store’s pages on desktop and phone, and the apps it runs.',
+    'See their pages and the apps they run.',
+  ],
+);
+const crumbs = [
+  { label: 'Themes', href: '/themes' },
+  { label: theme.name, href: theme.href },
+  { label: 'Stores' },
+];
+const jsonLd = itemList(
+  Astro.site ?? Astro.url,
+  `Stores using the ${theme.name} theme`,
+  items.map((s) => ({ name: s.display_name, href: s.href })),
+  { total, offset: (page - 1) * PAGE },
+);
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+---
+
+<BaseLayout
+  {title}
+  {description}
+  canonical={path}
+  noindex={everyStore < MIN_GALLERY_STORES}
+  {crumbs}
+  {jsonLd}
+  ogImage={shareOgSrc('theme', theme.slug)}
+  ogImageAlt={`${theme.name} theme on real stores`}
+>
+  <div class="container ts">
+    <PageHeader title={heading} description={lead}>
+      <Breadcrumbs slot="top" items={[{ label: 'Home', href: '/' }, ...crumbs]} />
+      <Button slot="actions" href={theme.href} variant="secondary">
+        {theme.price.is_free ? `What ${theme.name} can do` : `Is ${theme.name} worth ${price}?`}
+      </Button>
+    </PageHeader>
+
+    {theme.industries.length > 1 && everyStore > 5 && (
+      <nav class="ts__sells" aria-label="What the stores sell">
+        <Chip href={path} selected={!industry}>
+          All
+        </Chip>
+        {theme.industries.map((i) => (
+          <Chip href={hrefFor(i.slug)} selected={i.slug === industry?.slug} count={i.stores}>
+            {i.name}
+          </Chip>
+        ))}
+      </nav>
+    )}
+
+    <h2 class="visually-hidden">The stores</h2>
+    <div class="grid grid--shots ts__grid">
+      {items.map((s, i) => (
+        <StoreCard
+          domain={s.domain}
+          name={s.display_name}
+          href={s.href}
+          shot={s.preview ? { ...s.preview.image, device: s.preview.device } : null}
+          meta={cardLine(s)}
+          eager={i < 3}
+          priority={i === 0}
+        />
+      ))}
+    </div>
+
+    {(next || cursor) && (
+      <div class="ts__paging">
+        {cursor && <Button href={hrefFor(industry?.slug)}>First page</Button>}
+        {next && (
+          <Button href={hrefFor(industry?.slug, { cursor: next, p: String(page + 1) })} rel="next">
+            Next page
+          </Button>
+        )}
+      </div>
+    )}
+
+    <p class="ts__more">
+      {industry ? (
+        <>
+          See which other themes {industryStores(industry)} run in the{' '}
+          <a class="link" href={`/theme-finder?sells=${industry.slug}`}>
+            theme finder
+          </a>
+          .
+        </>
+      ) : (
+        <>
+          To compare what they run,{' '}
+          <a class="link" href={`${theme.href}#stores`}>
+            see the same stores as a table with their apps
+          </a>
+          . Not sure about {theme.name}?{' '}
+          <a class="link" href="/theme-finder">
+            Find the theme for what you sell
+          </a>
+          .
+        </>
+      )}
+    </p>
+  </div>
+</BaseLayout>
+
+<style>
+  .ts {
+    padding-bottom: var(--space-16);
+  }
+  .ts__sells {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-bottom: var(--space-8);
+  }
+  @media (max-width: 1023px) {
+    .ts__sells {
+      flex-wrap: nowrap;
+      margin-inline: calc(var(--page-gutter) * -1);
+      padding: 2px var(--page-gutter);
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      scrollbar-width: none;
+    }
+    .ts__sells::-webkit-scrollbar {
+      display: none;
+    }
+    .ts__sells :global(.chip:focus-visible) {
+      outline-offset: -2px;
+    }
+  }
+  .ts__grid {
+    row-gap: var(--space-10);
+  }
+  .ts__paging {
+    display: flex;
+    gap: var(--space-2);
+    margin-top: var(--space-10);
+  }
+  .ts__more {
+    margin-top: var(--space-12);
+    padding-top: var(--space-6);
+    border-top: 1px solid var(--line);
+    color: var(--ink-2);
+  }
+</style>

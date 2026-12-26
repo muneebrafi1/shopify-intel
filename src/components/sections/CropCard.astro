@@ -1,0 +1,200 @@
+---
+/**
+ * One captured section: the crop in its own shape, then on the plain page the store, what we are
+ * looking at, and a swing tag, level with the right edge of the crop, with the app that draws it
+ * or the theme it comes from. The whole card is one link (the store name, stretched), which the
+ * library's lightbox intercepts. Save sits on the crop, or beside the tag when the crop is a
+ * strip it would cover.
+ */
+import SectionCrop from '~/components/media/SectionCrop.astro';
+import LocalSave from '~/components/domain/LocalSave.astro';
+import Tag from '~/components/ui/Tag.astro';
+import type { SectionCard } from '~/server/api/v1/types';
+import { isStrip, shownRatio } from './wall';
+import { pageLabel, sectionName, themeName } from './library';
+
+interface Props {
+  section: SectionCard;
+  /** `type`: "Hero, home page" (mixed lists). `page`: "Home page" (a list of one type). */
+  label?: 'type' | 'page';
+  sayDevice?: boolean;
+  level?: 2 | 3 | 4;
+  /** Frame ratio; defaults to the crop's own shape. */
+  ratio?: string | number;
+  eager?: boolean;
+  priority?: boolean;
+  class?: string;
+}
+const {
+  section: s,
+  label = 'type',
+  sayDevice = true,
+  level = 3,
+  ratio,
+  eager = false,
+  priority = false,
+  class: className,
+} = Astro.props;
+const H = `h${level}` as 'h2' | 'h3' | 'h4';
+const page = pageLabel(s.page_type);
+const phone = s.device === 'mobile';
+const what = label === 'type' ? s.type.name : page;
+// One yellow tag: the app that draws the section, otherwise the theme it belongs to.
+const ticket = s.app
+  ? { text: s.app.short_name, title: `Drawn by the ${s.app.short_name} app` }
+  : s.theme
+    ? { text: s.theme.name, title: `Theme: ${s.theme.name}` }
+    : null;
+const strip = isStrip(s);
+const save = {
+  kind: 'section' as const,
+  id: s.id,
+  name: sectionName(s),
+  group: s.type.name,
+  href: s.href,
+  thumb: s.crop.is_placeholder ? null : s.crop.src,
+  iconOnly: true,
+};
+const menuLike = ['header', 'breadcrumbs', 'filters'].includes(s.type.slug);
+---
+
+<article
+  class:list={['ccard', `ccard--${s.device}`, { 'ccard--strip': strip }, className]}
+  data-ccard
+>
+  <div class="ccard__shot">
+    <SectionCrop
+      src={s.crop.src}
+      width={s.crop.width}
+      height={s.crop.height}
+      device={s.device}
+      alt={`${s.type.name} on ${s.store.display_name}, ${page.toLowerCase()} on ${phone ? 'a phone' : 'desktop'}`}
+      ratio={ratio ?? shownRatio(s)}
+      align={menuLike ? 'start' : 'center'}
+      eager={eager}
+      priority={priority}
+    />
+    {!strip && <LocalSave {...save} class="ccard__save" />}
+  </div>
+  <div class="ccard__cap">
+    <div class="ccard__text">
+      <H class="ccard__title">
+        <a href={s.href} class="stretched-link" data-ccard-link>
+          {s.store.display_name}
+          <span class="visually-hidden">
+            , {s.type.name}, {page.toLowerCase()}, {phone ? 'phone' : 'desktop'}
+          </span>
+        </a>
+      </H>
+      <p class="ccard__meta">
+        {what}
+        {phone && sayDevice && ' on a phone'}
+        {s.app && s.theme && <span class="ccard__theme">, {themeName(s.theme)}</span>}
+      </p>
+    </div>
+    {strip && <LocalSave {...save} class="ccard__save" />}
+    {ticket && (
+      <Tag size="sm" class="ccard__tag" title={ticket.title}>
+        {ticket.text}
+      </Tag>
+    )}
+  </div>
+</article>
+
+<style>
+  .ccard {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  .ccard__shot {
+    position: relative;
+  }
+  .ccard__cap {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-3);
+  }
+  .ccard__text {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .ccard__title {
+    overflow: hidden;
+    font-size: var(--text-ui);
+    font-weight: var(--weight-semibold);
+    letter-spacing: -0.01em;
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ccard__title .visually-hidden {
+    top: 0;
+    left: 0;
+  }
+  .ccard__title a:focus-visible {
+    outline: none;
+  }
+  .ccard:has(.stretched-link:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 4px;
+    border-radius: var(--radius-well);
+  }
+  .ccard__meta {
+    overflow: hidden;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ccard :global(.ccard__tag) {
+    flex: 0 1 auto;
+    max-width: 55%;
+  }
+  .ccard :global(.ccard__save) {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 3;
+  }
+  .ccard--strip :global(.ccard__save) {
+    position: relative;
+    inset: auto;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .ccard:hover .ccard__title {
+      text-decoration: underline;
+      text-decoration-thickness: 1px;
+      text-underline-offset: 0.2em;
+    }
+    .ccard:hover :global(.crop::after) {
+      box-shadow: inset 0 0 0 2px var(--ink);
+    }
+    .ccard :global(.ccard__save:not([aria-pressed='true'])) {
+      opacity: 0;
+    }
+    .ccard:hover :global(.ccard__save),
+    .ccard :global(.ccard__save:focus-visible) {
+      opacity: 1;
+    }
+  }
+  /* Two phone crops share the screen on small phones: the caption needs the whole width. */
+  @media (max-width: 639px) {
+    .ccard--mobile .ccard__cap {
+      flex-direction: column;
+    }
+    .ccard--mobile .ccard__text {
+      width: 100%;
+    }
+    .ccard--mobile .ccard__theme {
+      display: none;
+    }
+    .ccard--mobile :global(.ccard__tag) {
+      max-width: 100%;
+    }
+  }
+</style>

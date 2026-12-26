@@ -1,0 +1,74 @@
+---
+/**
+ * Two or three guides that help on this page: a title, and what each one gives you. Goes near the
+ * end of index and detail pages.
+ *
+ *   <GuideLinks title="Guides to choosing a theme" slugs={['how-to-choose-a-shopify-theme']} />
+ */
+import { guideBySlug, guideHref } from './registry';
+
+interface Props {
+  title: string;
+  slugs: string[];
+  class?: string;
+}
+const { title, slugs, class: className } = Astro.props;
+---
+
+<section class:list={['gl', className]} aria-labelledby="guide-links">
+  <h2 id="guide-links" class="h3">
+    {title}
+  </h2>
+  <ul>
+    {slugs.map(guideBySlug).map((g) => (
+      <li>
+        <a href={guideHref(g.slug)}>{g.title}</a>
+        <span>{g.summary}</span>
+      </li>
+    ))}
+  </ul>
+</section>
+
+<style>
+  .gl {
+    margin-top: var(--section-y);
+    padding-top: var(--space-6);
+    border-top: 1px solid var(--line);
+  }
+  ul {
+    display: grid;
+    gap: var(--space-5) var(--space-10);
+    margin-top: var(--space-4);
+  }
+  @media (min-width: 768px) {
+    ul {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  li {
+    font-size: var(--text-ui);
+    line-height: 1.45;
+  }
+  a {
+    display: block;
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  a:hover {
+    text-decoration-color: currentColor;
+  }
+  span {
+    display: block;
+    margin-top: 4px;
+    color: var(--ink-3);
+  }
+  @media (pointer: coarse) {
+    a {
+      padding-block: 12px 8px;
+    }
+  }
+</style>

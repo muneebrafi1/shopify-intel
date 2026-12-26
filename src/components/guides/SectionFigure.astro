@@ -1,0 +1,87 @@
+---
+/** One real section, edge to edge, at its own shape; long ones show their top. */
+import type { SectionCard } from '~/server/api/v1/types';
+
+interface Props {
+  section: SectionCard;
+  /** Tallest shape shown, as height / width. */
+  tallest?: number;
+  class?: string;
+}
+const { section, tallest = 0.8, class: className } = Astro.props;
+const { crop, store, type, app } = section;
+const shape = Math.min(crop.height / crop.width, tallest);
+---
+
+<figure class:list={['sec-fig', className]}>
+  <a href={section.href} class="sec-fig__img" style={`aspect-ratio:1 / ${shape.toFixed(4)}`}>
+    <img
+      src={crop.src}
+      alt={`${type.name} on ${store.display_name}`}
+      width={crop.width}
+      height={crop.height}
+      loading="lazy"
+      decoding="async"
+    />
+  </a>
+  <figcaption>
+    <a href={store.href}>{store.display_name}</a>
+    {app && <span>built with {app.short_name}</span>}
+  </figcaption>
+</figure>
+
+<style>
+  .sec-fig {
+    min-width: 0;
+  }
+  .sec-fig__img {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    border-radius: var(--radius-well);
+    background: var(--surface-2);
+  }
+  .sec-fig__img::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--shot-ring);
+  }
+  .sec-fig__img:hover::after {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .sec-fig img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top;
+  }
+  figcaption {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.4em;
+    margin-top: var(--space-2);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+  }
+  figcaption a {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+  }
+  figcaption a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  /* A page-wide strip is a sliver at phone width: show its left part at a size you can see and tap. */
+  @media (max-width: 639px) {
+    .sec-fig__img {
+      width: 100%;
+      min-height: 44px;
+    }
+    .sec-fig img {
+      object-position: top left;
+    }
+  }
+</style>

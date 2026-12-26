@@ -1,0 +1,116 @@
+---
+/**
+ * One section crop in an aligned grid: the crop edge to edge, then on the plain page the store, a
+ * line about it ("Product page") and a swing tag with the app that draws it. For a wall of many
+ * crops in their own shapes use sections/SectionWall.
+ */
+import SectionCrop from '~/components/media/SectionCrop.astro';
+import Tag from '~/components/ui/Tag.astro';
+import type { Device } from '~/lib/taxonomy';
+
+interface Props {
+  href: string;
+  crop: { src: string; width: number; height: number };
+  device: Device;
+  typeName: string;
+  storeLabel: string;
+  /** e.g. "Product page". Defaults to the section type. */
+  meta?: string;
+  app?: { name: string; iconUrl?: string | null } | null;
+  eager?: boolean;
+  class?: string;
+}
+const {
+  href,
+  crop,
+  device,
+  typeName,
+  storeLabel,
+  meta,
+  app,
+  eager,
+  class: className,
+} = Astro.props;
+---
+
+<article class:list={['section-card', className]}>
+  <SectionCrop
+    src={crop.src}
+    width={crop.width}
+    height={crop.height}
+    device={device}
+    alt={`${typeName} on ${storeLabel}, ${device === 'mobile' ? 'on a phone' : 'on desktop'}`}
+    eager={eager}
+  />
+  <div class="section-card__caption">
+    <div class="section-card__text">
+      <h3 class="section-card__title">
+        <a href={href} class="stretched-link">
+          {storeLabel}
+        </a>
+      </h3>
+      <p class="section-card__meta">{meta ?? typeName}</p>
+    </div>
+    {app && (
+      <Tag size="sm" class="section-card__app" title={`Drawn by the ${app.name} app`}>
+        {app.name}
+      </Tag>
+    )}
+  </div>
+</article>
+
+<style>
+  .section-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  .section-card__caption {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+  .section-card__text {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .section-card__title {
+    overflow: hidden;
+    font-size: var(--text-ui);
+    font-weight: var(--weight-semibold);
+    letter-spacing: -0.01em;
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .section-card:hover .section-card__title {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .section-card:hover :global(.crop::after) {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .section-card__title a:focus-visible {
+    outline: none;
+  }
+  .section-card:has(a:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 4px;
+    border-radius: var(--radius-well);
+  }
+  .section-card__meta {
+    overflow: hidden;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .section-card :global(.section-card__app) {
+    flex: 0 1 auto;
+    max-width: 55%;
+  }
+</style>
