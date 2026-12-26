@@ -102,7 +102,10 @@ describe('getAppUsage', () => {
     const { data } = await api.getAppUsage({ slug: 'judgeme' });
     const shares = data.industries.map((i) => i.share);
     expect(shares).toEqual([...shares].sort((a, b) => b - a));
-    expect(data.industries.reduce((n, i) => n + i.stores, 0)).toBe(data.stores);
+    // The same count as everywhere else; a few stores have no industry.
+    const listed = (await api.getApp({ slug: 'judgeme', stores_limit: 0 })).data.app.usage;
+    expect(data).toMatchObject({ sample: SCANNED, stores: listed.stores, share: listed.share });
+    expect(data.industries.reduce((n, i) => n + i.stores, 0)).toBeLessThanOrEqual(data.stores);
     expect(data.share).toBeCloseTo(data.stores / data.sample, 3);
     const first = data.industries[0]!;
     expect(first.stores).toBe(

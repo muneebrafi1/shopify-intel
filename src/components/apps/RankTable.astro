@@ -5,7 +5,7 @@
  * ranking: equal use shares a number), never from the row position.
  *
  * Two layouts of the same row. On the index (`of` unset) the bar is the share of every store we
- * scanned and a column names the job. On a job page pass `of` (stores running any app for the
+ * checked and a column names the job. On a job page pass `of` (stores running any app for the
  * job): the bar becomes the share of those stores, and columns for the free plan and the Built
  * for Shopify badge replace the job.
  *
@@ -15,6 +15,7 @@
  */
 import AppIcon from '~/components/ui/AppIcon.astro';
 import Rating from '~/components/ui/Rating.astro';
+import { PRICE_UNKNOWN, RATING_UNKNOWN } from '~/lib/listing';
 import type { AppListItem } from '~/server/api/v1/types';
 import { pctShort, rankLabel } from './helpers';
 import { hasFreePlan, priceAnswer, priceKnown, priceShort } from './picks';
@@ -55,13 +56,11 @@ const width = (stores: number) =>
   `${max > 0 ? Math.max(1.5, Math.min(100, (stores / max) * 100)).toFixed(1) : 0}%`;
 const share = (a: AppListItem) => (job ? (of > 0 ? a.usage.stores / of : 0) : a.usage.share);
 const free = (a: AppListItem) =>
-  hasFreePlan(a.pricing) ? 'Yes' : priceKnown(a.pricing) ? 'No' : 'Not known';
+  hasFreePlan(a.pricing) ? 'Yes' : priceKnown(a.pricing) ? 'No' : 'Not listed';
 const paid = (a: AppListItem) =>
   a.pricing.from_cents
     ? priceAnswer({ ...a.pricing, free_plan: false })?.main.replace(/^From | a month$/g, '')
-    : priceKnown(a.pricing)
-      ? priceAnswer(a.pricing)?.main
-      : null;
+    : (priceAnswer(a.pricing)?.main ?? PRICE_UNKNOWN);
 ---
 
 <div class:list={['rtable', { 'rtable--job': job }, className]}>
@@ -94,7 +93,7 @@ const paid = (a: AppListItem) =>
               <span class="rrow__id">
                 <span class="rrow__name">{app.short_name}</span>
                 <span class="rrow__sub rrow__sub--what">{app.tagline ?? app.developer ?? ''}</span>
-                <span class="rrow__sub rrow__sub--price">{price ?? 'Price not known'}</span>
+                <span class="rrow__sub rrow__sub--price">{price}</span>
               </span>
             </span>
             {!job && <span class="rrow__cat">{app.category?.name ?? '—'}</span>}
@@ -102,7 +101,7 @@ const paid = (a: AppListItem) =>
               {app.rating ? (
                 <Rating rating={app.rating} reviews={app.reviews} source={ratingSource} />
               ) : (
-                <span class="rrow__unrated">Rating not known</span>
+                <span class="rrow__unrated">{RATING_UNKNOWN}</span>
               )}
             </span>
             {job && (
@@ -110,11 +109,9 @@ const paid = (a: AppListItem) =>
                 {free(app)}
               </span>
             )}
-            <span class:list={['rrow__price', { 'rrow__price--none': !price }]}>
-              <span class="rrow__price-row">{price ?? 'Price not known'}</span>
-              <span class="rrow__price-col">
-                {job ? (paid(app) ?? 'Not known') : (price ?? 'Not known')}
-              </span>
+            <span class:list={['rrow__price', { 'rrow__price--none': price === PRICE_UNKNOWN }]}>
+              <span class="rrow__price-row">{price}</span>
+              <span class="rrow__price-col">{job ? paid(app) : price}</span>
             </span>
             {job && (
               <span class="rrow__bfs">
@@ -122,7 +119,7 @@ const paid = (a: AppListItem) =>
                   ? 'Yes'
                   : app.built_for_shopify === false
                     ? 'No'
-                    : 'Not known'}
+                    : 'Not listed'}
               </span>
             )}
             <span class="rrow__usage">
@@ -197,9 +194,6 @@ const paid = (a: AppListItem) =>
   }
   .rrow__name {
     display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     font-weight: var(--weight-semibold);
     letter-spacing: -0.01em;
     line-height: 1.4;
@@ -220,9 +214,6 @@ const paid = (a: AppListItem) =>
   .rrow__price {
     grid-area: price;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     color: var(--ink-2);
     font-size: var(--text-sm);
   }
@@ -315,9 +306,6 @@ const paid = (a: AppListItem) =>
       display: block;
     }
     .rrow__sub {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
       color: var(--ink-3);
       font-size: var(--text-sm);
       line-height: 1.35;
@@ -354,9 +342,15 @@ const paid = (a: AppListItem) =>
     }
     .rtable__h-lg,
     .rrow__free,
-    .rrow__price,
-    .rrow__sub--what {
+    .rrow__price {
       display: block;
+    }
+    .rrow__sub--what {
+      display: -webkit-box;
+      overflow: hidden;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
     }
     .rrow__sub--price,
     .rrow__price-row {
@@ -383,7 +377,7 @@ const paid = (a: AppListItem) =>
 
   @media (min-width: 1280px) {
     .rtable {
-      --cols: 40px minmax(0, 1fr) 190px 128px 192px 220px 48px;
+      --cols: 40px minmax(0, 1fr) 176px 128px 148px 208px 48px;
     }
     .rtable--job {
       --cols: 40px minmax(0, 1fr) 128px 80px 112px 88px 230px 48px;
@@ -392,11 +386,6 @@ const paid = (a: AppListItem) =>
     .rrow__cat,
     .rrow__bfs {
       display: block;
-    }
-    .rrow__cat {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
     }
     .rrow__stores {
       display: block;

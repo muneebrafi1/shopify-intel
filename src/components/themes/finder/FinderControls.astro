@@ -3,7 +3,7 @@
  * The finder's questions as rows of links: what you sell, what the theme may cost, what it must
  * have built in. A chosen answer is a black chip; choosing it again takes it away. On phones the
  * rows wrap until something is chosen, then they scroll sideways with the choice first, so the
- * answer stays near the top.
+ * answer stays near the top. Prices keep their order, so that row always wraps.
  */
 import Chip from '~/components/ui/Chip.astro';
 import type { Industry } from '~/server/api/v1/types';
@@ -49,7 +49,7 @@ const toggle = (slug: Need): Need[] =>
     <p class="fc__q" id="fc-budget">
       What may the theme cost?
     </p>
-    <div class="fc__a" data-finder="budget">
+    <div class="fc__a fc__a--wrap" data-finder="budget">
       {BUDGETS.map((b) => (
         <Chip href={finderHref(state, { budget: b.value })} selected={state.budget === b.value}>
           {b.label}
@@ -116,12 +116,7 @@ const toggle = (slug: Need): Need[] =>
     }
   }
   @media (max-width: 1023px) {
-    .fc__a :global(.chip) {
-      height: 44px;
-      padding-inline: 14px;
-      font-size: var(--text-ui);
-    }
-    .fc--answered .fc__a,
+    .fc--answered .fc__a:not(.fc__a--wrap),
     .fc__a--scroll {
       flex-wrap: nowrap;
       margin-inline: calc(var(--page-gutter) * -1);

@@ -103,7 +103,9 @@ export function themePair(a: ThemeListItem, b: ThemeListItem): PairCopy {
   const paid = free === x ? y : x;
   const reviews =
     x.positivePct !== null && y.positivePct !== null
-      ? `${x.positivePct}% and ${y.positivePct}% positive reviews.`
+      ? x.positivePct === y.positivePct
+        ? `${x.positivePct}% of the reviews of each are positive.`
+        : `${x.positivePct}% and ${y.positivePct}% positive reviews.`
       : '';
   if (free && paid.priceCents)
     return {
@@ -111,7 +113,7 @@ export function themePair(a: ThemeListItem, b: ThemeListItem): PairCopy {
       line:
         paid.positivePct !== null && free.positivePct !== null
           ? `${paid.positivePct}% of its Theme Store reviews are positive, ${free.positivePct}% for ${free.name}.`
-          : `${paid.name} is on ${formatCount(paid.stores)} stores we scanned, ${free.name} on ${formatCount(free.stores)}.`,
+          : `${paid.name} is on ${formatCount(paid.stores)} stores we checked, ${free.name} on ${formatCount(free.stores)}.`,
     };
   const price =
     x.priceCents !== null && x.priceCents === y.priceCents

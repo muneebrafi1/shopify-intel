@@ -4,65 +4,27 @@
  * optional link whose label names where it goes ("All themes", not "View all").
  *
  *   <SectionHeader title="The themes real stores pick"
- *     description="Counted across every store we scanned." href="/themes" linkLabel="All themes" />
+ *     description="Counted across the stores we picked." href="/themes" linkLabel="All themes" />
  *
  * size: md (h2) or lg (display-md, home and guides). Default slot: controls next to the link.
- * `label`, `eyebrow`: a plain line above the title; only when it adds a fact.
  */
 interface Props {
   title: string;
-  /** Muted continuation for a two-tone title (use at most once per section). */
-  titleMuted?: string;
   description?: string;
-  eyebrow?: string;
-  /** v1 name for `eyebrow`. */
-  label?: string;
   href?: string;
   linkLabel?: string;
-  count?: number;
-  level?: 2 | 3;
   size?: 'md' | 'lg';
-  align?: 'start' | 'center';
-  /** Draw a hairline above. */
-  rule?: boolean;
   id?: string;
   class?: string;
 }
-const {
-  title,
-  titleMuted,
-  description,
-  eyebrow,
-  label,
-  href,
-  linkLabel = 'View all',
-  count,
-  level = 2,
-  size = 'md',
-  align = 'start',
-  rule = false,
-  id,
-  class: className,
-} = Astro.props;
-const H = `h${level}` as 'h2' | 'h3';
-const kicker = eyebrow ?? label;
+const { title, description, href, linkLabel, size = 'md', id, class: className } = Astro.props;
 ---
 
-<div class:list={['sh', `sh--${size}`, `sh--${align}`, { 'sh--rule': rule }, className]}>
+<div class:list={['sh', `sh--${size}`, className]}>
   <div class="sh__text">
-    {kicker && <p class="sh__eyebrow eyebrow">{kicker}</p>}
-    <H class:list={['sh__title', size === 'lg' ? 'display-md' : 'h2']} id={id}>
+    <h2 class:list={['sh__title', size === 'lg' ? 'display-md' : 'h2']} id={id}>
       {title}
-      {titleMuted && (
-        <>
-          {' '}
-          <span class="tone-muted">{titleMuted}</span>
-        </>
-      )}
-      {typeof count === 'number' && (
-        <span class="sh__count num">{count.toLocaleString('en-US')}</span>
-      )}
-    </H>
+    </h2>
     {description && <p class="sh__desc">{description}</p>}
   </div>
   {(href || Astro.slots.has('default')) && (
@@ -93,28 +55,9 @@ const kicker = eyebrow ?? label;
       margin-bottom: var(--space-10);
     }
   }
-  .sh--rule {
-    padding-top: var(--space-6);
-    border-top: 1px solid var(--line);
-  }
   .sh__text {
     min-width: 0;
     max-width: 720px;
-  }
-  .sh__eyebrow {
-    margin-bottom: var(--space-3);
-  }
-  h3.sh__title {
-    font-size: 1.5rem;
-  }
-  .sh__count {
-    margin-left: 0.4em;
-    font-size: max(0.5em, 14px);
-    font-stretch: 100%;
-    font-weight: var(--weight-medium);
-    letter-spacing: 0;
-    color: var(--ink-3);
-    vertical-align: 0.3em;
   }
   .sh__desc {
     margin-top: var(--space-2);
@@ -147,21 +90,19 @@ const kicker = eyebrow ?? label;
     text-decoration-thickness: 1px;
     text-underline-offset: 0.25em;
   }
+  @media (pointer: coarse), (max-width: 639px) {
+    .sh__link {
+      position: relative;
+      min-height: 44px;
+      margin-block: -6px;
+    }
+  }
   .sh__link:hover {
     text-decoration-color: currentColor;
     text-decoration-thickness: 2px;
   }
-  .sh--center {
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-  }
-  .sh--center .sh__text,
-  .sh--center .sh__desc {
-    margin-inline: auto;
-  }
   @media (max-width: 639px) {
-    .sh:not(.sh--center) {
+    .sh {
       flex-wrap: wrap;
     }
   }

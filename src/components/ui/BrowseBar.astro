@@ -18,6 +18,9 @@
  * Markup contract kept from v1 FilterBar (pages + e2e use it): .fbar, .fbar__total,
  * .fbar__active (removable chips that link to the group's "All" option), #filter-sheet,
  * a "Filters" button, [data-fpill] dropdowns. One BrowseBar per page.
+ * `staged`: choosing in the phone sheet keeps it open. Each tap loads the new choice in the
+ * background, the button counts the results ("Show 23 apps"), and closing the sheet goes there.
+ * `showTotal`: print the number of results in the bar.
  * Slot `switch`: a small <Segmented> kept in view at the end of the bar (e.g. device).
  */
 import Icon from './Icon.astro';
@@ -28,6 +31,7 @@ export interface FilterOption {
   label: string;
   href: string;
   selected?: boolean;
+  /** Results behind it under the other filters. An option with none is not offered. */
   count?: number | null;
 }
 export interface FilterGroup {
@@ -64,12 +68,14 @@ interface Props {
   search?: BrowseSearch;
   /** Key of the group shown as inline pills (selected = ink fill). */
   pills?: string;
-  /** Stick under the header (default true). */
-  sticky?: boolean;
+  /** Keep the phone sheet open while filters are chosen (see above). */
+  staged?: boolean;
+  /** Show the number of results in the bar. */
+  showTotal?: boolean;
   class?: string;
 }
 const {
-  groups,
+  groups: everyGroup,
   total,
   noun,
   sort,
@@ -77,10 +83,16 @@ const {
   clearHref,
   search,
   pills,
-  sticky = true,
+  staged = false,
+  showTotal = false,
   class: className,
 } = Astro.props;
 const isAll = (o: FilterOption) => /^(all|any)\b/i.test(o.label);
+// A choice that leads to an empty page is a dead end, so it is left out.
+const groups = everyGroup.map((g) => ({
+  ...g,
+  options: g.options.filter((o) => o.selected || isAll(o) || o.count !== 0),
+}));
 const active = groups.flatMap((g) =>
   g.options.filter((o) => o.selected && !isAll(o)).map((o) => ({ group: g, option: o })),
 );
@@ -98,10 +110,7 @@ const hidden = Object.entries(search?.hidden ?? {}).filter(
 );
 ---
 
-<div
-  class:list={['fbar', { 'fbar--sticky': sticky, 'fbar--search': !!search }, className]}
-  data-filterbar
->
+<div class:list={['fbar', { 'fbar--search': !!search }, className]} data-filterbar>
   <div class="fbar__row">
     {search && (
       <form class="fbar__search" role="search" action={action} method="get">
@@ -124,7 +133,7 @@ const hidden = Object.entries(search?.hidden ?? {}).filter(
     {pillGroup && (
       <div class="fbar__pills" role="group" aria-label={pillGroup.label}>
         {pillGroup.options.map((o) => (
-          <Chip href={o.href} selected={o.selected} count={undefined}>
+          <Chip href={o.href} selected={o.selected}>
             {o.label}
           </Chip>
         ))}
@@ -167,12 +176,12 @@ const hidden = Object.entries(search?.hidden ?? {}).filter(
     </div>
 
     <div class="fbar__right">
-      <p class="fbar__total" hidden aria-live="polite">
+      <p class="fbar__total" hidden={!showTotal} aria-live="polite">
         <span class="num">{total.toLocaleString('en-US')}</span>&nbsp;{noun}
       </p>
       {sort && sort.length > 1 && (
         <details class="fpill fpill--sort" data-fpill>
-          <summary aria-label={`Sort: ${currentSort?.label ?? ''}`}>
+          <summary>
             <span class="fpill__label">Sort</span>
             <span class="fpill__value">{currentSort?.label}</span>
             <Icon name="caret-up-down" size={12} class="fpill__caret" />
@@ -235,7 +244,7 @@ const hidden = Object.entries(search?.hidden ?? {}).filter(
     </div>
   )}
 
-  <dialog id={sheetId} class="fsheet" aria-label="Filters">
+  <dialog id={sheetId} class="fsheet" aria-label="Filters" data-staged={staged ? '' : undefined}>
     <div class="fsheet__handle" aria-hidden="true"></div>
     <div class="fsheet__head">
       <p class="fsheet__title">Filters</p>
@@ -249,7 +258,7 @@ const hidden = Object.entries(search?.hidden ?? {}).filter(
           <p class="eyebrow">{g.label}</p>
           <div class="fsheet__chips">
             {g.options.map((o) => (
-              <Chip href={o.href} size="sm" selected={o.selected} count={undefined}>
+              <Chip href={o.href} size="sm" selected={o.selected}>
                 {o.label}
               </Chip>
             ))}
@@ -275,8 +284,8 @@ const hidden = Object.entries(search?.hidden ?? {}).filter(
           Clear all
         </a>
       )}
-      <button type="button" class="fsheet__show" data-dialog-close>
-        Show results
+      <button type="button" class="fsheet__show" data-dialog-close aria-live="polite">
+        {staged ? `Show ${total.toLocaleString('en-US')} ${noun}` : 'Show results'}
       </button>
     </div>
   </dialog>
@@ -344,8 +353,68 @@ const hidden = Object.entries(search?.hidden ?? {}).filter(
     if (target instanceof HTMLDialogElement && target.classList.contains('fsheet')) target.close();
   });
 
+  // Staged sheet: a tap loads the page it links to and swaps in that page's sheet; closing the
+  // sheet goes to the last page chosen.
+  document.querySelectorAll<HTMLDialogElement>('.fsheet[data-staged]').forEach((sheet) => {
+    const body = sheet.querySelector<HTMLElement>('.fsheet__body')!;
+    const show = sheet.querySelector<HTMLElement>('.fsheet__show')!;
+    let chosen = location.href;
+    let turn = 0;
+    sheet.addEventListener('click', async (event) => {
+      const link = (event.target as HTMLElement).closest<HTMLAnchorElement>('a[href]');
+      if (!link || event.metaKey || event.ctrlKey || event.shiftKey) return;
+      event.preventDefault();
+      const mine = ++turn;
+      const isChoice = body.contains(link);
+      // Show the choice at once; the number of results follows.
+      if (isChoice)
+        link.parentElement?.querySelectorAll('a').forEach((a) => {
+          a.classList.toggle('chip--selected', a === link);
+          if (a === link) a.setAttribute('aria-current', 'true');
+          else a.removeAttribute('aria-current');
+        });
+      show.textContent = 'Show results';
+      chosen = link.href;
+      try {
+        const res = await fetch(link.href);
+        const page = new DOMParser().parseFromString(await res.text(), 'text/html');
+        const next = page.getElementById(sheet.id);
+        if (mine !== turn || !sheet.open) return;
+        if (!res.ok || !next) throw new Error('No sheet in the answer');
+        const focused = document.activeElement === link;
+        body.innerHTML = next.querySelector('.fsheet__body')!.innerHTML;
+        show.textContent = next.querySelector('.fsheet__show')!.textContent!.trim();
+        const label = link.textContent?.trim();
+        if (focused && isChoice)
+          [...body.querySelectorAll('a')]
+            .find((a) => a.textContent?.trim() === label)
+            ?.focus({ preventScroll: true });
+      } catch {
+        if (mine === turn) location.assign(link.href);
+      }
+    });
+    sheet.addEventListener('close', () => {
+      if (chosen !== location.href) location.assign(chosen);
+    });
+  });
+
+  // Bring the selected pill into view: the row scrolls sideways on phones and with many pills.
+  // Run again once fonts and styles have settled, since pill widths change with them.
+  const revealPill = () =>
+    document.querySelectorAll<HTMLElement>('.fbar__pills').forEach((row) => {
+      const on = row.querySelector<HTMLElement>('[aria-current], .chip--selected');
+      if (!on || on === row.firstElementChild) return;
+      // Keep the pill before it fully in view, so the row reads as a continuation.
+      const before = on.previousElementSibling as HTMLElement | null;
+      const target = (before ?? on).getBoundingClientRect().left;
+      row.scrollLeft += target - row.getBoundingClientRect().left - 2;
+    });
+  revealPill();
+  void document.fonts?.ready.then(revealPill);
+  window.addEventListener('load', revealPill, { once: true });
+
   // Stuck state: a 1px sentinel above the bar leaves the viewport under the header.
-  document.querySelectorAll<HTMLElement>('.fbar--sticky').forEach((bar) => {
+  document.querySelectorAll<HTMLElement>('.fbar').forEach((bar) => {
     if (!('IntersectionObserver' in window)) return;
     const sentinel = document.createElement('div');
     sentinel.setAttribute('aria-hidden', 'true');
@@ -362,35 +431,33 @@ const hidden = Object.entries(search?.hidden ?? {}).filter(
 </script>
 
 <style>
-  .fbar {
-    padding-block: var(--space-3);
-  }
   /* Sticky under the header. On a phone the search field hides once stuck so the bar
      stays one compact pills + filters row instead of covering the first tiles. */
-  .fbar--sticky {
+  .fbar {
+    padding-block: var(--space-3);
     position: sticky;
     top: var(--header-h);
     z-index: var(--z-sticky);
     background: var(--bg);
   }
   @media (max-width: 1023px) {
-    .fbar--sticky {
+    .fbar {
       margin-inline: calc(var(--page-gutter) * -1);
       padding-inline: var(--page-gutter);
     }
   }
-  .fbar--sticky[data-stuck] {
+  .fbar[data-stuck] {
     background: var(--header-bg);
   }
   @media (max-width: 1023px) {
-    .fbar--sticky[data-stuck] .fbar__search {
+    .fbar[data-stuck] .fbar__search {
       display: none;
     }
   }
   /* Full-bleed background + hairline once stuck. Drawn as box-shadows on a pseudo-element the
      size of the bar (shadows never cause overflow) and clipped to the bar's height, so the
      dropdown menus are not clipped. */
-  .fbar--sticky::before {
+  .fbar::before {
     content: '';
     position: absolute;
     inset: 0;
@@ -403,7 +470,7 @@ const hidden = Object.entries(search?.hidden ?? {}).filter(
     clip-path: inset(0 -100vmax -1px);
     transition: opacity var(--dur-base) var(--ease-out);
   }
-  .fbar--sticky[data-stuck]::before {
+  .fbar[data-stuck]::before {
     opacity: 1;
   }
   .fbar__row {
@@ -613,11 +680,6 @@ const hidden = Object.entries(search?.hidden ?? {}).filter(
     color: var(--ink);
     font-weight: var(--weight-medium);
   }
-  .fpill__count {
-    color: var(--ink-3);
-    font-family: var(--font-mono);
-    font-size: var(--text-2xs);
-  }
   .fpill--sort {
     display: inline-block;
   }
@@ -716,11 +778,6 @@ const hidden = Object.entries(search?.hidden ?? {}).filter(
   .fsheet::backdrop {
     background: var(--overlay);
   }
-  @supports (backdrop-filter: blur(1px)) {
-    .fsheet::backdrop {
-      backdrop-filter: saturate(1.2) blur(12px);
-    }
-  }
   :global(html:has(dialog.fsheet[open])) {
     overflow: hidden;
   }
@@ -757,8 +814,8 @@ const hidden = Object.entries(search?.hidden ?? {}).filter(
   .fsheet__close {
     display: inline-grid;
     place-items: center;
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
     border-radius: var(--radius-control);
     color: var(--ink-2);
   }
@@ -788,6 +845,9 @@ const hidden = Object.entries(search?.hidden ?? {}).filter(
     border-top: 1px solid var(--line);
   }
   .fsheet__clear {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
     color: var(--ink-2);
     font-size: var(--text-sm);
     text-decoration: underline;
@@ -802,5 +862,22 @@ const hidden = Object.entries(search?.hidden ?? {}).filter(
     background: var(--btn-bg);
     color: var(--btn-fg);
     font-weight: var(--weight-medium);
+  }
+
+  /* Fingers: every control of the bar and its menus at full height. */
+  @media (pointer: coarse), (max-width: 639px) {
+    .fbar__search input[type='search'],
+    .fbar__mobile,
+    .fpill summary {
+      height: 44px;
+    }
+    .fpill__menu a,
+    .fbar__clear {
+      min-height: 44px;
+    }
+    .fbar__clear {
+      display: inline-flex;
+      align-items: center;
+    }
   }
 </style>

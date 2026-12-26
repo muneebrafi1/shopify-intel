@@ -17,7 +17,7 @@ import { categoriesForSection } from './apps.ts';
 import { resolveAppId } from './stores.ts';
 import { jsonIds, pageTypeRef, sectionTypeRef } from './refs.ts';
 import { hasQualityFlags, SECTION_VISIBLE } from './quality.ts';
-import { HIDDEN_SECTION_IDS } from '../../lib/section-leads.ts';
+import { HIDDEN_SECTION_IDS, LEAD_SECTION_IDS } from '../../lib/section-leads.ts';
 import {
   rankedCardsSql,
   screenshotDetails,
@@ -155,45 +155,48 @@ async function sectionFacets(
   ctx: Ctx,
   f: SectionFilters,
   hideHidden = false,
+  onePerStore = false,
 ): Promise<ListSectionsOutput['facets']> {
   const scope = hideHidden ? null : facetScope(f);
   if (scope !== null) {
     const pre = await precomputedFacets(ctx, scope);
     if (pre) return pre;
   }
+  // A count is the length of the list that choosing it leads to.
+  const n = onePerStore ? "COUNT(DISTINCT s.store_id || ':' || s.section_type)" : 'COUNT(*)';
   const runSql = (omit: Key[], sql: (where: string) => string) => {
     const w = sectionWhere(f, omit, hideHidden);
-    return { sql: sql(w.sql), params: w.params };
+    // The same crops as the list, so no filter leads to an empty page.
+    return { sql: sql(`${w.sql}${HIDDEN_ID_SQL}`), params: w.params };
   };
   const [types, groups, pages, devices, themes, apps] = (await ctx.db.allBatch([
     runSql(
       ['type', 'group'],
       (w) =>
-        `SELECT s.section_type AS value, COUNT(*) AS count ${FROM} WHERE ${w} GROUP BY s.section_type`,
+        `SELECT s.section_type AS value, ${n} AS count ${FROM} WHERE ${w} GROUP BY s.section_type`,
     ),
     runSql(
       ['type', 'group'],
-      (w) => `SELECT ty.group_slug AS value, COUNT(*) AS count ${FROM}
+      (w) => `SELECT ty.group_slug AS value, ${n} AS count ${FROM}
         JOIN section_types ty ON ty.slug = s.section_type WHERE ${w} GROUP BY ty.group_slug`,
     ),
     runSql(
       ['page_type'],
-      (w) =>
-        `SELECT s.page_type AS value, COUNT(*) AS count ${FROM} WHERE ${w} GROUP BY s.page_type`,
+      (w) => `SELECT s.page_type AS value, ${n} AS count ${FROM} WHERE ${w} GROUP BY s.page_type`,
     ),
     runSql(
       ['device'],
-      (w) => `SELECT s.device AS value, COUNT(*) AS count ${FROM} WHERE ${w} GROUP BY s.device`,
+      (w) => `SELECT s.device AS value, ${n} AS count ${FROM} WHERE ${w} GROUP BY s.device`,
     ),
     runSql(
       ['themeId'],
-      (w) => `SELECT t.slug AS value, t.name AS label, COUNT(*) AS count ${FROM}
+      (w) => `SELECT t.slug AS value, t.name AS label, ${n} AS count ${FROM}
         JOIN themes t ON t.id = s.theme_id WHERE ${w}
         GROUP BY t.id ORDER BY count DESC, t.name LIMIT 30`,
     ),
     runSql(
       ['appId'],
-      (w) => `SELECT a.slug AS value, a.short_name AS label, COUNT(*) AS count ${FROM}
+      (w) => `SELECT a.slug AS value, a.short_name AS label, ${n} AS count ${FROM}
         JOIN apps a ON a.id = s.app_id WHERE ${w}
         GROUP BY a.id ORDER BY count DESC, a.short_name LIMIT 30`,
     ),
@@ -222,9 +225,40 @@ const THIN_TYPES = [
   'trust-badges',
   'logo-list',
 ];
-const TIER_SQL = `((CASE WHEN s.section_type IN (${THIN_TYPES.map((t) => `'${t}'`).join(', ')}) THEN 2 ELSE 0 END) + (CASE WHEN s.device = 'mobile' THEN 1 ELSE 0 END))`;
+const THIN_SQL = `s.section_type IN (${THIN_TYPES.map((t) => `'${t}'`).join(', ')})`;
+const TIER_SQL = `((CASE WHEN ${THIN_SQL} THEN 2 ELSE 0 END) + (CASE WHEN s.device = 'mobile' THEN 1 ELSE 0 END))`;
 const tierOf = (type: string, device: string) =>
   (THIN_TYPES.includes(type) ? 2 : 0) + (device === 'mobile' ? 1 : 0);
+
+/** A band or a sliver where a picture is expected: a hero 90 pixels tall, an empty text strip. */
+const SLIVER_SQL = `(NOT ${THIN_SQL}
+  AND (s.height < 200 OR COALESCE(s.w, CASE s.device WHEN 'mobile' THEN 390 ELSE 1440 END) > 4.2 * s.height))`;
+/**
+ * What a list opens with: crops chosen by eye, then featured ones; slivers go last. A chosen id
+ * counts only while it is still a picture, since a new capture can give the id to a thin bar.
+ */
+const RANK_SQL = `(COALESCE(s.is_featured, 0) - 2 * ${SLIVER_SQL}${
+  LEAD_SECTION_IDS.size
+    ? ` + 4 * (s.id IN (${[...LEAD_SECTION_IDS].join(',')}) AND NOT ${THIN_SQL} AND NOT ${SLIVER_SQL})`
+    : ''
+})`;
+const SCORE_SQL = 'COALESCE(s.design_score, 0)';
+/** The mixed order when the design columns exist, forwards, backwards and as a key to seek on. */
+const BROWSE = {
+  order: `${RANK_SQL} DESC, ${TIER_SQL}, ${SCORE_SQL} DESC, ${MIX_SQL}, s.id`,
+  reverse: `${RANK_SQL}, ${TIER_SQL} DESC, ${SCORE_SQL}, ${MIX_SQL} DESC, s.id DESC`,
+  // DESC keys are stored as negatives, so one ascending tuple comparison works.
+  key: `((0 - ${RANK_SQL}), ${TIER_SQL}, (0 - ${SCORE_SQL}), ${MIX_SQL}, s.id)`,
+} as const;
+/** The values of `BROWSE.key` for one section. */
+async function browseKey(ctx: Ctx, id: number): Promise<number[]> {
+  const self = await ctx.db.first<{ rank: number; tier: number; score: number }>(
+    `SELECT ${RANK_SQL} AS rank, ${TIER_SQL} AS tier, ${SCORE_SQL} AS score
+     FROM sections s WHERE s.id = ?`,
+    [id],
+  );
+  return [-(self?.rank ?? 0), self?.tier ?? 0, -(self?.score ?? 0), mixOf(id), id];
+}
 
 export interface ListSectionsParams {
   type?: SectionType | undefined;
@@ -240,6 +274,8 @@ export interface ListSectionsParams {
   limit: number;
   /** false: items and pagination only (no facet counts, no section_type info). */
   facets?: boolean | undefined;
+  /** One crop per store and type with a device filter too. */
+  one_per_store?: boolean | undefined;
 }
 
 /** ORDER BY for each list sort (aliases s, st); every key ends on the unique id. */
@@ -313,18 +349,13 @@ export async function listSections(ctx: Ctx, p: ListSectionsParams) {
   const quality = await hasQualityFlags(ctx);
   const w = sectionWhere(f, [], quality);
   const mixed = p.sort === 'mixed';
-  const mixOrder = quality
-    ? `COALESCE(s.is_featured, 0) DESC, ${TIER_SQL}, COALESCE(s.design_score, 0) DESC, ${MIX_SQL}, s.id`
-    : SECTION_ORDER.mixed;
+  const mixOrder = quality ? BROWSE.order : SECTION_ORDER.mixed;
   const seek = p.cursor ? decodeCursor(p.cursor, mixed ? (quality ? 5 : 3) : 1) : null;
   let seekSql = '';
   const seekParams: SqlValue[] = [];
   if (seek && mixed && quality) {
-    // featured DESC, score DESC, then the usual mixed tuple ASC
-    // DESC keys are stored as negatives so a single ASC tuple `>` seek works.
-    // featured DESC, tier ASC, score DESC, mix ASC, id ASC
-    seekSql = ` AND ((0 - COALESCE(s.is_featured, 0)), ${TIER_SQL}, (0 - COALESCE(s.design_score, 0)), ${MIX_SQL}, s.id) > (?, ?, ?, ?, ?)`;
-    seekParams.push(-(Number(seek[0]) || 0), seek[1]!, -(Number(seek[2]) || 0), seek[3]!, seek[4]!);
+    seekSql = ` AND ${BROWSE.key} > (?, ?, ?, ?, ?)`;
+    seekParams.push(...seek);
   } else if (seek && mixed) {
     seekSql = ` AND (${TIER_SQL}, ${MIX_SQL}, s.id) > (?, ?, ?)`;
     seekParams.push(...seek);
@@ -336,7 +367,7 @@ export async function listSections(ctx: Ctx, p: ListSectionsParams) {
   // first) so the first fold isn't the same store's desktop and mobile side by side.
   const uniqueOrder = mixed ? mixOrder : 's.id';
   const listed = `${w.sql}${HIDDEN_ID_SQL}`;
-  const unique = !p.device && !p.ids;
+  const unique = (!p.device || p.one_per_store) && !p.ids;
   const uniqueSql = unique ? uniqueStoreTypeSql(uniqueOrder, listed) : '';
   const uniqueParams = unique ? [...w.params] : [];
   const visibleSql = unique ? `${w.sql}${uniqueSql}` : listed;
@@ -363,7 +394,7 @@ export async function listSections(ctx: Ctx, p: ListSectionsParams) {
       if (pre !== null) return { n: pre };
       return ctx.db.first<{ n: number }>(`SELECT COUNT(*) AS n ${FROM} WHERE ${w.sql}`, w.params);
     })(),
-    withFacets ? sectionFacets(ctx, f, quality) : Promise.resolve(noFacets()),
+    withFacets ? sectionFacets(ctx, f, quality, unique) : Promise.resolve(noFacets()),
     p.type && withFacets ? sectionTypeInfos(ctx, [p.type]) : Promise.resolve([]),
   ]);
   const visible = items.filter((it) => !HIDDEN_SECTION_IDS.has(it.id));
@@ -372,17 +403,7 @@ export async function listSections(ctx: Ctx, p: ListSectionsParams) {
   let nextCursor: string | null = null;
   if (items.length > p.limit && last) {
     if (mixed && quality) {
-      const flags = await ctx.db.first<{ is_featured: number; design_score: number }>(
-        'SELECT COALESCE(is_featured, 0) AS is_featured, COALESCE(design_score, 0) AS design_score FROM sections WHERE id = ?',
-        [last.id],
-      );
-      nextCursor = encodeCursor([
-        flags?.is_featured ?? 0,
-        tierOf(last.type.slug, last.device),
-        flags?.design_score ?? 0,
-        mixOf(last.id),
-        last.id,
-      ]);
+      nextCursor = encodeCursor(await browseKey(ctx, last.id));
     } else {
       nextCursor = encodeCursor(
         mixed ? [tierOf(last.type.slug, last.device), mixOf(last.id), last.id] : [last.id],
@@ -439,9 +460,7 @@ export async function listSectionsByApps(ctx: Ctx, p: ListSectionsByAppsParams) 
     quality,
   );
   const mixed = (p.sort ?? 'id') === 'mixed';
-  const mixOrder = quality
-    ? `COALESCE(s.is_featured, 0) DESC, ${TIER_SQL}, COALESCE(s.design_score, 0) DESC, ${MIX_SQL}, s.id`
-    : SECTION_ORDER.mixed;
+  const mixOrder = quality ? BROWSE.order : SECTION_ORDER.mixed;
   const order = mixed ? mixOrder : SECTION_ORDER.id;
   const rankedWhere = `${w.sql}${HIDDEN_ID_SQL} AND s.app_id IN (SELECT app_id FROM req)`;
   // Uniqueness is per app (the same set listSections({ app }) would unique).
@@ -572,7 +591,7 @@ export async function sectionTypeInfos(
 async function typeExamples(ctx: Ctx, per: number): Promise<Map<string, SectionCard[]>> {
   const quality = await hasQualityFlags(ctx);
   const order = quality
-    ? `COALESCE(s.is_featured, 0) DESC, s.device, COALESCE(s.design_score, 0) DESC, ${MIX_SQL}`
+    ? `${RANK_SQL} DESC, s.device, ${SCORE_SQL} DESC, ${MIX_SQL}`
     : `s.device, ${MIX_SQL}`;
   const visible = quality ? ` AND ${SECTION_VISIBLE}` : '';
   // Rank bare ids first (one per store, then per type) and only then join the card columns.
@@ -595,14 +614,25 @@ async function typeExamples(ctx: Ctx, per: number): Promise<Map<string, SectionC
 }
 
 export async function listSectionTypes(ctx: Ctx, examples = 0) {
-  const [infos, crops] = await Promise.all([
+  const visible = (await hasQualityFlags(ctx)) ? ` AND ${SECTION_VISIBLE}` : '';
+  const [infos, crops, stores] = await Promise.all([
     sectionTypeInfos(ctx),
     examples > 0 ? typeExamples(ctx, examples) : null,
+    // Exactly what a list of one type shows: one crop per store, without the hidden ones.
+    ctx.db.all<{ type: string; n: number }>(
+      `SELECT s.section_type AS type, COUNT(DISTINCT s.store_id) AS n ${FROM}
+       WHERE s.is_current = 1 AND s.is_placeholder = 0${visible}${HIDDEN_ID_SQL}
+       GROUP BY s.section_type`,
+    ),
   ]);
+  const shown = new Map(stores.map((r) => [r.type, r.n]));
   // Types with no captured sections (e.g. cart-only ones, since carts are not captured) are left
   // out so browsing never leads to an empty page.
   const items = infos
-    .filter((i) => i.count > 0)
+    .flatMap((i) => {
+      const n = shown.get(i.slug) ?? 0;
+      return n > 0 ? [{ ...i, stores: n }] : [];
+    })
     .map((i) => (crops ? { ...i, examples: crops.get(i.slug) ?? [] } : i));
   return {
     items,
@@ -765,49 +795,18 @@ async function typeNeighbours(
 ): Promise<SectionDetail['in_type']> {
   const quality = await hasQualityFlags(ctx);
   const hide = quality ? ` AND ${SECTION_VISIBLE}` : '';
-  const mixOrder = quality
-    ? `COALESCE(s.is_featured, 0) DESC, ${TIER_SQL}, COALESCE(s.design_score, 0) DESC, ${MIX_SQL}, s.id`
-    : `${TIER_SQL}, ${MIX_SQL}, s.id`;
   const base = `s.is_current = 1 AND s.is_placeholder = 0 AND s.section_type = ?${hide}${HIDDEN_ID_SQL}`;
-  const uniqueSql = uniqueStoreTypeSql(mixOrder, base);
-  const where = `${FROM} WHERE ${base}${uniqueSql}`;
-  const key = quality
-    ? `((0 - COALESCE(s.is_featured, 0)), ${TIER_SQL}, (0 - COALESCE(s.design_score, 0)), ${MIX_SQL}, s.id)`
-    : `(${TIER_SQL}, ${MIX_SQL}, s.id)`;
-  const order = quality
-    ? `COALESCE(s.is_featured, 0) DESC, ${TIER_SQL}, COALESCE(s.design_score, 0) DESC, ${MIX_SQL}, s.id`
-    : `${TIER_SQL}, ${MIX_SQL}, s.id`;
-  const orderDesc = quality
-    ? `COALESCE(s.is_featured, 0) ASC, ${TIER_SQL} DESC, COALESCE(s.design_score, 0) ASC, ${MIX_SQL} DESC, s.id DESC`
-    : `${TIER_SQL} DESC, ${MIX_SQL} DESC, s.id DESC`;
-  const mix = mixOf(id);
-  let tier = 0;
-  let feat = 0;
-  let score = 0;
-  if (quality) {
-    const self = await ctx.db.first<{
-      tier: number;
-      is_featured: number;
-      design_score: number;
-    }>(
-      `SELECT ${TIER_SQL} AS tier,
-              COALESCE(is_featured, 0) AS is_featured,
-              COALESCE(design_score, 0) AS design_score
-       FROM sections s WHERE s.id = ?`,
-      [id],
-    );
-    tier = self?.tier ?? 0;
-    feat = self?.is_featured ?? 0;
-    score = self?.design_score ?? 0;
-  } else {
-    const self = await ctx.db.first<{ tier: number }>(
-      `SELECT ${TIER_SQL} AS tier FROM sections s WHERE s.id = ?`,
-      [id],
-    );
-    tier = self?.tier ?? 0;
-  }
-  const keyVals = quality ? [-feat, tier, -score, mix, id] : [tier, mix, id];
-  const ph = quality ? '(?, ?, ?, ?, ?)' : '(?, ?, ?)';
+  const { order, reverse, key } = quality
+    ? BROWSE
+    : {
+        order: SECTION_ORDER.mixed,
+        reverse: `${TIER_SQL} DESC, ${MIX_SQL} DESC, s.id DESC`,
+        key: `(${TIER_SQL}, ${MIX_SQL}, s.id)`,
+      };
+  const where = `${FROM} WHERE ${base}${uniqueStoreTypeSql(order, base)}`;
+  const self = await browseKey(ctx, id);
+  const keyVals = quality ? self : [self[1]!, mixOf(id), id];
+  const ph = `(${keyVals.map(() => '?').join(', ')})`;
   const row = await ctx.db.first<{
     position: number;
     total: number;
@@ -817,7 +816,7 @@ async function typeNeighbours(
     `SELECT
        (SELECT COUNT(*) ${where} AND ${key} <= ${ph}) AS position,
        (SELECT COUNT(*) ${where}) AS total,
-       (SELECT s.id ${where} AND ${key} < ${ph} ORDER BY ${orderDesc} LIMIT 1) AS prev,
+       (SELECT s.id ${where} AND ${key} < ${ph} ORDER BY ${reverse} LIMIT 1) AS prev,
        (SELECT s.id ${where} AND ${key} > ${ph} ORDER BY ${order} LIMIT 1) AS next`,
     [type, type, ...keyVals, type, type, type, type, ...keyVals, type, type, ...keyVals],
   );

@@ -151,6 +151,21 @@ const picks = await api
     return node;
   }
 
+  // ---------- where the keyboard is after something goes ----------
+  const removers = () => [...list.querySelectorAll<HTMLButtonElement>('.sitem__remove')];
+  /** The list is drawn again: the item that took the removed one's place, else the last one. */
+  function focusAfterRemoving(at: number) {
+    const left = removers();
+    const next = left[at] ?? left.at(-1);
+    if (next) {
+      next.focus();
+      return;
+    }
+    const heading = page.querySelector<HTMLElement>('h1')!;
+    heading.tabIndex = -1;
+    heading.focus();
+  }
+
   // ---------- one saved thing ----------
   function card(item: Item, removable: boolean) {
     const li = el('li', `sitem sitem--${item.kind}`);
@@ -189,8 +204,16 @@ const picks = await api
       );
       b.addEventListener('click', () => {
         const before = readSaved();
+        const at = removers().indexOf(b);
         toggleSaved(item);
-        notify(`Removed ${item.name}`, { label: 'Undo', run: () => restoreSaved(before) });
+        focusAfterRemoving(at);
+        notify(`Removed ${item.name}`, {
+          label: 'Undo',
+          run: () => {
+            restoreSaved(before);
+            removers()[at]?.focus();
+          },
+        });
       });
       li.appendChild(b);
     }
@@ -296,6 +319,7 @@ const picks = await api
   $('[data-saved-clear]').addEventListener('click', () => {
     const before = readSaved();
     restoreSaved([]);
+    focusAfterRemoving(0);
     notify(`Removed ${before.length} saved ${before.length === 1 ? 'thing' : 'things'}`, {
       label: 'Undo',
       run: () => restoreSaved(before),
@@ -415,6 +439,10 @@ const picks = await api
   .saved[data-state='shared'] :global(:is(.saved__empty, .saved__mine)) {
     display: none;
   }
+  /* It only takes the focus when the list has gone; no ring around a title. */
+  .saved :global(h1:focus) {
+    outline: none;
+  }
   .saved__lead {
     margin-top: var(--space-3);
     max-width: 62ch;
@@ -471,7 +499,7 @@ const picks = await api
   .saved :global(.sfilter) {
     display: inline-flex;
     align-items: center;
-    height: 40px;
+    height: 44px;
     padding: 0 14px;
     border-radius: var(--radius-control);
     box-shadow: inset 0 0 0 1px var(--line-strong);
@@ -571,8 +599,8 @@ const picks = await api
     right: 8px;
     display: grid;
     place-items: center;
-    width: 36px;
-    height: 36px;
+    width: 40px;
+    height: 40px;
     border-radius: var(--radius-control);
     background: var(--surface);
     box-shadow: inset 0 0 0 1px var(--line-strong);
@@ -584,7 +612,7 @@ const picks = await api
     .saved :global(.sitem__remove::after) {
       content: '';
       position: absolute;
-      inset: -4px;
+      inset: -2px;
     }
   }
   @media (hover: hover) and (pointer: fine) {

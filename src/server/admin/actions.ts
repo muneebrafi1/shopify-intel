@@ -88,7 +88,9 @@ export async function updateStore(ctx: ActionContext, domain: string, input: Sto
     if (!cat) return fail('bad_category');
   }
   // Opted-out stores keep that status: only an approved removal sets it, nothing here undoes it.
-  const status = store.status === 'opted_out' ? 'opted_out' : (input.status ?? store.status);
+  // And only hand-picked stores are listed and counted, so the others can't be active.
+  const wanted = input.status ?? store.status;
+  const status = store.status === 'opted_out' ? 'opted_out' : input.curated ? wanted : 'hidden';
 
   const next = {
     name: input.name,

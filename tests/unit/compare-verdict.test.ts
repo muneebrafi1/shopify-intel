@@ -1,9 +1,10 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { listingTopics, priceModel, topicGap } from '../../src/lib/listing.ts';
+import { listingTopics, planCounts, priceModel, topicGap } from '../../src/lib/listing.ts';
 import { differences } from '../../src/components/compare/differences.ts';
 import { lookingFor, options } from '../../src/components/compare/alternatives.ts';
 import {
   appReasons,
+  leadsEverywhere,
   leanings,
   themeReasons,
   verdict,
@@ -74,6 +75,62 @@ describe('reasons for an app', () => {
     const [x, y] = [app({ listedUnder: 'Order tracking' }), app({ listedUnder: 'Subscriptions' })];
     expect(appReasons(x, y)[0]).toMatchObject({ key: 'job', want: 'order tracking' });
     expect(keys({ ...x, jobSlug: 'payments-and-bnpl' }, y)).toEqual([]);
+  });
+
+  it('compares how far two free plans go, in the words of the listings', () => {
+    const x = app({ freeLines: ['Unlimited product and store reviews', 'Trust badges'] });
+    const y = app({ name: 'Y', freeLines: ['24/7 support', 'Up to 500 orders'] });
+    const z = app({ name: 'Z', freeLines: ['Up to 50 Monthly Orders'] });
+    const plan = (a: AppFactSet, b: AppFactSet) =>
+      appReasons(a, b).find((r) => r.key === 'free-plan')?.fact ?? null;
+    expect(plan(x, y)).toBe(
+      'Its free plan says “Unlimited product and store reviews”, Y’s says “Up to 500 orders”.',
+    );
+    expect(plan(y, z)).toContain('“Up to 500 orders”, Z’s says “Up to 50 Monthly Orders”');
+    expect(plan(z, y)).toBeNull();
+    // Unlimited previews are no answer to a cap on orders.
+    expect(plan(app({ freeLines: ['Unlimited previews'] }), y)).toBeNull();
+    expect(planCounts(['Up to 250 active profiles', '5K emails/month'])).toEqual(
+      new Map([
+        ['contacts', 250],
+        ['emails', 5000],
+      ]),
+    );
+  });
+
+  it('gives what only one listing names a reason each when there is little else', () => {
+    const onlyHere = ['reviews sorted by AI', '24/7 support'];
+    const quotes = ['AI Smart Sorting', '24/7 chat and email support'];
+    const x = app({ onlyHere, quotes });
+    expect(appReasons(x, app({ name: 'Y' })).map((r) => [r.want, r.fact])).toEqual([
+      [
+        'reviews sorted by AI',
+        'Its App Store listing says “AI Smart Sorting”. Y’s does not name this.',
+      ],
+      [
+        '24/7 support',
+        'Its App Store listing says “24/7 chat and email support”. Y’s does not name this.',
+      ],
+    ]);
+    const busy = appReasons(x, app({ name: 'Y', model: 'paid', fromCents: 9900, rating: 4 }));
+    expect(busy.filter((r) => r.key === 'features').map((r) => r.want)).toEqual([
+      'reviews sorted by AI or 24/7 support',
+    ]);
+  });
+
+  it('says once that one side leads in every industry', () => {
+    const rows = Array.from({ length: 10 }, (_, i) => ({
+      slug: `i${i}`,
+      name: `I${i}`,
+      stores: 50,
+      mine: 12,
+      theirs: 1,
+    }));
+    expect(leadsEverywhere(rows)).toBe(true);
+    expect(leadsEverywhere([...rows.slice(1), { ...rows[0]!, mine: 1 }])).toBe(false);
+    const reasons = appReasons(app({ stores: 120 }), app({ name: 'Y', stores: 10 }), rows);
+    expect(reasons.map((r) => r.key)).toEqual(['use']);
+    expect(reasons[0]?.fact).toContain('It leads in every industry.');
   });
 
   it('counts an industry only when the lead is clear and the numbers are not tiny', () => {
@@ -156,8 +213,12 @@ describe('verdicts on real pairs', () => {
     const { data } = await api.listComparisons({ limit: 200 });
     for (const c of data.items) {
       const { v } = await of(c.slug);
-      const text = [v.answer, ...v.watch, ...[...v.a, ...v.b].flatMap((r) => [r.want, r.fact])];
-      for (const t of text) {
+      const reasons = [...v.a, ...v.b];
+      // A reason is something you can want, never a bare word such as "TikTok".
+      for (const r of reasons) expect(r.want.trim().split(/\s+/).length, r.want).toBeGreaterThan(1);
+      const text = [v.answer, ...v.watch, ...reasons.flatMap((r) => [r.want, r.fact])];
+      // Lines quoted from a listing keep their own punctuation.
+      for (const t of text.map((x) => x.replace(/“[^”]*”/g, '“…”'))) {
         expect(t, c.slug).not.toMatch(/undefined|null|NaN|—|→|·|\s{2}|\$0(?!\.)|\b(to|for) to\b/);
         expect(t.length, c.slug).toBeGreaterThan(1);
       }
@@ -202,6 +263,7 @@ describe('reading a listing', () => {
     expect(model(true, 0, [plan('Free', 'Free to install', 0)])).toBe('install');
     expect(model(true, 1500, [plan('Free', 'Free', 0), plan('Pro', '$15', 1500)])).toBe('freemium');
     expect(model(true, 1000, [plan('Development stores', 'Free', 0)])).toBe('limited');
+    expect(model(true, 1000, [plan('Developer', 'Free', 0)])).toBe('limited');
     expect(model(false, 900)).toBe('paid');
     expect(model(null, null)).toBe('unknown');
   });
@@ -209,10 +271,19 @@ describe('reading a listing', () => {
   it('compares words only when both listings can be read', () => {
     expect(
       listingTopics(['Email marketing, SMS, & WhatsApp that turn messages into sales']),
-    ).toEqual(expect.arrayContaining(['WhatsApp', 'SMS']));
+    ).toEqual(expect.arrayContaining(['WhatsApp messages', 'SMS messages']));
     const a = { lines: ['Referral program', 'SMS'], readable: true };
-    expect(topicGap(a, { lines: ['SMS'], readable: true })).toEqual({ a: ['referrals'], b: [] });
+    expect(topicGap(a, { lines: ['SMS'], readable: true })).toEqual({
+      a: ['a referral program'],
+      b: [],
+    });
     expect(topicGap(a, { lines: [], readable: false })).toBeNull();
+    // Another word for it, or a name under "Works with", is enough not to call it missing.
+    const tiktok = { lines: ['Google, Meta, TikTok syndication'], readable: true };
+    expect(topicGap(tiktok, { lines: ['Meta & TikTokShop sync'], readable: true })?.a).toEqual([]);
+    expect(
+      topicGap(tiktok, { lines: [], worksWith: ['TikTok Advertising'], readable: true })?.a,
+    ).toEqual([]);
   });
 
   it('shortens listing names without turning one app into another', () => {

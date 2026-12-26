@@ -31,7 +31,7 @@ export const searchEndpoint = defineEndpoint({
   path: '/search',
   summary: 'Instant search',
   description:
-    'Prefix search on every word across stores, themes, apps, categories, section types, teardowns and vendors, grouped by kind. Empty q returns popular suggestions.',
+    'Prefix search on every word across stores, themes, apps, app jobs, section types, teardowns, theme makers, industries and guides, grouped by kind, the best answer first. Two app or theme names in one query ("klaviyo vs omnisend") return their comparison. Empty q returns popular suggestions.',
   tags: ['Search'],
   cache: 'public',
   input: SearchInput,

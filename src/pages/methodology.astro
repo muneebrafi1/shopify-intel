@@ -17,18 +17,17 @@ import { formatCount, formatDate } from '~/lib/format';
 import { organization } from '~/lib/seo';
 import { ROBOTS_TOKEN } from '~/lib/robots';
 import { loadMeta } from '~/components/static/meta';
+import { scanDates } from '~/components/guides/evidence';
+import { api } from '~/server/api';
 import { LEGAL_UPDATED } from '~/components/static/content';
 
 const meta = await loadMeta();
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 
-const scanned = meta?.counts.stores_scanned ?? null;
-const picked = meta?.counts.stores_curated ?? null;
-const storesPhrase = scanned ? `${formatCount(scanned)} stores` : 'the stores we checked';
-const pickedPhrase = picked ? `${formatCount(picked)} of them` : 'many of them';
+const insights = await api.getInsights({}).catch(() => null);
+const stores = insights?.data.sample.stores ?? meta?.counts.stores_curated ?? null;
 const themes = meta?.counts.themes ?? null;
-const asOf = meta ? formatDate(meta.data_as_of) : null;
-const rules = meta?.rules_version ?? null;
+const scanned = insights ? scanDates(insights.data) : null;
 const range = (from: string | null | undefined, to: string | null | undefined) =>
   !from || !to
     ? null
@@ -38,10 +37,8 @@ const range = (from: string | null | undefined, to: string | null | undefined) =
 const listingsRead = range(meta?.app_store_checked.from, meta?.app_store_checked.to);
 const themeStoreRead = meta?.theme_store_checked ? formatDate(meta.theme_store_checked) : null;
 
-// The scheduled crawler opens one store every ten minutes (wrangler.jsonc `triggers`).
+// The scheduled crawler goes through the list one store at a time (wrangler.jsonc `triggers`).
 const crawledOn = meta?.crawl_last_at ? formatDate(meta.crawl_last_at) : null;
-const CRAWLS_PER_DAY = 24 * 6;
-const roundDays = scanned ? Math.ceil(scanned / CRAWLS_PER_DAY) : null;
 
 const TITLE = 'How we check stores';
 const DESCRIPTION = `How ${SITE_NAME} recognizes the theme and apps on a Shopify store, where the stores come from, how fresh the data is, and what we can’t see from outside.`;
@@ -110,8 +107,9 @@ const jsonLd = [
         anything and never touch a store’s admin.
       </li>
       <li>
-        <strong>It is a sample</strong> Our shares are of {storesPhrase} we checked, mostly
-        well-known brands. They are not shares of all of Shopify.
+        <strong>It is a sample</strong> Our shares are of{' '}
+        {stores ? `the ${formatCount(stores)} stores` : 'the stores'} we picked, mostly well-known
+        brands. They are not shares of all of Shopify.
       </li>
       <li>
         <strong>“Not seen” is not “not used”</strong> Apps that work behind the scenes leave no
@@ -124,29 +122,37 @@ const jsonLd = [
 
     <h2 id="stores">Where the stores come from</h2>
     <p>
-      The list began with the example stores that the Shopify Theme Store shows for each theme. Then
-      we added brands by hand, industry by industry. Today it holds {storesPhrase}, and{' '}
-      {pickedPhrase} are hand-picked: sorted by industry, with page captures.
+      We started from a scan of about 1,650 stores: the example stores that the Shopify Theme Store
+      shows for each theme, and brands we added industry by industry. From those we picked{' '}
+      {stores ? `${formatCount(stores)} by hand` : 'the good ones by hand'}, sorted them by what
+      they sell and photographed their pages.
     </p>
-    <p>It is not a random sample, and it leans in three ways you should know about:</p>
+    <p>
+      The stores we picked are the only ones we show, and the only ones we count. That way you can
+      open the stores behind any number on this site and check it yourself.
+    </p>
+    <p>
+      We pick shops that are open, have pages worth learning from and make it clear what they sell.
+      That is not a random sample. It leans in three ways you should know about:
+    </p>
     <ul>
       <li>
-        <strong>Towards known brands.</strong> We pick stores worth looking at, so big and
-        well-designed shops are over-represented. Small new shops are nearly absent.
+        <strong>Toward known brands.</strong> Big and well-designed shops are over-represented.
+        Small new shops are nearly absent.
       </li>
       <li>
-        <strong>Towards stores that use apps.</strong> Many were picked because they are in English,
+        <strong>Toward stores that use apps.</strong> Many were picked because they are in English,
         show which theme they run and use at least two apps. Expect app counts here to be higher
         than on a typical store.
       </li>
       <li>
-        <strong>Towards themes with long example lists.</strong> A theme with many example stores in
+        <strong>Toward themes with long example lists.</strong> A theme with many example stores in
         the Theme Store shows up more often here.
       </li>
     </ul>
     <p>
-      So when we say a theme runs on 8% of our hand-picked stores, that is what it means. It is a
-      good picture of what established brands choose. It is not market share.
+      So when we say a theme runs on 8% of stores, we mean 8% of the ones we picked. It is a good
+      picture of what established brands choose. It is not market share.
     </p>
 
     <h2 id="detection">How we recognize a theme</h2>
@@ -238,13 +244,10 @@ const jsonLd = [
           <tr>
             <th scope="row">Themes and apps on stores</th>
             <td>
-              {asOf ? `Full scan on ${asOf}.` : 'The date of the scan is in the API.'}{' '}
-              {crawledOn && roundDays && (
-                <>
-                  Since then we open one store every ten minutes, so each comes round about every{' '}
-                  {roundDays} days. Last one: {crawledOn}.
-                </>
-              )}
+              {scanned ? `Scanned ${scanned}. ` : ''}
+              {crawledOn &&
+                `We keep going through the list, one store at a time, last on ${crawledOn}. `}
+              Each store page shows the day we last read that store.
             </td>
           </tr>
           <tr>
@@ -297,9 +300,8 @@ const jsonLd = [
       <div>
         <dt>Share</dt>
         <dd>
-          Those stores divided by the group named next to the number: every store we checked
-          {scanned ? ` (${formatCount(scanned)})` : ''}, the hand-picked ones
-          {picked ? ` (${formatCount(picked)})` : ''}, or one industry among them.
+          Those stores divided by the group named next to the number: all the stores we picked, or
+          one industry among them.
         </dd>
       </div>
       <div>
@@ -321,10 +323,10 @@ const jsonLd = [
 
     <h2 id="screenshots">Captures and sections</h2>
     <p>
-      For hand-picked stores we take pictures of the home page, one collection and one product, on a
-      1440 pixel wide desktop screen and a 390 pixel wide phone. Each page is then cut into its
-      sections, and each section gets a name: header, hero, reviews, footer. When the page’s code
-      says which app draws a section, we name the app too.
+      Of every store we take pictures of the home page, one collection and one product, on a 1440
+      pixel wide desktop screen and a 390 pixel wide phone. Each page is then cut into its sections,
+      and each section gets a name: header, hero, reviews, footer. When the page’s code says which
+      app draws a section, we name the app too.
     </p>
     <TaggedPage domains={['thursdayboots.com', 'patou.com', 'youngla.com']} />
     <p>
@@ -383,12 +385,9 @@ const jsonLd = [
         <a href="/affiliate-disclosure">affiliate disclosure</a>.
       </li>
     </ul>
-    {rules && (
-      <p class="fine">
-        For the record: the full scan ran with detection rules version {rules}. The version, the
-        date and the source of every number are also in the <a href="/developers">API</a>.
-      </p>
-    )}
+    <p class="fine">
+      Every number in our <a href="/developers">API</a> comes with its source and its date.
+    </p>
 
     <Fragment slot="aside">
       <AsideCard title="Try it on a store">

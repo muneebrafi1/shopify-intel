@@ -290,7 +290,7 @@ describe('buildView', () => {
     const { data } = await api.getStore({ domain: 'youngla.com' });
     expect(v.checkedAt).toBe(data.detection.last_seen);
     expect(v.appCount).toBe(data.apps.total);
-    expect(v).toMatchObject({ source: 'catalogue', canRecheck: true, storeHref: data.store.href });
+    expect(v).toMatchObject({ source: 'catalog', canRecheck: true, storeHref: data.store.href });
   });
 
   it('offers stores that match a typed name', async () => {

@@ -4,7 +4,15 @@
  */
 import type { ComparisonDetail } from '~/server/api/v1/types';
 import { formatCount, formatDate, formatPrice, pluralize } from '~/lib/format';
-import { appFactSet, themeFactSet, MIN_REVIEWS, orderFeatures, type Side } from './verdict';
+import { RATING_UNKNOWN, PRICE_UNKNOWN } from '~/lib/listing';
+import {
+  appFactSet,
+  freePlanCovers,
+  themeFactSet,
+  MIN_REVIEWS,
+  orderFeatures,
+  type Side,
+} from './verdict';
 import { sharePct } from './words';
 
 export interface DiffRow {
@@ -39,7 +47,7 @@ export function differences(cmp: ComparisonDetail): DiffRow[] {
   const rows = cmp.apps ? appRows(cmp) : themeRows(cmp);
   // What we could not read on one side is a gap in our data, not a difference (price aside: a
   // listing without a price is worth knowing).
-  const gap = (r: DiffRow) => r.key !== 'price' && [r.a, r.b].includes(NOT_LISTED);
+  const gap = (r: DiffRow) => [r.a, r.b].some((v) => v === NOT_LISTED || v === RATING_UNKNOWN);
   return rows.filter((r) => r.a !== r.b && !gap(r));
 }
 
@@ -60,10 +68,10 @@ function appRows(cmp: ComparisonDetail): DiffRow[] {
       ? `${formatPrice(s.fromCents)} a month`
       : s.model === 'free'
         ? 'None listed'
-        : NOT_LISTED;
+        : PRICE_UNKNOWN;
   const days = (d: number | null) => (d ? pluralize(d, 'day') : NOT_LISTED);
   const rating = (s: typeof x) =>
-    s.rating === null ? 'No rating found' : `${s.rating.toFixed(1)} out of 5`;
+    s.rating === null ? RATING_UNKNOWN : `${s.rating.toFixed(1)} out of 5`;
   const fair = (x.reviews ?? 0) >= MIN_REVIEWS && (y.reviews ?? 0) >= MIN_REVIEWS;
   return [
     {
@@ -75,6 +83,13 @@ function appRows(cmp: ComparisonDetail): DiffRow[] {
         x.model === 'unknown' || y.model === 'unknown'
           ? null
           : either(real(x.model), real(y.model), 'Free to start'),
+    },
+    {
+      key: 'free-limit',
+      label: 'What the free plan covers',
+      a: freePlanCovers(cmp, 'a') ?? NOT_LISTED,
+      b: freePlanCovers(cmp, 'b') ?? NOT_LISTED,
+      best: null,
     },
     {
       key: 'price',
@@ -100,8 +115,8 @@ function appRows(cmp: ComparisonDetail): DiffRow[] {
     {
       key: 'reviews',
       label: 'App Store reviews',
-      a: x.reviews === null ? 'None found' : formatCount(x.reviews),
-      b: y.reviews === null ? 'None found' : formatCount(y.reviews),
+      a: x.reviews === null ? NOT_LISTED : formatCount(x.reviews),
+      b: y.reviews === null ? NOT_LISTED : formatCount(y.reviews),
       best: best(x.reviews, y.reviews, 'higher', 'More'),
     },
     {
@@ -151,13 +166,13 @@ function themeRows(cmp: ComparisonDetail): DiffRow[] {
   const { a, b } = cmp.themes!;
   const reviews = (s: typeof x) =>
     s.positivePct === null || s.reviews === null
-      ? 'None found'
+      ? NOT_LISTED
       : `${s.positivePct}% positive of ${formatCount(s.reviews)}`;
   const listed = (t: typeof a) =>
     new Set(t.theme_store?.features.flatMap((g) => g.items) ?? []).size || null;
   const price = (t: typeof a) => {
     const { cents, label } = t.theme.price;
-    return cents === 0 ? 'Free' : cents ? `${formatPrice(cents)}, once` : (label ?? NOT_LISTED);
+    return cents === 0 ? 'Free' : cents ? `${formatPrice(cents)}, once` : (label ?? PRICE_UNKNOWN);
   };
   const [fa, fb] = [listed(a), listed(b)];
   const comparable = fa !== null && fb !== null;
@@ -236,11 +251,16 @@ const LABELS: Record<string, string> = {
   launched_on: 'On the App Store since',
   languages: 'Languages the app comes in',
   stores: 'Stores we found it on',
-  share: 'Share of the stores we scanned',
+  share: 'Share of the stores we checked',
   sections: 'Sections in our library',
   vendor: 'Made by',
   versions: 'Versions we have seen on stores',
-  curated: 'Hand-picked stores on it',
+};
+
+const UNKNOWN: Record<string, string> = {
+  price: PRICE_UNKNOWN,
+  from_price: PRICE_UNKNOWN,
+  rating: RATING_UNKNOWN,
 };
 
 /** The full table: the API's rows, then the few facts only the detail holds. */
@@ -248,17 +268,20 @@ export function allFacts(cmp: ComparisonDetail): FactRow[] {
   const cell = (row: ComparisonDetail['matrix'][number], side: Side) => {
     const v = row[side];
     const shown = side === 'a' ? row.a_display : row.b_display;
-    if (v === null || shown === '—') return NOT_LISTED;
+    if (v === null || shown === '—') return UNKNOWN[row.key] ?? NOT_LISTED;
     if (row.key === 'launched_on' && typeof v === 'string') return formatDate(v);
     if (row.key === 'from_price')
       return v === 0 ? 'None listed' : `${formatPrice(Number(v))} a month`;
     return shown;
   };
-  const rows: FactRow[] = cmp.matrix.map((r) => ({
-    label: LABELS[r.key] ?? r.label,
-    a: cell(r, 'a'),
-    b: cell(r, 'b'),
-  }));
+  // Every store we count is hand-picked, so "curated" repeats "stores".
+  const rows: FactRow[] = cmp.matrix
+    .filter((r) => r.key !== 'curated')
+    .map((r) => ({
+      label: LABELS[r.key] ?? r.label,
+      a: cell(r, 'a'),
+      b: cell(r, 'b'),
+    }));
   if (cmp.apps) {
     const { a, b } = cmp.apps;
     rows.push({

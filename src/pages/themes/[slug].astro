@@ -7,10 +7,11 @@
  * compare, and every store we found on it.
  *
  * URL state: ?page=&device= (examples), ?cursor=&p= (stores table). Unknown slugs are 404s.
- * D1 budget: getTheme (17) + listStores (about 10) + getMeta, well under 45.
+ * D1 budget: getTheme (17), listStores (about 10), getMeta and listIndustryStacks (4), under 45.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import GuideLinks from '~/components/guides/GuideLinks.astro';
+import { scanDates } from '~/components/guides/evidence';
 import { describe, itemList } from '~/lib/seo';
 import { shareOgSrc } from '~/lib/share-og';
 import SectionHeader from '~/components/ui/SectionHeader.astro';
@@ -32,7 +33,7 @@ import { api, isApiError, orNotFound } from '~/server/api';
 import type { StoreListItem } from '~/server/api/v1/types';
 import { CORE_PAGE_TYPES, PAGE_TYPES, type PageType } from '~/lib/taxonomy';
 import { leadThumbs } from '~/lib/theme-leads';
-import { formatCount, formatDate } from '~/lib/format';
+import { formatCount } from '~/lib/format';
 
 const STORES_PAGE = 24;
 const slug = (Astro.params.slug ?? '').toLowerCase();
@@ -48,7 +49,6 @@ const { data: detail, meta } = detailRes;
 const theme = detail.theme;
 if (theme.slug !== Astro.params.slug) return Astro.redirect(theme.href, 301);
 
-// Every detected store running the theme (the API defaults to the curated stores only).
 let storesRes;
 try {
   storesRes = await api.listStores({ theme: slug, scope: 'all', limit: STORES_PAGE, cursor });
@@ -59,7 +59,11 @@ try {
 const stores: StoreListItem[] = storesRes.data.items;
 const storesTotal = storesRes.meta.pagination?.total ?? detail.stores.total;
 const nextCursor = storesRes.meta.pagination?.next_cursor ?? null;
-const covered = (await api.getMeta({})).data.counts.themes;
+const [{ data: siteMeta }, { data: insights }] = await Promise.all([
+  api.getMeta({}),
+  api.getInsights({}),
+]);
+const covered = siteMeta.counts.themes;
 
 // ---- Examples: the store in the hero, then one capture per store of the chosen page --------
 const curated = detail.curated_stores;
@@ -290,7 +294,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         <SectionHeader
           id="th-sections-title"
           title={`Sections from stores on ${theme.name}`}
-          description={`${formatCount(sections.total)} blocks cut from their pages. A yellow tag means an app drew it, not the theme.`}
+          description="Cut from their pages. A yellow tag means an app drew it, not the theme."
           href={`/sections?theme=${encodeURIComponent(slug)}`}
           linkLabel="See them all"
         />
@@ -353,13 +357,13 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     <section class="th-block" id="stores" aria-labelledby="th-stores-title">
       <SectionHeader
         id="th-stores-title"
-        title={`Every store we found on ${theme.name}`}
-        description={`${formatCount(storesTotal)} of the ${formatCount(usage.denominator)} Shopify stores we scanned on ${formatDate(usage.as_of)}. The sample leans to well-known brands.`}
+        title={`Every store on ${theme.name}, with its apps`}
+        description={`${formatCount(storesTotal)} of the ${formatCount(usage.denominator)} stores we checked, ${scanDates(insights)}. We picked them by hand, so they lean to well-known brands.`}
       />
       {stores.length === 0 ? (
         <EmptyState
           title={`No stores using ${theme.name}`}
-          body="None of the stores we scanned run it right now."
+          body="None of the stores we checked run it right now."
           size="sm"
           level={3}
         >
@@ -493,8 +497,13 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     margin-right: auto;
   }
   .th-method {
-    margin-top: var(--space-6);
+    margin-top: var(--space-4);
     font-size: var(--text-sm);
+  }
+  .th-method a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
 </style>
 

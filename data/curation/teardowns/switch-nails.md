@@ -44,7 +44,7 @@ The theme is called "Revolution". It is not one we recognize from the Theme Stor
 
 ## What stands out in the apps
 
-We identified seven apps.
+We found eight apps. Seven of them have a page here. The eighth, Heatmap, watches how visitors use the page; we have not matched it to a Shopify App Store listing.
 
 - **Two that translate:** [T Lab](/apps/content-translation) and [Hextom](/apps/translate-my-store). One may be left over from a switch.
 - **Bundles and gifts by [BOGOS](/apps/freegifts).**

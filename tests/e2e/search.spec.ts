@@ -12,6 +12,9 @@ const ROUTES = [
   '/search?q=pre&type=bogus',
   '/search?q=youngla',
   '/search?q=zzzzzz',
+  '/search?q=jewellery',
+  '/search?q=judge.me+vs+loox',
+  '/search?q=best+theme',
   '/search?q=not-a-store-we-know.com',
   '/search?q=%22%3Cb%3E',
 ];
@@ -118,6 +121,46 @@ test.describe('search results', () => {
     // An app whose name looks like an address is an app.
     await page.goto('/search?q=judge.me');
     await expect(page.locator('#results-app')).toBeVisible();
+  });
+
+  test('an industry, a comparison and a tool come first when the query asks for them', async ({
+    page,
+  }) => {
+    await prepare(page);
+    const first = page.locator('.rgroup').first();
+    await page.goto('/search?q=jewellery');
+    await expect(first.getByRole('link', { name: /^Jewelry/ })).toHaveAttribute(
+      'href',
+      '/stores/category/jewelry',
+    );
+    await expect(page.locator('#results-store .hit').first()).toBeVisible();
+    await page.goto('/search?q=judge.me+vs+loox');
+    await expect(first.getByRole('link', { name: /Judge\.me vs Loox/ })).toHaveAttribute(
+      'href',
+      '/compare/judgeme-vs-loox',
+    );
+    await page.goto('/search?q=best+theme');
+    await expect(page.locator('.srch__tools--found a')).toHaveAttribute('href', '/theme-finder');
+    await expect(page.locator('#results-guide .hit').first()).toBeVisible();
+  });
+
+  test('the search dialog gives the same answers', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/search');
+    await page.locator('#search-q').blur();
+    const dialog = page.locator('dialog[data-palette]');
+    const answers = {
+      jewellery: '/stores/category/jewelry',
+      'klaviyo vs omnisend': '/compare/klaviyo-vs-omnisend',
+      'what theme': '/theme-detector',
+    };
+    await page.keyboard.press('Control+k');
+    for (const [q, href] of Object.entries(answers)) {
+      await dialog.locator('[data-palette-input]').fill(q);
+      await expect(dialog.locator('[data-palette-count]')).toContainText(/\d+ results?/);
+      await expect(dialog.getByRole('option').first()).toHaveAttribute('href', href);
+      await expect(dialog.getByRole('option').first()).toHaveAttribute('aria-selected', 'true');
+    }
   });
 
   test('queries are noindex with a clean canonical', async ({ page }) => {

@@ -1,6 +1,7 @@
 /** The facts a list item holds on two apps or two themes, for a pair without its own page. */
 import type { AppListItem, ThemeListItem } from '~/server/api/v1/types';
 import { formatCount, formatPrice } from '~/lib/format';
+import { PRICE_UNKNOWN, RATING_UNKNOWN } from '~/lib/listing';
 import type { DiffRow } from './differences';
 import { listModel } from './pair-line';
 import { appPriceLine } from './verdict';
@@ -26,11 +27,11 @@ export function quickFacts(a: Item, b: Item): DiffRow[] {
         ? 'Free'
         : t.price.cents
           ? `${formatPrice(t.price.cents)}, once`
-          : (t.price.label ?? 'Not listed');
+          : (t.price.label ?? PRICE_UNKNOWN);
     const reviews = (t: ThemeListItem) =>
       t.reviews
         ? `${t.reviews.positive_pct}% positive of ${formatCount(t.reviews.count)}`
-        : 'None found';
+        : RATING_UNKNOWN;
     return [
       row('Price', price(a), price(b)),
       row('Theme Store reviews', reviews(a), reviews(b)),
@@ -43,7 +44,7 @@ export function quickFacts(a: Item, b: Item): DiffRow[] {
     appPriceLine({ model: listModel(x), fromCents: x.pricing.from_cents });
   const rating = (x: AppListItem) =>
     x.rating === null
-      ? 'None found'
+      ? RATING_UNKNOWN
       : `${x.rating.toFixed(1)} from ${formatCount(x.reviews ?? 0)} reviews`;
   return [
     row('What it is for', a.category?.name ?? 'Not listed', b.category?.name ?? 'Not listed'),

@@ -8,7 +8,7 @@ import Shot from '~/components/media/Shot.astro';
 import Tag from '~/components/ui/Tag.astro';
 import { latest, sampleLine } from '~/components/guides/evidence';
 import { THEMES_INPUT } from '~/components/guides/inputs';
-import { capital, join, lead, pct, word } from '~/components/guides/text';
+import { capital, join, lead, level, pct, word } from '~/components/guides/text';
 import { categoryDisplayName, formatCount } from '~/lib/format';
 import { ogCaptureSrc } from '~/lib/media';
 import { api } from '~/server/api';
@@ -56,12 +56,18 @@ const industries = stacks.industries.map((i) => ({
   name: categoryDisplayName(i.industry!.slug) ?? i.industry!.name,
 }));
 const leader = first!;
-const leads = industries.filter((i) => i.themes.top[0]?.theme.slug === leader.slug);
-const others = industries.filter((i) => i.themes.top[0] && !leads.includes(i));
+// First place in an industry, which two themes can share.
+const firsts = industries.map((i) => ({ ...i, first: level(i.themes.top) }));
+const isLeader = (t: { theme: { slug: string } }) => t.theme.slug === leader.slug;
+const leads = firsts.filter((i) => i.first.length === 1 && isLeader(i.first[0]!));
+const shares = firsts.filter((i) => i.first.length > 1 && i.first.some(isLeader));
+const others = firsts.filter((i) => i.first.length > 0 && !i.first.some(isLeader));
 
-const worst = [...themes]
-  .filter((t) => t.reviews && t.reviews.count >= 50)
-  .sort((a, b) => a.reviews!.positive_pct - b.reviews!.positive_pct)[0];
+// The least liked themes with enough reviews to say so: one, or several with the same share.
+const rated = themes.filter((t) => t.reviews && t.reviews.count >= 50);
+const lowest = Math.min(...rated.map((t) => t.reviews!.positive_pct));
+const worst = rated.filter((t) => t.reviews!.positive_pct === lowest);
+const worstOnTop = worst.filter((t) => t === leader || t === second);
 
 // Three stores on each of the two leaders and the top paid theme.
 const shown = [leader, second!, topPaid].map((t) => ({
@@ -108,7 +114,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     <Copy
       text={`[${leader.name}](${leader.href}), ${leader.price.is_free ? 'the free theme made by' : 'made by'} ${leader.vendor}, is the most used: ${leader.curated_store_count} of the ${formatCount(total)} stores we checked run it, ${lead(leader.curated_store_count, second!.curated_store_count)} [${second!.name}](${second!.href}) in second place. The most used paid theme is [${topPaid.name}](${topPaid.href}) (${topPaid.price.label}), on ${topPaid.curated_store_count}.
 
-      But no theme dominates. ${leader.name} is on ${pct(leader.curated_store_count / total)} of stores, and ${pct(kinds.one_off / total)} run a theme no other store in our scan has.`}
+      But no theme dominates. ${leader.name} is on ${pct(leader.curated_store_count / total)} of stores, and ${pct(kinds.one_off / total)} run a theme no other store we checked has.`}
     />
   </Fragment>
 
@@ -127,7 +133,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       <div class="use g-block">
         <h3>
           <a href={theme.href}>{theme.name}</a>
-          <Tag size="sm">{theme.price.label ?? 'Price unknown'}</Tag>
+          <Tag size="sm">{theme.price.label ?? 'Price not listed'}</Tag>
         </h3>
         <ul>
           {stores.map((e) => (
@@ -156,7 +162,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 
       One bias to know about: part of our list came from the example stores the Theme Store shows next to each theme. That puts a few extra stores behind the smaller paid themes. It works against ${leader.name}, not for it.
 
-      Prices are the ones listed on the Theme Store. We have not checked a price for ${join(unpriced)}, so the chart shows none.`}
+      Prices are the ones listed on the Theme Store. We have no price for ${join(unpriced)}, so the chart shows none.`}
     />
   </section>
 
@@ -215,7 +221,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     <Copy
       text={`${join(free.map((t) => t.name))} are on ${kinds.free} stores between them. The ${paid.length} paid themes share ${kinds.paid}. Paid prices run from $${prices[0]} to $${prices[prices.length - 1]}, and ${usual} of the ${paid.length} cost between $300 and $420, so price will not settle the choice between two paid themes.
 
-      ${worst ? `Use and approval are different things. ${worst.name} has ${worst.reviews!.positive_pct}% positive reviews on the Theme Store, from ${formatCount(worst.reviews!.count)} reviews. That is the lowest of the themes we follow${worst.slug === leader.slug || worst.slug === second!.slug ? ', and it is still one of the two most used' : ''}.${topPaid.reviews ? ` ${topPaid.name} has ${topPaid.reviews.positive_pct}%.` : ''}` : ''}
+      ${worst.length ? `Use and approval are different things. Only ${lowest}% of the Theme Store reviews of ${join(worst.map((t) => `${t.name} (${formatCount(t.reviews!.count)} reviews)`))} are positive, the lowest share of the themes we follow${worstOnTop.length === 2 ? ', and those two are the most used' : worstOnTop.length === 1 ? `, and ${worstOnTop[0]!.name} is still one of the two most used` : ''}.${topPaid.reviews ? ` ${topPaid.name} is at ${topPaid.reviews.positive_pct}%.` : ''}` : ''}
 
       [Free or paid theme](/guides/free-vs-paid-shopify-themes) goes through well-known stores on free themes and what the paid ones add.`}
     />
@@ -224,7 +230,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   <section id="industry">
     <h2>{`${leader.name} leads in ${leads.length} of ${industries.length} industries`}</h2>
     <Copy
-      text={`${others.length ? `The exceptions are ${join(others.map((i) => `${i.name.toLowerCase()} (${i.themes.top[0]!.theme.name})`))}. ` : ''}These are small groups: first place can mean fewer than ten stores. Use the table to find live examples in your line of business, not as proof that a theme suits it.`}
+      text={`${shares.length ? `It shares first place in ${join(shares.map((i) => `${i.name.toLowerCase()} (with ${join(i.first.filter((t) => !isLeader(t)).map((t) => t.theme.name))})`))}. ` : ''}${others.length ? `Other themes lead in ${join(others.map((i) => `${i.name.toLowerCase()} (${join(i.first.map((t) => t.theme.name))})`))}. ` : ''}These are small groups: first place can mean fewer than ten stores. Use the table to find live examples in your line of business, not as proof that a theme suits it.`}
     />
     <div class="table-wrap g-block">
       <table class="table industry">
@@ -245,8 +251,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
                 <span class="industry__n">{i.stores} stores</span>
               </th>
               <td>
-                {i.themes.top.map((t, k) => (
-                  <span class:list={{ 'is-first': k === 0 }}>
+                {i.themes.top.map((t) => (
+                  <span class:list={{ 'is-first': t.stores === i.themes.top[0]!.stores }}>
                     <a href={t.theme.href}>{t.theme.name}</a>
                     <span>{t.stores}</span>
                   </span>
@@ -294,11 +300,10 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   .use li > a:last-child {
     display: block;
     margin-top: var(--space-2);
-    overflow: hidden;
     color: var(--ink-2);
     font-size: var(--text-sm);
     line-height: 1.35;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
   .use li > a:last-child:hover {
     text-decoration: underline;
@@ -344,9 +349,12 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     font-weight: var(--weight-regular);
   }
   @media (max-width: 639px) {
-    .industry td > span {
-      display: block;
-      margin-right: 0;
+    /* Side by side, each with a full tap height. */
+    .industry td > span,
+    .industry td > span.is-first {
+      min-width: 0;
+      margin-right: var(--space-3);
+      line-height: 40px;
     }
     .industry__n {
       display: block;

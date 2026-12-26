@@ -20,6 +20,7 @@ import type { SectionCard } from '~/server/api/v1/types';
 import { APP_CATEGORY_SURFACES, type SectionType } from '~/lib/taxonomy';
 import { formatCount, formatDate, pluralize } from '~/lib/format';
 import { MIN_ALTERNATIVES_STORES, describe, fitting, itemList, lowercaseHref } from '~/lib/seo';
+import { jobFor } from '~/components/apps/jobs';
 import { lookingFor, options, type Option } from '~/components/compare/alternatives';
 import { appPair, pairNames, themePair } from '~/components/compare/pair-line';
 import { joinAnd, lowerFirst } from '~/components/compare/words';
@@ -53,6 +54,8 @@ interface Group {
   items: Option[];
 }
 const scanned = item.usage.denominator;
+/** "page builder apps", "email and SMS apps" */
+const kindOfApps = alt.category ? jobFor(alt.category).plural : 'apps';
 const groups: Group[] = !isApp
   ? [
       {
@@ -72,7 +75,7 @@ const groups: Group[] = !isApp
         },
         {
           id: 'related',
-          title: `Other ${alt.category?.name ?? ''} apps`.replace(/\s+/g, ' '),
+          title: `Other ${kindOfApps}`,
           description: `The App Store files these elsewhere, or we could not read where. They may do only part of what ${name} does.`,
           items: all.filter((o) => o.listedUnder !== job),
         },
@@ -80,20 +83,18 @@ const groups: Group[] = !isApp
     : [
         {
           id: 'options',
-          title: `${pluralize(all.length, 'other app', 'other apps')} for ${jobPhrase()}`,
+          title:
+            all.length === 1 ? 'One other app for the job' : `${all.length} other ${kindOfApps}`,
           description: 'Most used first.',
           items: all,
         },
       ];
-function jobPhrase() {
-  return alt.category ? alt.category.name : 'the same job';
-}
 
 // ---- The short answer -------------------------------------------------------------------------
 const closest = (grouped ? same : all).slice(0, 3).map((o) => o.name);
 const answer =
   all.length === 0
-    ? `We know no other ${isApp ? `${alt.category?.name ?? ''} app` : 'theme close to it'} yet.`
+    ? `We know no other ${isApp ? 'app for this job' : 'theme close to it'} yet.`
     : isApp
       ? `The closest we know ${closest.length === 1 ? 'is' : 'are'} ${joinAnd(closest)}. Which one fits depends on why you are looking.`
       : `The closest themes are ${joinAnd(closest)}. Which one fits depends on why you are looking.`;
@@ -236,7 +237,7 @@ const scan = Object.entries(meta.sources).find(([k]) => /scan/.test(k))?.[1];
     {all.length === 0 && (
       <EmptyState
         title={`No other ${isApp ? 'app for this job' : 'close theme'} yet`}
-        body="When our scan finds one, it will show here."
+        body="When we find one on a store, it will show here."
         align="start"
       >
         <Button href={isApp ? '/apps' : '/themes'} variant="secondary">
@@ -286,13 +287,13 @@ const scan = Object.entries(meta.sources).find(([k]) => /scan/.test(k))?.[1];
     <footer class="altp__foot">
       <p>
         The order is not a judgment of quality: it follows how many of the {formatCount(scanned)}{' '}
-        stores we scanned run each one
+        stores we checked run each one
         {scan && `, as of ${formatDate(scan.as_of)}`}. Prices, ratings and features are from each{' '}
         {isApp ? 'App Store' : 'Theme Store'} page. A feature we do not see there may still exist.
       </p>
       <p>
         <a href={item.href}>{name} in detail</a>
-        {alt.category && <a href={alt.category.href}>All {alt.category.name} apps</a>}
+        {alt.category && <a href={alt.category.href}>All {kindOfApps}</a>}
         {!isApp && <a href="/theme-finder">Find a theme for what you sell</a>}
         <a href="/alternatives">Alternatives to something else</a>
       </p>

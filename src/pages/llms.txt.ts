@@ -3,6 +3,7 @@
  * (llmstxt.org). Short on purpose; the numbers come from the same data as the pages.
  */
 import type { APIRoute } from 'astro';
+import { scanDates } from '~/components/guides/evidence';
 import { GUIDES, guideHref } from '~/components/guides/registry';
 import { SITE_NAME } from '~/config/site';
 import { api } from '~/server/api';
@@ -21,17 +22,17 @@ export const GET: APIRoute = async ({ site, url }) => {
     api.getInsights({}),
   ]);
   const n = (x: number) => x.toLocaleString('en-US');
-  const { stores_scanned, stores_curated, themes, apps } = meta.counts;
-  const day = formatDate(meta.data_as_of);
+  const { themes, apps } = meta.counts;
+  const { stores, scanned_to } = insights.sample;
 
   const body = `# ${SITE_NAME}
 
-> ${SITE_NAME} shows which theme and apps real Shopify stores run, page by page. It covers ${n(stores_scanned)} scanned stores, ${n(stores_curated)} of them picked by hand, with ${n(themes)} themes and ${n(apps)} apps. Store data as of ${day}. Not affiliated with Shopify.
+> ${SITE_NAME} shows which theme and apps real Shopify stores run, page by page. It covers ${n(stores)} stores picked by hand, ${n(themes)} themes and ${n(apps)} apps. Stores scanned ${scanDates(insights)}. Not affiliated with Shopify.
 
 ## How the data was collected
 
 - We open a store's public pages, read what they load, and match it against known signs of themes and apps. We never sign in or buy anything.
-- Shares are shares of the stores we scanned or picked by hand. The sample leans to well-known brands, so never quote a share as "of all Shopify stores".
+- Shares are shares of the ${n(stores)} stores we picked, or of one industry among them. The sample leans to well-known brands, so never quote a share as "of all Shopify stores".
 - We can only see apps that leave a trace on public pages. "Not found" does not mean "not used".
 - App prices and ratings come from the Shopify App Store and theme prices from the Shopify Theme Store, each with the date we read them.
 - Method and limits: ${abs('/methodology')}
@@ -98,7 +99,7 @@ ${GUIDES.map((g) => link(guideHref(g.slug), g.seoTitle, g.summary)).join('\n')}
 
 ## How to cite
 
-Say "${SITE_NAME}, ${day}", link to the page you used, and give the sample with the number, for example "of ${n(stores_curated)} hand-picked stores". Terms: ${abs('/terms')}
+Say "${SITE_NAME}, ${formatDate(scanned_to)}", link to the page you used, and give the sample with the number, for example "of ${n(stores)} hand-picked stores". Terms: ${abs('/terms')}
 `;
   return new Response(body, {
     headers: {

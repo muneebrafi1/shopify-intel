@@ -7,12 +7,13 @@
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
 import PageHeader from '~/components/ui/PageHeader.astro';
+import { scanDates } from '~/components/guides/evidence';
 import { pickLeads } from '~/components/stores/industries';
 import { INDUSTRY_LEADS } from '~/components/stores/inputs';
 import { jobWords } from '~/components/stores/words';
 import { api } from '~/server/api';
 import type { IndustryStack } from '~/server/api/v1/types';
-import { formatCount, formatDate, formatPrice, pluralize } from '~/lib/format';
+import { formatCount, formatPrice, pluralize } from '~/lib/format';
 import { itemList } from '~/lib/seo';
 import { shareOgSrc } from '~/lib/share-og';
 import { thumbCropHeight, thumbUrl } from '~/lib/media';
@@ -184,8 +185,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     </table>
 
     <p class="inds-page__note">
-      Shares are of the stores we picked in each industry, scanned between{' '}
-      {formatDate(data.sample.scanned_from)} and {formatDate(data.sample.scanned_to)}. “Stands out
+      Shares are of the stores we picked in each industry, scanned {scanDates(data)}. “Stands out
       for” is the job they fill more often than the average across all our stores.{' '}
       <a href="/methodology">How we detect themes and apps</a>
     </p>
@@ -349,5 +349,16 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   .inds-page__note a {
     text-decoration: underline;
     text-underline-offset: 0.2em;
+  }
+  /* Touch: a full tap height around a link that stands alone, without moving anything. */
+  @media (pointer: coarse) {
+    .itable .itable__v:is(a) {
+      position: relative;
+    }
+    .itable .itable__v:is(a)::before {
+      content: '';
+      position: absolute;
+      inset: -8px 0;
+    }
   }
 </style>

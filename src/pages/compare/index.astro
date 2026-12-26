@@ -5,7 +5,8 @@
  * submits GET /compare?a=&b= with names or slugs: curated pairs redirect to their page; any other
  * real pair gets the facts we hold on both, right here (404, not indexed).
  *
- * ?kind=app|theme and ?group=<apps-category|themes> narrow the list.
+ * Each job shows the three pairs of its most used apps; the rest of its pairs are in the page too,
+ * behind "Show all". ?kind=app|theme and ?group=<apps-category|themes> narrow the list.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import PageHeader from '~/components/ui/PageHeader.astro';
@@ -24,6 +25,7 @@ import { formatCount } from '~/lib/format';
 import { thumbUrl } from '~/lib/media';
 import { itemList } from '~/lib/seo';
 import { shareOgSrc } from '~/lib/share-og';
+import { jobFor } from '~/components/apps/jobs';
 import { jobQuestion } from '~/components/compare/jobs';
 import { appPair, pairNames, themePair } from '~/components/compare/pair-line';
 import { quickFacts } from '~/components/compare/quick-facts';
@@ -68,7 +70,7 @@ const every: Array<Picked & { names: string[] }> = [
   ...apps.map((item) => ({
     kind: 'app' as const,
     item,
-    names: [norm(item.short_name), norm(item.short_name), norm(item.name)],
+    names: [norm(item.short_name), norm(item.name)],
   })),
 ];
 /** A slug, a name, or the start of one: "judge" means Judge.me. Both lists are most used first. */
@@ -158,6 +160,8 @@ interface JobGroup {
   key: string;
   slug: string;
   name: string;
+  /** "email and SMS apps" */
+  plural: string;
   question: string;
   lead: string | null;
   href: string | null;
@@ -172,6 +176,7 @@ for (const link of links.filter((c) => c.kind === 'app')) {
     key: `apps-${slug}`,
     slug,
     name: cat?.name ?? 'Other apps',
+    plural: cat ? jobFor(cat).plural : 'other apps',
     question: jobQuestion(slug, cat?.name ?? 'other'),
     lead: null,
     href: cat?.href ?? null,
@@ -188,7 +193,19 @@ for (const link of links.filter((c) => c.kind === 'app')) {
   g.entries.push(entry(link));
   jobs.set(slug, g);
 }
-const jobGroups = [...jobs.values()].sort((x, y) => y.weight - x.weight);
+/** How much a pair is about: stores on its less used side, and more so with the job's leader in it. */
+const interest = (e: Entry, leader: number) => {
+  const [x = 0, y = 0] = [e.link.a.slug, e.link.b.slug].map(
+    (slug) => appBy.get(slug)?.usage.stores ?? 0,
+  );
+  return Math.min(x, y) * (Math.max(x, y) === leader ? 1.5 : 1);
+};
+const jobGroups = [...jobs.values()]
+  .map((g) => ({
+    ...g,
+    entries: [...g.entries].sort((p, q) => interest(q, g.weight) - interest(p, g.weight)),
+  }))
+  .sort((x, y) => y.weight - x.weight);
 const themeEntries = links.filter((c) => c.kind === 'theme').map(entry);
 
 const kindParam = params.get('kind');
@@ -200,6 +217,12 @@ const themesOnly = kind === 'theme' || /^themes/.test(groupParam);
 const chips = jobGroups.filter((g, i) => i < 8 || g.key === group);
 const showThemes = themeEntries.length > 0 && !group && kind !== 'app';
 const showJobs = themesOnly ? [] : jobGroups.filter((g) => !group || g.key === group);
+/** The first three of a list, unless that hides only one or the list is the whole page. */
+const FIRST = 3;
+const split = (entries: Entry[], whole = false) =>
+  whole || entries.length <= FIRST + 1
+    ? { first: entries, rest: [] }
+    : { first: entries.slice(0, FIRST), rest: entries.slice(FIRST) };
 
 // Three pairs with pictures, each side a different store where one theme comes back.
 const seen = new Map<string, number>();
@@ -221,7 +244,7 @@ const featured = themeEntries.slice(0, 3).map((e) => ({
   shots: [shot(e.link.a.slug), shot(e.link.b.slug)],
   names: pairNames(e.link),
 }));
-const restThemes = themeEntries.slice(3);
+const restThemes = split(themeEntries.slice(3), themesOnly);
 
 const options: PickerOption[] = [
   ...apps.slice(0, 20).map(appOption),
@@ -380,45 +403,73 @@ Astro.response.headers.set(
             </li>
           ))}
         </ul>
-        {restThemes.length > 0 && (
-          <ul class="cmpi__rows">
-            {restThemes.map((e) => (
-              <li>
-                <PairRow link={e.link} question={e.question} line={e.line} />
-              </li>
-            ))}
-          </ul>
-        )}
+        {[restThemes.first, restThemes.rest].map((entries, i) => {
+          const rows = (
+            <ul class="cmpi__rows">
+              {entries.map((e) => (
+                <li>
+                  <PairRow link={e.link} question={e.question} line={e.line} />
+                </li>
+              ))}
+            </ul>
+          );
+          return entries.length === 0 ? null : i === 0 ? (
+            rows
+          ) : (
+            <details class="cmpi__rest">
+              <summary>Show all {themeEntries.length} theme comparisons</summary>
+              {rows}
+            </details>
+          );
+        })}
       </section>
     )}
 
     {showJobs.length > 0 && (
       <div class:list={['cmpi__jobs', { 'cmpi__jobs--one': showJobs.length === 1 }]}>
-        {showJobs.map((g) => (
-          <section class="cmpi__job" aria-labelledby={g.key}>
-            <details open data-job>
-              <summary>
-                <h2 class="h3" id={g.key}>
-                  {g.question}
-                </h2>
-                {g.lead && <span class="cmpi__lead">{g.lead}</span>}
-                <Icon name="caret-down" size={18} class="cmpi__caret" />
-              </summary>
-              <ul>
-                {g.entries.map((e) => (
-                  <li>
-                    <PairRow link={e.link} question={e.question} line={e.line} />
-                  </li>
-                ))}
-              </ul>
-              {g.href && (
-                <a class="cmpi__all" href={g.href}>
-                  All {g.name} apps
-                </a>
-              )}
-            </details>
-          </section>
-        ))}
+        {showJobs.map((g) => {
+          const { first, rest } = split(g.entries, showJobs.length === 1);
+          return (
+            <section class="cmpi__job" aria-labelledby={g.key}>
+              <details open data-job>
+                <summary>
+                  <h2 class="h3" id={g.key}>
+                    {g.question}
+                  </h2>
+                  {g.lead && <span class="cmpi__lead">{g.lead}</span>}
+                  <Icon name="caret-down" size={18} class="cmpi__caret" />
+                </summary>
+                <ul>
+                  {first.map((e) => (
+                    <li>
+                      <PairRow link={e.link} question={e.question} line={e.line} />
+                    </li>
+                  ))}
+                </ul>
+                {rest.length > 0 && (
+                  <details class="cmpi__rest">
+                    <summary>
+                      Show all {g.entries.length} comparisons
+                      <span class="visually-hidden"> of {g.plural}</span>
+                    </summary>
+                    <ul>
+                      {rest.map((e) => (
+                        <li>
+                          <PairRow link={e.link} question={e.question} line={e.line} />
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+                {g.href && (
+                  <a class="cmpi__all" href={g.href}>
+                    All {g.plural}
+                  </a>
+                )}
+              </details>
+            </section>
+          );
+        })}
       </div>
     )}
     {/* Phones: 24 questions, the first three open. Runs before paint, so nothing jumps. */}
@@ -434,8 +485,8 @@ Astro.response.headers.set(
       <a class="link" href="/alternatives">
         Look up alternatives
       </a>{' '}
-      to any app or theme. Use is counted on the {formatCount(scanned)} stores we scanned, which
-      lean to well-known brands.
+      to any app or theme. Use is counted on the {formatCount(scanned)} stores we picked by hand,
+      which lean to well-known brands.
     </p>
   </div>
 </BaseLayout>
@@ -557,15 +608,44 @@ Astro.response.headers.set(
   .cmpi__jump + .cmpi__jobs {
     margin-top: var(--space-8);
   }
-  .cmpi__job summary {
+  .cmpi__job [data-job] > summary {
     position: relative;
     padding-right: var(--space-8);
     padding-bottom: var(--space-3);
     list-style: none;
     cursor: pointer;
   }
-  .cmpi__job summary::-webkit-details-marker {
+  .cmpi__job summary::-webkit-details-marker,
+  .cmpi__rest summary::-webkit-details-marker {
     display: none;
+  }
+  .cmpi__rest summary {
+    display: flex;
+    align-items: center;
+    min-height: 48px;
+    border-top: 1px solid var(--line);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-strong);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.25em;
+    list-style: none;
+    cursor: pointer;
+  }
+  .cmpi__rest summary:hover {
+    text-decoration-color: currentColor;
+  }
+  /* Out of sight once open, but still there, so keyboard focus is not lost. */
+  .cmpi__rest {
+    position: relative;
+  }
+  .cmpi__rest[open] summary {
+    position: absolute;
+    min-height: 0;
+    clip-path: inset(50%);
+  }
+  .cmpi__rest .cmpi__rows {
+    margin-top: 0;
   }
   .cmpi__job :global(.cmpi__caret) {
     position: absolute;
@@ -573,7 +653,7 @@ Astro.response.headers.set(
     right: 0;
     transition: transform var(--dur-fast) var(--ease-out);
   }
-  .cmpi__job details[open] :global(.cmpi__caret) {
+  .cmpi__job [data-job][open] > summary :global(.cmpi__caret) {
     transform: rotate(180deg);
   }
   .cmpi__lead {
@@ -582,7 +662,7 @@ Astro.response.headers.set(
     color: var(--ink-3);
     font-size: var(--text-ui);
   }
-  .cmpi__job ul {
+  .cmpi__job ul:not(:has(+ .cmpi__rest)) {
     border-bottom: 1px solid var(--line);
   }
   .cmpi__all {
@@ -607,7 +687,7 @@ Astro.response.headers.set(
       padding-block: var(--space-4) var(--space-1);
       border-top: 1px solid var(--line);
     }
-    .cmpi__jobs:not(.cmpi__jobs--one) .cmpi__job:has(details[open]) {
+    .cmpi__jobs:not(.cmpi__jobs--one) .cmpi__job:has([data-job][open]) {
       padding-bottom: var(--space-4);
     }
     .cmpi__jobs:not(.cmpi__jobs--one) .cmpi__job ul {
@@ -622,7 +702,7 @@ Astro.response.headers.set(
     line-height: 1.6;
   }
   @media (min-width: 640px) {
-    .cmpi__job summary {
+    .cmpi__job [data-job] > summary {
       pointer-events: none;
       padding-right: 0;
     }

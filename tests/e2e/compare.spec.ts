@@ -168,6 +168,26 @@ test.describe('the compare index', () => {
     }
   });
 
+  test('a job shows its three main pairs, the rest one tap away and in the page', async ({
+    page,
+    request,
+  }) => {
+    await prepare(page);
+    await page.goto('/compare');
+    const reviews = page.locator('[data-job]', { hasText: 'Which reviews app should I use?' });
+    if ((await reviews.getAttribute('open')) === null)
+      await reviews.locator('summary').first().click();
+    await expect(reviews.locator('.pair:visible')).toHaveCount(3);
+    const all = await reviews.locator('.pair').count();
+    expect(all).toBeGreaterThan(4);
+    await reviews.getByText(`Show all ${all} comparisons`).click();
+    await expect(reviews.locator('.pair:visible')).toHaveCount(all);
+    // Without JavaScript and without a tap, every comparison is linked.
+    const html = await (await request.get('/compare')).text();
+    const list = await (await request.get('/api/v1/comparisons?limit=200')).json();
+    for (const c of list.data.items) expect(html).toContain(`href="${c.href}"`);
+  });
+
   test('phones start with three jobs open, wide screens with all of them', async ({ page }) => {
     await prepare(page);
     await page.goto('/compare');
@@ -196,6 +216,26 @@ test.describe('a comparison', () => {
       .evaluate((el) => el.getBoundingClientRect().top + scrollY);
     expect(top).toBeLessThan(table);
     expect(top).toBeLessThan(700);
+  });
+
+  test('gives both sides reasons, and names the industries it means', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/compare/judgeme-vs-loox');
+    const loox = page.locator('#verdict .vd__side--b');
+    expect(await loox.locator('.vd__list li').count()).toBeGreaterThan(1);
+    await expect(loox).not.toContainText('TikTok');
+    await expect(page.locator('#who-title')).toHaveText(/^Judge\.me leads in all \d+ industries$/);
+    await expect(page.locator('#pricing')).not.toContainText('See all pricing options');
+    // Industries in the heading are in the chart without opening the rest.
+    await page.goto('/compare/judgeme-vs-yotpo');
+    const title = ((await page.locator('#who-title').textContent()) ?? '').toLowerCase();
+    const shown = (await page.locator('.who__groups li:visible > a').allTextContents()).map((t) =>
+      t.trim().toLowerCase(),
+    );
+    const named = (await page.locator('.who__groups li > a').allTextContents())
+      .map((t) => t.trim().toLowerCase())
+      .filter((name) => title.includes(`${name} `) || title.includes(`${name},`));
+    for (const name of named) expect(shown, title).toContain(name);
   });
 
   test('says when stores run both, and when the two do different jobs', async ({ page }) => {

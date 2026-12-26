@@ -3,7 +3,7 @@ slug: fishwife
 store: eatfishwife.com
 title: 'Fishwife sells tinned fish as a present'
 dek: 'The home page shows no prices. It compares the tins with wine, candles and gift cards, then offers a recipe. We looked in Black Friday week, with the advent calendar in front.'
-published_at: '2026-11-17'
+published_at: '2026-11-26'
 is_sample: false
 notes:
   - n: 1
@@ -50,14 +50,14 @@ Fishwife runs [Blockshop](/themes/blockshop) 6.6.0, a $420 theme by Troop Themes
 
 ## What stands out in the apps
 
-We found thirteen apps in our 17 November scan. You would recognize hardly any of them on the pages we captured.
+We found thirteen apps when we read the store on 17 November. You would recognize hardly any of them on the pages we captured.
 
 - **Four for email and text:** [Klaviyo](/apps/klaviyo), [Alia](/apps/alia), Postscript and Retention.com.
 - **Two for affiliates and referrals:** ShopMy for creators, Friendbuy for customers who bring friends.
 - **Two for testing and targeting:** [Intelligems](/apps/intelligems) and Black Crow AI.
 - **The rest** cover reviews, cash back, wholesale, fraud checks and pay later.
 
-[LSKD](/teardowns/lskd) had the same number of apps in that scan and a very different mix.
+[LSKD](/teardowns/lskd) has the same number of apps and a very different mix.
 
 ## What we could not see
 

@@ -44,7 +44,7 @@ Fly By Jing runs [Shapes](/themes/shapes) 3.0.4, a $420 theme by Switch.
 
 ## What stands out in the apps
 
-We found seven apps in our 17 November scan. The unusual one is Inveterate; only 2 of the 930 stores in that scan had it. The rest are familiar: [Klaviyo](/apps/klaviyo), [Gorgias](/apps/helpdesk), [Okendo](/apps/okendo-reviews), Rebuy, [Amp Back in Stock](/apps/backinstock) and [Osano](/apps/osano-cmp) for cookie consent.
+We found seven apps when we read the store on 17 November. The unusual one is Inveterate; only a handful of the stores we checked have it. The rest are familiar: [Klaviyo](/apps/klaviyo), [Gorgias](/apps/helpdesk), [Okendo](/apps/okendo-reviews), Rebuy, [Amp Back in Stock](/apps/backinstock) and [Osano](/apps/osano-cmp) for cookie consent.
 
 [Salt & Stone](/teardowns/saltandstone) runs five of the same seven.
 

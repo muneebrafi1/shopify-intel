@@ -88,7 +88,8 @@ const {
   class: className,
 } = Astro.props;
 // The small pre-cut top of the page is painted first (it is the LCP); the full-page capture loads
-// behind it at low priority.
+// behind it at low priority. Once that is ready the top goes: it is 960px wide, too small for the
+// 1300px a desktop page gets on a large screen.
 const poster =
   posterFirst && captureDevice(src) && !src.endsWith('.top.webp') && !isPlaceholderSrc(src)
     ? topThumbKey(src)
@@ -154,6 +155,11 @@ const isSmall = (s: FullPageSection) => s.height / width < (device === 'mobile' 
           loading={eager ? 'eager' : 'lazy'}
           fetchpriority={eager ? (poster ? 'low' : 'high') : undefined}
           decoding="async"
+          onload={
+            poster
+              ? 'this.decode().catch(()=>{}).then(()=>this.parentElement.querySelector(".fp__poster")?.remove())'
+              : undefined
+          }
         />
         {poster && (
           <img

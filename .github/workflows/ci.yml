@@ -22,8 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -44,18 +44,22 @@ jobs:
         run: npm run ops:preflight
 
   e2e:
-    name: E2E + layout (390px and 1440px)
+    name: E2E + layout, part ${{ matrix.part }} of 3
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Seed local D1 (no cloud resources)
-        run: npm run setup
+      - name: Seed local D1 (no cloud resources), with drawn pictures counted as captures
+        run: npm run setup:demo
       - name: Throwaway admin and account credentials for the signed-in tests
         # Generated per run; never stored. .dev.vars is gitignored.
         run: |
@@ -70,11 +74,11 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Playwright
-        run: npm run test:e2e
+        run: npm run test:e2e -- --shard=${{ matrix.part }}/3
       - name: Upload failure screenshots
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-results
+          name: playwright-results-${{ matrix.part }}
           path: test-results/
           retention-days: 7

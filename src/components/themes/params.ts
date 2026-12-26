@@ -1,13 +1,52 @@
 /**
  * URL state for the themes pages. Filters are query params (shareable, crawlable, no JS):
- *   /themes?q=<text>&price=free|paid|under-300|300-399|400-plus&vendor=<slug>&sort=usage|name|price&view=index&p=2
+ *   /themes?q=<text>&price=free|paid|350|400|450&vendor=<slug>&sort=usage|name|price&view=index&p=2
  *   /themes/<slug>?page=home|collection|product|cart&device=desktop|mobile&cursor=…&p=2#stores
- * One `price` param covers both the API's `price` (free/paid) and `price_band` filters.
+ * One `price` param covers the API's `price` (free/paid) and `max_price`. The bands of earlier
+ * links (under-300, 300-399, 400-plus) still work; the page no longer offers them.
  */
 import { CORE_PAGE_TYPES, type Device, type PageType } from '~/lib/taxonomy';
+import type { ThemeListItem } from '~/server/api/v1/types';
+import { MAX_PRICES, isMaxPrice, upToLabel, withinPrice } from './budget';
 
-export const PRICE_FILTERS = ['free', 'paid', 'under-300', '300-399', '400-plus'] as const;
-export type PriceFilter = (typeof PRICE_FILTERS)[number];
+const OLD_BANDS = {
+  'under-300': 'Under $300',
+  '300-399': 'From $300 to $399',
+  '400-plus': 'From $400',
+} as const;
+const PRICES = ['free', 'paid', ...MAX_PRICES] as const;
+export type PriceFilter = (typeof PRICES)[number] | keyof typeof OLD_BANDS;
+const isOldBand = (v: string): v is keyof typeof OLD_BANDS => Object.hasOwn(OLD_BANDS, v);
+const isPrice = (v: string): v is PriceFilter =>
+  (PRICES as readonly string[]).includes(v) || isOldBand(v);
+
+export const priceLabel = (price: PriceFilter): string =>
+  price === 'free'
+    ? 'Free'
+    : price === 'paid'
+      ? 'Paid'
+      : isMaxPrice(price)
+        ? upToLabel(price)
+        : OLD_BANDS[price];
+
+/** The prices worth offering for these themes: every one leads to at least one of them. */
+export function priceChoices(
+  themes: ReadonlyArray<Pick<ThemeListItem, 'price'>>,
+  current: PriceFilter | undefined,
+): PriceFilter[] {
+  const fits = (price: PriceFilter) => {
+    if (price === current) return true;
+    return themes.some(({ price: { cents } }) =>
+      price === 'free'
+        ? cents === 0
+        : price === 'paid'
+          ? !!cents
+          : isMaxPrice(price) && withinPrice(cents, price),
+    );
+  };
+  const known: PriceFilter[] = PRICES.filter(fits);
+  return current && !known.includes(current) ? [...known, current] : known;
+}
 
 export const SORTS = [
   { value: 'usage', label: 'Most used' },
@@ -36,9 +75,7 @@ export function readIndexState(sp: URLSearchParams): IndexState {
   const q = sp.get('q')?.trim().slice(0, 100);
   return {
     q: q || undefined,
-    price: (PRICE_FILTERS as readonly string[]).includes(price ?? '')
-      ? (price as PriceFilter)
-      : undefined,
+    price: price && isPrice(price) ? price : undefined,
     vendor: vendor && SLUG.test(vendor) ? vendor : undefined,
     sort: SORTS.some((s) => s.value === sort) ? (sort as ThemeSort) : 'usage',
     view: sp.get('view') === 'index' ? 'index' : 'grid',
@@ -60,11 +97,11 @@ export function indexHref(state: IndexState, patch: Partial<IndexState> = {}): s
   return qs ? `/themes?${qs}` : '/themes';
 }
 
-/** The API input for a price filter: `paid` uses `price`, the rest are price bands. */
+/** The API input for a price filter. */
 export function apiPriceInput(price: PriceFilter | undefined) {
   if (!price) return {};
-  if (price === 'paid') return { price: 'paid' as const };
-  return { price_band: price };
+  if (price === 'free' || price === 'paid') return { price };
+  return isMaxPrice(price) ? { max_price: Number(price) } : { price_band: price };
 }
 
 // ---------------------------------------------------------------------------------------------

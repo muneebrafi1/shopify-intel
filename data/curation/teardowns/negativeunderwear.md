@@ -11,7 +11,7 @@ notes:
     device: desktop
     section_type: header
     title: 'A header with nothing extra in it'
-    body: 'The wordmark, a handful of links and two words on the right, search and cart. The sale links sit in the same row, and only the gift guide is in red.'
+    body: 'The wordmark, a handful of links, then two words at the end of the row, search and cart. The sale links sit in the same row, and only the gift guide is in red.'
   - n: 2
     page_type: home
     device: desktop
@@ -50,7 +50,7 @@ The store runs [Dawn](/themes/dawn) 10.0.0, the free theme made by Shopify. We c
 
 ## What stands out in the apps
 
-We found twelve apps in our 17 November scan.
+We found twelve apps when we read the store on 17 November.
 
 - **Testing.** [Intelligems](/apps/intelligems) is for testing prices and offers.
 - **Creators.** [ShopMy](/apps/shopmy) handles affiliate links from creators. [Fishwife](/teardowns/fishwife) uses it too.

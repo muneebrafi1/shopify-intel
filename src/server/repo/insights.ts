@@ -27,6 +27,7 @@ interface StoreRow {
   category_name: string | null;
   theme_id: number | null;
   app_count: number;
+  last_seen: string;
 }
 interface ThemeRow {
   id: number;
@@ -72,7 +73,7 @@ export async function getInsights(
   const category = input.category ?? null;
   const [stores, themes, apps, jobs] = await Promise.all([
     ctx.db.all<StoreRow>(
-      `SELECT s.category_slug AS category, c.name AS category_name, s.app_count,
+      `SELECT s.category_slug AS category, c.name AS category_name, s.app_count, s.last_seen,
          CASE WHEN s.current_theme_is_custom = 0 THEN s.current_theme_id END AS theme_id
        FROM stores s LEFT JOIN store_categories c ON c.slug = s.category_slug
        WHERE ${CURATED}`,
@@ -136,6 +137,7 @@ export async function getInsights(
   const industry = category ? (industries.find((i) => i.slug === category) ?? null) : null;
   if (category && !industry) throw notFound(`Industry '${category}'`);
 
+  const seen = stores.map((s) => s.last_seen.slice(0, 10)).sort();
   const sample = category ? stores.filter((s) => s.category === category) : stores;
   const inSample = tally(sample.map((s) => s.theme_id));
   const inAll = tally(stores.map((s) => s.theme_id));
@@ -171,7 +173,13 @@ export async function getInsights(
 
   return {
     industry,
-    sample: { stores: sample.length, as_of: ctx.data.dataAsOf, source: ctx.data.scanSourceId },
+    sample: {
+      stores: sample.length,
+      as_of: ctx.data.dataAsOf,
+      scanned_from: seen[0] ?? ctx.data.dataAsOf,
+      scanned_to: seen[seen.length - 1] ?? ctx.data.dataAsOf,
+      source: ctx.data.scanSourceId,
+    },
     apps_per_store: {
       median: median(sample.map((s) => s.app_count)),
       overall_median: median(stores.map((s) => s.app_count)),

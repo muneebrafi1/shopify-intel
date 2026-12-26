@@ -1,6 +1,6 @@
 /**
- * Search result kinds: page order, labels and the index each one belongs to. Shared by /search
- * and its result rows.
+ * Search result kinds: labels, icons and the index each one belongs to. Shared by /search and its
+ * result rows. The order of the groups is the API's: what answers the query best comes first.
  */
 import type { IconName } from '~/components/ui/icons';
 import type { SearchKind } from '~/server/api/v1/types';
@@ -72,38 +72,31 @@ export const KIND: Record<SearchKind, KindInfo> = {
     all: 'All teardowns',
     icon: 'article',
   },
+  industry: {
+    one: 'Industry',
+    many: 'Industries',
+    tab: 'Industries',
+    href: '/stores/category',
+    all: 'All industries',
+    icon: 'storefront',
+  },
+  comparison: {
+    one: 'Comparison',
+    many: 'Side by side',
+    tab: 'Compare',
+    href: '/compare',
+    all: 'All comparisons',
+    icon: 'scales',
+  },
+  guide: {
+    one: 'Guide',
+    many: 'Guides',
+    tab: 'Guides',
+    href: '/guides',
+    all: 'All guides',
+    icon: 'article',
+  },
 };
 
-/** Page and tab order: products first, then stores and the rest. */
-export const ORDER: SearchKind[] = [
-  'theme',
-  'app',
-  'store',
-  'section-type',
-  'app-category',
-  'vendor',
-  'teardown',
-];
-
-/** Kinds with an exact title match lead; everything else follows ORDER. */
-export function leadKinds<T extends { kind: SearchKind; items: { title: string }[] }>(
-  q: string,
-  groups: T[],
-): T[] {
-  const needle = q.trim().toLowerCase();
-  const exact = new Set(
-    needle
-      ? groups
-          .filter((g) => g.items.some((i) => i.title.toLowerCase() === needle))
-          .map((g) => g.kind)
-      : [],
-  );
-  const rank = (k: SearchKind) => {
-    const i = ORDER.indexOf(k);
-    return (exact.has(k) ? 0 : 10) + (i === -1 ? 50 : i);
-  };
-  return [...groups].sort((a, b) => rank(a.kind) - rank(b.kind));
-}
-
 export const isKind = (value: string | null): value is SearchKind =>
-  !!value && (ORDER as string[]).includes(value);
+  !!value && Object.hasOwn(KIND, value);

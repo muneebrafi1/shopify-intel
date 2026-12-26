@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  cleanFeatures,
   difference,
   freePlanLine,
   groupPicks,
@@ -59,11 +58,9 @@ describe('price wording', () => {
       main: 'From $149 a month',
       sub: '60-day free trial',
     });
-    expect(priceShort(price({ free_plan: true, from_cents: 4999 }))).toBe(
-      'Free plan, then $49.99/mo',
-    );
+    expect(priceShort(price({ free_plan: true, from_cents: 4999 }))).toBe('Free, then $49.99/mo');
     expect(priceAnswer(price())).toBeNull();
-    expect(priceShort(price())).toBeNull();
+    expect(priceShort(price())).toBe('Price not listed');
   });
 
   it('never calls a "free to install" listing free', () => {
@@ -150,12 +147,12 @@ describe('one line of difference', () => {
     ).toBe('No free plan: starts at $149 a month. Rated lower, 3.8 against 5.0.');
     const near = { rating: 4.9, reviews: 90, pricing: { free_plan: true, from_cents: 1500 } };
     expect(difference(app('small', { stores: 4, ...near }), judge)).toBe(
-      'Starts at the same price, $15 a month. On more of the stores we scanned, 315 against 4.',
+      'Starts at the same price, $15 a month. On more of the stores we checked, 315 against 4.',
     );
   });
   it('states the price and rating of the other app when this one has none on record', () => {
     expect(difference(app('rebuy', { stores: 145 }), judge)).toBe(
-      'Shows its price: free plan, then $15/mo. Rated 5.0 from 50,000 App Store reviews.',
+      'Shows its price: free, then $15/mo. Rated 5.0 from 50,000 App Store reviews.',
     );
   });
   it('says when the other listing hides its prices', () => {
@@ -165,11 +162,11 @@ describe('one line of difference', () => {
       reviews: 15,
       pricing: { free_plan: true, from_cents: 0, free_to_install: true },
     });
-    expect(difference(judge, big)).toBe('Free to install, with no prices listed.');
+    expect(difference(judge, big)).toBe('Free to install, with no other price listed.');
   });
   it('falls back to use, then to the tagline', () => {
     expect(difference(judge, app('x', { stores: 9 }))).toBe(
-      'On 9 of the stores we scanned, against 315.',
+      'On 9 of the stores we checked, against 315.',
     );
     expect(difference(judge, app('y', { tagline: 'Collect reviews' }))).toBe('Collect reviews');
   });
@@ -188,9 +185,6 @@ describe('plans', () => {
     expect(
       orderedPlans([plan('Pro', 9900), plan('Ask', null), plan('Free', 0)]).map((p) => p.name),
     ).toEqual(['Free', 'Pro', 'Ask']);
-    expect(cleanFeatures(['Up to 50 orders', '<div', 'All charges are billed in USD.'])).toEqual([
-      'Up to 50 orders',
-    ]);
   });
 });
 
@@ -203,7 +197,7 @@ describe('what a free plan includes', () => {
     expect(freePlanLine(['Quizzes', '100 responses / mo'])).toBe('100 responses / mo');
   });
   it('then what is unlimited, then the first line, in sentence case', () => {
-    expect(freePlanLine(['Banner', 'UNLIMITED BANNER IMPRESSIONS', '<div'])).toBe(
+    expect(freePlanLine(['Banner', 'UNLIMITED BANNER IMPRESSIONS'])).toBe(
       'Unlimited banner impressions',
     );
     expect(freePlanLine(['Returns portal', 'Tracking'])).toBe('Returns portal');
@@ -225,8 +219,8 @@ describe('job copy', () => {
   });
 
   it('names a small category without written copy, and asks for each board app once', () => {
-    expect(jobFor({ slug: 'gifts-other', name: 'Gifts & cards' }).plural).toBe(
-      'gifts and cards apps',
+    expect(jobFor({ slug: 'store-locator', name: 'Store locator' }).plural).toBe(
+      'store locator apps',
     );
     const top = (...slugs: string[]) => ({ slug: 'c', top_apps: slugs.map((slug) => ({ slug })) });
     expect(boardSlugs([top('b', 'a', 'c', 'd'), top('a')])).toEqual(['a', 'b', 'c']);

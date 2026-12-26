@@ -7,7 +7,7 @@
  * even of two valid apps or themes, is a 404 (`not_curated`). Alternatives still list every
  * alternative but say whether a comparison page exists (`compare_available`).
  */
-import { listingLines, priceModel, topicGap } from '../../lib/listing.ts';
+import { listingFeatures, listingLines, priceModel, topicGap } from '../../lib/listing.ts';
 import { SOURCE_IDS, type Ctx } from '../api/v1/context.ts';
 import { ApiError, notFound } from '../api/v1/errors.ts';
 import { hrefs } from '../api/v1/hrefs.ts';
@@ -287,8 +287,9 @@ const modelOf = (app: AppFacts) =>
     plans: app.plans,
   });
 /** Three feature lines or more: enough to compare the words of two listings. */
-const listingOf = (app: Pick<AppFacts, 'tagline' | 'features' | 'plans'>) => ({
+const listingOf = (app: Pick<AppFacts, 'tagline' | 'features' | 'plans' | 'works_with'>) => ({
   lines: listingLines(app),
+  worksWith: app.works_with,
   readable: app.features.length >= 3,
 });
 
@@ -501,6 +502,7 @@ interface ListingFacts {
   price_model: PriceModel;
   listed_under: string | null;
   lines: string[];
+  worksWith: string[];
   readable: boolean;
 }
 
@@ -516,16 +518,18 @@ async function listingFacts(
     from_price_cents: number | null;
     plans_json: string | null;
     features_json: string | null;
+    works_with_json: string | null;
     app_store_category: string | null;
   }>(
-    `SELECT slug, tagline, free_plan, from_price_cents, plans_json, features_json, app_store_category
+    `SELECT slug, tagline, free_plan, from_price_cents, plans_json, features_json, works_with_json,
+       app_store_category
      FROM apps WHERE slug IN (SELECT value FROM json_each(?))`,
     [jsonIds(slugs)],
   );
   return new Map(
     rows.map((r) => {
       const plans = parsePlans(r.plans_json);
-      const features = parseStringArray(r.features_json);
+      const features = listingFeatures(parseStringArray(r.features_json));
       return [
         r.slug,
         {
@@ -535,7 +539,12 @@ async function listingFacts(
             plans,
           }),
           listed_under: r.app_store_category,
-          ...listingOf({ tagline: r.tagline, features, plans }),
+          ...listingOf({
+            tagline: r.tagline,
+            features,
+            plans,
+            works_with: parseStringArray(r.works_with_json),
+          }),
         },
       ];
     }),

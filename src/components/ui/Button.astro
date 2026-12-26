@@ -2,7 +2,7 @@
 /**
  * Button / link-button.
  *
- *   <Button variant="primary" href="/stores" arrow>Browse stores</Button>
+ *   <Button variant="primary" href="/stores">Browse stores</Button>
  *   <Button variant="secondary" icon="magnifying-glass">Search</Button>
  *   <Button variant="ghost" size="sm" icon="x" label="Close" />          (icon-only: pass label)
  *   <Button variant="accent" href="/pro">Get Pro</Button>                 (once per page at most)
@@ -11,8 +11,7 @@
  * accent (ticket yellow; the single most important action on a page), link (inline text action),
  * quiet (gray fill). Sizes: sm 32, md 40, lg 48 (touch devices always get a ≥44px hit area).
  * `href` renders an <a>. `external` opens a new tab (rel="noopener"); pass rel="sponsored" for
- * affiliate links. `arrow` adds a trailing arrow that nudges 2px on hover; trailing arrows given
- * through `iconRight` (arrow-right, arrow-up-right, caret-right) nudge too.
+ * affiliate links. An `iconRight` of arrow-up-right (leaves the site) nudges on hover.
  */
 import type { HTMLAttributes } from 'astro/types';
 import Icon from './Icon.astro';
@@ -29,8 +28,6 @@ interface Props extends Omit<HTMLAttributes<'button'>, 'class'> {
   icon?: IconName;
   /** Trailing icon. */
   iconRight?: IconName;
-  /** Trailing arrow with a hover nudge (shorthand for iconRight="arrow-right"). */
-  arrow?: boolean;
   /** Icon-only button: pass `label` for assistive tech. */
   label?: string;
   full?: boolean;
@@ -47,7 +44,6 @@ const {
   size = 'md',
   icon,
   iconRight,
-  arrow = false,
   label,
   full = false,
   external = false,
@@ -59,14 +55,12 @@ const {
 
 const iconOnly = !!label && !Astro.slots.has('default');
 const iconSize = size === 'lg' ? 18 : 16;
-const trailing: IconName | undefined = iconRight ?? (arrow ? 'arrow-right' : undefined);
-const nudges = !!trailing && /^(arrow-right|arrow-up-right|caret-right)$/.test(trailing);
-const diagonal = trailing === 'arrow-up-right';
+const diagonal = iconRight === 'arrow-up-right';
 const classes = [
   'btn',
   `btn--${variant}`,
   `btn--${size}`,
-  { 'btn--full': full, 'btn--icon': iconOnly, 'btn--nudge': nudges, 'btn--diag': diagonal },
+  { 'btn--full': full, 'btn--icon': iconOnly, 'btn--diag': diagonal },
   className,
 ];
 const relValue = [external ? 'noopener' : '', rel ?? ''].filter(Boolean).join(' ') || undefined;
@@ -87,7 +81,7 @@ const relValue = [external ? 'noopener' : '', rel ?? ''].filter(Boolean).join(' 
         <slot />
       </span>
     )}
-    {trailing && <Icon name={trailing} size={iconSize} class="btn__icon btn__icon--end" />}
+    {iconRight && <Icon name={iconRight} size={iconSize} class="btn__icon btn__icon--end" />}
   </a>
 ) : (
   <button type={type} class:list={classes} aria-label={label} {...rest}>
@@ -97,7 +91,7 @@ const relValue = [external ? 'noopener' : '', rel ?? ''].filter(Boolean).join(' 
         <slot />
       </span>
     )}
-    {trailing && <Icon name={trailing} size={iconSize} class="btn__icon btn__icon--end" />}
+    {iconRight && <Icon name={iconRight} size={iconSize} class="btn__icon btn__icon--end" />}
   </button>
 )}
 
@@ -213,6 +207,11 @@ const relValue = [external ? 'noopener' : '', rel ?? ''].filter(Boolean).join(' 
   .btn--link:hover {
     text-decoration-color: currentColor;
   }
+  @media (pointer: coarse), (max-width: 639px) {
+    .btn--link {
+      min-height: 44px;
+    }
+  }
   .btn--link:active {
     transform: none;
   }
@@ -223,11 +222,8 @@ const relValue = [external ? 'noopener' : '', rel ?? ''].filter(Boolean).join(' 
   .btn :global(.btn__icon) {
     opacity: 0.9;
   }
-  .btn--nudge :global(.btn__icon--end) {
+  .btn--diag :global(.btn__icon--end) {
     transition: transform var(--dur-base) var(--ease-out);
-  }
-  .btn--nudge:hover :global(.btn__icon--end) {
-    transform: translateX(2px);
   }
   .btn--diag:hover :global(.btn__icon--end) {
     transform: translate(1.5px, -1.5px);

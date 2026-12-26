@@ -64,7 +64,7 @@ Import from `~/components/{ui,media,domain,site}/X.astro`. Every component takes
 - **Button**: `variant` primary (black) | secondary (outline) | ghost | accent (yellow, once per
   page at most) | link; `size` sm 32 | md 40 | lg 48; `href`, `icon`, `external`, `label`. The label
   says what happens: "Check this store", not "Submit".
-- **Chip** (filters, 36px, squared), **Badge** (status), **Segmented** (2 to 3 way switch),
+- **Chip** (filters, squared, 36px and 44px on phones), **Badge** (status), **Segmented** (2 to 3 way switch),
   **Tabs** (sub-views, 3px underline), **BrowseBar** (search, filters, sort, view on index pages).
 - **PageHeader**: `title`, `description` (always pass it), `count`, slots `top` (breadcrumbs),
   `mark`, `meta`, `actions`. **SectionHeader**: `title`, `description`, `href` + `linkLabel`.
@@ -72,7 +72,7 @@ Import from `~/components/{ui,media,domain,site}/X.astro`. Every component takes
   **FullPage** (the page viewer with section tags pinned on it).
 - **StoreCard**, **ThemeCard**, **SectionCard**, **TeardownCard**: a capture and a caption on the
   plain page, no box around them.
-- **Card**: a bordered panel, for forms, facts and tools only. **FactsCard**, **Facts**, **Stat**.
+- **Card**: a bordered panel, for forms, facts and tools only. **Facts**.
 - **EmptyState**: says what happened and gives one way on. **SourceNote**: source and date.
 
 ## Layout
@@ -80,7 +80,7 @@ Import from `~/components/{ui,media,domain,site}/X.astro`. Every component takes
 - One container (`.container` = `.container--wide`), `.container--narrow` for reading.
 - Left-aligned. Page = PageHeader, then the thing people came for, then what helps them decide,
   then related pages. Reference tables and method notes go last.
-- Grids: `.grid.grid--shots` 1/2/3, `.grid--sections` 1/2/3/4, `.grid--mobile-shots` 2/3/5.
+- Grids: `.grid.grid--shots` 1/2/3, `.grid--sections` 1/2/3/4.
 - Works at 360, 390, 768, 1024, 1440 and 1920 with no sideways scroll of the page. Wide tables
   scroll inside `.table-wrap`, or turn into rows of label and value below 640px. Touch targets are
   at least 44px on phones. Nothing important sits under the bottom bar (`--bnav-h`).

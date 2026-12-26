@@ -28,8 +28,11 @@ interface Props {
   /** A real capture the page shows, as a second picture of the article. */
   image?: string;
   actions: [Action, ...Action[]];
+  /** False when the figure has nothing to show (no captures yet): the answer takes the width. */
+  figure?: boolean;
 }
-const { slug, toc, sample, dataDate = '', image, actions } = Astro.props;
+const { slug, toc, sample, dataDate = '', image, actions, figure = true } = Astro.props;
+const hasFigure = figure && Astro.slots.has('figure');
 const guide = guideBySlug(slug);
 const updated = dataDate > guide.updated ? dataDate : guide.updated;
 const [main, ...others] = actions;
@@ -64,9 +67,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   jsonLd={jsonLd}
 >
   <article class="guide">
-    <header
-      class:list={['container', 'guide__head', { 'guide__head--solo': !Astro.slots.has('figure') }]}
-    >
+    <header class:list={['container', 'guide__head', { 'guide__head--solo': !hasFigure }]}>
       <Breadcrumbs items={crumbs} />
       <div class="guide__top">
         <div class="guide__intro">
@@ -84,7 +85,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
             </span>
           </p>
         </div>
-        {Astro.slots.has('figure') && (
+        {hasFigure && (
           <div class="guide__figure">
             <slot name="figure" />
           </div>
@@ -437,5 +438,24 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   }
   .guide__body .g-so a:hover {
     text-decoration-color: currentColor;
+  }
+  /* Touch: links that stand alone in a list, a table or under a picture get a full tap height,
+     without moving anything. */
+  @media (pointer: coarse) {
+    .guide__body
+      :is(h3, figcaption, th, td, td > span, .use li, .lines li, .g-alone, .bars__name)
+      > a:not(.btn, .tag, .shot),
+    .guide__figure .bars__name > a {
+      position: relative;
+      z-index: 1;
+    }
+    .guide__body
+      :is(h3, figcaption, th, td, td > span, .use li, .lines li, .g-alone, .bars__name)
+      > a:not(.btn, .tag, .shot)::before,
+    .guide__figure .bars__name > a::before {
+      content: '';
+      position: absolute;
+      inset: -10px 0;
+    }
   }
 </style>

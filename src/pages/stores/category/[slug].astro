@@ -9,6 +9,7 @@
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import GuideLinks from '~/components/guides/GuideLinks.astro';
+import { scanDates } from '~/components/guides/evidence';
 import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
 import Button from '~/components/ui/Button.astro';
 import PageHeader from '~/components/ui/PageHeader.astro';
@@ -19,12 +20,17 @@ import IndustryThemes from '~/components/stores/IndustryThemes.astro';
 import SetupTags from '~/components/stores/SetupTags.astro';
 import IndustryTiles from '~/components/stores/IndustryTiles.astro';
 import StoreGrid from '~/components/stores/StoreGrid.astro';
-import { industryWord, jobDifferences, pickLeads } from '~/components/stores/industries';
+import {
+  industryWord,
+  jobDifferences,
+  pickLeads,
+  searchedWord,
+} from '~/components/stores/industries';
 import { INDUSTRY_LEADS, INDUSTRY_PAGE } from '~/components/stores/inputs';
 import { ASKED_FIRST, inWords, jobWords, joinList } from '~/components/stores/words';
 import { api, isApiError, orNotFound } from '~/server/api';
 import type { StoreListItem } from '~/server/api/v1/types';
-import { formatDate, pluralize } from '~/lib/format';
+import { pluralize } from '~/lib/format';
 import { describe, fitting, itemList, lowercaseHref } from '~/lib/seo';
 import { shareOgSrc } from '~/lib/share-og';
 
@@ -55,6 +61,7 @@ const industry = data.industry!;
 const n = data.sample.stores;
 const word = industryWord(industry);
 const here = `${word} stores`;
+const searched = `${searchedWord(industry)} stores`;
 const Here = here.charAt(0).toUpperCase() + here.slice(1);
 
 const nextOf = (cur: string | null | undefined, page: number) =>
@@ -145,12 +152,12 @@ const title = cursor
   ? `${Here} on Shopify, page ${p}`
   : fitting(
       60,
-      `Best Shopify ${here}: ${n} examples, themes and apps`,
-      `Best Shopify ${here}: ${n} examples and themes`,
-      `Best Shopify ${here}: ${n} examples`,
+      `Best Shopify ${searched}: ${n} examples, themes and apps`,
+      `Best Shopify ${searched}: ${n} examples and themes`,
+      `Best Shopify ${searched}: ${n} examples`,
     );
 const description = describe(
-  `${n} hand-picked Shopify ${here}${top ? `: ${topThemes} ${tied.length === 1 ? 'is the most used theme' : 'are the most used themes'}` : ''}${email ? `, ${email.app.short_name} the most used email app` : ''}.`,
+  `${n} hand-picked Shopify ${searched}${top ? `: ${topThemes} ${tied.length === 1 ? 'is the most used theme' : 'are the most used themes'}` : ''}${email ? `, ${email.app.short_name} the most used email app` : ''}.`,
   [
     'See every store, its theme, its apps and its pages.',
     'See every store with its theme and apps.',
@@ -356,9 +363,9 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 
     {!cursor && (
       <p class="hub__note">
-        Counted on {pluralize(n, 'store')} we picked by hand, scan of{' '}
-        {formatDate(data.sample.as_of)}. The list leans to well-known brands, so read the shares as
-        what these stores do, not as all of Shopify.{' '}
+        Counted on {pluralize(n, 'store')} we picked by hand
+        {stacks ? `, scanned ${scanDates(stacks.data)}` : ''}. The list leans to well-known brands,
+        so read the shares as what these stores do, not as all of Shopify.{' '}
         <a href="/methodology">How we detect themes and apps</a>
       </p>
     )}

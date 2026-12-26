@@ -4,7 +4,7 @@
  * from ~/components/apps/jobs.)
  */
 import type { StoreDetail } from '~/server/api/v1/types';
-import { formatPrice } from '~/lib/format';
+import { formatPrice, tidyAppName } from '~/lib/format';
 
 interface JobWords {
   /** Heading for the job, its name in the data: "Email and SMS". */
@@ -76,7 +76,7 @@ const WORDS: Record<string, Omit<JobWords, 'title'>> = {
   'payments-and-bnpl': {
     tag: 'Pay later',
     use: 'for pay later',
-    does: 'Shows instalments next to the price',
+    does: 'Shows installments next to the price',
   },
   'privacy-and-security': {
     tag: 'Privacy',
@@ -140,6 +140,29 @@ export function jobWords(cat: { slug: string; name: string } | null): JobWords {
   const words = WORDS[cat.slug] ?? { tag: cat.name, use: `for ${cat.name.toLowerCase()}` };
   return { title: cat.name, ...words };
 }
+
+/** Brands whose name cannot be read off the detection slug of an app we have no page for. */
+const DETECTED: Record<string, string> = {
+  onetrust: 'OneTrust',
+  'heatmap-com': 'Heatmap',
+  mntn: 'MNTN',
+  iubenda: 'iubenda',
+  'geoip-country-redirect': 'GeoIP Country Redirect',
+  'usablenet-assistive': 'UsableNet Assistive',
+  'swap-shipping-returns': 'Swap Shipping and Returns',
+  savedby: 'SavedBy',
+  'ab-tasty': 'AB Tasty',
+  'yoast-seo': 'Yoast SEO',
+  shoppinggives: 'ShoppingGives',
+  digitalgenius: 'DigitalGenius',
+  'siena-ai': 'Siena AI',
+  'builder-io': 'Builder.io',
+  'ada-support': 'Ada',
+  pickystory: 'PickyStory',
+  sendinblue: 'Brevo',
+};
+/** The name of an app we found but have not matched to an App Store listing. */
+export const detectedName = (slug: string): string => DETECTED[slug] ?? tidyAppName(null, slug);
 
 /** The jobs a visitor asks about first, in the order a sentence or a row of tags names them. */
 export const ASKED_FIRST = [

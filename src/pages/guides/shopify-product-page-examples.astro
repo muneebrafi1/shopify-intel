@@ -6,9 +6,9 @@ import Copy from '~/components/guides/Copy.astro';
 import GuideLayout from '~/components/guides/GuideLayout.astro';
 import SectionFigure from '~/components/guides/SectionFigure.astro';
 import SectionLadder from '~/components/guides/SectionLadder.astro';
-import { latest } from '~/components/guides/evidence';
+import { captureLine, latest } from '~/components/guides/evidence';
 import { BUY_BOXES, PRODUCT_ANATOMY, READ_CLOSELY } from '~/components/guides/inputs';
-import { dateRange, join, pct, plainType, typesInText } from '~/components/guides/text';
+import { join, pct, plainType, typesInText } from '~/components/guides/text';
 import { formatCount } from '~/lib/format';
 import { ogCaptureSrc } from '~/lib/media';
 import { api } from '~/server/api';
@@ -32,7 +32,7 @@ const NOTES: (Omit<Pin, 'n'> & { title: string; text: string })[] = [
     x: 990,
     y: 283,
     title: 'The chosen color in words',
-    text: 'The swatches are round and unlabelled, so the name of the selected one is spelled out above them.',
+    text: 'The swatches are round and unlabeled, so the name of the selected one is spelled out above them.',
   },
   {
     x: 990,
@@ -92,6 +92,9 @@ const FRAME = new Set(['announcement-bar', 'header', 'breadcrumbs', 'footer', 'h
 const TOP = new Set(['product-gallery', 'buy-box']);
 const body = anatomy.sections.filter((s) => !FRAME.has(s.type.slug));
 const below = body.filter((s) => !TOP.has(s.type.slug) && s.pages > 1);
+const ladder = body.filter(
+  (s) => s.type.slug !== 'buy-box' && s.pages > 1 && s.examples.length > 0,
+);
 const common = [...below].sort((a, b) => b.share - a.share).slice(0, 3);
 const job = (slug: string) => insights.jobs.find((j) => j.category.slug === slug);
 
@@ -136,7 +139,7 @@ const parts = [
 const toc = [
   ...(read ? [{ id: 'one', label: 'One buy box, read closely' }] : []),
   ...(others.length ? [{ id: 'more', label: 'More buy boxes to borrow from' }] : []),
-  { id: 'below', label: 'Photos, and what goes below' },
+  ...(ladder.length ? [{ id: 'below', label: 'Photos, and what goes below' }] : []),
   { id: 'apps', label: 'Which parts need an app' },
   { id: 'yours', label: 'Check your own page' },
 ];
@@ -146,7 +149,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 <GuideLayout
   slug="shopify-product-page-examples"
   toc={toc}
-  sample={`Counted on ${formatCount(sample.pages)} product pages, captured at desktop size ${dateRange(sample.captured_from, sample.captured_to)}.`}
+  figure={sample.pages > 0}
+  sample={captureLine(sample, 'product pages')}
   dataDate={latest(sample.captured_to, meta.data_as_of)}
   image={ogCaptureSrc(read?.screenshot)}
   actions={[
@@ -169,7 +173,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 >
   <Copy
     slot="answer"
-    text={`Before anyone scrolls, a product page has to show what it is, what it costs, which one to pick and how to get it. The ones shown here put nearly all of that in one narrow column next to the photos.
+    text={`Before anyone scrolls, a product page has to show what it is, what it costs, which one to pick and how to get it. ${read || others.length ? 'The ones shown here put nearly all of that in one narrow column next to the photos.' : ''}
 
     Under it, stores differ. ${common.length ? `The most common sections below the buy box are ${join(common.map((s) => `${typesInText(s.type)} (${pct(s.share)})`))}.` : ''} Add a section only when it answers a question that stops people buying.`}
   />
@@ -220,7 +224,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
           ))}
         </ol>
       </div>
-      <p>
+      <p class="g-alone">
         <a href={read.store.href}>{`Theme and apps on ${read.store.display_name}`}</a>
       </p>
     </section>
@@ -241,22 +245,22 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     </section>
   )}
 
-  <section id="below">
-    <h2>Photos, and what goes below</h2>
-    <Copy
-      text={`In the order stores place them. The percentage is how many product pages have the section.`}
-    />
-    <div class="g-block">
-      <SectionLadder
-        sections={body.filter(
-          (s) => s.type.slug !== 'buy-box' && s.pages > 1 && s.examples.length > 0,
-        )}
-        advice={advice}
-        pages={sample.pages}
-        pageName="product pages"
+  {ladder.length > 0 && (
+    <section id="below">
+      <h2>Photos, and what goes below</h2>
+      <Copy
+        text={`In the order stores place them. The percentage is how many product pages have the section.`}
       />
-    </div>
-  </section>
+      <div class="g-block">
+        <SectionLadder
+          sections={ladder}
+          advice={advice}
+          pages={sample.pages}
+          pageName="product pages"
+        />
+      </div>
+    </section>
+  )}
 
   <section id="apps">
     <h2>Which parts need an app</h2>
@@ -309,7 +313,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 
       Fix the first no before you add anything new.
 
-      A word on what this guide can prove. We see how ${formatCount(sample.pages)} known stores build the page. We do not see their sales, so treat the examples as good answers to common questions, not as tested winners.`}
+      A word on what this guide can prove. We see how ${sample.pages > 0 ? `${formatCount(sample.pages)} known stores` : 'known stores'} build the page. We do not see their sales, so treat the examples as good answers to common questions, not as tested winners.`}
     />
   </section>
 </GuideLayout>

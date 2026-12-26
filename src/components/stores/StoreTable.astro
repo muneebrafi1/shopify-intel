@@ -1,45 +1,24 @@
 ---
 /**
- * Stores as a table: store (mark, name, address), theme and version, apps (top icons and count),
- * country and currency, and whether we have photos of its pages, plus an optional note column. One
- * link per row (the store name is a stretched link). Rows with a photo float it next to the cursor
- * on pointer devices. Below 768px only the store (with its theme under it) and the app count
- * remain.
+ * Stores as a table: number, store (mark, name, address), theme and version, what it sells, apps
+ * (top icons and count), country and currency. One link per row (the store name is a stretched
+ * link). Rows with a photo float it next to the cursor on pointer devices. Below 768px only the
+ * store (with its theme under it) and the app count remain.
  */
 import StoreMark from '~/components/ui/StoreMark.astro';
 import AppIcon from '~/components/ui/AppIcon.astro';
-import Badge from '~/components/ui/Badge.astro';
 import type { StoreListItem } from '~/server/api/v1/types';
 import { thumbCropHeight, thumbUrl } from '~/lib/media';
 import { themeName } from './query';
 
-export interface StoreTableRow {
-  store: StoreListItem;
-  /** Extra column value, e.g. "Same theme, 4 apps in common". */
-  note?: string;
-}
 interface Props {
-  rows: StoreTableRow[];
+  stores: StoreListItem[];
   label: string;
   /** Row numbers start after this many rows (they continue across pages). */
   offset?: number;
-  /** Show the row-number column. */
-  numbered?: boolean;
-  /** Header of the note column; omit to hide it. */
-  noteLabel?: string;
-  /** The list mixes hand-picked and other stores: say which ones we picked. */
-  markCurated?: boolean;
   class?: string;
 }
-const {
-  rows,
-  label,
-  offset = 0,
-  numbered = false,
-  noteLabel,
-  markCurated = false,
-  class: className,
-} = Astro.props;
+const { stores, label, offset = 0, class: className } = Astro.props;
 
 const previewFor = (s: StoreListItem) =>
   s.preview
@@ -61,63 +40,48 @@ const market = (s: StoreListItem) =>
     <table class="table stable__table" aria-label={label}>
       <thead>
         <tr>
-          {numbered && (
-            <th scope="col" class="stable__n is-num">
-              <span class="visually-hidden">Number</span>
-            </th>
-          )}
+          <th scope="col" class="stable__n is-num">
+            <span class="visually-hidden">Number</span>
+          </th>
           <th scope="col" class="stable__store">
             Store
           </th>
           <th scope="col" class="stable__theme stable__wide">
             Theme
           </th>
-          {noteLabel && (
-            <th scope="col" class="stable__note stable__wide">
-              {noteLabel}
-            </th>
-          )}
+          <th scope="col" class="stable__industry stable__wide">
+            Industry
+          </th>
           <th scope="col" class="stable__apps is-num">
             Apps
           </th>
-          {!noteLabel && (
-            <th scope="col" class="stable__market stable__wide">
-              Sells in
-            </th>
-          )}
-          {!noteLabel && (
-            <th scope="col" class="stable__capture stable__wide">
-              Pages
-            </th>
-          )}
+          <th scope="col" class="stable__market stable__wide">
+            Sells in
+          </th>
         </tr>
       </thead>
       <tbody>
-        {rows.map(({ store: s, note }, i) => {
+        {stores.map((s, i) => {
           const theme = themeName(s.theme);
           const version = s.theme.version;
-          const preview = previewFor(s);
           return (
             <tr
-              class:list={['srow', { 'srow--curated': s.is_curated }]}
-              data-preview={preview}
+              class="srow"
+              data-preview={previewFor(s)}
               data-preview-device={s.preview ? s.preview.device : undefined}
             >
-              {numbered && <td class="srow__n is-num num">{offset + i + 1}</td>}
+              <td class="srow__n is-num num">{offset + i + 1}</td>
               <td class="srow__store">
                 <span class="srow__id">
-                  <StoreMark domain={s.domain} name={s.display_name} size={28} />
+                  <span class="srow__mark">
+                    <StoreMark domain={s.domain} name={s.display_name} size={28} />
+                  </span>
                   <span class="srow__text">
-                    <span class="srow__line">
-                      <a href={s.href} class="srow__name stretched-link">
-                        {s.display_name}
-                      </a>
-                    </span>
+                    <a href={s.href} class="srow__name stretched-link">
+                      {s.display_name}
+                    </a>
                     <span class="srow__domain">{s.domain}</span>
-                    <span class="srow__sub">
-                      {theme}
-                      {note ? `, ${note.charAt(0).toLowerCase()}${note.slice(1)}` : ''}
-                    </span>
+                    <span class="srow__sub">{theme}</span>
                   </span>
                 </span>
               </td>
@@ -125,7 +89,7 @@ const market = (s: StoreListItem) =>
                 <span class:list={{ srow__muted: !s.theme.name }}>{theme}</span>
                 {version && <span class="srow__version num">{version}</span>}
               </td>
-              {noteLabel && <td class="srow__note stable__wide">{note ?? ''}</td>}
+              <td class="srow__industry stable__wide">{s.category?.name ?? ''}</td>
               <td class="srow__apps is-num">
                 <span class="srow__apps-in">
                   {s.top_apps.length > 0 && (
@@ -138,29 +102,9 @@ const market = (s: StoreListItem) =>
                   <span class="num srow__count">{s.app_count}</span>
                 </span>
               </td>
-              {!noteLabel && (
-                <td class="srow__market stable__wide">
-                  <span class:list={{ srow__muted: !s.currency }}>{market(s)}</span>
-                </td>
-              )}
-              {!noteLabel && (
-                <td class="srow__capture stable__wide">
-                  {markCurated && s.is_curated && (
-                    <Badge tone="outline" size="sm">
-                      Hand-picked
-                    </Badge>
-                  )}
-                  {!markCurated &&
-                    (s.is_captured ? (
-                      'With photos'
-                    ) : (
-                      <span class="srow__muted">No photos yet</span>
-                    ))}
-                  {markCurated && !s.is_curated && (
-                    <span class="srow__muted">Theme and apps only</span>
-                  )}
-                </td>
-              )}
+              <td class="srow__market stable__wide">
+                <span class:list={{ srow__muted: !s.currency }}>{market(s)}</span>
+              </td>
             </tr>
           );
         })}
@@ -232,22 +176,25 @@ const market = (s: StoreListItem) =>
   .stable__apps {
     width: 132px;
   }
+  @media (max-width: 1023px) {
+    .stable__apps {
+      width: 64px;
+    }
+  }
   @media (max-width: 639px) {
     .stable__store {
       width: auto;
-    }
-    .stable__apps {
-      width: 64px;
     }
     .stable__wrap {
       overflow-x: clip;
     }
   }
-  .stable__market {
-    width: 128px;
+  .stable__industry {
+    width: 18%;
   }
-  .stable__capture {
-    width: 168px;
+  .stable__market {
+    width: 136px;
+    padding-left: var(--space-6);
   }
   .srow {
     position: relative;
@@ -269,15 +216,15 @@ const market = (s: StoreListItem) =>
     gap: var(--space-3);
     min-width: 0;
   }
+  /* Wordmarks are wider than initials: one column for both, so every name starts at one line. */
+  .srow__mark {
+    display: flex;
+    flex: none;
+    width: 52px;
+  }
   .srow__text {
     display: flex;
     flex-direction: column;
-    min-width: 0;
-  }
-  .srow__line {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
     min-width: 0;
   }
   .srow__name {
@@ -312,10 +259,6 @@ const market = (s: StoreListItem) =>
     color: var(--ink-3);
     font-size: var(--text-xs);
   }
-  .srow__note {
-    color: var(--ink-2);
-    font-size: var(--text-sm);
-  }
   .srow__muted {
     color: var(--ink-3);
   }
@@ -344,14 +287,14 @@ const market = (s: StoreListItem) =>
     font-size: var(--text-ui);
     font-weight: var(--weight-strong);
   }
-  .srow__market,
-  .srow__capture {
+  .srow__industry,
+  .srow__market {
     color: var(--ink-2);
     font-size: var(--text-sm);
     white-space: nowrap;
   }
 
-  /* Small screens: store + app count; theme and market move under the store. */
+  /* Small screens: store and app count, with the theme under the store. */
   .stable__wide,
   .stable__n,
   .srow__n {
@@ -375,6 +318,8 @@ const market = (s: StoreListItem) =>
     .srow__sub {
       display: none;
     }
+  }
+  @media (min-width: 1024px) {
     .srow__icons {
       display: inline-flex;
     }

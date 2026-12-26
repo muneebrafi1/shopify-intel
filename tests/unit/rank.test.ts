@@ -23,7 +23,6 @@ describe('usage ranks in the API', () => {
 
   it('ties share a theme rank, the next rank skips, and ties list by name', async () => {
     const { data } = await api.listThemes({ sort: 'usage', limit: 100 });
-    const at = (slug: string) => data.items.find((t) => t.slug === slug)?.usage;
     // Find a tie group (themes detected on the same number of stores) and check it shares a rank.
     const byCount = new Map<number, typeof data.items>();
     for (const t of data.items)

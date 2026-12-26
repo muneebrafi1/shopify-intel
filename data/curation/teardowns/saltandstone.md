@@ -44,9 +44,9 @@ Salt & Stone runs [Dawn](/themes/dawn), which is free. We cannot see how much cu
 
 ## What stands out in the apps
 
-We found fourteen apps in our 17 November scan, more than three times the average store in it.
+We found fourteen apps when we read the store on 17 November, twice as many as the typical store we checked.
 
-- **A rare pair.** [Visually](/apps/visually-io) runs tests, [Black Crow AI](/apps/black-crow-ai) predicts what visitors will do. No other store in that scan had both.
+- **A rare pair.** [Visually](/apps/visually-io) runs tests, [Black Crow AI](/apps/black-crow-ai) predicts what visitors will do. Only a handful of the stores we checked have both.
 - **Reviews and loyalty apart.** Okendo does the reviews, [Rivo](/apps/rivo-loyalty) the points.
 - **Support by [Richpanel](/apps/customer-support)** and **returns by [Redo](/apps/redo)**. For support, most stores we check choose Gorgias.
 

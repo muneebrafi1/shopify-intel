@@ -9,7 +9,7 @@ import BaseLayout from '~/layouts/BaseLayout.astro';
 import SearchForm from '~/components/search/SearchForm.astro';
 import SearchHitRow from '~/components/search/SearchHitRow.astro';
 import { queryWords } from '~/components/search/highlight';
-import { KIND, isKind, leadKinds } from '~/components/search/kinds';
+import { KIND, isKind } from '~/components/search/kinds';
 import { JOBS, START, asDomain, detectorHref, matchTools } from '~/components/search/tools';
 import Shot from '~/components/media/Shot.astro';
 import Button from '~/components/ui/Button.astro';
@@ -46,7 +46,7 @@ try {
   if (!isApiError(err) || err.status >= 500) failed = true;
 }
 
-const groups = leadKinds(q, found).filter((g) => g.items.length > 0);
+const groups = found.filter((g) => g.items.length > 0);
 const total = groups.reduce((n, g) => n + g.items.length, 0);
 const capped = groups.some((g) => g.items.length >= LIMIT);
 const countOf = (n: number) => (n >= LIMIT ? `${LIMIT}+` : String(n));
@@ -59,10 +59,12 @@ const needle = q.toLowerCase();
 const exact = groups
   .flatMap((g) => g.items)
   .find((h) => h.title.toLowerCase() === needle || (h.kind === 'store' && h.ref === domain));
+// "judge.me" reads like an address, but it is the name of an app.
+const named = groups.some((g) => g.items.some((h) => h.title.toLowerCase().startsWith(needle)));
 const best: SearchHit | undefined =
   !type && exact?.thumbnail && ['store', 'theme'].includes(exact.kind) ? exact : undefined;
 // An address we have no page for: offer to look at the live store.
-const unknownDomain = domain && !exact ? domain : null;
+const unknownDomain = domain && !exact && !named ? domain : null;
 
 const shown = (type ? groups.filter((g) => g.kind === type) : groups)
   .map((g) => ({ ...g, items: g.items.filter((h) => h !== best), count: g.items.length }))
@@ -506,10 +508,5 @@ const picks = (unknownDomain ? (['store'] as const) : (['store', 'theme', 'app']
   }
   .srch__jobs li:last-child {
     margin-left: var(--space-2);
-  }
-  @media (pointer: coarse) {
-    .srch__jobs :global(.chip) {
-      min-height: 44px;
-    }
   }
 </style>

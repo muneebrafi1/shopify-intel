@@ -24,6 +24,11 @@ export const PriceBandEnum = z.enum(['free', 'under-300', '300-399', '400-plus']
 export const ListThemesInput = z.object({
   price: z.enum(['free', 'paid']).optional(),
   price_band: PriceBandEnum.optional(),
+  max_price: int()
+    .min(0)
+    .max(10000)
+    .optional()
+    .describe('Whole US dollars: themes that cost this or less, free ones included.'),
   vendor: z.string().optional().describe('Vendor slug.'),
   q: z.string().max(100).optional(),
   slugs: z

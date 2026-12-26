@@ -29,6 +29,10 @@ interface Props {
   search: { value: string; hidden: Record<string, string | undefined> };
   /** The search box query that matched nothing. */
   unmatched?: string | null;
+  /** Links out of a combination of filters without results. */
+  waysOut: { label: string; href: string }[];
+  /** A sentence above the wall, when it shows something else than asked for. */
+  note?: string | null;
   class?: string;
 }
 const {
@@ -45,6 +49,8 @@ const {
   devices,
   search,
   unmatched,
+  waysOut,
+  note,
   class: className,
 } = Astro.props;
 ---
@@ -73,7 +79,13 @@ const {
         <a href={`/search?q=${encodeURIComponent(unmatched)}`}>Search the whole site</a>
       </Notice>
     )}
+    {note && (
+      <Notice class="lib__notice">
+        <p>{note}</p>
+      </Notice>
+    )}
     <SectionGrid
+      waysOut={waysOut}
       items={items}
       total={total}
       label={label}
@@ -88,23 +100,6 @@ const {
   </div>
   <SectionLightbox />
 </div>
-
-<script>
-  // Bring the selected type pill into view (the row scrolls sideways; 31 types don't fit).
-  // Run again once fonts and styles have settled, since pill widths change with them.
-  const revealPill = () =>
-    document.querySelectorAll<HTMLElement>('.lib .fbar__pills').forEach((row) => {
-      const on = row.querySelector<HTMLElement>('[aria-current], .chip--selected');
-      if (!on || on === row.firstElementChild) return;
-      // Keep the pill before it fully in view, so the row reads as a continuation.
-      const prev = on.previousElementSibling as HTMLElement | null;
-      const target = (prev ?? on).getBoundingClientRect().left;
-      row.scrollLeft += target - row.getBoundingClientRect().left - 2;
-    });
-  revealPill();
-  void document.fonts?.ready.then(revealPill);
-  window.addEventListener('load', revealPill, { once: true });
-</script>
 
 <style>
   .lib__results {
@@ -124,15 +119,6 @@ const {
   @media (max-width: 1023px) {
     .lib :global(.fbar__search) {
       display: none;
-    }
-  }
-  @media (max-width: 639px) {
-    .lib :global(.fbar__mobile),
-    .lib :global(.lib__device) {
-      min-height: 44px;
-    }
-    .lib :global(.lib__device .seg__item) {
-      min-height: 38px;
     }
   }
   @media (min-width: 1024px) {

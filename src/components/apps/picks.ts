@@ -1,8 +1,9 @@
 /**
- * Answers worked out from the App Store facts and our scan: which app leads a job, which is best
+ * Answers worked out from the App Store facts and our own count: which app leads a job, which is best
  * rated, cheapest or free, and how two apps differ. Pure functions with fixed minimums, so the
  * pages never call an app "best" on three reviews. Tested in tests/unit/app-picks.test.ts.
  */
+import { PRICE_UNKNOWN, planLimit } from '../../lib/listing.ts';
 import type { AppListItem, AppPlan, AppPricing } from '../../server/api/v1/types.ts';
 
 /** What an app needs before it can win on rating, free plan or price (use needs no minimum). */
@@ -42,12 +43,12 @@ export function priceAnswer(p: AppPricing): PriceAnswer | null {
   return null;
 }
 
-/** One line for rows: "Free plan, then $15/mo", "$149/mo", "Free to install". */
-export function priceShort(p: AppPricing): string | null {
+/** One line for rows: "Free, then $15/mo", "From $149/mo", "Free to install". */
+export function priceShort(p: AppPricing): string {
   const paid = paidFrom(p);
-  if (hasFreePlan(p)) return paid ? `Free plan, then ${money(paid)}/mo` : 'Free';
+  if (hasFreePlan(p)) return paid ? `Free, then ${money(paid)}/mo` : 'Free';
   if (paid) return `From ${money(paid)}/mo`;
-  return p.free_plan ? 'Free to install' : null;
+  return p.free_plan ? 'Free to install' : PRICE_UNKNOWN;
 }
 
 export type PickKey = 'used' | 'rated' | 'cheapest' | 'free';
@@ -121,10 +122,10 @@ export function difference(app: AppListItem, alt: AppListItem): string {
   else if (b && a && b > a) parts.push(`Paid plans start higher, at ${money(b)} a month`);
   else if (b && a) parts.push(`Starts at the same price, ${money(b)} a month`);
   else if (alt.pricing.free_to_install && !b && !app.pricing.free_to_install)
-    parts.push('Free to install, with no prices listed');
+    parts.push('Free to install, with no other price listed');
   else if (b && !a && priceKnown(app.pricing)) parts.push(`Paid plans from ${money(b)} a month`);
   else if (!priceKnown(app.pricing) && priceKnown(alt.pricing)) {
-    const p = priceShort(alt.pricing)!;
+    const p = priceShort(alt.pricing);
     parts.push(`Shows its price: ${p.charAt(0).toLowerCase()}${p.slice(1)}`);
   }
 
@@ -137,39 +138,24 @@ export function difference(app: AppListItem, alt: AppListItem): string {
       `Rated ${alt.rating!.toFixed(1)} from ${alt.reviews!.toLocaleString('en-US')} App Store reviews`,
     );
   else if (alt.usage.stores > app.usage.stores)
-    parts.push(`On more of the stores we scanned, ${alt.usage.stores} against ${app.usage.stores}`);
+    parts.push(`On more of the stores we checked, ${alt.usage.stores} against ${app.usage.stores}`);
   else if (alt.built_for_shopify === true && app.built_for_shopify === false)
     parts.push('Has the Built for Shopify badge');
   else if (parts.length === 0 && alt.usage.stores > 0)
-    parts.push(`On ${alt.usage.stores} of the stores we scanned, against ${app.usage.stores}`);
+    parts.push(`On ${alt.usage.stores} of the stores we checked, against ${app.usage.stores}`);
   if (parts.length === 0) return alt.tagline ?? '';
   return `${parts.slice(0, 2).join('. ')}.`;
 }
-
-/** Listing text sometimes carries stray markup or billing small print; keep the real features. */
-export const cleanFeatures = (features: readonly string[]) =>
-  features
-    .map((f) => f.replace(/<[^>]*>?/g, '').trim())
-    .filter((f) => f && !/^all charges are billed/i.test(f));
 
 /**
  * The line of a free plan that says how far it goes: a cap first ("Up to 250 active profiles"),
  * then something unlimited, else its first line. All-caps lines are set in sentence case.
  */
 export function freePlanLine(features: readonly string[]): string | null {
-  const list = cleanFeatures(features).map((f) => {
-    const plain = f.replace(/\*/g, '').trim();
-    return /[a-z]/.test(plain) ? plain : plain.charAt(0) + plain.slice(1).toLowerCase();
-  });
-  const cap =
-    /\b(up ?to|only|max(imum)?|limited to)\b|\d[\d,]*\s*(free\s)?(monthly\s)?(orders?|emails?|contacts?|responses|submissions|notifications?)\b|(\/|per|a)\s?mo(nth)?\b|\blifetime\b/i;
-  return (
-    list.find((f) => cap.test(f)) ?? list.find((f) => /\bunlimited\b/i.test(f)) ?? list[0] ?? null
-  );
+  const list = features.map((f) => (/[a-z]/.test(f) ? f : f.charAt(0) + f.slice(1).toLowerCase()));
+  return planLimit(list) ?? list[0] ?? null;
 }
 
-/** Plans in price order (free first), with clean features. Unpriced plans go last. */
+/** Plans in price order (free first). Unpriced plans go last. */
 export const orderedPlans = (plans: readonly AppPlan[]): AppPlan[] =>
-  plans
-    .map((p) => ({ ...p, features: cleanFeatures(p.features) }))
-    .sort((a, b) => (a.price_cents ?? Infinity) - (b.price_cents ?? Infinity));
+  [...plans].sort((a, b) => (a.price_cents ?? Infinity) - (b.price_cents ?? Infinity));

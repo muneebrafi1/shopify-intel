@@ -26,6 +26,12 @@ export function appStoreSource(checkedOn: string | null | undefined): string {
     : 'Shopify App Store listing';
 }
 
+/**
+ * Keeps a short ending on the line of its name: "Global-e" never breaks after the hyphen. The word
+ * joiner has no width and no glyph. For text people read; titles and structured data use the name.
+ */
+export const unbroken = (name: string) => name.replace(/-(?=\p{L}{1,2}(?!\p{L}))/gu, '-\u2060');
+
 /** "beauty, pets and 3 more" */
 export function listNames(names: readonly string[], max = 4): string {
   const shown = names.length > max + 1 ? names.slice(0, max) : names;

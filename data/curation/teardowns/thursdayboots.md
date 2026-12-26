@@ -23,7 +23,7 @@ notes:
     device: desktop
     section_type: reviews
     title: 'The number first, then four short quotes'
-    body: "The heading is the claim itself, 175,000+ five-star reviews, with the average on the right. We found no reviews app that we know in the page's code, so we can't say what fills this block."
+    body: "The heading is the claim itself, 175,000+ five-star reviews, with the average next to it. We found no reviews app that we know in the page's code, so we can't say what fills this block."
   - n: 4
     page_type: home
     device: desktop

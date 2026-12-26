@@ -64,10 +64,7 @@ test.describe('a store we know', () => {
     await expect(page.locator('h1')).toHaveText('Patou runs Dawn');
     await expect(page.locator('h1')).toBeInViewport();
     await expect(page.locator('.answer__tags .tag').first()).toContainText('Dawn');
-    await expect(page.locator('.answer__tags .tag').first()).toHaveAttribute(
-      'href',
-      '/themes/dawn',
-    );
+    await expect(page.locator('.answer__tags a').first()).toHaveAttribute('href', '/themes/dawn');
     await expect(page.locator('.answer__date')).toContainText(/last checked it, on \d+ \w+ \d{4}/);
     await expect(page.locator('#apps .app__name', { hasText: 'Klaviyo' })).toHaveAttribute(
       'href',
@@ -115,10 +112,10 @@ test.describe('addresses that cannot be checked', () => {
 
   test('a name we know leads to its store', async ({ page }) => {
     await prepare(page);
-    await page.goto('/theme-detector?url=allbirds');
-    await page.locator('.problem__matches a', { hasText: 'Allbirds' }).click();
-    await expect(page).toHaveURL(/url=allbirds\.com/);
-    await expect(page.locator('h1')).toContainText('Allbirds');
+    await page.goto('/theme-detector?url=patou');
+    await page.locator('.problem__matches a', { hasText: 'Patou' }).click();
+    await expect(page).toHaveURL(/url=patou\.com/);
+    await expect(page.locator('h1')).toContainText('Patou');
   });
 });
 

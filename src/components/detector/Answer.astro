@@ -31,9 +31,17 @@ const side = a.preview ? 'shot' : a.printed.length > 0 ? 'printed' : 'none';
       <ul class="answer__tags" aria-label="What this store runs">
         {shown.map((t) => (
           <li>
-            <Tag label={t.label} href={t.href ?? undefined} size="lg">
-              {t.value}
-            </Tag>
+            {t.href ? (
+              <a class="answer__tag" href={t.href}>
+                <Tag label={t.label} size="lg">
+                  {t.value}
+                </Tag>
+              </a>
+            ) : (
+              <Tag label={t.label} size="lg">
+                {t.value}
+              </Tag>
+            )}
           </li>
         ))}
         {hiddenApps > 0 && (
@@ -151,6 +159,37 @@ const side = a.preview ? 'shot' : a.printed.length > 0 ? 'printed' : 'none';
   .answer__tags li {
     max-width: 100%;
     min-width: 0;
+  }
+  .answer__tags li {
+    display: flex;
+  }
+  .answer__tag {
+    position: relative;
+    display: inline-flex;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .answer__tag:hover :global(.tag) {
+    --tag-bg: var(--accent-hover);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  /* The ticket is 31px on phones; the link reaches past it. */
+  @media (pointer: coarse) {
+    .answer__tag::before {
+      content: '';
+      position: absolute;
+      inset: -6px 0;
+    }
+    .answer__facts a {
+      position: relative;
+    }
+    .answer__facts a::before {
+      content: '';
+      position: absolute;
+      inset: -10px 0;
+    }
   }
   .answer__more {
     display: inline-flex;

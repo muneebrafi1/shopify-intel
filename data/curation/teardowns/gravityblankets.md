@@ -50,7 +50,7 @@ The store runs [Horizon](/themes/horizon), the newer of the two free themes we f
 
 ## What stands out in the apps
 
-We found six apps in our 17 November scan, and hardly any overlap.
+We found six apps when we read the store on 17 November, and hardly any overlap.
 
 - **Email and sign-up:** [Klaviyo](/apps/klaviyo) and [Justuno](/apps/justuno)
 - **Reviews:** [Junip](/apps/junip)

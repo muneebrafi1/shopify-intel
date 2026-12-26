@@ -11,7 +11,7 @@ notes:
     device: desktop
     section_type: header
     title: 'Search has its own black button'
-    body: "It is wider than the account and cart icons beside it. [Algolia](/apps/algolia-search), a separate search service, was found in the page's code. In our 17 November scan it was on only 4 of 930 stores."
+    body: "It is wider than the account and cart icons beside it. [Algolia](/apps/algolia-search), a separate search service, was found in the page's code. Fewer than twenty of the stores we checked have it."
   - n: 2
     page_type: home
     device: desktop
@@ -50,7 +50,7 @@ LSKD runs [Impulse](/themes/impulse) 7.3.1, a $500 theme by Archetype Themes wit
 
 ## What stands out in the apps
 
-We found thirteen apps in our 17 November scan, as many as at [Fishwife](/teardowns/fishwife).
+We found thirteen apps when we read the store on 17 November, as many as at [Fishwife](/teardowns/fishwife).
 
 - **Video next to reviews.** [Tolstoy](/apps/tolstoy) adds shoppable video, [Yotpo](/apps/yotpo) collects star ratings. Here is [Yotpo next to Judge.me](/compare/judgeme-vs-yotpo).
 - **Two loyalty apps.** [Rise](/apps/gift-card-loyalty-program) covers gift cards and store credit, [Rivo](/apps/rivo-loyalty) points and tiers.

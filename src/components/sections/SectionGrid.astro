@@ -25,6 +25,8 @@ interface Props {
   nextHref: string | null;
   firstHref: string;
   clearHref: string;
+  /** When nothing matches: links that drop one filter and do have examples. */
+  waysOut?: { label: string; href: string }[];
   /** Crops to load at once. */
   eager?: number;
 }
@@ -39,6 +41,7 @@ const {
   nextHref,
   firstHref,
   clearHref,
+  waysOut = [],
   eager = 4,
 } = Astro.props;
 const from = (page - 1) * pageSize + 1;
@@ -47,10 +50,19 @@ const to = from + items.length - 1;
 
 {items.length === 0 ? (
   <EmptyState
-    title="No sections match all of these filters"
-    body="Take one filter away, or look at every example and narrow it down again."
+    title="No store we captured has this combination"
+    body={
+      waysOut.length > 0
+        ? 'Change one of the filters, or clear them all.'
+        : 'Clear the filters to see every example.'
+    }
     class="sgrid__empty"
   >
+    {waysOut.map((w) => (
+      <Button href={w.href} variant="secondary">
+        {w.label}
+      </Button>
+    ))}
     <Button href={clearHref} variant="secondary">
       Clear the filters
     </Button>

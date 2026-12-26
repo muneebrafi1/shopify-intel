@@ -60,8 +60,7 @@ The pipeline (a separate job, not part of the Worker) must:
 
 1. Take its work list only from `listCaptureTargets(db, { scope, limit, after })` in
    `src/server/repo/capture.ts`, or over HTTP `GET /api/v1/admin/capture-targets` (active
-   stores, not tombstoned, not blocked; `scope=curated` by default, `scope=all` for every
-   detected store; keyset paging: `after` in code, `cursor`/`next_cursor` over HTTP).
+   stores, not tombstoned, not blocked; only hand-picked stores are active; keyset paging: `after` in code, `cursor`/`next_cursor` over HTTP).
 2. Re-check right before each capture with `isCaptureBlocked(db, domain)` or
    `GET /api/v1/admin/capture-status/{domain}` (`{ blocked: true }` → skip): a request can be
    approved while a run is in progress.
@@ -111,7 +110,7 @@ re-implementing it:
 | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | Equal usage shares a rank, the next rank skips (1, 2, 2, 4); ties listed by name                | `RANK()` in `src/server/repo/maintenance.ts` (`usage.rank`, `category_rank`); `src/lib/rank.ts`          |
 | `/compare` only for curated popular pairs; other pairs 404 (`not_curated`)                      | `getComparison` / `curatedPairs` in `src/server/repo/compare.ts`; alternatives carry `compare_available` |
-| Store lists default to the curated stores, also with filters; `scope=all` for every store       | `listStores` in `src/server/repo/stores.ts`                                                              |
+| Only hand-picked stores are listed and counted; the rest of the scan is `hidden`                | `scripts/seed/build.ts`, `scripts/ops/content-sql.ts`                                                    |
 | A `store` or `screenshots` removal blocks all future captures                                   | `capture_blocks`, `src/server/repo/capture.ts` (above)                                                   |
 | Removal records kept 2 years after closing                                                      | `purgeExpiredRemovalRecords` in `src/server/repo/removal.ts`                                             |
 | The admin is notified of new removal requests                                                   | `src/server/notify.ts`                                                                                   |

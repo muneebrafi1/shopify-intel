@@ -19,19 +19,21 @@ import {
   apiSort,
   buildFilterGroups,
   deviceItems,
+  deviceWord,
   filterQuery,
   fmt,
   isSectionType,
   libraryHref,
+  otherDevice,
   readFilters,
   resolveSearch,
   sectionName,
+  waysOut,
 } from '~/components/sections/library';
-import { formatDate } from '~/lib/format';
 import { MIN_TYPE_STORES } from '~/lib/section-leads';
 import { fitting, lowercaseHref } from '~/lib/seo';
 import { shareOgSrc } from '~/lib/share-og';
-import type { SectionType } from '~/lib/taxonomy';
+import type { Device, SectionType } from '~/lib/taxonomy';
 import { api, isApiError, orNotFound } from '~/server/api';
 
 const lowercase = lowercaseHref(Astro.url);
@@ -65,6 +67,7 @@ try {
       sort: apiSort(filters),
       cursor,
       limit: PAGE_SIZE,
+      ...(filters.device ? { one_per_store: true } : {}),
     }),
     narrowed ? api.listSections({ type, sort: 'mixed', limit: PAGE_SIZE }) : null,
     // A type with nothing captured (the cart ones) has no page.
@@ -81,7 +84,11 @@ if (!found) return Astro.rewrite('/404');
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 
-const { data, meta } = list;
+// Asked for phone pictures of a part we only have on desktop: show those, and say so.
+const missing =
+  whole && filters.device && filtered === 1 && list.data.items.length === 0 ? filters.device : null;
+const shown = missing ? { ...filters, device: undefined } : filters;
+const { data, meta } = missing && whole ? whole : list;
 const all = whole?.data ?? data;
 const detail = found.data;
 const info = detail.section_type;
@@ -90,11 +97,13 @@ const guide = GUIDES[type];
 const words = guide ?? { one: `a ${lower} section`, many: `${lower} sections` };
 const heading = guide?.heading ?? `${info.name} examples`;
 
+/** One example per store, everywhere on the page: the wall, the counts and the title. */
+const examples = types.data.items.find((t) => t.slug === type)?.stores ?? info.stores;
 const total = meta.pagination?.total ?? data.items.length;
 const page = cursor ? Math.max(2, Number.parseInt(url.searchParams.get('p') ?? '', 10) || 2) : 1;
 const nextCursor = meta.pagination?.next_cursor;
 const nextHref = nextCursor
-  ? `/sections/${type}${filterQuery(filters, { cursor: nextCursor, p: String(page + 1) })}`
+  ? `/sections/${type}${filterQuery(shown, { cursor: nextCursor, p: String(page + 1) })}`
   : null;
 
 const icons = new Map<string, string | null>();
@@ -109,14 +118,16 @@ const related = [...new Set<string>([...(guide?.related ?? []), ...near])]
   .slice(0, 4);
 
 const intro = guide?.intro ?? info.description;
+const onDevices = all.facets.devices;
+const onlyDevice = onDevices.length === 1 ? deviceWord(onDevices[0]!.value as Device) : null;
 const search = guide?.search ?? `Shopify ${lower} examples`;
 const title = fitting(
   60,
-  `${search}: ${fmt(info.count)} from real stores`,
+  `${search}: ${fmt(examples)} from real stores`,
   `${search} from real stores`,
   search,
 );
-const metaDescription = `See how ${fmt(info.stores)} real Shopify stores build ${words.one}, on desktop and phone, with the theme and app behind each one, and what to get right in yours.`;
+const metaDescription = `See how ${fmt(examples)} real Shopify stores build ${words.one}, on desktop and phone, with the theme and app behind each one, and what to get right in yours.`;
 const canonical = `/sections/${type}`;
 const site = Astro.site ?? url;
 const abs = (path: string) => new URL(path, site).href;
@@ -166,7 +177,7 @@ const jsonLd = [
     <PageHeader
       class="tx__head"
       title={heading}
-      description={`${intro} ${fmt(info.count)} ${info.count === 1 ? 'example' : 'examples'} from ${fmt(info.stores)} ${info.stores === 1 ? 'store' : 'stores'}.`}
+      description={`${intro} ${examples === 1 ? 'One example so far' : `${fmt(examples)} examples, each from a different store`}${onlyDevice ? `, on ${onlyDevice} only` : ''}.`}
     >
       <Breadcrumbs slot="top" items={crumbs} />
       {guide && (
@@ -180,8 +191,9 @@ const jsonLd = [
 
     <h2 class="visually-hidden">Examples</h2>
     <LibraryBrowse
-      groups={buildFilterGroups(data.facets, type, filters)}
-      devices={deviceItems(type, filters)}
+      groups={buildFilterGroups(data.facets, type, shown)}
+      devices={deviceItems(type, shown, data.facets)}
+      waysOut={waysOut(type, shown, data.facets)}
       items={data.items}
       total={total}
       label="page"
@@ -189,13 +201,13 @@ const jsonLd = [
       page={page}
       pageSize={PAGE_SIZE}
       nextHref={nextHref}
-      firstHref={libraryHref(type, filters)}
+      firstHref={libraryHref(type, shown)}
       clearHref={libraryHref(type)}
       search={{
         value: q,
         hidden: {
           page: filters.page,
-          device: filters.device,
+          device: shown.device,
           theme: filters.theme,
           app: filters.app,
           store: filters.store,
@@ -203,6 +215,11 @@ const jsonLd = [
         },
       }}
       unmatched={q || null}
+      note={
+        missing
+          ? `No ${deviceWord(missing)} pictures of this part yet. These are from ${deviceWord(otherDevice(missing))}.`
+          : null
+      }
     />
 
     {guide && <TypeGuide guide={guide} class="tx__block" />}
@@ -214,7 +231,7 @@ const jsonLd = [
       apps={all.facets.apps}
       themes={all.facets.themes}
       icons={icons}
-      asOf={formatDate(meta.data_as_of)}
+      examples={examples}
       class="tx__block"
     />
 

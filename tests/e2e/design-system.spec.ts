@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { SITE_NAME } from '../../src/config/site';
 import { expectHealthyPage, prepare } from './helpers';
 
 test('design system page renders every component cleanly', async ({ page }) => {
@@ -66,13 +67,57 @@ test('header: search trigger and navigation adapt to width', async ({ page }) =>
   }
 });
 
-test('header gains a hairline once the page scrolls', async ({ page }) => {
+test('header stays in view, above a hairline, while the page scrolls', async ({ page }) => {
   await prepare(page);
   await page.goto('/design-system');
-  const header = page.locator('header[data-header]');
-  await expect(header).not.toHaveAttribute('data-scrolled', /.*/);
   await page.evaluate(() => window.scrollTo(0, 600));
-  await expect(header).toHaveAttribute('data-scrolled', '');
+  const header = page.locator('header[data-header]');
+  await expect(header).toBeInViewport({ ratio: 1 });
+  expect(await header.evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe('none');
+});
+
+test('names start with the words on the screen, and landmarks differ', async ({ page }) => {
+  await prepare(page);
+  await page.goto('/themes');
+  for (const logo of ['.header__logo:visible', '.footer__logo'])
+    await expect(page.locator(logo).first()).toHaveAccessibleName(`${SITE_NAME}, home`);
+  if (page.viewportSize()!.width >= 1200) {
+    await expect(page.locator('.search-trigger')).toHaveAccessibleName(/^Search\b/);
+    await expect(page.locator('.fpill--sort > summary')).toHaveText(/^\s*Sort\s*Most used\s*$/);
+    await expect(page.locator('.fpill--sort > summary')).not.toHaveAttribute('aria-label');
+  }
+  const names = await page
+    .locator('nav:visible')
+    .evaluateAll((els) =>
+      els.map(
+        (el) =>
+          el.getAttribute('aria-label') ??
+          document.getElementById(el.getAttribute('aria-labelledby') ?? '')?.textContent?.trim(),
+      ),
+    );
+  expect(names).toEqual([...new Set(names)]);
+});
+
+test('on a phone every shared control is big enough for a finger', async ({ page }) => {
+  test.skip(page.viewportSize()!.width >= 640, 'phones');
+  await prepare(page);
+  await page.goto('/themes');
+  const heights = (selector: string) =>
+    page
+      .locator(`${selector}:visible`)
+      .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
+  const check = async (selectors: string[], least: number) => {
+    for (const selector of selectors) {
+      const all = await heights(selector);
+      expect(all.length, selector).toBeGreaterThan(0);
+      expect(Math.min(...all), selector).toBeGreaterThanOrEqual(least);
+    }
+  };
+  await check(['.header__logo', '.footer__logo', '.footer__col a', '.fbar__pills .chip'], 44);
+  await check(['.fbar__mobile', '.header__menu-btn', '.bnav__item'], 44);
+  await check(['.seg__item'], 40);
+  await page.locator('.fbar__mobile').click();
+  await check(['.fsheet__chips .chip', '.fsheet__close', '.fsheet__show'], 44);
 });
 
 test('forms: inputs carry their hint or error, and the select shows its options', async ({

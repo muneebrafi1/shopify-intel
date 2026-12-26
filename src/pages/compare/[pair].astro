@@ -36,6 +36,7 @@ import { appLooks, moreStores, themeStage } from '~/components/compare/looks';
 import { appPair, pairNames, themePair } from '~/components/compare/pair-line';
 import { verdict } from '~/components/compare/verdict';
 import { joinAnd } from '~/components/compare/words';
+import { unbroken } from '~/components/apps/helpers';
 
 const lowercase = lowercaseHref(Astro.url);
 if (lowercase) return Astro.redirect(lowercase, 301);
@@ -87,7 +88,7 @@ const sides = (['a', 'b'] as const).map((side) => {
   };
 });
 const [a, b] = sides as [(typeof sides)[number], (typeof sides)[number]];
-const names: [string, string] = [a.name, b.name];
+const names: [string, string] = [unbroken(a.name), unbroken(b.name)];
 const title = `${a.name} vs ${b.name}`;
 
 const v = verdict(cmp);
@@ -120,7 +121,7 @@ const read = apps
   ? (apps.a.app.checked_on ?? apps.b.app.checked_on)
   : (themes!.a.theme_store?.checked_at ?? themes!.b.theme_store?.checked_at ?? null);
 const scan = Object.entries(meta.sources).find(([k]) => /scan/.test(k))?.[1];
-const basis = `Use is counted on the ${formatCount(a.scanned)} stores we scanned${
+const basis = `Use is counted on the ${formatCount(a.scanned)} stores we picked by hand${
   scan ? `, as of ${formatDate(scan.as_of)}` : ''
 }. They lean to well-known brands and are not all of Shopify. ${
   isApp ? 'Prices, ratings and features are' : 'Prices, reviews and features are'
@@ -192,7 +193,7 @@ const jsonLd = itemList(
     <header class="cmp__head">
       <Breadcrumbs items={[{ label: 'Home', href: '/' }, ...crumbs]} />
       <div class="cmp__title">
-        <h1 class="display-md">{title}</h1>
+        <h1 class="display-md">{unbroken(title)}</h1>
         <ShareLink title={title} url={cmp.href} size="md" class="cmp__share" />
       </div>
       <p class="lead cmp__answer" data-shape={v.shape}>

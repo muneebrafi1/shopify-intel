@@ -1,9 +1,10 @@
 ---
 /**
  * The job board: one row per job (reviews, email, upsells…) with the apps most stores run for it,
- * the leader first. Each app: icon, name, starting price and its share of the stores we scanned.
- * From 1024px a job reads across one line, like a results board; below that the job is a heading
- * with its apps as rows under it, two jobs beside each other on tablets. `about` adds a sentence on what the job is (categories page).
+ * the leader first. Each app: icon, name, starting price and its share of the stores we checked.
+ * From 1280px a job reads across one line, like a results board; below that the job is a heading
+ * with its apps as rows under it, two jobs beside each other from 640px. Names and prices wrap,
+ * they are never cut. `about` adds a sentence on what the job is (categories page).
  */
 import AppIcon from '~/components/ui/AppIcon.astro';
 import type { AppCategory, AppListItem } from '~/server/api/v1/types';
@@ -51,7 +52,7 @@ const rows = categories.map((c) => ({
               <AppIcon src={a.icon_url} name={a.short_name} size={i === 0 ? 40 : 32} />
               <span class="bapp__text">
                 <span class="bapp__name">{a.short_name}</span>
-                <span class="bapp__price">{priceShort(a.pricing) ?? 'Price not known'}</span>
+                <span class="bapp__price">{priceShort(a.pricing)}</span>
               </span>
               <span class="bapp__share">
                 {pctShort(a.usage.share)}
@@ -149,17 +150,11 @@ const rows = categories.map((c) => ({
     min-width: 0;
   }
   .bapp__name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     color: var(--ink);
     font-weight: var(--weight-strong);
     line-height: 1.35;
   }
   .bapp__price {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     color: var(--ink-3);
     font-size: var(--text-sm);
     line-height: 1.35;
@@ -175,7 +170,7 @@ const rows = categories.map((c) => ({
     font-size: 1.75rem;
     line-height: 1;
   }
-  @media (min-width: 640px) and (max-width: 1023px) {
+  @media (min-width: 640px) and (max-width: 1279px) {
     .board {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -185,12 +180,12 @@ const rows = categories.map((c) => ({
       align-content: start;
     }
   }
-  @media (min-width: 1024px) {
+  @media (min-width: 1280px) {
     .board__apps {
       grid-template-columns: minmax(0, 1.2fr) repeat(2, minmax(0, 1fr));
     }
     .board__job {
-      grid-template-columns: minmax(0, 232px) minmax(0, 1fr);
+      grid-template-columns: minmax(0, 264px) minmax(0, 1fr);
       align-items: center;
       gap: var(--space-8);
       padding-block: var(--space-3);
@@ -212,7 +207,7 @@ const rows = categories.map((c) => ({
       min-height: 64px;
     }
   }
-  @media (min-width: 1280px) {
+  @media (min-width: 1440px) {
     .board__job {
       grid-template-columns: minmax(0, 288px) minmax(0, 1fr);
       gap: var(--space-10);

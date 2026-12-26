@@ -6,7 +6,7 @@
  * <1024: logo, "Check a store", menu button → full-height sheet (native <dialog>: focus trap,
  *        Esc, scroll lock). Search and the four catalogs are in the bottom bar.
  */
-import { PRIMARY_NAV, TOOLS_NAV } from '~/config/site';
+import { PRIMARY_NAV, SITE_NAME, TOOLS_NAV } from '~/config/site';
 import { PRO_ENABLED } from '~/config/flags';
 import Logo from './Logo.astro';
 import Icon from '~/components/ui/Icon.astro';
@@ -41,7 +41,7 @@ const SECONDARY_NAV = [
 
 <header class="header" data-header>
   <div class:list={['header__inner', wide ? 'container--wide' : 'container']}>
-    <a href="/" class="header__logo" aria-label="Home">
+    <a href="/" class="header__logo" aria-label={`${SITE_NAME}, home`}>
       <Logo />
     </a>
 
@@ -61,12 +61,10 @@ const SECONDARY_NAV = [
 
     <div class="header__actions">
       {!minimal && (
-        <a href="/search" class="search-trigger" data-palette-open aria-label="Search">
+        <a href="/search" class="search-trigger" data-palette-open>
           <Icon name="magnifying-glass" size={16} />
-          <span class="search-trigger__label" aria-hidden="true">
-            Search
-          </span>
-          <span class="search-trigger__kbd" data-kbd-hint aria-hidden="true">
+          <span class="search-trigger__label">Search</span>
+          <span class="search-trigger__kbd" data-kbd-hint>
             <Kbd>⌘</Kbd>
             <Kbd>K</Kbd>
           </span>
@@ -118,7 +116,7 @@ const SECONDARY_NAV = [
   {!minimal && (
     <dialog class="menu" aria-label="Menu" data-menu>
       <div class="menu__top container">
-        <a href="/" aria-label="Home">
+        <a href="/" class="header__logo" aria-label={`${SITE_NAME}, home`}>
           <Logo />
         </a>
         <button type="button" class="header__menu-btn" aria-label="Close menu" data-menu-close>
@@ -207,27 +205,6 @@ const SECONDARY_NAV = [
     });
   }
 
-  // Scrolled state: hairline + blur once the page moves.
-  const header = document.querySelector<HTMLElement>('[data-header]');
-  if (header) {
-    let ticking = false;
-    const update = () => {
-      ticking = false;
-      header.toggleAttribute('data-scrolled', window.scrollY > 4);
-    };
-    window.addEventListener(
-      'scroll',
-      () => {
-        if (!ticking) {
-          ticking = true;
-          requestAnimationFrame(update);
-        }
-      },
-      { passive: true },
-    );
-    update();
-  }
-
   // Mobile sheet. showModal() makes the page inert (focus stays inside) and Esc closes it.
   const menu = document.querySelector<HTMLDialogElement>('[data-menu]');
   const opener = document.querySelector<HTMLButtonElement>('[data-menu-open]');
@@ -292,6 +269,8 @@ const SECONDARY_NAV = [
   .header__logo {
     flex: none;
     display: inline-flex;
+    align-items: center;
+    min-height: 44px;
     padding: 4px;
     margin: -4px;
     border-radius: var(--radius-control);
@@ -395,16 +374,26 @@ const SECONDARY_NAV = [
   .header__saved:active {
     background: var(--surface-3);
   }
-  .search-trigger__label,
   .search-trigger__kbd {
     display: none;
+  }
+  /* The icon stands alone where there is no room; the word still names the link. */
+  @media (max-width: 1199px) {
+    .search-trigger__label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
   }
   .header__menu-btn {
     display: inline-grid;
     place-items: center;
-    width: 40px;
-    height: 40px;
-    margin-right: -8px;
+    width: 44px;
+    height: 44px;
+    margin-right: -10px;
     border-radius: var(--radius-control);
     color: var(--ink);
     transition: background-color var(--dur-fast) var(--ease-out);
@@ -451,7 +440,6 @@ const SECONDARY_NAV = [
       color: var(--ink-2);
     }
     .search-trigger__label {
-      display: inline;
       flex: 1;
       min-width: 0;
       overflow: hidden;
@@ -581,12 +569,6 @@ const SECONDARY_NAV = [
     border-radius: 50%;
     background: var(--accent);
     vertical-align: middle;
-  }
-  .menu__count {
-    color: var(--ink-3);
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
-    font-weight: 450;
   }
   .menu :global(.menu__caret) {
     color: var(--ink-4);

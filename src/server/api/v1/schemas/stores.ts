@@ -27,14 +27,12 @@ export const ListStoresInput = z.object({
     .enum(['curated', 'all'])
     .default('curated')
     .describe(
-      'curated (default, also with filters) = the curated stores with a capture plan; all = every detected store. An explicit `curated` overrides it.',
+      'Kept for older clients: both values list the hand-picked stores, the only ones that are public.',
     ),
   curated: z
     .boolean()
     .optional()
-    .describe(
-      'true = curated stores only; false = detected-only stores (not curated). Overrides scope.',
-    ),
+    .describe('Kept for older clients: every listed store is hand-picked, so false finds none.'),
   captured: z.boolean().optional().describe('Only stores with real screenshots.'),
   q: z.string().max(100).optional().describe('Domain or name (prefix match).'),
   domains: z
@@ -42,7 +40,7 @@ export const ListStoresInput = z.object({
     .max(60)
     .optional()
     .describe(
-      'Only these stores: exact domains, comma-separated in a query string (up to 60). Combine with scope=all to look up any detected store.',
+      'Only these stores: exact domains, comma-separated in a query string (up to 60). Unknown domains are left out.',
     ),
   sort: StoreSortEnum.default('best'),
   cursor: z.string().optional(),
@@ -83,7 +81,7 @@ export const StoreFacetsSchema = z.object({
   scope: z
     .object({ curated: int(), all: int() })
     .describe(
-      'Stores matching every other filter, per scope (for a "Curated · All detected" switch).',
+      'Stores matching every other filter. Both counts are the same: only hand-picked stores are listed.',
     ),
 });
 

@@ -8,6 +8,7 @@
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import GuideLinks from '~/components/guides/GuideLinks.astro';
+import { scanDates } from '~/components/guides/evidence';
 import PageHeader from '~/components/ui/PageHeader.astro';
 import BrowseBar, { type FilterGroup } from '~/components/ui/BrowseBar.astro';
 import SectionHeader from '~/components/ui/SectionHeader.astro';
@@ -24,6 +25,8 @@ import {
   SORTS,
   apiPriceInput,
   indexHref,
+  priceChoices,
+  priceLabel,
   readIndexState,
   type IndexState,
   type PriceFilter,
@@ -31,7 +34,7 @@ import {
 import { api } from '~/server/api';
 import { encodeCursor } from '~/server/api/v1/pagination';
 import type { ThemeListItem } from '~/server/api/v1/types';
-import { formatCount, formatDate } from '~/lib/format';
+import { formatCount } from '~/lib/format';
 import { itemList } from '~/lib/seo';
 import { shareOgSrc } from '~/lib/share-og';
 
@@ -41,7 +44,7 @@ const filtered = !!(state.price || state.vendor || state.q);
 
 const plain = !filtered && state.p === 1;
 
-const [list, all, metaRes, insightsRes, evidenceRes] = await Promise.all([
+const [list, all, insightsRes, evidenceRes] = await Promise.all([
   api.listThemes({
     ...apiPriceInput(state.price),
     vendor: state.vendor,
@@ -53,7 +56,6 @@ const [list, all, metaRes, insightsRes, evidenceRes] = await Promise.all([
   }),
   // Unfiltered facets for the header numbers and the vendor index.
   filtered ? api.listThemes({ limit: 1 }) : null,
-  api.getMeta({}),
   api.getInsights(),
   // Every theme with its published features (shared with /theme-finder).
   api.listThemes({ evidence: true, limit: 100, facets: false }),
@@ -64,8 +66,6 @@ const total = list.meta.pagination?.total ?? themes.length;
 const facets = list.data.facets;
 const allFacets = (all ?? list).data.facets;
 const allTotal = (all ?? list).meta.pagination?.total ?? total;
-const meta = metaRes.data;
-const scanned = meta.counts.stores_scanned;
 const insights = insightsRes.data;
 const everyTheme = evidenceRes.data.items;
 const featureCounts = new Map(everyTheme.map((t) => [t.slug, t.evidence?.features.length ?? 0]));
@@ -74,21 +74,11 @@ const featureCounts = new Map(everyTheme.map((t) => [t.slug, t.evidence?.feature
 if (state.p > 1 && themes.length === 0) return Astro.redirect(indexHref(state, { p: 1 }), 302);
 
 // ---- Browse bar ----------------------------------------------------------------------------
-const bandCount = (v: string) => facets.price_bands.find((b) => b.value === v)?.count;
-const paidCount = facets.price_bands
-  .filter((b) => b.value !== 'free')
-  .reduce((n, b) => n + b.count, 0);
-const PRICE_OPTIONS: { value: PriceFilter | undefined; label: string; count: number | null }[] = [
-  { value: undefined, label: 'Any price', count: null },
-  // With "paid" selected the band facet has no free row, so the free count is unknown there.
-  { value: 'free', label: 'Free', count: state.price === 'paid' ? null : (bandCount('free') ?? 0) },
-  { value: 'paid', label: 'Paid', count: paidCount },
-  ...(['under-300', '300-399', '400-plus'] as const).map((value) => ({
-    value,
-    label: allFacets.price_bands.find((b) => b.value === value)?.label ?? value,
-    count: bandCount(value) ?? 0,
-  })),
-];
+// Only prices that lead somewhere: a maker without a free theme gets no "Free" to press.
+const sameMaker = state.vendor
+  ? everyTheme.filter((t) => t.vendor_info?.slug === state.vendor)
+  : everyTheme;
+const priceOptions = [undefined, ...priceChoices(sameMaker, state.price)];
 
 const vendorLabel = (slug: string) =>
   allFacets.vendors.find((v) => v.value === slug)?.label ??
@@ -103,11 +93,10 @@ const groups: FilterGroup[] = [
   {
     key: 'price',
     label: 'Price',
-    options: PRICE_OPTIONS.map((o) => ({
-      label: o.label,
-      href: indexHref(state, { price: o.value }),
-      selected: state.price === o.value,
-      count: o.count,
+    options: priceOptions.map((price) => ({
+      label: price ? priceLabel(price) : 'Any price',
+      href: indexHref(state, { price }),
+      selected: state.price === price,
     })),
   },
   {
@@ -136,18 +125,19 @@ const sort = SORTS.map((s) => ({
 const clearHref = indexHref({ sort: state.sort, view: state.view, p: 1 });
 
 // ---- Copy, SEO ---------------------------------------------------------------------------
-const priceWords: Partial<Record<PriceFilter, string>> = {
-  'under-300': 'under $300',
-  '300-399': 'from $300 to $399',
-  '400-plus': 'at $400 and up',
+/** "up to $400"; free and paid go in front of the noun instead. */
+const priceWords = (price: PriceFilter | undefined) => {
+  if (!price || price === 'free' || price === 'paid') return '';
+  const label = priceLabel(price);
+  return label.charAt(0).toLowerCase() + label.slice(1);
 };
-/** "Free Maestrooo themes from $300 to $399"; the SEO title adds "Shopify", the H1 never does. */
+/** "Free Maestrooo themes", "Themes up to $400"; the title adds "Shopify", the H1 never does. */
 const headingFor = (subject: string, maker = state.vendor ? vendorLabel(state.vendor) : '') =>
   [
     state.price === 'free' ? 'Free' : state.price === 'paid' ? 'Paid' : '',
     maker,
     subject,
-    (state.price && priceWords[state.price]) ?? '',
+    priceWords(state.price),
   ]
     .filter(Boolean)
     .join(' ');
@@ -173,7 +163,7 @@ const lead = facetFiltered
   : `${allTotal} themes, each shown on stores that run it. Of the ${formatCount(insights.sample.stores)} stores we picked by hand, ${split.identified} run one of them: ${split.free} a free one and ${split.paid} a paid one.`;
 const description = facetFiltered
   ? `${formatCount(total)} ${headingFor('Shopify themes')}${names.length ? `, including ${names.join(', ')}` : ''}: price, who uses each one and how it looks on real stores.`
-  : `${allTotal} Shopify themes on real stores: price, how many of ${formatCount(scanned)} stores use each, which industries pick it and what paid themes add over free ones.`;
+  : `${allTotal} Shopify themes on real stores: price, how many of ${formatCount(insights.sample.stores)} stores use each, which industries pick it and what paid themes add over free ones.`;
 
 const jsonLd = itemList(
   Astro.site ?? Astro.url,
@@ -340,9 +330,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     />
 
     <p class="ti-source">
-      Store counts are from our scan of {formatCount(scanned)} Shopify stores on{' '}
-      {formatDate(meta.data_as_of)}. The {formatCount(insights.sample.stores)} hand-picked ones are
-      the ones with an industry. Prices and reviews are from the Shopify Theme Store.{' '}
+      Store counts are from the {formatCount(insights.sample.stores)} stores we picked by hand,
+      checked {scanDates(insightsRes.data)}. Prices and reviews are from the Shopify Theme Store.{' '}
       <a class="link" href="/methodology">
         How we check
       </a>
@@ -378,9 +367,6 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     }
     .ti-ask__row::-webkit-scrollbar {
       display: none;
-    }
-    .ti-ask__row :global(.chip) {
-      height: 44px;
     }
     .ti-ask__row :global(.chip:focus-visible) {
       outline-offset: -2px;

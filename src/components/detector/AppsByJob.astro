@@ -23,7 +23,7 @@ const description =
     ? 'The list that tells us which script belongs to which app is not available right now, so we did not look for apps. Check again later to see them.'
     : a.appCount === 0
       ? 'Nothing on the home page belongs to an app we know. The store may run apps that only show on product pages, at checkout, or not at all.'
-      : `Prices come from each app’s Shopify App Store page. ${denominator ? `The percentage is the share of the ${denominator.toLocaleString('en-US')} stores we scanned that run the app.` : ''}`;
+      : `Prices come from each app’s Shopify App Store page. ${denominator ? `The percentage is the share of the ${denominator.toLocaleString('en-US')} stores we picked that run the app.` : ''}`;
 ---
 
 <section id="apps" class="jobs" aria-labelledby="apps-title">
@@ -43,7 +43,7 @@ const description =
                   </a>
                   {app.tagline && <p class="app__does">{app.tagline}</p>}
                 </div>
-                <p class="app__price">{appPrice(app.pricing) ?? 'No price listed'}</p>
+                <p class="app__price">{appPrice(app.pricing) ?? 'Price not listed'}</p>
                 <p class="app__share">
                   {app.usage.stores > 0
                     ? `${share(app.usage.stores, app.usage.denominator).replace(/^u/, 'U')} of stores`
@@ -58,9 +58,11 @@ const description =
   )}
   {a.otherApps.length > 0 && (
     <p class="jobs__other">
-      {a.jobs.length > 0 ? 'We also recognized ' : 'We recognized '}
-      {joinList(a.otherApps)}, but have no page about
-      {a.otherApps.length === 1 ? ' it' : ' them'} yet.
+      {a.jobs.length > 0 ? 'We also saw the files of ' : 'We saw the files of '}
+      {joinList(a.otherApps)}. We count {a.otherApps.length === 1 ? 'it' : 'them'}, but have not
+      matched
+      {a.otherApps.length === 1 ? ' it' : ' them'} to a Shopify App Store listing, so there is no
+      page, price or rating to show.
     </p>
   )}
 </section>
@@ -168,5 +170,18 @@ const description =
     color: var(--ink-2);
     font-size: var(--text-ui);
     line-height: 1.55;
+  }
+  /* Touch: a full tap height around a link that stands alone, without moving anything. */
+  @media (pointer: coarse) {
+    .jobs__name a,
+    .app__name {
+      position: relative;
+    }
+    .jobs__name a::before,
+    .app__name::before {
+      content: '';
+      position: absolute;
+      inset: -9px 0;
+    }
   }
 </style>

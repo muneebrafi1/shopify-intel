@@ -1,14 +1,12 @@
 ---
 /**
- * /stores: the way into every store. First-time visitors see the industries, then the hand-picked
- * stores as a wall of their pages. The browse bar filters and sorts them (as pages or as a list),
- * and a switch opens every store we scanned, as a table, since most of those have no photos.
- * Once something is filtered or searched the industries step aside and the title says what is
- * shown. All state is in the URL (see components/stores/query.ts).
+ * /stores: the way into every store. First-time visitors see the industries, then the stores as a
+ * wall of their pages. The browse bar filters and sorts them, as pages or as a list. Once
+ * something is filtered or searched the industries step aside and the title says what is shown.
+ * All state is in the URL (see components/stores/query.ts).
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import PageHeader from '~/components/ui/PageHeader.astro';
-import Segmented from '~/components/ui/Segmented.astro';
 import BrowseBar, { type FilterGroup } from '~/components/ui/BrowseBar.astro';
 import EmptyState from '~/components/ui/EmptyState.astro';
 import Button from '~/components/ui/Button.astro';
@@ -26,23 +24,26 @@ import {
   DEFAULT_SORT,
   STORE_SORTS,
   apiFilters,
+  currentHref,
   parseStoreQuery,
   storesHref,
+  themeName,
   type FilterKey,
   type StoreQuery,
-  type StoreScope,
 } from '~/components/stores/query';
 
+const moved = currentHref(Astro.url);
+if (moved) return Astro.redirect(moved, 301);
 const q = parseStoreQuery(Astro.url);
 const PAGE = 60;
 const filters = apiFilters(q.filters, q.q);
-const base = { q: q.q, scope: q.scope, sort: q.sort } as const;
+const base = { q: q.q, sort: q.sort } as const;
 
 let res: { data: ListStoresOutput; meta: { pagination?: PageInfo } };
 try {
   res = await api.listStores({
     ...filters,
-    scope: q.scope,
+    scope: 'curated',
     sort: q.sort,
     limit: PAGE,
     ...(q.cursor ? { cursor: q.cursor } : {}),
@@ -57,7 +58,7 @@ try {
 const filterCount = Object.keys(q.filters).length;
 const hasFilters = filterCount > 0 || !!q.q;
 /** The page a first-time visitor lands on: nothing filtered, searched or paged. */
-const plain = q.scope === 'curated' && !hasFilters && !q.cursor;
+const plain = !hasFilters && !q.cursor;
 const [insights, leadStores] = plain
   ? await Promise.all([api.getInsights({}), api.listStores(INDUSTRY_LEADS)])
   : [null, null];
@@ -66,7 +67,7 @@ const items = res.data.items;
 const facets = res.data.facets;
 const total = res.meta.pagination?.total ?? items.length;
 
-// ---- Filter groups (links that set/unset one param; they keep search, scope, sort, view) ---
+// ---- Filter groups (links that set/unset one param; they keep search, sort, view) ---
 const shortAppName = (label: string) => label.split(/\s*[:|]\s*|\s+[‑–-]\s+/)[0]!.trim();
 let regionNames: Intl.DisplayNames | null = null;
 try {
@@ -130,17 +131,16 @@ const groups: FilterGroup[] = [
   group('country', 'Country', 'Any country', facets.countries, (f) => countryName(f.value)),
   // Rarely what people look for: only shown when a link already filters by it.
   ...(q.filters.currency ? [group('currency', 'Currency', 'Any currency', facets.currencies)] : []),
-  // Nothing is captured before the first capture run: the group only appears once it can match
-  // (or when the URL already sets it).
-  ...(facets.captured > 0 || q.filters.capture
+  // Only a choice while some of the stores on show have photos and others do not (or when the URL
+  // already sets it).
+  ...((facets.captured > 0 && facets.captured < facets.curated) || q.filters.capture
     ? [group('capture', 'Photos', 'Any', captureOptions)]
     : []),
 ];
-// The inline row: industries for the hand-picked stores, unless the tiles above already offer
-// them; themes for the whole scan, where most stores have no industry. With other filters set the
-// bar has no room left for a row, so it becomes one of the menus.
-const inline = q.scope === 'all' ? 'theme' : 'category';
-const pills = plain || Object.keys(q.filters).some((k) => k !== inline) ? undefined : inline;
+// The industries are the inline row, unless the tiles above already offer them. With other
+// filters set the bar has no room left for a row, so it becomes one of the menus.
+const pills =
+  plain || Object.keys(q.filters).some((k) => k !== 'category') ? undefined : 'category';
 
 const sortOptions = STORE_SORTS.map((s) => ({
   label: s.label,
@@ -149,8 +149,7 @@ const sortOptions = STORE_SORTS.map((s) => ({
 }));
 const gridHref = storesHref(q.filters, { ...base, view: 'grid' });
 const indexHref = storesHref(q.filters, { ...base, view: 'index' });
-const clearHref = storesHref({}, { scope: q.scope, sort: q.sort, view: q.viewParam });
-const scopeHref = (scope: StoreScope) => storesHref(q.filters, { q: q.q, scope, sort: q.sort });
+const clearHref = storesHref({}, { sort: q.sort, view: q.viewParam });
 
 // ---- Paging -------------------------------------------------------------------------------
 const offset = (q.p - 1) * PAGE;
@@ -165,7 +164,10 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** What is shown, in words: "jewelry stores on Prestige running Klaviyo". */
 const shownAs = (noun: string) => {
   const category = facets.categories.find((f) => f.value === q.filters.category);
-  const theme = facets.themes.find((f) => f.value === q.filters.theme)?.label ?? q.filters.theme;
+  // Less common themes are not in the menu: take the name from a store that runs one.
+  const theme =
+    facets.themes.find((f) => f.value === q.filters.theme)?.label ??
+    (items[0] ? themeName(items[0].theme) : q.filters.theme);
   const app = facets.apps.find((f) => f.value === q.filters.app)?.label;
   const parts = [
     category ? `${industryWord({ slug: category.value, name: category.label })} ${noun}` : noun,
@@ -179,23 +181,15 @@ const shownAs = (noun: string) => {
   if (q.q) parts.push(`matching “${q.q}”`);
   return parts.join(' ');
 };
-const scanned = facets.scope.all;
-const picked = facets.scope.curated;
-const heading = hasFilters
-  ? cap(shownAs('stores'))
-  : q.scope === 'all'
-    ? 'Every store we have scanned'
-    : 'Good stores, and what they run on';
-const lead =
-  q.scope === 'all'
-    ? hasFilters
-      ? `${pluralize(total, 'store')} from our whole scan, with the theme and apps we found on each.`
-      : `${formatCount(scanned)} stores, with the theme and apps we found on each. For the ${formatCount(picked)} we picked by hand you can also see their pages, section by section.`
-    : hasFilters
-      ? total === 0
-        ? 'Nothing among the stores we picked by hand.'
-        : `${pluralize(total, 'store')} we picked by hand${scanned > picked ? `. The whole scan has ${formatCount(scanned)} that match` : ''}. Open one to see its pages and every app we found.`
-      : `${formatCount(picked)} stores we picked by hand, each with its theme, its apps and photos of its pages. Start with what you sell.`;
+const isAddress = /^[\w-]+(\.[\w-]+)+$/.test(q.q ?? '');
+const heading = hasFilters ? cap(shownAs('stores')) : 'Good stores, and what they run on';
+const lead = !hasFilters
+  ? `${formatCount(total)} stores we picked by hand, each with its theme, its apps and photos of its pages. Start with what you sell.`
+  : total === 0
+    ? 'Nothing among the stores we picked.'
+    : total === 1
+      ? 'One of the stores we picked. Open it to see its pages and every app we found.'
+      : `${formatCount(total)} of the stores we picked. Open one to see its pages and every app we found.`;
 
 // ---- SEO ----------------------------------------------------------------------------------
 // Filtered and paged lists are views of this page: noindex, with this canonical (BaseLayout).
@@ -210,7 +204,7 @@ const title = hasFilters
   : 'Shopify store examples by industry, themes and apps included';
 const description = hasFilters
   ? `${formatCount(total)} ${shownAs(total === 1 ? 'Shopify store' : 'Shopify stores')}, with the theme and apps we found on each.`
-  : `${formatCount(picked)} hand-picked Shopify stores, sorted by what they sell. Open one to see its theme, its apps and its pages on desktop and phone.`;
+  : `${formatCount(total)} hand-picked Shopify stores, sorted by what they sell. Open one to see its theme, its apps and its pages on desktop and phone.`;
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 ---
@@ -224,7 +218,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   ogImage={shareOgSrc('page', 'stores')}
   wide
 >
-  <div class="container stores" data-scope={q.scope}>
+  <div class="container stores">
     <PageHeader title={heading} description={lead} class="stores__head" />
 
     {insights && leadStores && (
@@ -238,48 +232,24 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     )}
 
     <section class="stores__results" aria-labelledby="results-title">
-      <div class="stores__bar-head">
-        <h2 id="results-title" class:list={[plain ? 'h2' : 'visually-hidden']}>
-          {plain ? 'All hand-picked stores' : 'Results'}
-        </h2>
-        <Segmented
-          label="Which stores to show"
-          class="stores__scope"
-          items={[
-            {
-              label: 'Hand-picked',
-              value: 'curated',
-              href: scopeHref('curated'),
-              selected: q.scope === 'curated',
-              count: picked,
-            },
-            {
-              label: 'Whole scan',
-              value: 'all',
-              href: scopeHref('all'),
-              selected: q.scope === 'all',
-              count: scanned,
-            },
-          ]}
-        />
-      </div>
-
+      <h2 id="results-title" class:list={[plain ? 'h2 stores__title' : 'visually-hidden']}>
+        {plain ? 'All stores' : 'Results'}
+      </h2>
       <BrowseBar
         groups={groups}
         pills={pills}
         total={total}
         noun={total === 1 ? 'store' : 'stores'}
         sort={sortOptions}
-        view={q.scope === 'curated' ? { current: q.view, gridHref, indexHref } : undefined}
+        view={{ current: q.view, gridHref, indexHref }}
         clearHref={clearHref}
         search={{
           value: q.q ?? '',
           placeholder: 'Search by store name',
           hidden: {
-            ...(q.scope === 'all' ? { scope: 'all' } : {}),
             ...q.filters,
             ...(q.sort !== DEFAULT_SORT ? { sort: q.sort } : {}),
-            ...(q.scope === 'curated' && q.viewParam ? { view: q.viewParam } : {}),
+            ...(q.viewParam ? { view: q.viewParam } : {}),
           },
         }}
         class="stores__bar"
@@ -287,22 +257,19 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 
       <div class="stores__list">
         {items.length === 0 ? (
-          q.scope === 'curated' && scanned > 0 ? (
+          q.q && filterCount === 0 ? (
             <EmptyState
-              title="None of our hand-picked stores match"
-              body={`The whole scan has ${pluralize(scanned, 'store')} that ${scanned === 1 ? 'does' : 'do'}, with the theme and apps we found but no photos of the pages.`}
+              title={`We have no store called “${q.q}”`}
+              body="Search looks at the start of a store’s name or web address. If the store is not one of ours, you can check it live and see its theme and apps."
             >
-              <Button href={scopeHref('all')} variant="primary">
-                Show {scanned === 1 ? 'that store' : 'those stores'}
-              </Button>
-            </EmptyState>
-          ) : q.q && filterCount === 0 ? (
-            <EmptyState
-              title={`We have not scanned a store called “${q.q}”`}
-              body="Search looks at the start of a store’s name or web address. If the store is not here yet, you can check it live."
-            >
-              <Button href="/theme-detector" variant="primary">
-                Check a store
+              <Button
+                href={
+                  isAddress ? `/theme-detector?url=${encodeURIComponent(q.q)}` : '/theme-detector'
+                }
+                variant="primary"
+                rel="nofollow"
+              >
+                {isAddress ? `Check ${q.q}` : 'Check a store'}
               </Button>
               <Button href={clearHref}>Clear search</Button>
             </EmptyState>
@@ -334,7 +301,6 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
             nextHref={nextHref}
             firstHref={firstHref}
             label={heading}
-            markCurated={q.scope === 'all'}
           />
         )}
       </div>
@@ -349,12 +315,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   .stores__inds {
     margin-bottom: var(--section-y);
   }
-  .stores__bar-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-4) var(--space-6);
+  .stores__title {
     margin-bottom: var(--space-3);
   }
   .stores__list {
@@ -363,16 +324,6 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   @media (min-width: 1024px) {
     .stores__list {
       margin-top: var(--space-8);
-    }
-  }
-  @media (max-width: 639px) {
-    .stores :global(.stores__scope) {
-      --seg-h: 48px;
-      display: flex;
-      width: 100%;
-    }
-    .stores :global(.stores__scope .seg__item) {
-      flex: 1;
     }
   }
 </style>

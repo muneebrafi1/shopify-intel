@@ -3,7 +3,7 @@ slug: thesill
 store: thesill.com
 title: 'The Sill explains the plant before it offers you another'
 dek: 'Five tabs on size and care, a video, and only then other plants. All of it on a free theme.'
-published_at: '2026-11-17'
+published_at: '2026-11-26'
 is_sample: false
 notes:
   - n: 1
@@ -46,11 +46,11 @@ notes:
 
 ## The theme
 
-The Sill runs [Horizon](/themes/horizon) 3.2.0, which is free. In our 17 November scan of 930 stores it was the second most used theme among those we follow, after [Dawn](/themes/dawn).
+The Sill runs [Horizon](/themes/horizon) 3.2.0, which is free. It is the second most used theme on the stores we checked, after [Dawn](/themes/dawn).
 
 ## What stands out in the apps
 
-We found nine apps in our 17 November scan: subscriptions, reviews, two for gifts, a wishlist and a photo feed, with [Klaviyo](/apps/klaviyo) for email, a contact form builder and [Gorgias](/apps/helpdesk) for support behind them. Klaviyo and Instafeed are common. Monk and Giftnote were on three and two of the 930 stores.
+We found nine apps when we read the store on 17 November: subscriptions, reviews, two for gifts, a wishlist and a photo feed, with [Klaviyo](/apps/klaviyo) for email, a contact form builder and [Gorgias](/apps/helpdesk) for support behind them. Klaviyo and Instafeed are common. Monk and Giftnote are rare: each is on fewer than ten of the stores we checked.
 
 [Recharge](/apps/recharge) is the one for subscriptions. The plant we captured has no subscribe option, but the home page has a card for a plant every month.
 

@@ -23,6 +23,7 @@ import {
   libraryHref,
   readFilters,
   resolveSearch,
+  waysOut,
 } from '~/components/sections/library';
 import { api, isApiError } from '~/server/api';
 import { itemList } from '~/lib/seo';
@@ -55,6 +56,7 @@ try {
       sort: apiSort(filters),
       cursor,
       limit: PAGE_SIZE,
+      ...(filters.device ? { one_per_store: true } : {}),
     }),
     showOverview ? api.listSectionTypes({ examples: 10 }) : Promise.resolve(null),
   ]);
@@ -91,7 +93,7 @@ const shelves = PLACES.map((place, i) => ({
 
 const stores = fmt(counts.stores_captured);
 const description = `Pick a part of the page, like the hero, the buy box or the footer, and see how ${stores} stores built theirs, on desktop and on a phone.`;
-const metaDescription = `${fmt(counts.sections)} page sections from ${stores} real Shopify stores: heroes, buy boxes, reviews, headers, footers and more. Filter by device, page, theme and app.`;
+const metaDescription = `Page sections from ${stores} real Shopify stores: heroes, buy boxes, reviews, headers, footers and more. Filter by device, page, theme and app.`;
 
 const site = Astro.site ?? url;
 const jsonLd =
@@ -133,7 +135,8 @@ const jsonLd =
       nextHref={nextHref}
       firstHref={libraryHref(null, filters)}
       clearHref={libraryHref(null)}
-      devices={deviceItems(null, filters)}
+      devices={deviceItems(null, filters, data.facets)}
+      waysOut={waysOut(null, filters, data.facets)}
       search={{
         value: q,
         hidden: {

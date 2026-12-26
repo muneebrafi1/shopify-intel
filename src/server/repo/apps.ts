@@ -1,5 +1,6 @@
 /** App queries: catalog list, categories, detail, stores running an app. */
 import { JOB_NAMES } from '../../lib/jobs.ts';
+import { listingFeatures, planFeatures } from '../../lib/listing.ts';
 import { APP_CATEGORY_SURFACES } from '../../lib/taxonomy.ts';
 import { SOURCE_IDS, type Ctx } from '../api/v1/context.ts';
 import { notFound } from '../api/v1/errors.ts';
@@ -376,13 +377,13 @@ export async function getAppUsage(ctx: Ctx, slug: string): Promise<AppUsage> {
     ),
   ]);
   const nOf = new Map(found.map((r) => [r.slug, r.n]));
-  const sample = sizes.reduce((n, i) => n + i.n, 0);
-  const stores = found.reduce((n, r) => n + r.n, 0);
+  // The same count as on every other page: a few stores have no industry.
+  const usage = usageStat(ctx, app.store_count, app.denominator, app.rank_overall);
   return {
     app_slug: app.app_slug,
-    sample,
-    stores,
-    share: ratio(stores, sample),
+    sample: usage.denominator,
+    stores: usage.stores,
+    share: usage.share,
     industries: sizes
       .map((i) => ({
         industry: industryRef(i),
@@ -446,6 +447,7 @@ export async function findApps(
   return out;
 }
 
+/** The plans of a listing, with only the lines that say what each one includes. */
 export function parsePlans(json: string | null): AppPlan[] {
   if (!json) return [];
   try {
@@ -456,16 +458,19 @@ export function parsePlans(json: string | null): AppPlan[] {
       const o = p as Record<string, unknown>;
       const str = (k: string) => (typeof o[k] === 'string' ? (o[k] as string) : null);
       const num = (k: string) => (typeof o[k] === 'number' ? (o[k] as number) : null);
+      const price = { price_cents: num('price_cents'), trial_days: num('trial_days') };
       return [
         {
           name: str('name') ?? 'Plan',
           price_label: str('price_label') ?? '',
-          price_cents: num('price_cents'),
           period: str('period'),
-          trial_days: num('trial_days'),
-          features: Array.isArray(o.features)
-            ? o.features.filter((f): f is string => typeof f === 'string')
-            : [],
+          ...price,
+          features: planFeatures(
+            Array.isArray(o.features)
+              ? o.features.filter((f): f is string => typeof f === 'string')
+              : [],
+            price,
+          ),
         },
       ];
     });
@@ -707,7 +712,7 @@ export async function appDetails(
       app_store_category: row.app_store_category,
       launched_on: row.launched_on,
       plans: parsePlans(row.plans_json),
-      features: parseStringArray(row.features_json),
+      features: listingFeatures(parseStringArray(row.features_json)),
       works_with: parseStringArray(row.works_with_json),
       languages: parseStringArray(row.languages_json),
       checked_on: row.checked_on,

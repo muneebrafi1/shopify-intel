@@ -120,10 +120,11 @@ const selectedCat = category ? catBySlug.get(category) : undefined;
 const selectedFacet = facets.find((f) => f.value === category);
 const categoryLabel = selectedCat?.name ?? selectedFacet?.label ?? category;
 const allCount = facets.reduce((n, f) => n + f.count, 0);
-// The selected category leads the pill row, so it is in view on phones too.
+// The jobs most stores need come first, and the selected one leads, so it is in view on phones too.
+const reach = (f: { value: string }) => catBySlug.get(f.value)?.store_count ?? 0;
 const pillItems = [
   ...facets.filter((f) => f.value === category),
-  ...facets.filter((f) => f.value !== category),
+  ...facets.filter((f) => f.value !== category).sort((a, b) => reach(b) - reach(a)),
 ];
 if (category && !selectedFacet)
   pillItems.unshift({ value: category, label: categoryLabel!, count: 0 });
@@ -146,7 +147,41 @@ const board = mainJobs.length ? await boardApps(cats.items) : new Map<string, Ap
 const checked = formatDate(cats.items[0]?.as_of);
 const scanned = denominator.toLocaleString('en-US');
 
+// The order of the phone sheet: what narrows the choice first, the long list of jobs last.
 const groups: FilterGroup[] = [
+  {
+    key: 'price',
+    label: 'Price',
+    options: [
+      { label: 'Any price', href: urlWith(url, { price: null }), selected: !price },
+      {
+        label: 'Has a free plan',
+        href: urlWith(url, { price: 'free' }),
+        selected: price === 'free',
+      },
+      { label: 'Paid only', href: urlWith(url, { price: 'paid' }), selected: price === 'paid' },
+    ],
+  },
+  {
+    key: 'rating',
+    label: 'Rating',
+    options: [
+      { label: 'Any rating', href: urlWith(url, { rating: null }), selected: !ratingParam },
+      ...RATINGS.map((r) => ({
+        label: `${Number(r).toFixed(1)} and up`,
+        href: urlWith(url, { rating: r }),
+        selected: ratingParam === r,
+      })),
+    ],
+  },
+  {
+    key: 'bfs',
+    label: 'Built for Shopify',
+    options: [
+      { label: 'Any', href: urlWith(url, { bfs: null }), selected: !bfs },
+      { label: 'Built for Shopify', href: urlWith(url, { bfs: '1' }), selected: bfs },
+    ],
+  },
   {
     key: 'category',
     label: 'Job',
@@ -165,45 +200,13 @@ const groups: FilterGroup[] = [
       })),
     ],
   },
-  {
-    key: 'price',
-    label: 'Price',
-    options: [
-      { label: 'Any price', href: urlWith(url, { price: null }), selected: !price },
-      {
-        label: 'Has a free plan',
-        href: urlWith(url, { price: 'free' }),
-        selected: price === 'free',
-      },
-      { label: 'Paid only', href: urlWith(url, { price: 'paid' }), selected: price === 'paid' },
-    ],
-  },
-  {
-    key: 'bfs',
-    label: 'Built for Shopify',
-    options: [
-      { label: 'Any', href: urlWith(url, { bfs: null }), selected: !bfs },
-      { label: 'Built for Shopify', href: urlWith(url, { bfs: '1' }), selected: bfs },
-    ],
-  },
-  {
-    key: 'rating',
-    label: 'Rating',
-    options: [
-      { label: 'Any rating', href: urlWith(url, { rating: null }), selected: !ratingParam },
-      ...RATINGS.map((r) => ({
-        label: `${Number(r).toFixed(1)} and up`,
-        href: urlWith(url, { rating: r }),
-        selected: ratingParam === r,
-      })),
-    ],
-  },
 ];
 const sortOptions = SORTS.map((s) => ({
   label: s.label,
   href: urlWith(url, { sort: s.value === 'usage' ? null : s.value }),
   selected: s.value === sort,
 }));
+const narrowed = Boolean(q || category || price || bfs || ratingParam);
 const clearHref = urlWith(url, { q: null, category: null, price: null, bfs: null, rating: null });
 
 const job = selectedCat ? jobFor(selectedCat) : null;
@@ -217,8 +220,8 @@ const heading = !hasParams
 const intro = !hasParams
   ? 'Start with what you need done and see which apps real stores chose. Or look up an app to see its price, its rating and who runs it.'
   : selectedCat && !q
-    ? `${pctShort(selectedCat.share)} of the ${scanned} stores we scanned run one. Here they are by use, with App Store ratings and prices.`
-    : `Ranked by how many of the ${scanned} stores we scanned run them, with App Store ratings and prices.`;
+    ? `${pctShort(selectedCat.share)} of the ${scanned} stores we checked run one. Here they are by use, with App Store ratings and prices.`
+    : `Ranked by how many of the ${scanned} stores we checked run them, with App Store ratings and prices.`;
 const title = categoryLabel
   ? `${categoryLabel} apps, ranked by use`
   : `Shopify apps by job, ranked by use on ${scanned} stores`;
@@ -280,7 +283,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         <SectionHeader
           title="What stores run for each job"
           id="jobs-title"
-          description={`The percentage is the share of ${scanned} scanned stores that run the app, counted on ${checked}. We can only count apps that leave a trace on public pages, and our list leans towards well-known brands.`}
+          description={`The percentage is the share of the ${scanned} stores we picked by hand that run the app, counted on ${checked}. We can only count apps that leave a trace on public pages, and our list leans toward well-known brands.`}
         />
         <JobBoard categories={mainJobs} apps={board} label="Main jobs and the apps stores run" />
         <p class="jobs__more">
@@ -304,6 +307,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         class="apps__bar"
         groups={groups}
         pills="category"
+        staged
+        showTotal={narrowed}
         total={total}
         noun={total === 1 ? 'app' : 'apps'}
         sort={sortOptions}
@@ -496,6 +501,26 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     margin-top: var(--space-6);
   }
 
+  /* The jobs get a line of their own: beside the other filters only two of them would fit. */
+  @media (min-width: 1024px) {
+    :global(.fbar.apps__bar .fbar__row) {
+      flex-wrap: wrap;
+    }
+    :global(.fbar.apps__bar .fbar__pills) {
+      order: 5;
+      flex: 1 1 100%;
+    }
+  }
+  @media (min-width: 1024px) and (max-width: 1279px) {
+    :global(.fbar.apps__bar .fbar__pills) {
+      flex: 1 1 60%;
+    }
+    :global(.fbar.apps__bar .fbar__right) {
+      order: 6;
+      flex: none;
+    }
+  }
+
   .all {
     margin-top: var(--section-y);
   }
@@ -571,15 +596,9 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     min-width: 0;
   }
   .plain__name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     font-weight: var(--weight-strong);
   }
   .plain__why {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     color: var(--ink-3);
     font-size: var(--text-sm);
   }

@@ -10,7 +10,8 @@ export interface GalleryStore {
   name: string;
   href: string;
   device: Device;
-  image: { src: string; width: number; height: number };
+  /** `full`: the capture at its own size, for the widest tile on large screens only. */
+  image: { src: string; full?: string; width: number; height: number };
   theme: { name: string; price: string | null; custom: boolean } | null;
   apps: string;
 }
@@ -34,17 +35,22 @@ const { stores, total } = Astro.props;
     </p>
   </div>
   <ul class="gal__grid">
-    {stores.map((s) => (
+    {stores.map((s, i) => (
       <li class:list={['gal__item', `gal__item--${s.device}`]}>
         <a class="gal__shot" href={s.href}>
-          <img
-            src={s.image.src}
-            width={s.image.width}
-            height={s.image.height}
-            alt={`Home page of ${s.name} on ${s.device === 'mobile' ? 'a phone' : 'desktop'}`}
-            loading="lazy"
-            decoding="async"
-          />
+          <picture>
+            {i === 0 && s.image.full && (
+              <source media="(min-width: 1800px)" srcset={s.image.full} />
+            )}
+            <img
+              src={s.image.src}
+              width={s.image.width}
+              height={s.image.height}
+              alt={`Home page of ${s.name} on ${s.device === 'mobile' ? 'a phone' : 'desktop'}`}
+              loading="lazy"
+              decoding="async"
+            />
+          </picture>
           {s.theme && (
             <Tag label={s.theme.custom ? undefined : 'Theme'} class="gal__tag">
               {s.theme.custom ? 'Custom theme' : s.theme.name}
@@ -147,6 +153,13 @@ const { stores, total } = Astro.props;
   .gal__apps {
     color: var(--ink-3);
     font-size: var(--text-ui);
+  }
+  @media (pointer: coarse) {
+    .gal__name {
+      position: relative;
+      margin-block: -9px;
+      padding-block: 9px;
+    }
   }
   @media (max-width: 639px) {
     .gal__item--mobile .gal__apps {

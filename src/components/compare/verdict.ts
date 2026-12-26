@@ -4,14 +4,23 @@
  *
  * Reasons complete the sentence "Pick X if you want ...". Weights only order them.
  */
-import type { AppListItem, ComparisonDetail, ThemeListItem } from '~/server/api/v1/types';
-import type { PriceModel } from '~/lib/listing';
+import type { AppFacts, AppListItem, ComparisonDetail, ThemeListItem } from '~/server/api/v1/types';
+import {
+  PRICE_UNKNOWN,
+  listingLines,
+  planCounts,
+  planLimit,
+  topicLine,
+  type PriceModel,
+} from '~/lib/listing';
 import { formatCount, formatPrice, pluralize } from '~/lib/format';
 import { industryWord, jobWords, joinAnd, joinOr } from './words';
 
 export type ReasonKey =
   | 'job'
   | 'price'
+  | 'free-plan'
+  | 'one-plan'
   | 'known-price'
   | 'rating'
   | 'rating-edge'
@@ -21,6 +30,7 @@ export type ReasonKey =
   | 'badge'
   | 'industry'
   | 'features'
+  | 'works-with'
   | 'languages'
   | 'trial'
   | 'presets';
@@ -63,6 +73,16 @@ export interface AppFactSet {
   onAppStore: boolean;
   /** Named in this listing and not in the other one. */
   onlyHere: readonly string[];
+  /** The line of the listing that names each of them, in the same order. */
+  quotes?: ReadonlyArray<string | null>;
+  /** The cheapest paid plan, by name. */
+  fromPlan?: string | null;
+  /** Prices of the paid plans, low to high. */
+  paidCents?: readonly number[];
+  /** The feature lines of the free plan a live store can stay on. */
+  freeLines?: readonly string[] | null;
+  /** Popular apps it names a connection to and the other listing does not. */
+  connects?: readonly string[];
 }
 
 export interface ThemeFactSet {
@@ -94,7 +114,7 @@ export function appPriceLine(x: { model: PriceModel; fromCents: number | null })
     case 'free':
       return 'Free, no paid plan listed';
     case 'install':
-      return 'Free to install, no price listed';
+      return 'Free to install, no other price listed';
     case 'freemium':
       return `Free plan, then from ${from}`;
     case 'limited':
@@ -102,7 +122,7 @@ export function appPriceLine(x: { model: PriceModel; fromCents: number | null })
     case 'paid':
       return `From ${from}, no free plan`;
     default:
-      return 'No price listed';
+      return PRICE_UNKNOWN;
   }
 }
 /** The same, short enough for a ticket: "Free, then $15/mo". */
@@ -119,7 +139,7 @@ export function appPriceTicket(x: { model: PriceModel; fromCents: number | null 
     case 'paid':
       return `From ${from}`;
     default:
-      return 'Price not listed';
+      return PRICE_UNKNOWN;
   }
 }
 const freeStart = (m: PriceModel) => m === 'free' || m === 'freemium';
@@ -157,7 +177,10 @@ function priceReason(x: AppFactSet, y: AppFactSet): Reason | null {
     return {
       key: 'price',
       want: 'the cheaper paid plan',
-      fact: `Paid plans start at ${monthly(px)}, against ${monthly(py)}.`,
+      fact:
+        x.fromPlan && y.fromPlan
+          ? `Paid plans start at ${monthly(px)} (${x.fromPlan}), against ${formatPrice(py)} (${y.fromPlan}).`
+          : `Paid plans start at ${monthly(px)}, against ${monthly(py)}.`,
       weight: py >= px * 2 ? 80 : 56,
     };
   if (px && (y.model === 'install' || (y.model === 'unknown' && y.onAppStore)))
@@ -171,6 +194,49 @@ function priceReason(x: AppFactSet, y: AppFactSet): Reason | null {
       weight: 44,
     };
   return null;
+}
+
+/** Both have a free plan: whose goes further, in the words of the two listings. */
+function freePlanReason(x: AppFactSet, y: AppFactSet): Reason | null {
+  if (!x.freeLines || !y.freeLines) return null;
+  const [mine, theirs] = [planCounts(x.freeLines), planCounts(y.freeLines)];
+  const unit = [...mine.keys()].find((u) => theirs.has(u));
+  const line = (lines: readonly string[], u: string) =>
+    lines.find((l) => planCounts([l]).has(u)) ?? null;
+  const open =
+    x.freeLines.find((l) =>
+      /\bunlimited\b.*\b(orders|reviews|emails|contacts|pages|products|customers|requests)\b/i.test(
+        l,
+      ),
+    ) ?? null;
+  const [own, other] = unit
+    ? mine.get(unit)! >= theirs.get(unit)! * 1.5
+      ? [line(x.freeLines, unit), line(y.freeLines, unit)]
+      : [null, null]
+    : // No number in this one's free plan, and something unlimited: only against a real cap.
+      open && mine.size === 0 && theirs.size > 0
+      ? [open, line(y.freeLines, [...theirs.keys()][0]!)]
+      : [null, null];
+  if (!own || !other) return null;
+  return {
+    key: 'free-plan',
+    want: 'more room on the free plan',
+    fact: `Its free plan says “${own}”, ${possessive(y.name)} says “${other}”.`,
+    weight: 57,
+  };
+}
+
+/** One paid plan against a ladder of them: what you see is what a bigger store pays too. */
+function onePlanReason(x: AppFactSet, y: AppFactSet): Reason | null {
+  const [mine, theirs] = [x.paidCents ?? [], y.paidCents ?? []];
+  const top = theirs[theirs.length - 1];
+  if (mine.length !== 1 || theirs.length < 2 || !top || top < mine[0]! * 2) return null;
+  return {
+    key: 'one-plan',
+    want: 'a single paid plan',
+    fact: `It lists one, at ${monthly(mine[0]!)}. ${y.name} lists ${theirs.length}, up to ${monthly(top)}.`,
+    weight: 42,
+  };
 }
 
 function ratingReason(x: AppFactSet, y: AppFactSet): Reason | null {
@@ -196,7 +262,7 @@ function ratingReason(x: AppFactSet, y: AppFactSet): Reason | null {
       return {
         key: 'reviews',
         want: 'more reviews to judge it by',
-        fact: `${n(x.reviews)} on the App Store, against ${n(y.reviews)}. The scores are close: ${x.rating.toFixed(1)} and ${y.rating.toFixed(1)}.`,
+        fact: `${n(x.reviews)} on the App Store, against ${n(y.reviews)}. ${gap === 0 ? `Both score ${x.rating.toFixed(1)}` : `The scores are close: ${x.rating.toFixed(1)} and ${y.rating.toFixed(1)}`}.`,
         weight: 46,
       };
     return null;
@@ -214,17 +280,26 @@ function ratingReason(x: AppFactSet, y: AppFactSet): Reason | null {
   };
 }
 
+/** True when this side is on more stores in every industry where we found either. */
+export const leadsEverywhere = (rows: readonly IndustryCount[]): boolean => {
+  const found = rows.filter((r) => r.mine + r.theirs > 0);
+  return found.length >= 8 && found.every((r) => r.mine > r.theirs);
+};
+
 function useReason(
   x: { name: string; stores: number; scanned: number },
   y: { name: string; stores: number },
   want: string,
+  industries: readonly IndustryCount[],
 ): Reason | null {
   if (x.stores < 20 || x.stores < y.stores * 1.4) return null;
   const times = x.stores / Math.max(1, y.stores);
   return {
     key: 'use',
     want,
-    fact: `We found it on ${n(x.stores)} of the ${n(x.scanned)} stores we scanned, and ${y.name} on ${n(y.stores)}.`,
+    fact: `We found it on ${n(x.stores)} of the ${n(x.scanned)} stores we checked, and ${y.name} on ${n(y.stores)}.${
+      leadsEverywhere(industries) ? ' It leads in every industry.' : ''
+    }`,
     weight: 48 + Math.min(26, Math.log2(times) * 9),
   };
 }
@@ -258,13 +333,16 @@ function industryReason(
   theirsAll: number,
   minimum: number,
 ): Reason | null {
+  // Ahead everywhere is said once, with the use.
+  if (leadsEverywhere(rows)) return null;
   const top = leanings(rows, mineAll, theirsAll, minimum).slice(0, 2);
   const first = top[0];
   if (!first) return null;
   const few = (count: number) => (count === 0 ? 'none' : n(count));
+  const run = (count: number) => (count === 1 ? 'runs' : 'run');
   const word = (r: IndustryCount) => industryWord(r.slug, r.name);
   const second = top[1];
-  const fact = `Of ${n(first.stores)} ${word(first)} stores, ${n(first.mine)} run it and ${few(first.theirs)} run ${name}.${
+  const fact = `Of ${n(first.stores)} ${word(first)} stores, ${n(first.mine)} run it and ${few(first.theirs)} ${run(first.theirs)} ${name}.${
     second
       ? ` Of ${n(second.stores)} ${word(second)} stores, ${n(second.mine)} and ${few(second.theirs)}.`
       : ''
@@ -303,15 +381,17 @@ export function appReasons(
         }
       : null,
     priceReason(x, y),
+    freePlanReason(x, y),
+    onePlanReason(x, y),
     ratingReason(x, y),
-    useReason(x, y, 'the one more stores run'),
+    useReason(x, y, 'the one more stores run', industries),
     industryReason(y.name, industries, x.curated ?? 0, y.curated ?? 0, 6),
-    x.onlyHere.length > 0
+    x.connects?.length
       ? {
-          key: 'features',
-          want: joinOr(x.onlyHere.slice(0, 3)),
-          fact: `Named in its App Store listing, not in ${possessive(y.name)}.`,
-          weight: x.onlyHere.length > 1 ? 54 : 38,
+          key: 'works-with',
+          want: `a connection to ${joinAnd(x.connects.slice(0, 3))}`,
+          fact: `Its App Store listing names ${x.connects.length > 1 ? 'them' : 'it'} under “Works with”. ${possessive(y.name)} leaves ${x.connects.length > 1 ? 'them' : 'it'} out, so ask there first.`,
+          weight: 36,
         }
       : null,
     x.badge === true && y.badge === false
@@ -343,7 +423,38 @@ export function appReasons(
         }
       : null,
   ];
-  return out.filter((r): r is Reason => r !== null).sort((p, q) => q.weight - p.weight);
+  const reasons = out.filter((r): r is Reason => r !== null);
+  return [...reasons, ...featureReasons(x, y, reasons.length <= 1)].sort(
+    (p, q) => q.weight - p.weight,
+  );
+}
+
+/**
+ * What only this listing names. One reason for all of it, or one for each (with the line that
+ * says so) when there is little else to go by.
+ */
+function featureReasons(x: AppFactSet, y: AppFactSet, apart: boolean): Reason[] {
+  const top = x.onlyHere.slice(0, 3);
+  if (top.length === 0) return [];
+  const reason = (topics: readonly string[], quote: string | null | undefined, weight: number) => {
+    const [them, these] = topics.length > 1 ? ['them', 'these'] : ['it', 'this'];
+    return {
+      key: 'features' as const,
+      want: joinOr(topics),
+      fact: quote
+        ? `Its App Store listing says “${quote}”. ${possessive(y.name)} does not name ${these}.`
+        : `Its App Store listing names ${them}, ${possessive(y.name)} does not.`,
+      weight,
+    };
+  };
+  if (!apart || !x.quotes || top.length === 1)
+    return [reason(top, x.quotes?.[0], top.length > 1 ? 54 : 46)];
+  const byLine = new Map<string, string[]>();
+  top.forEach((t, i) => {
+    const line = x.quotes![i] ?? '';
+    byLine.set(line, [...(byLine.get(line) ?? []), t]);
+  });
+  return [...byLine].map(([line, topics], i) => reason(topics, line, 54 - i));
 }
 
 /** Theme features that can change a decision, most telling first, as someone would ask for them. */
@@ -430,7 +541,7 @@ export function themeReasons(
           weight: x.onlyHere.length >= 5 ? 74 : 50,
         }
       : null,
-    useReason(x, y, 'the one more stores run'),
+    useReason(x, y, 'the one more stores run', industries),
     industryReason(y.name, industries, x.curated ?? 0, y.curated ?? 0, 4),
     x.presets >= y.presets + 2
       ? {
@@ -451,14 +562,57 @@ const possessive = (name: string) => (/s$/i.test(name) ? `${name}’` : `${name}
 // ---------------------------------------------------------------------------------------------
 export type Side = 'a' | 'b';
 
+/** The features of the free plan, when a live store can stay on it. */
+const freeLines = (app: AppFacts, model: PriceModel) =>
+  freeStart(model) ? (app.plans.find((p) => p.price_cents === 0)?.features ?? null) : null;
+/** What the listing says the free plan covers: "Up to 500 orders". */
+export const freePlanCovers = (cmp: ComparisonDetail, side: Side): string | null =>
+  planLimit(freeLines(cmp.apps![side].app, cmp.price_models?.[side] ?? 'unknown') ?? []);
+
+/** " gorgias chat support ": whole words, so "Omnise" is not found in "Omnisend". */
+const words = (text: string) =>
+  ` ${text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()} `;
+
+/** Apps many stores of either side run that this listing names and the other one does not. */
+function connections(cmp: ComparisonDetail, side: Side): string[] {
+  const [mine, theirs] = [cmp.apps![side].app, cmp.apps![side === 'a' ? 'b' : 'a'].app];
+  if (mine.works_with.length < 3 || theirs.works_with.length < 3) return [];
+  // "350+ apps": the short list under "Works with" is then only a pick of them.
+  if (listingLines(theirs).some((l) => /\d+\+ .*\b(apps|integrations|tools)\b/i.test(l))) return [];
+  const lines = (app: AppFacts) => [...app.works_with, ...listingLines(app)].map(words);
+  const [here, there] = [lines(mine), lines(theirs)];
+  return cmp.stack
+    .map((s) => s.app.short_name)
+    .filter((name) => {
+      const names = (l: string) => l.includes(words(name));
+      return here.some(names) && !there.some(names);
+    });
+}
+
+/** A line worth repeating: "POS" on its own says no more than the reason already does. */
+const quoted = (line: string | null) =>
+  line && line.length >= 12 ? line.replace(/\.+$/, '') : null;
+
 export function appFactSet(cmp: ComparisonDetail, side: Side): AppFactSet {
   const app = cmp.apps![side].app;
+  const model = cmp.price_models?.[side] ?? 'unknown';
+  const paid = app.plans
+    .filter((p) => (p.price_cents ?? 0) > 0)
+    .sort((p, q) => p.price_cents! - q.price_cents!);
+  const onlyHere = cmp.topics?.[side] ?? [];
   return {
-    ...listFactSet(app, cmp.price_models?.[side] ?? 'unknown', app.app_store_category, []),
+    ...listFactSet(app, model, app.app_store_category, onlyHere),
     curated: cmp.curated[side],
     languages: app.languages.length || null,
     onAppStore: app.app_store_url !== null,
-    onlyHere: cmp.topics?.[side] ?? [],
+    quotes: onlyHere.map((t) => quoted(topicLine(listingLines(app), t))),
+    fromPlan: paid[0]?.price_cents === app.pricing.from_cents ? (paid[0]?.name ?? null) : null,
+    paidCents: paid.map((p) => p.price_cents!),
+    freeLines: freeLines(app, model),
+    connects: connections(cmp, side),
   };
 }
 
@@ -550,6 +704,7 @@ export interface Verdict {
 
 const DIMENSION: Partial<Record<ReasonKey, string>> = {
   price: 'price',
+  'free-plan': 'free plan limits',
   rating: 'rating',
   reviews: 'number of reviews',
   use: 'use',
@@ -557,7 +712,17 @@ const DIMENSION: Partial<Record<ReasonKey, string>> = {
   languages: 'languages',
   trial: 'trial length',
 };
-const dims = (reasons: readonly Reason[]) => reasons.flatMap((r) => DIMENSION[r.key] ?? []);
+const dims = (reasons: readonly Reason[], others: readonly Reason[] = []): string[] => {
+  // One can have the free plan and the other the cheaper paid one: then say which is which.
+  const split = others.some((r) => r.key === 'price');
+  return reasons.flatMap((r) =>
+    r.key === 'price' && split
+      ? /free plan/.test(r.want)
+        ? 'its free plan'
+        : 'paid plan prices'
+      : (DIMENSION[r.key] ?? []),
+  );
+};
 
 function answerFor(
   a: string,
@@ -582,8 +747,13 @@ function answerFor(
       }. We found no number that puts ${lose} ahead.${both}`,
     };
   }
-  const [da, dB] = [dims(ra), dims(rb)];
-  const otherwise = (name: string, r: Reason) => {
+  const [da, dB] = [dims(ra, rb), dims(rb, ra)];
+  const otherwise = (name: string, [r, ...rest]: readonly Reason[]) => {
+    if (!r) return '';
+    if (r.key === 'features') {
+      const wants = [r, ...rest].flatMap((x) => (x.key === 'features' ? x.want.split(' or ') : []));
+      return `${name} is the one to look at if you want ${joinOr(wants.slice(0, 3))}.`;
+    }
     const stores = r.key === 'industry' ? /^what (.+ stores) pick$/.exec(r.want)?.[1] : null;
     return stores
       ? `${name} is picked more often by ${stores}.`
@@ -593,9 +763,9 @@ function answerFor(
     da.length > 0 && dB.length > 0
       ? `${a} is ahead on ${joinAnd(da)}, ${b} on ${joinAnd(dB)}.`
       : da.length > 0
-        ? `${a} is ahead on ${joinAnd(da)}. ${otherwise(b, rb[0]!)}`
+        ? `${a} is ahead on ${joinAnd(da)}. ${otherwise(b, rb)}`
         : dB.length > 0
-          ? `${b} is ahead on ${joinAnd(dB)}. ${otherwise(a, ra[0]!)}`
+          ? `${b} is ahead on ${joinAnd(dB)}. ${otherwise(a, ra)}`
           : `Pick ${a} if you want ${ra[0]!.want}, ${b} if you want ${rb[0]!.want}.`;
   return { shape: 'split', answer: `${claim}${both}` };
 }
@@ -633,7 +803,9 @@ function appVerdict(cmp: ComparisonDetail): Verdict {
   const watch: string[] = [];
   if (small.stores < 10)
     watch.push(
-      `We found ${x.name} on ${n(x.stores)} and ${y.name} on ${n(y.stores)} of ${n(x.scanned)} stores. That is too few to learn from.`,
+      big.stores < 10
+        ? `We found ${x.name} on ${n(x.stores)} and ${y.name} on ${n(y.stores)} of ${n(x.scanned)} stores, too few to learn from.`
+        : `We found ${small.name} on only ${n(small.stores)} of ${n(x.scanned)} stores, too few to learn from.`,
     );
   if (overlap >= 0.2 && overlap < 0.5)
     watch.push(

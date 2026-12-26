@@ -10,6 +10,7 @@
 import { env } from 'cloudflare:workers';
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import GuideLinks from '~/components/guides/GuideLinks.astro';
+import { scanDates } from '~/components/guides/evidence';
 import SectionHeader from '~/components/ui/SectionHeader.astro';
 import StoreCard from '~/components/domain/StoreCard.astro';
 import StoreCheckForm from '~/components/detector/StoreCheckForm.astro';
@@ -26,7 +27,7 @@ import Faq from '~/components/detector/Faq.astro';
 import { questions } from '~/components/detector/content';
 import { buildView, pickTryStores, type DetectorView } from '~/components/detector/view';
 import { SITE_NAME } from '~/config/site';
-import { formatDate, pluralize } from '~/lib/format';
+import { pluralize } from '~/lib/format';
 import { shareOgSrc } from '~/lib/share-og';
 import { api } from '~/server/api';
 import { d1Db } from '~/server/db/d1';
@@ -75,6 +76,7 @@ const landing = answer
       stores: pickTryStores(stores.data.items, 8),
       themes: themes.data.items,
       insights: insights.data,
+      scanned: scanDates(insights.data),
     }));
 const top = landing?.insights.themes.items[0] ?? null;
 const faq = questions(LIVE_CHECKS_PER_HOUR);
@@ -143,7 +145,7 @@ const jsonLd = asked
           <SectionHeader
             id="seen-title"
             title={`${top.theme.name} is the theme we see most`}
-            description={`Counted on the ${landing.insights.sample.stores.toLocaleString('en-US')} well-known stores we picked by hand, as of ${formatDate(landing.insights.sample.as_of)}. ${landing.insights.themes.identified.toLocaleString('en-US')} of them run one of the ${landing.themes.length} themes we have a page on. The others run a custom theme, a theme we have not covered, or show none.`}
+            description={`Counted on the ${landing.insights.sample.stores.toLocaleString('en-US')} well-known stores we picked by hand, scanned ${landing.scanned}. ${landing.insights.themes.identified.toLocaleString('en-US')} of them run one of the ${landing.themes.length} themes we have a page on. The others run a custom theme, a theme we have not covered, or show none.`}
             href="/themes"
             linkLabel="All themes"
           />

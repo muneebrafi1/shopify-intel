@@ -27,11 +27,22 @@ export interface SpotPage {
   spots: Spot[];
 }
 
+/**
+ * Phones show the left part of a full-width section, where the words usually start. These notes
+ * (store, number in its file) are about something at the other end, so they show that part.
+ */
+const RIGHT_PART = new Set(['youngla.com 1', 'youngla.com 4']);
+
 const VIEWPORT = { desktop: 900, mobile: 844 } as const;
 const PAGE_ORDER = ['home', 'collection', 'product'];
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 
-function viewOf(shot: ScreenshotDetail, note: TeardownNote, n: number): Spot['view'] {
+function viewOf(
+  shot: ScreenshotDetail,
+  note: TeardownNote,
+  n: number,
+  rightPart: boolean,
+): Spot['view'] {
   const rect = note.section?.rect;
   if (!rect) return null;
   const { width: W, height: H } = shot;
@@ -49,8 +60,13 @@ function viewOf(shot: ScreenshotDetail, note: TeardownNote, n: number): Spot['vi
   // Phones get a closer look at desktop pages: the part around the section.
   const narrow = rect.w < W * 0.6;
   const phoneW = mobile ? W : narrow ? Math.max(rect.w + 60, 560) : 1040;
-  // Full-width sections keep their left edge, where the words usually start.
-  const phoneX = mobile || !narrow ? 0 : clamp(rect.x + rect.w / 2 - phoneW / 2, 0, W - phoneW);
+  const phoneX = mobile
+    ? 0
+    : !narrow
+      ? rightPart
+        ? W - phoneW
+        : 0
+      : clamp(rect.x + rect.w / 2 - phoneW / 2, 0, W - phoneW);
   const phone: Region = mobile
     ? region
     : {
@@ -69,7 +85,10 @@ function viewOf(shot: ScreenshotDetail, note: TeardownNote, n: number): Spot['vi
     pin: {
       n,
       x,
-      phoneX: Math.min(x, Math.round(phone.x + phone.w * 0.94)),
+      // At the other end when the right part is what the note is about, so it does not cover it.
+      phoneX: rightPart
+        ? Math.round(phone.x + phone.w * 0.06)
+        : Math.min(x, Math.round(phone.x + phone.w * 0.94)),
       y,
     },
     pinAt: (y - region.y) / region.w,
@@ -79,7 +98,7 @@ function viewOf(shot: ScreenshotDetail, note: TeardownNote, n: number): Spot['vi
 
 function whereOf(shot: ScreenshotDetail, note: TeardownNote): string {
   const rect = note.section?.rect;
-  if (!rect) return 'Not on the capture we have now';
+  if (!rect) return 'We have no picture of this part';
   const screens = rect.y / VIEWPORT[shot.device];
   if (screens < 0.75) return 'First screen';
   // Only a page captured down to its footer has an end we can point at.
@@ -128,7 +147,14 @@ export function spotPages(notes: TeardownNote[], store: StoreDetail): SpotPage[]
           )
           .map((note) => {
             n += 1;
-            return { n, note, shot, view: viewOf(shot, note, n), where: whereOf(shot, note) };
+            const right = RIGHT_PART.has(`${store.store.domain} ${note.n}`);
+            return {
+              n,
+              note,
+              shot,
+              view: viewOf(shot, note, n, right),
+              where: whereOf(shot, note),
+            };
           }),
       };
     });

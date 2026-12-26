@@ -3,7 +3,7 @@ slug: youngla
 store: youngla.com
 title: 'YoungLA shows sixteen products before it says a word about itself'
 dek: 'One banner, then four rows of products with the sale price and the colors on every card. The page works like a shop floor.'
-published_at: '2026-11-17'
+published_at: '2026-11-26'
 is_sample: false
 notes:
   - n: 1
@@ -11,7 +11,7 @@ notes:
     device: desktop
     section_type: header
     title: 'Three menu items and a flag'
-    body: 'For him, for her, collabs. On the right a country selector: Global-e and EasyLocation, two apps for currency and country, were both found in the code.'
+    body: 'For him, for her, collabs. The header also has a country selector: Global-e and EasyLocation, two apps for currency and country, were both found in the code.'
   - n: 2
     page_type: home
     device: desktop
@@ -29,7 +29,7 @@ notes:
     device: desktop
     section_type: footer
     title: 'The review count is in the footer'
-    body: 'The box on the right counts more than 144,370 reviews and names [Loox](/apps/loox), the one reviews app we found. Loox stars also show on some product cards and by the name on the product page.'
+    body: 'Next to the links and the email form, a box counts more than 144,370 reviews and names [Loox](/apps/loox). Loox stars also show on some product cards and by the name on the product page.'
   - n: 5
     page_type: product
     device: desktop
@@ -51,7 +51,7 @@ YoungLA runs [Prestige](/themes/prestige) 9.3.0, a $400 theme by Maestrooo. We c
 
 ## What stands out in the apps
 
-We picked up eleven app signatures in our 17 November scan. Ten are identified apps.
+We found eleven apps when we read the store on 17 November. Ten of them have a page here. The eleventh is Trustpilot: its script loads, but we have not matched it to a Shopify App Store listing, so we have no price or rating for it.
 
 - **Pairs.** Email, loyalty and currency have two apps each. If you have a pair like that, check that both still earn their fee.
 - **No upsell app.** The product page still suggests other pieces twice, in the buy box and in a row further down. Both are most likely the theme's own.
@@ -62,4 +62,4 @@ We picked up eleven app signatures in our 17 November scan. Ten are identified a
 - Which of the two loyalty apps, Rise and Rivo, shows points to customers.
 - Where the shipping protection is offered. We do not capture carts.
 - The reviews on the product page. The space for them was empty on our capture.
-- What the eleventh signature, `trustpilot`, belongs to. It once matched an App Store listing for a different app, so we leave it unnamed until we can check it.
+- What Trustpilot does here. The review counts we could read carry Loox's name.

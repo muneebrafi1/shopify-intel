@@ -130,6 +130,55 @@ test.describe('library browsing', () => {
     await expect(page.locator('.shelf')).toHaveCount(0);
   });
 
+  test('a device without pictures cannot be chosen, and an old link to it says so', async ({
+    page,
+  }) => {
+    await prepare(page);
+    const types = (await (await page.request.get('/api/v1/section-types')).json()) as {
+      data: { items: Array<{ slug: string; stores: number }> };
+    };
+    let type = '';
+    for (const t of types.data.items) {
+      const res = await page.request.get(`/api/v1/sections?type=${t.slug}&limit=1`);
+      const { devices } = ((await res.json()) as { data: { facets: { devices: unknown[] } } }).data
+        .facets;
+      if (devices.length === 1 && t.stores > 0) type = t.slug;
+      if (type) break;
+    }
+    test.skip(!type, 'every type has pictures on both devices');
+    await page.goto(`/sections/${type}`);
+    const device = page.getByRole('group', { name: 'Device' });
+    await expect(device.locator('.seg__item--off')).toHaveCount(1);
+    await expect(device.locator('.seg__item--off')).toContainText(/no (phone|desktop) pictures/);
+    await expect(page.locator('.ph__desc')).toContainText(/on (phone|desktop) only/);
+    await page.goto(`/sections/${type}?device=mobile`);
+    if ((await device.locator('.seg__item--off').getAttribute('data-value')) === 'mobile') {
+      await expect(page.locator('.lib__notice')).toContainText(
+        'No phone pictures of this part yet',
+      );
+      expect(await page.locator(CARD_LINKS).count()).toBeGreaterThan(0);
+    }
+  });
+
+  test('counts are the examples the page really has', async ({ page }) => {
+    await prepare(page);
+    const type = await typeWith(page, 10, ['hero', 'header']);
+    await page.goto('/sections');
+    const said = page.locator(`.tcard:has(a[href="/sections/${type}"]) .tcard__count`);
+    const count = Number((await said.textContent())!.replace(/\D/g, ''));
+    await page.goto(`/sections/${type}`);
+    await expect(page.locator('.ph__desc')).toContainText(
+      `${count.toLocaleString('en-US')} examples`,
+    );
+    expect(Number(await page.locator('[data-sgrid]').getAttribute('data-total'))).toBe(count);
+    // An app or theme in the findings has as many examples as it says.
+    const row = page.locator('.rby__row', { has: page.locator('a[href*="theme="]') }).first();
+    const listed = Number((await row.locator('.rby__n').textContent())!.replace(/\D/g, ''));
+    await row.locator('.rby__name').click();
+    await page.waitForURL(/theme=/);
+    expect(Number(await page.locator('[data-sgrid]').getAttribute('data-total'))).toBe(listed);
+  });
+
   test('a type pill / the filter sheet narrows the wall', async ({ page }, info) => {
     await prepare(page);
     const type = await typeWith(page, 3, ['hero', 'header']);
@@ -406,6 +455,39 @@ test.describe('saved', () => {
     await expect(items.first()).toContainText('Dawn');
     await page.getByRole('button', { name: 'Undo' }).click();
     await expect(items).toHaveCount(2);
+  });
+
+  test('removing keeps the keyboard in the list, and on the title once it is empty', async ({
+    page,
+  }) => {
+    await prepare(page);
+    await page.goto('/saved');
+    await page.evaluate(() =>
+      localStorage.setItem(
+        'vitrine:saved',
+        JSON.stringify(
+          ['One', 'Two', 'Three'].map((name) => ({
+            kind: 'theme',
+            id: name.toLowerCase(),
+            href: `/themes/${name.toLowerCase()}`,
+            name,
+            savedAt: 1,
+          })),
+        ),
+      ),
+    );
+    await page.reload();
+    const remove = (name: string) => page.getByRole('button', { name: `Remove ${name}` });
+    await remove('Two').focus();
+    await page.keyboard.press('Enter');
+    await expect(remove('Three')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(remove('One')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('h1')).toBeFocused();
+    await expect(page.locator('.saved__empty.lead')).toBeVisible();
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(remove('One')).toBeFocused();
   });
 
   test('a shared list is looked up again, never trusted from the link', async ({ page }) => {

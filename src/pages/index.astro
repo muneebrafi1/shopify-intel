@@ -6,7 +6,7 @@
  * one teardown, and where the data comes from.
  *
  * What is shown is picked by eye in data/curation/home-picks.json; every number comes from the API.
- * Budget: about 34 D1 statements (npm run budget:queries), one eager image.
+ * Budget: 44 D1 statements of 45 without the page cache (npm run budget:queries), one eager image.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import HomeHero from '~/components/home/HomeHero.astro';
@@ -33,6 +33,7 @@ import {
   storesInput,
 } from '~/components/home/picks';
 import { appDifference, appTags } from '~/components/home/copy';
+import { scanDates } from '~/components/guides/evidence';
 import { GUIDES } from '~/components/guides/registry';
 import phoneTiles from '../../data/curation/home-gallery.json';
 import { api } from '~/server/api';
@@ -45,7 +46,6 @@ import { shareOgSrc } from '~/lib/share-og';
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 
 const [
-  { data: meta },
   { data: overall },
   { data: industry },
   { data: storeList },
@@ -55,7 +55,6 @@ const [
   { data: industryStores },
   ...crops
 ] = await Promise.all([
-  api.getMeta({}),
   api.getInsights({}),
   api.getInsights({ category: FIRST_INDUSTRY }),
   api.listStores(storesInput),
@@ -72,7 +71,7 @@ const pairs = pickPairs(comparisons.items);
 const { data: pairApps } = await api.listApps(compareAppsInput(pairs));
 
 const curated = overall.sample.stores;
-const scannedTo = [meta.data_as_of, meta.crawl_last_at?.slice(0, 10) ?? ''].sort().at(-1)!;
+const scanned = scanDates(overall);
 const storeBy = new Map(storeList.items.map((s) => [s.domain, s]));
 const themeBy = new Map(overall.themes.items.map((t) => [t.theme.slug, t]));
 
@@ -128,7 +127,12 @@ const gallery: GalleryStore[] = GALLERY.flatMap((g) => {
       device: usePhone ? ('mobile' as const) : ('desktop' as const),
       image: usePhone
         ? { src: `/media/${topThumbKey(phone.mobile.src)}`, width: 600, height: 1740 }
-        : { src: top(s.preview.image), width: 960, height: 960 },
+        : {
+            src: top(s.preview.image),
+            ...(captureDevice(s.preview.image.src) ? { full: s.preview.image.src } : {}),
+            width: 960,
+            height: 960,
+          },
       theme: themeOf(s),
       apps: names.length
         ? `${pluralize(s.app_count, 'app')}, with ${names.join(' and ')}`
@@ -221,7 +225,7 @@ const questions: Question[] = pairs.flatMap((p) => {
       a: a.short_name,
       b: b.short_name,
       href: p.href,
-      line: appDifference(a, b, meta.counts.stores_scanned),
+      line: appDifference(a, b, curated),
     },
   ];
 });
@@ -253,7 +257,7 @@ const jsonLd = [organization(site), website(site, description)];
         data={industry}
         stores={industryStores.items}
         total={curated}
-        scanned={scannedTo}
+        scanned={scanned}
       />
       {gallery.length > 0 && <Gallery stores={gallery} total={formatCount(curated)} />}
       {sections.length > 0 && <Sections items={sections} more={moreTypes} />}
@@ -272,7 +276,7 @@ const jsonLd = [organization(site), website(site, description)];
         }
         guides={guides}
       />
-      <DataNote counts={meta.counts} from={meta.data_as_of} to={scannedTo} />
+      <DataNote stores={curated} scanned={scanned} />
     </div>
   </div>
 </BaseLayout>

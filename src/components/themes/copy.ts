@@ -36,11 +36,14 @@ export function timesUsual(share: number, overall: number): string | null {
   return `${Math.abs(d) <= 0.12 ? 'about' : d < 0 ? 'almost' : 'more than'} ${times} the usual rate`;
 }
 
-/** "7 of 77 jewelry stores run it, almost 3 times the usual rate." */
+/**
+ * "7 of 77 jewelry stores run it, almost 3 times the usual rate." Below PATTERN stores it is only
+ * the count: the heading above such themes says that they are too few to call a pattern.
+ */
 export function industryReason(i: ThemeIndustry | InIndustry): string {
   const stores = industryStores(i);
   const base = `${i.stores} of ${i.of} ${stores} ${run(i.stores)} it`;
-  if (i.stores < PATTERN) return `${base}. That is too few to call a pattern.`;
+  if (i.stores < PATTERN) return `${base}.`;
   const times = timesUsual(i.share, i.overall_share);
   return times ? `${base}, ${times}.` : `${base}, about as often as other stores do.`;
 }
@@ -90,7 +93,7 @@ export function themeAnswer(detail: ThemeDetail, covered: number): string {
   const { theme, feature_gap: gap, apps_per_store: apps } = detail;
   const u = theme.usage;
   const out: string[] = [];
-  const used = `We found ${theme.name} on ${formatCount(u.stores)} of the ${formatCount(u.denominator)} stores we scanned`;
+  const used = `We found ${theme.name} on ${formatCount(u.stores)} of the ${formatCount(u.denominator)} stores we checked`;
   out.push(
     u.rank === 1
       ? `${used}, more than any other theme we cover.`

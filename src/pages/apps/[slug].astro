@@ -41,7 +41,7 @@ import { formatDate, pluralize } from '~/lib/format';
 import { pinFitsTopThumb } from '~/lib/media';
 import { themeTag } from '~/components/stores/query';
 import { jobFor, sentenceCase } from '~/components/apps/jobs';
-import { cleanFeatures, priceAnswer, priceShort } from '~/components/apps/picks';
+import { priceAnswer, priceShort } from '~/components/apps/picks';
 import {
   appStoreSource,
   intParam,
@@ -50,8 +50,11 @@ import {
   pctShort,
   sectionViewerHref,
   sliceFromCursorList,
+  unbroken,
   urlWith,
 } from '~/components/apps/helpers';
+import { industryWord } from '~/components/compare/words';
+import { PRICE_UNKNOWN, RATING_UNKNOWN } from '~/lib/listing';
 
 const STORES_PAGE = 24;
 const lowercase = lowercaseHref(Astro.url);
@@ -109,8 +112,9 @@ const [shotStores, usage, alternatives, categories] = await Promise.all([
 
 // ---- The answers ----
 const n = (x: number) => x.toLocaleString('en-US');
-const name = app.short_name;
-const full = app.name !== name ? app.name : null;
+const plainName = app.short_name;
+const name = unbroken(plainName);
+const full = app.name !== plainName ? app.name : null;
 const cat = app.category;
 const job = cat ? jobFor(cat) : null;
 const catInfo = categories?.data.items.find((c) => c.slug === cat?.slug);
@@ -123,7 +127,7 @@ const listed = app.app_store_url !== null;
 // One plain sentence: the job, then the listing's own line. "A reviews app: collect unlimited…"
 const tagline = app.tagline?.trim().replace(/[.…]+$/, '') ?? null;
 const lower = tagline && /^[A-Z][a-z]/.test(tagline) ? tagline[0]!.toLowerCase() : tagline?.[0];
-const ownName = tagline?.toLowerCase().startsWith(name.toLowerCase()) ?? false;
+const ownName = tagline?.toLowerCase().startsWith(plainName.toLowerCase()) ?? false;
 const what = tagline
   ? job && !ownName
     ? `${sentenceCase(job.one)}: ${lower}${tagline.slice(1)}.`
@@ -139,25 +143,26 @@ interface Answer {
   href?: string;
   star?: boolean;
 }
+const unknownNote = listed
+  ? 'we could not read it from its App Store page'
+  : 'we know no App Store page for it';
 const answers: Answer[] = [
   {
     label: 'Price',
-    value: price?.main ?? 'Not known',
-    note: price?.sub ?? 'we have no price on record',
+    value: price?.main ?? PRICE_UNKNOWN,
+    note: price?.sub ?? unknownNote,
     href: app.plans.length ? '#plans' : undefined,
   },
   {
     label: 'Rating',
-    value: hasRating ? app.rating!.toFixed(1) : 'Not known',
-    note: hasRating
-      ? `from ${pluralize(app.reviews ?? 0, 'App Store review')}`
-      : 'we have no rating on record',
+    value: hasRating ? app.rating!.toFixed(1) : RATING_UNKNOWN,
+    note: hasRating ? `from ${pluralize(app.reviews ?? 0, 'App Store review')}` : unknownNote,
     star: hasRating,
   },
   {
     label: 'Stores running it',
     value: n(app.usage.stores),
-    note: `${pctShort(app.usage.share)} of the ${n(scanned)} we scanned`,
+    note: `${pctShort(app.usage.share)} of the ${n(scanned)} we checked`,
     href: app.usage.stores > 0 ? '#stores' : undefined,
   },
   ...(cat && job && app.category_rank && catInfo && catInfo.app_count > 1
@@ -235,9 +240,9 @@ const themeLabel = (t: Parameters<typeof themeTag>[0]) => {
 const industries = (usage?.industries ?? []).filter((i) => i.sample >= 15 && i.stores >= 3);
 const above = industries.filter((i) => i.share > (usage?.share ?? 0)).slice(0, 2);
 const whoLine = [
-  `Found on ${n(storesTotal)} of the ${n(scanned)} stores we scanned.`,
+  `Found on ${n(storesTotal)} of the ${n(scanned)} stores we checked.`,
   usage && above.length > 0 && industries.length >= 3
-    ? `Most common among ${listNames(above.map((i) => `${i.industry.name.toLowerCase()} stores (${pctShort(i.share)})`))}, against ${pctShort(usage.share)} of all our hand-picked stores.`
+    ? `Most common among ${listNames(above.map((i) => `${industryWord(i.industry.slug, i.industry.name)} stores (${pctShort(i.share)})`))}, against ${pctShort(usage.share)} of all stores we checked.`
     : '',
 ]
   .filter(Boolean)
@@ -273,7 +278,7 @@ const themes = detail.themes
   .map((t) => ({ href: t.theme.href, name: t.theme.name, sub: t.theme.vendor, share: t.share }));
 
 // ---- Facts with dates ----
-const features = cleanFeatures(app.features);
+const { features } = app;
 const facts: { label: string; value: string; href?: string }[] = [
   ...(app.developer ? [{ label: 'Made by', value: app.developer }] : []),
   ...(app.launched_on
@@ -299,23 +304,23 @@ const sources = [
     : listed
       ? 'We have not read its App Store listing in full yet, so prices and features are missing here.'
       : 'We have no Shopify App Store listing on record for it, so there is no price or rating to show.',
-  `Stores: our own scan of ${n(scanned)} stores, ${formatDate(app.usage.as_of)}. We can only count stores where the app leaves a trace on public pages.`,
+  `Stores: our own count on ${n(scanned)} stores we picked by hand, ${formatDate(app.usage.as_of)}. We can only count stores where the app leaves a trace on public pages.`,
 ];
 
 // ---- Page meta ----
 const crumbs = [
   { label: 'Apps', href: '/apps' },
   ...(cat ? [{ label: cat.name, href: cat.href }] : []),
-  { label: name, href: app.href },
+  { label: plainName, href: app.href },
 ];
 const title =
   [
-    `${name} for Shopify: price, rating and stores that use it`,
-    `${name}: price, rating and the stores that use it`,
-    `${name}: price, rating and stores`,
-  ].find((t) => t.length <= 60) ?? `${name}: price and rating`;
+    `${plainName} for Shopify: price, rating and stores that use it`,
+    `${plainName}: price, rating and the stores that use it`,
+    `${plainName}: price, rating and stores`,
+  ].find((t) => t.length <= 60) ?? `${plainName}: price and rating`;
 const description = describe(
-  `${name} is ${job ? job.one : 'an app'} for Shopify${hasRating ? `, rated ${app.rating!.toFixed(1)} from ${n(app.reviews ?? 0)} App Store reviews` : ''}.`,
+  `${plainName} is ${job ? job.one : 'an app'} for Shopify${hasRating ? `, rated ${app.rating!.toFixed(1)} from ${n(app.reviews ?? 0)} App Store reviews` : ''}.`,
   price && `${priceShort(app.pricing)}.`,
   app.usage.stores > 0 && [
     `See the ${pluralize(app.usage.stores, 'store')} we found running it${alts.length ? ', and the closest alternatives' : ''}.`,
@@ -342,7 +347,7 @@ const offers = app.plans
 const softwareLd: Record<string, unknown> = {
   '@type': 'SoftwareApplication',
   name: app.name,
-  alternateName: full ? name : undefined,
+  alternateName: full ? plainName : undefined,
   url: new URL(app.href, base).href,
   applicationCategory: 'BusinessApplication',
   applicationSubCategory: cat?.name,
@@ -356,7 +361,7 @@ const softwareLd: Record<string, unknown> = {
 };
 const storesLd = itemList(
   base,
-  `Stores running ${name}`,
+  `Stores running ${plainName}`,
   storeRows.slice(0, 20).map((row) => ({ name: row.store.display_name, href: row.store.href })),
   { total: storesTotal, offset: (storesPage - 1) * STORES_PAGE },
 );
@@ -372,7 +377,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   noindex={app.usage.stores === 0}
   crumbs={crumbs}
   ogImage={shareOgSrc('app', slug)}
-  ogImageAlt={`${name} on real stores`}
+  ogImageAlt={`${plainName} on real stores`}
   jsonLd={jsonLd}
 >
   <div class="container app">
@@ -430,13 +435,13 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
             <LocalSave
               kind="app"
               id={app.slug}
-              name={name}
+              name={plainName}
               href={app.href}
               thumb={app.icon_url}
               size="md"
               class="head__save"
             />
-            <ShareLink title={name} size="md" class="head__save" />
+            <ShareLink title={plainName} size="md" class="head__save" />
             <SaveButton itemType="app" itemId={app.slug} size="md" class="head__save" />
           </div>
         </div>
@@ -614,7 +619,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
               />
               <p class="who__note">
                 The line marks {pctShort(usage.share)}, the share across all {n(usage.sample)}{' '}
-                hand-picked stores.
+                stores.
               </p>
             </div>
           )}
@@ -682,7 +687,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       <div class:list={['ref', { 'ref--split': features.length > 0 }]}>
         {features.length > 0 && (
           <div>
-            <h3 class="who__title">What {app.developer ?? 'the maker'} says it does</h3>
+            <h3 class="who__title">What its maker says it does</h3>
             <ul class="says">
               {features.map((f) => (
                 <li>{f}</li>
@@ -739,6 +744,19 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   .block__foot {
     margin-top: var(--space-6);
     color: var(--ink-2);
+  }
+  /* A link that stands alone gets a full-size target; the line stays where it is. */
+  .block__foot > a:only-child,
+  .sources p > a:only-child,
+  .answers__value a {
+    position: relative;
+  }
+  .block__foot > a:only-child::before,
+  .sources p > a:only-child::before,
+  .answers__value a::before {
+    content: '';
+    position: absolute;
+    inset: -11px 0;
   }
 
   /* ---- First screen: the answers beside a real page ---- */
@@ -849,9 +867,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       min-width: 0;
     }
     .head__actions :global(.head__compare .btn__label) {
-      overflow: hidden;
-      line-height: 1.4;
-      text-overflow: ellipsis;
+      line-height: 1.15;
+      white-space: normal;
     }
   }
   @media (min-width: 640px) {
@@ -972,10 +989,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   }
   .names__name,
   .names__sub {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     line-height: 1.35;
+    overflow-wrap: anywhere;
   }
   .names__name {
     font-weight: var(--weight-medium);

@@ -74,7 +74,13 @@ describe('listSectionsByApps', () => {
           expect(n).toBe(1);
           expect(batch.data.items.map((x) => x.app_slug)).toEqual(chunk);
           for (const item of batch.data.items) {
-            const one = await api.listSections({ app: item.app_slug, device, sort, limit: 4 });
+            const one = await api.listSections({
+              app: item.app_slug,
+              device,
+              sort,
+              limit: 4,
+              facets: false,
+            });
             expect(item.sections, `${item.app_slug} ${sort} ${device}`).toEqual(one.data.items);
             expect(item.total).toBe(one.meta.pagination?.total);
           }

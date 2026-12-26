@@ -18,11 +18,12 @@ interface Props {
   apps: readonly Facet[];
   themes: readonly Facet[];
   icons: ReadonlyMap<string, string | null>;
-  asOf: string;
+  /** Examples on this page, one per store: what the counts are out of. */
+  examples: number;
   class?: string;
 }
-const { type, detail, guide, apps, themes, icons, asOf, class: className } = Astro.props;
-const { section_type: info, devices, pages, before, after } = detail;
+const { type, detail, guide, apps, themes, icons, examples, class: className } = Astro.props;
+const { devices, pages, before, after } = detail;
 
 const main = pages[0];
 const pageName = main ? pageLabel(main.page_type).toLowerCase() : '';
@@ -36,11 +37,11 @@ const mostThemes = Math.max(1, ...topThemes.map((t) => t.count));
 const title =
   main && main.captured >= 20 && main.with_section >= 5
     ? `${fmt(main.with_section)} of the ${fmt(main.captured)} ${pageName}s we captured have ${guide.one}`
-    : `What our ${fmt(info.count)} examples have in common`;
+    : `What our ${fmt(examples)} examples have in common`;
 
 const near = (list: SectionTypeDetail['before']) =>
   listWords(list.slice(0, 3).map((n) => n.type.name.toLowerCase()));
-const mainlyApps = byApps * 2 > info.count;
+const mainlyApps = byApps * 2 > examples;
 const appsTitle = mainlyApps
   ? `${listWords(topApps.slice(0, 2).map((a) => a.label))} draw most of them`
   : byApps === 0
@@ -131,7 +132,7 @@ const figures = devices.map((d) => {
           {appsTitle}
         </h3>
         <p class="find__note">
-          An app draws {fmt(byApps)} of the {fmt(info.count)}. Choose one to see its examples.
+          The number of stores where we saw each app draw it. Choose one to see those.
         </p>
         <ul class="rby" role="list">
           {topApps.map((a) => (
@@ -156,8 +157,8 @@ const figures = devices.map((d) => {
           {topApps.length > 0 ? 'The themes they are on' : appsTitle}
         </h3>
         <p class="find__note">
-          {fmt(known)} of the {fmt(info.count)} are on a theme you can get. The rest are on custom
-          themes.
+          {fmt(known)} of the {fmt(examples)} stores are on a theme you can get. The others run a
+          custom theme or one we do not cover.
         </p>
         <ul class="rby rby--themes" role="list">
           {topThemes.map((t) => (
@@ -180,8 +181,8 @@ const figures = devices.map((d) => {
     )}
   </div>
   <p class="find__source">
-    Counted from our own captures of hand-picked stores, {asOf}. Page facts use the desktop
-    captures.
+    Counted from our own captures of the stores we picked by hand. Page facts use the desktop
+    captures. Each example says when it was captured.
   </p>
 </section>
 
@@ -217,14 +218,22 @@ const figures = devices.map((d) => {
     color: var(--ink-3);
     font-size: var(--text-sm);
   }
-  /* Both drawings share one scale: 1px here is 6px on the page. */
+  /* Both drawings share one scale: 1px here is 6px on the page, 8px on the smallest phones. */
   .find__screens {
     display: flex;
     align-items: flex-start;
     gap: var(--space-8);
   }
-  .scr {
+  .find__screens {
     --k: 0.1667px;
+  }
+  @media (max-width: 379px) {
+    .find__screens {
+      --k: 0.125px;
+      gap: var(--space-6);
+    }
+  }
+  .scr {
     position: relative;
     flex: none;
     width: calc(var(--w) * var(--k));

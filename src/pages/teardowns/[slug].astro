@@ -17,6 +17,7 @@ import { renderMarkdown } from '~/components/teardowns/markdown';
 import { guideBySlug, guideHref } from '~/components/guides/registry';
 
 import { api, orNotFound } from '~/server/api';
+import { detectedName } from '~/components/stores/words';
 import { formatDate } from '~/lib/format';
 import { describe, fitting, lowercaseHref, organization } from '~/lib/seo';
 import { shareOgSrc } from '~/lib/share-og';
@@ -55,7 +56,8 @@ const cover = teardown.cover;
 const photo = cover && !cover.is_placeholder ? cover.image.src : null;
 const theme = store.theme.theme;
 const checked = formatDate(detail.detection.last_seen);
-const captured = pages.map((p) => p.shot.captured_at).find(Boolean) ?? cover?.captured_at;
+const photographed = pages.map((p) => p.shot.captured_at).find(Boolean) ?? null;
+const unmatched = detail.apps.unresolved.slugs.map(detectedName);
 const groups = detail.apps.groups.filter((g) => g.apps.length > 0);
 const guides = [
   'shopify-homepage-examples',
@@ -65,7 +67,11 @@ const guides = [
 
 const site = Astro.site ?? Astro.url;
 const pageUrl = new URL(teardown.href, site).href;
-const modified = [teardown.published_at, captured, detail.detection.last_seen]
+const modified = [
+  teardown.published_at,
+  photographed ?? cover?.captured_at,
+  detail.detection.last_seen,
+]
   .flatMap((d) => (d ? [d.slice(0, 10)] : []))
   .sort()
   .pop();
@@ -121,6 +127,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
             {teardown.published_at && (
               <time datetime={teardown.published_at}>{formatDate(teardown.published_at)}</time>
             )}
+            {photographed && <span>{`Pages photographed ${formatDate(photographed)}`}</span>}
           </p>
         </div>
         {cover && (
@@ -209,6 +216,15 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
               </dd>
             </div>
           ))}
+          {unmatched.length > 0 && (
+            <div>
+              <dt>Also detected</dt>
+              <dd>
+                {unmatched.join(', ')}
+                <span class="td__why">Not matched to a Shopify App Store listing</span>
+              </dd>
+            </div>
+          )}
           {detail.pixels.length > 0 && (
             <div>
               <dt>Tracking</dt>
@@ -447,7 +463,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   }
   .td__sheet dl > div {
     display: grid;
-    grid-template-columns: minmax(0, 9rem) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     gap: var(--space-4);
     padding-block: 10px;
     border-top: 1px solid var(--line);
@@ -464,11 +480,30 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     margin: 0;
     color: var(--ink);
   }
+  .td__why {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
   .td__sheet dd a {
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
     font-weight: var(--weight-medium);
+  }
+  @media (pointer: coarse) {
+    .td__sheet dd {
+      gap: 0;
+    }
+    .td__sheet dd a {
+      min-height: 40px;
+    }
+    .td__sheet dl > div {
+      padding-block: 2px;
+    }
+    .td__sheet dt,
+    .td__sheet dd:not(:has(a)) {
+      padding-block: 10px;
+    }
   }
   .td__sheet dd a:hover {
     text-decoration: underline;

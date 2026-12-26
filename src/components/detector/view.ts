@@ -2,8 +2,8 @@
  * The detector's answer as the page shows it, built from a check result and our own data (theme
  * prices, app facts, captures of other stores). Reads only; pages render what this returns.
  */
-import { jobWords, joinList } from '~/components/stores/words';
-import { displayThemeName, formatDate, formatPrice, pluralize, tidyAppName } from '~/lib/format';
+import { detectedName, jobWords, joinList } from '~/components/stores/words';
+import { displayThemeName, formatDate, formatPrice, pluralize } from '~/lib/format';
 import type { ApiClient } from '~/server/api/v1/client';
 import type {
   AppListItem,
@@ -150,7 +150,7 @@ async function storesNamed(api: ApiClient, typed: string): Promise<StoreListItem
     .slice(0, 60);
   if (q.length < 2) return [];
   const res = await api
-    .listStores({ q, scope: 'all', sort: 'rank', limit: 3, facets: false })
+    .listStores({ q, scope: 'curated', sort: 'rank', limit: 3, facets: false })
     .catch(() => null);
   return res?.data.items ?? [];
 }
@@ -225,7 +225,7 @@ async function liveView(
     api.listThemes({ sort: 'usage', limit: 48 }),
     result.known
       ? api
-          .listStores({ domains: [result.known], scope: 'all', limit: 1, facets: false })
+          .listStores({ domains: [result.known], scope: 'curated', limit: 1, facets: false })
           .catch(() => null)
       : null,
     appPages(found),
@@ -336,7 +336,7 @@ async function assemble(api: ApiClient, p: Parts): Promise<DetectorAnswer> {
     r?.slug ? api.getTheme({ slug: r.slug, stores_limit: 0 }).catch(() => null) : null,
     nameSlug
       ? api
-          .listStores({ theme: nameSlug, scope: 'all', sort: 'best', limit: 24, facets: false })
+          .listStores({ theme: nameSlug, scope: 'curated', sort: 'best', limit: 24, facets: false })
           .catch(() => null)
       : null,
     p.slugs.length
@@ -346,9 +346,7 @@ async function assemble(api: ApiClient, p: Parts): Promise<DetectorAnswer> {
   const theme = detail?.data ?? null;
   const apps = appsRes?.data.items ?? [];
   const jobs = groupByJob(apps);
-  const otherApps = p.otherSlugs
-    .map((slug) => tidyAppName(null, slug))
-    .sort((x, y) => x.localeCompare(y));
+  const otherApps = p.otherSlugs.map(detectedName).sort((x, y) => x.localeCompare(y));
 
   const siblings = (theme ? siblingsOnTheme(theme) : siblingsByName(sameName?.data.items ?? []))
     .filter((s) => s.domain !== p.domain && !s.preview.is_placeholder)
@@ -407,7 +405,7 @@ async function assemble(api: ApiClient, p: Parts): Promise<DetectorAnswer> {
       href: theme
         ? `${theme.theme.href}/stores`
         : nameSlug && total > 1
-          ? `/stores?scope=all&theme=${encodeURIComponent(nameSlug)}`
+          ? `/stores?theme=${encodeURIComponent(nameSlug)}`
           : null,
     },
     comparisons: (theme?.comparisons ?? []).slice(0, 3),
@@ -493,7 +491,7 @@ function themeFacts(theme: ThemeDetail | null, r: ThemeReading | null): AnswerFa
   if (theme)
     facts.push({
       label: 'How common',
-      value: `${theme.theme.usage.stores.toLocaleString('en-US')} of the ${theme.theme.usage.denominator.toLocaleString('en-US')} stores we scanned`,
+      value: `${theme.theme.usage.stores.toLocaleString('en-US')} of the ${theme.theme.usage.denominator.toLocaleString('en-US')} stores we picked`,
     });
   return facts;
 }

@@ -8,7 +8,7 @@ export interface Check {
   text: string;
 }
 export interface Job {
-  /** "reviews apps": used in titles and sentences. */
+  /** "reviews apps": the name of the job (~/lib/jobs) as it reads inside a sentence. */
   plural: string;
   /** "a reviews app". */
   one: string;
@@ -96,8 +96,8 @@ export const JOBS: Record<string, Job> = {
     ],
   },
   'chat-and-support': {
-    plural: 'chat and support apps',
-    one: 'a chat or support app',
+    plural: 'customer support apps',
+    one: 'a customer support app',
     does: 'They put a chat button on the store and bring email, chat and social messages into one inbox.',
     checks: [
       {
@@ -238,8 +238,8 @@ export const JOBS: Record<string, Job> = {
     ],
   },
   'privacy-and-security': {
-    plural: 'privacy, accessibility and fraud apps',
-    one: 'a privacy, accessibility or fraud app',
+    plural: 'privacy and security apps',
+    one: 'a privacy or security app',
     does: 'They show the cookie banner, answer data requests, add accessibility tools or stop risky orders.',
     checks: [
       {
@@ -261,8 +261,8 @@ export const JOBS: Record<string, Job> = {
     ],
   },
   'affiliate-and-referral': {
-    plural: 'affiliate apps',
-    one: 'an affiliate app',
+    plural: 'affiliate and referral apps',
+    one: 'an affiliate or referral app',
     does: 'They give creators and partners a link or a code, and track the sales it brings.',
     checks: [
       {
@@ -284,8 +284,8 @@ export const JOBS: Record<string, Job> = {
     ],
   },
   'product-options-and-sizing': {
-    plural: 'product option and size chart apps',
-    one: 'a product options or size chart app',
+    plural: 'product options and sizing apps',
+    one: 'a product options or sizing app',
     does: 'They add swatches, text and file fields, size charts and paid extras that your theme does not offer.',
     checks: [
       {
@@ -307,8 +307,8 @@ export const JOBS: Record<string, Job> = {
     ],
   },
   'currency-and-translation': {
-    plural: 'currency and translation apps',
-    one: 'a currency or translation app',
+    plural: 'currency and language apps',
+    one: 'a currency or language app',
     does: 'They translate the store, show local prices or send visitors to the right country version.',
     checks: [
       {
@@ -330,8 +330,8 @@ export const JOBS: Record<string, Job> = {
     ],
   },
   'search-and-merchandising': {
-    plural: 'search and merchandising apps',
-    one: 'a search or merchandising app',
+    plural: 'search and filter apps',
+    one: 'a search and filter app',
     does: 'They replace the theme’s search and filters, and let you pin, boost or sort products in a collection.',
     checks: [
       {
@@ -353,8 +353,8 @@ export const JOBS: Record<string, Job> = {
     ],
   },
   'popups-and-social-proof': {
-    plural: 'popup and announcement bar apps',
-    one: 'a popup or announcement bar app',
+    plural: 'popup and banner apps',
+    one: 'a popup or banner app',
     does: 'They show popups, announcement bars, countdown timers and trust badges.',
     checks: [
       {
@@ -401,11 +401,11 @@ export const JOBS: Record<string, Job> = {
   'payments-and-bnpl': {
     plural: 'pay later apps',
     one: 'a pay later app',
-    does: 'They show the “pay in instalments” message next to your price.',
+    does: 'They show the “pay in installments” message next to your price.',
     checks: [
       {
         title: 'The app is only the message',
-        text: 'It shows the instalment amount. You also need an account with the provider, and it has to be switched on as a payment method in your store.',
+        text: 'It shows the installment amount. You also need an account with the provider, and it has to be switched on as a payment method in your store.',
       },
       {
         title: 'Ask for the fee per order',
@@ -621,7 +621,7 @@ export const MAIN_JOBS = [
 
 /** The job for a category, with a plain fallback for the very small ones. */
 export function jobFor(cat: { slug: string; name: string }): Job {
-  const label = cat.name.replace(/\s*&\s*/g, ' and ').toLowerCase();
+  const label = cat.name.toLowerCase();
   return (
     JOBS[cat.slug] ?? {
       plural: `${label} apps`,

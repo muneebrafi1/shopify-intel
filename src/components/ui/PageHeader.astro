@@ -11,42 +11,19 @@
  *
  * Always pass a description: it is what tells a first-time visitor (and a search engine) what
  * they are looking at. size: md (index, detail) or lg (guides, About).
- * `eyebrow` shows a plain line above the title; use it only when it adds a fact, never as decoration.
  * Slots: top (breadcrumbs), mark (icon left of the title), meta (under the description),
- * actions (right ≥1024), default (below). `titleMuted`, `lede`, `serif`: accepted from v1/v2.
+ * actions (right ≥1024), default (below).
  */
 interface Props {
   title: string;
-  /** Continuation of the title (same color since v3). */
-  titleMuted?: string;
   description?: string;
-  /** v1 name for `description`. */
-  lede?: string;
-  eyebrow?: string;
-  /** Total shown after the title, e.g. 930. */
-  count?: number | string;
   size?: 'md' | 'lg';
-  align?: 'start' | 'center';
-  /** @deprecated ignored. */
-  serif?: boolean;
   class?: string;
 }
-const {
-  title,
-  titleMuted,
-  description,
-  lede,
-  eyebrow,
-  count,
-  size = 'md',
-  align = 'start',
-  class: className,
-} = Astro.props;
-const desc = description ?? lede;
-const shownCount = typeof count === 'number' ? count.toLocaleString('en-US') : count;
+const { title, description, size = 'md', class: className } = Astro.props;
 ---
 
-<header class:list={['ph', `ph--${size}`, `ph--${align}`, className]}>
+<header class:list={['ph', `ph--${size}`, className]}>
   <slot name="top" />
   <div class="ph__row">
     {Astro.slots.has('mark') && (
@@ -55,23 +32,8 @@ const shownCount = typeof count === 'number' ? count.toLocaleString('en-US') : c
       </div>
     )}
     <div class="ph__text">
-      {eyebrow && <p class="ph__eyebrow eyebrow">{eyebrow}</p>}
-      <h1 class:list={['ph__title', size === 'lg' ? 'display-lg' : 'display-md']}>
-        {title}
-        {titleMuted && (
-          <>
-            {' '}
-            <span class="tone-muted">{titleMuted}</span>
-          </>
-        )}
-        {shownCount !== undefined && (
-          <>
-            {' '}
-            <span class="ph__count num">{shownCount}</span>
-          </>
-        )}
-      </h1>
-      {desc && <p class="ph__desc lead">{desc}</p>}
+      <h1 class:list={['ph__title', size === 'lg' ? 'display-lg' : 'display-md']}>{title}</h1>
+      {description && <p class="ph__desc lead">{description}</p>}
       <slot name="meta" />
     </div>
     {Astro.slots.has('actions') && (
@@ -134,19 +96,6 @@ const shownCount = typeof count === 'number' ? count.toLocaleString('en-US') : c
       flex: 1;
     }
   }
-  .ph__eyebrow {
-    margin-bottom: var(--space-3);
-  }
-  .ph__count {
-    display: inline-block;
-    margin-left: 0.35em;
-    font-size: max(0.42em, 15px);
-    font-stretch: 100%;
-    font-weight: var(--weight-medium);
-    letter-spacing: 0;
-    color: var(--ink-3);
-    vertical-align: 0.35em;
-  }
   .ph__desc {
     margin-top: var(--space-3);
     max-width: 62ch;
@@ -160,25 +109,5 @@ const shownCount = typeof count === 'number' ? count.toLocaleString('en-US') : c
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
-  }
-
-  .ph--center {
-    text-align: center;
-  }
-  .ph--center .ph__row {
-    align-items: center;
-    flex-direction: column;
-  }
-  .ph--center .ph__text {
-    margin-inline: auto;
-  }
-  .ph--center .ph__desc {
-    margin-inline: auto;
-  }
-  .ph--center .ph__eyebrow {
-    justify-content: center;
-  }
-  .ph--center .ph__actions {
-    justify-content: center;
   }
 </style>

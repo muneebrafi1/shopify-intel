@@ -52,7 +52,7 @@ export const listStoresEndpoint = defineEndpoint({
   path: '/stores',
   summary: 'List stores',
   description:
-    'Stores with filters, facet counts (each facet ignores its own filter) and keyset pagination. Defaults to the curated stores (scope=curated), with or without filters; scope=all lists every detected store. facets.scope counts both.',
+    'Stores with filters, facet counts (each facet ignores its own filter) and keyset pagination. Only the stores we picked by hand are listed. The theme detector on the site reads any other store.',
   tags: ['Stores'],
   cache: 'public',
   input: ListStoresInput,

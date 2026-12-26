@@ -75,6 +75,8 @@ export const InsightsSchema = named(
     sample: z.object({
       stores: int().describe('Hand-picked stores the shares are measured against.'),
       as_of: z.string(),
+      scanned_from: z.string().describe('First and last day on which we last read a store.'),
+      scanned_to: z.string(),
       source: z.string().describe('Key into meta.sources.'),
     }),
     apps_per_store: z.object({ median: z.number(), overall_median: z.number() }),

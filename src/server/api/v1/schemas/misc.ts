@@ -72,6 +72,9 @@ export const SearchKindEnum = z.enum([
   'section-type',
   'teardown',
   'vendor',
+  'industry',
+  'comparison',
+  'guide',
 ]);
 
 export const SearchInput = z.object({

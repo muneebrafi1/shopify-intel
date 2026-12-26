@@ -8,6 +8,7 @@ import Rating from '~/components/ui/Rating.astro';
 import Tag from '~/components/ui/Tag.astro';
 import type { ComparisonDetail } from '~/server/api/v1/types';
 import { formatCount, formatDate } from '~/lib/format';
+import { PRICE_UNKNOWN, RATING_UNKNOWN } from '~/lib/listing';
 import { appPriceTicket } from './verdict';
 
 interface Props {
@@ -36,16 +37,12 @@ const sides = (['a', 'b'] as const).map((side) => {
         <h2 class="h3">
           <a href={app.href}>{name}</a>
         </h2>
-        <Tag
-          size="sm"
-          class="sides__price"
-          tone={ticket === 'Price not listed' ? 'plain' : 'yellow'}
-        >
+        <Tag size="sm" class="sides__price" tone={ticket === PRICE_UNKNOWN ? 'plain' : 'yellow'}>
           {ticket}
         </Tag>
         <p class="sides__fact">
           {app.rating === null ? (
-            'No rating found'
+            RATING_UNKNOWN
           ) : (
             <Rating
               rating={app.rating}
@@ -97,6 +94,12 @@ const sides = (['a', 'b'] as const).map((side) => {
     max-width: 100%;
     font-size: var(--text-h4);
     overflow-wrap: anywhere;
+  }
+  .sides__text a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-block: -10px;
   }
   .sides__text a:hover {
     text-decoration: underline;

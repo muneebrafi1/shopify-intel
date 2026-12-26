@@ -403,6 +403,16 @@ describe('stores and jobs', () => {
     ).toMatchObject({ flash: 'no_changes' });
   });
 
+  it('only lets hand-picked stores be active', async () => {
+    const input = { name: 'YoungLA', category: null, country: null, status: 'active' as const };
+    await updateStore(ctx(), 'youngla.com', { ...input, curated: false });
+    const row = () =>
+      db.first("SELECT status, is_curated FROM stores WHERE domain = 'youngla.com'");
+    expect(await row()).toEqual({ status: 'hidden', is_curated: 0 });
+    await updateStore(ctx(), 'youngla.com', { ...input, curated: true });
+    expect(await row()).toEqual({ status: 'active', is_curated: 1 });
+  });
+
   it('validates store fields and never un-opts-out a store', async () => {
     expect(
       await updateStore(ctx(), 'youngla.com', {

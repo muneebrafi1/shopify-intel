@@ -87,10 +87,13 @@ export const apiSort = (f: LibraryFilters) => (f.sort === 'store' ? 'id' : 'mixe
 // ---------------------------------------------------------------------------------------------
 // Browse bar
 // ---------------------------------------------------------------------------------------------
+/** "be-yours" → "Be Yours", for a theme or app that is not among the counted ones. */
+const asName = (slug: string) =>
+  slug.replace(/(^|-)([a-z0-9])/g, (_, dash, c) => (dash ? ' ' : '') + c.toUpperCase());
 /** Keep a selected value visible even when it has no results under the other filters. */
 const withSelected = (list: Facet[], value: string | undefined, label?: string): Facet[] =>
   value && !list.some((x) => x.value === value)
-    ? [{ value, label: label ?? value, count: 0 }, ...list]
+    ? [{ value, label: label ?? asName(value), count: 0 }, ...list]
     : list;
 
 /**
@@ -187,8 +190,23 @@ export function buildFilterGroups(
   return groups;
 }
 
-/** The device switch (links, URL state). */
-export function deviceItems(type: SectionType | null, f: LibraryFilters): SegmentedItem[] {
+/** What a visitor calls the device: "phone" and "desktop". */
+export const deviceWord = (device: Device) => (device === 'mobile' ? 'phone' : 'desktop');
+export const otherDevice = (device: Device): Device => (device === 'mobile' ? 'desktop' : 'mobile');
+
+/**
+ * The device switch (links, URL state). A device without a single picture under the other filters
+ * cannot be chosen, and says so.
+ */
+export function deviceItems(
+  type: SectionType | null,
+  f: LibraryFilters,
+  facets: ListSectionsOutput['facets'],
+): SegmentedItem[] {
+  const none = (device: Device) =>
+    device !== f.device && !facets.devices.some((d) => d.value === device && d.count > 0)
+      ? `no ${deviceWord(device)} pictures ${type ? 'of this part ' : ''}yet`
+      : undefined;
   return [
     {
       label: 'All',
@@ -202,6 +220,7 @@ export function deviceItems(type: SectionType | null, f: LibraryFilters): Segmen
       icon: 'desktop',
       href: libraryHref(type, { ...f, device: 'desktop' }),
       selected: f.device === 'desktop',
+      unavailable: none('desktop'),
     },
     {
       label: 'Phone',
@@ -209,8 +228,40 @@ export function deviceItems(type: SectionType | null, f: LibraryFilters): Segmen
       icon: 'device-mobile',
       href: libraryHref(type, { ...f, device: 'mobile' }),
       selected: f.device === 'mobile',
+      unavailable: none('mobile'),
     },
   ];
+}
+
+/** Ways out of a combination without results: each one drops a filter and has examples. */
+export function waysOut(
+  type: SectionType | null,
+  f: LibraryFilters,
+  facets: ListSectionsOutput['facets'],
+): { label: string; href: string }[] {
+  const without = (patch: Partial<LibraryFilters>) => libraryHref(type, { ...f, ...patch });
+  return [
+    ...(f.device && facets.devices.length > 0
+      ? [
+          {
+            label: `Show ${deviceWord(otherDevice(f.device))} pictures`,
+            href: without({ device: otherDevice(f.device) }),
+          },
+        ]
+      : []),
+    ...(f.page && facets.page_types.length > 0
+      ? [{ label: 'Look on all pages', href: without({ page: undefined }) }]
+      : []),
+    ...(f.app && facets.apps.length > 0
+      ? [{ label: 'From any app', href: without({ app: undefined }) }]
+      : []),
+    ...(f.theme && facets.themes.length > 0
+      ? [{ label: 'On any theme', href: without({ theme: undefined }) }]
+      : []),
+    ...(type && facets.types.length > 0
+      ? [{ label: 'Every kind of section', href: libraryHref(null, f) }]
+      : []),
+  ].slice(0, 3);
 }
 
 // ---------------------------------------------------------------------------------------------

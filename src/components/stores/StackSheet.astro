@@ -6,9 +6,9 @@
  */
 import AppIcon from '~/components/ui/AppIcon.astro';
 import type { AppListItem, StoreDetail } from '~/server/api/v1/types';
-import { formatCount, tidyAppName } from '~/lib/format';
+import { formatCount } from '~/lib/format';
 import { plateHref } from './plates';
-import { ASKED_FIRST, appPrice, joinList, jobWords } from './words';
+import { ASKED_FIRST, appPrice, detectedName, joinList, jobWords } from './words';
 
 interface Props {
   detail: StoreDetail;
@@ -55,7 +55,7 @@ const place = (slug: string | undefined) => {
   return i === -1 ? 99 : i;
 };
 const groups = [...apps.groups].sort((a, b) => place(a.category?.slug) - place(b.category?.slug));
-const unknown = apps.unresolved.slugs.map((slug) => tidyAppName(null, slug));
+const unknown = apps.unresolved.slugs.map(detectedName);
 ---
 
 <div class:list={['stack', className]}>
@@ -85,7 +85,7 @@ const unknown = apps.unresolved.slugs.map((slug) => tidyAppName(null, slug));
                   </a>
                   <p class="stack__use">
                     {fact && fact.usage.stores > 1 && (
-                      <span>On {formatCount(fact.usage.stores)} stores we scanned</span>
+                      <span>On {formatCount(fact.usage.stores)} stores we checked</span>
                     )}
                     {placed.map((x, i) => (
                       <a
@@ -119,9 +119,16 @@ const unknown = apps.unresolved.slugs.map((slug) => tidyAppName(null, slug));
     <section class="stack__group" aria-label="Also detected">
       <div class="stack__job">
         <h3 class="stack__title">Also detected</h3>
-        <p class="stack__does">No page for {unknown.length === 1 ? 'it' : 'them'} here yet</p>
+        <p class="stack__does">Counted, but without a page here</p>
       </div>
-      <p class="stack__plain">{joinList(unknown)}</p>
+      <div class="stack__plain">
+        <p>{joinList(unknown)}</p>
+        <p class="stack__why">
+          {unknown.length === 1
+            ? 'We saw its files on the store, but have not matched it to a Shopify App Store listing, so there is no price or rating to show.'
+            : 'We saw their files on the store, but have not matched them to a Shopify App Store listing, so there are no prices or ratings to show.'}
+        </p>
+      </div>
     </section>
   )}
 </div>
@@ -212,6 +219,12 @@ const unknown = apps.unresolved.slugs.map((slug) => tidyAppName(null, slug));
     font-size: var(--text-ui);
     line-height: 1.5;
   }
+  .stack__why {
+    margin-top: 2px;
+    max-width: 60ch;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
   @container (min-width: 620px) {
     .stack__group {
       grid-template-columns: minmax(150px, 200px) minmax(0, 1fr);
@@ -231,6 +244,25 @@ const unknown = apps.unresolved.slugs.map((slug) => tidyAppName(null, slug));
       grid-column: 3;
       margin-top: 0;
       text-align: right;
+    }
+  }
+  /* Touch: a full tap height around a link that stands alone, without moving anything. */
+  @media (pointer: coarse) {
+    .stack__title a,
+    .stack__label,
+    .stack__jump {
+      position: relative;
+    }
+    .stack__title a::before,
+    .stack__label::before,
+    .stack__jump::before {
+      content: '';
+      position: absolute;
+      inset: -10px 0;
+    }
+    .stack__label::before,
+    .stack__jump::before {
+      inset: -4px 0;
     }
   }
 </style>

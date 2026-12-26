@@ -168,7 +168,7 @@ describe('facts a comparison is decided on', () => {
 
   it('names topics only one listing uses, and stays silent without a feature list', async () => {
     const { data } = await api.getComparison({ pair: 'judgeme-vs-yotpo' });
-    expect(data.topics?.a).toContain('referrals');
+    expect(data.topics?.a).toContain('a referral program');
     expect(data.topics?.b).toContain('Google Seller Ratings');
     expect(data.topics?.a.some((t) => data.topics?.b.includes(t))).toBe(false);
     // Zendesk's listing has no feature list in our data.

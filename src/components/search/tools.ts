@@ -16,31 +16,31 @@ export interface Tool {
 export const TOOLS: readonly Tool[] = [
   {
     href: '/theme-detector',
-    title: 'Check a store',
-    about: 'See the theme and apps any store runs',
+    title: 'Theme detector',
+    about: 'Check any store: its theme and its apps',
     icon: 'storefront',
-    words: 'theme detector what theme which apps scan inspect lookup url website',
+    words: 'check store what theme which app apps scan inspect lookup find out url website using',
   },
   {
     href: '/theme-finder',
-    title: 'Find a theme',
+    title: 'Theme finder',
     about: 'Themes ranked by what stores like yours use',
     icon: 'paint-brush',
-    words: 'theme finder which theme best theme choose recommend quiz free paid',
+    words: 'themes find which best top good right choose pick recommend quiz free paid cheap new',
   },
   {
     href: '/compare',
     title: 'Compare',
     about: 'Two themes or two apps, side by side',
     icon: 'scales',
-    words: 'versus vs difference better',
+    words: 'comparison comparisons versus vs difference better',
   },
   {
     href: '/alternatives',
     title: 'App alternatives',
     about: 'What else does the same job',
     icon: 'puzzle-piece',
-    words: 'instead of replace similar cheaper',
+    words: 'alternative instead of replace similar cheaper',
   },
   {
     href: '/sections',
@@ -75,7 +75,7 @@ export const TOOLS: readonly Tool[] = [
     title: 'Saved',
     about: 'What you kept in this browser',
     icon: 'bookmark-simple',
-    words: 'bookmarks favorites favorites my list',
+    words: 'bookmarks favorites favourites my list',
   },
   {
     href: '/developers',
@@ -109,10 +109,20 @@ const wordsOf = (v: string) =>
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
 
+/** Words that say nothing about which page is meant: "what theme is this store using". */
+const SMALL = new Set(
+  `a an are do does for how i in is it my of on or shopify store stores that the their this to use
+   uses with you your`.split(/\s+/),
+);
+
 /** Pages whose name or other words start with every word of the query. */
 export function matchTools(q: string): Tool[] {
-  const typed = wordsOf(q);
+  const every = wordsOf(q);
+  const typed = every.length > 1 ? every.filter((w) => !SMALL.has(w)) : every;
   if (typed.length === 0 || q.trim().length < 3) return [];
+  // "klaviyo alternatives": the app is found by name, this page has the rest.
+  if (typed.length > 1 && typed.some((w) => /^alternatives?$/.test(w)))
+    return TOOLS.filter((t) => t.href === '/alternatives');
   return TOOLS.filter((t) => {
     const known = wordsOf(`${t.title} ${t.words}`);
     return typed.every((w) => known.some((k) => k.startsWith(w)));

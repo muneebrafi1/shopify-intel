@@ -2,10 +2,10 @@ import { expect, test, type Page } from '@playwright/test';
 import { expectHealthyPage, expectNoHorizontalOverflow, prepare } from './helpers';
 
 /**
- * /stores (industries, the hand-picked stores as a wall, filters, search, paging, the whole scan
- * as a table), /stores/category (industries side by side), /stores/category/<industry> (what one
- * kind of store runs) and /stores/<domain> (the answer, the page viewer, the app list, similar
- * stores, the state without photos, 404s). Runs at 390px and 1440px (playwright.config.ts).
+ * /stores (industries, the stores as a wall or a table, filters, search, paging, old ?scope= links),
+ * /stores/category (industries side by side), /stores/category/<industry> (what one kind of store
+ * runs) and /stores/<domain> (the answer, what it costs, the page viewer, the app list, similar
+ * stores, 404s). Runs at 390px and 1440px (playwright.config.ts).
  *
  * Expected numbers come from the API, so the tests hold for any seed and with drawn layouts or
  * real captures.
@@ -39,11 +39,9 @@ interface ApiInsights {
   jobs: Array<{ apps: Array<{ app: { short_name: string }; stores: number }> }>;
   industries: Array<{ slug: string; href: string; stores: number }>;
 }
-interface ApiStores {
-  facets: { scope: { curated: number; all: number } };
-}
-const scopeOf = async (page: Page, query = '') =>
-  (await api<ApiStores>(page, `/stores?limit=1${query}`)).data.facets.scope;
+/** How many stores the API finds for a filter: the number the page has to show. */
+const countOf = async (page: Page, query = '') =>
+  (await api<unknown>(page, `/stores?limit=1${query}`)).meta.pagination!.total;
 const num = (n: number) => n.toLocaleString('en-US');
 
 const total = async (page: Page) => {
@@ -58,10 +56,9 @@ test.describe('stores index', () => {
   for (const path of [
     '/stores',
     '/stores?view=index',
-    '/stores?scope=all',
     '/stores?theme=prestige',
     '/stores?category=jewelry&app=klaviyo',
-    '/stores?scope=all&sort=apps',
+    '/stores?view=index&sort=apps',
     '/stores?q=you',
     '/stores?capture=captured',
   ]) {
@@ -70,9 +67,9 @@ test.describe('stores index', () => {
     });
   }
 
-  test('opens with every industry, then the hand-picked stores', async ({ page }) => {
+  test('opens with every industry, then the stores, and one count', async ({ page }) => {
     await prepare(page);
-    const { curated, all } = await scopeOf(page);
+    const count = await countOf(page);
     const { industries } = (await api<ApiInsights>(page, '/insights')).data;
     await page.goto('/stores');
 
@@ -86,14 +83,13 @@ test.describe('stores index', () => {
     const box = await tiles.first().boundingBox();
     expect(box!.y).toBeLessThan(page.viewportSize()!.height * 0.6);
 
-    await expect(cards(page)).toHaveCount(Math.min(60, curated));
-    expect(await total(page)).toBe(curated);
-    const scope = page.locator('.stores__scope .seg__item');
-    await expect(scope.first()).toHaveAttribute('aria-current', 'true');
-    await expect(scope.first()).toContainText(num(curated));
-    await expect(scope.nth(1)).toContainText(num(all));
-    await expect(scope.nth(1)).toHaveAttribute('href', '/stores?scope=all');
-    expect(await page.locator('main').textContent()).not.toContain('N°');
+    await expect(cards(page)).toHaveCount(Math.min(60, count));
+    expect(await total(page)).toBe(count);
+    await expect(page.locator('.stores__head')).toContainText(`${num(count)} stores`);
+    const text = (await page.locator('main').textContent())!;
+    expect(text).not.toContain('N°');
+    // One set of stores: nothing on the page speaks of another.
+    expect(text).not.toMatch(/whole scan|every store we (have )?scanned/i);
   });
 
   test('the list view is a table of the same stores', async ({ page }) => {
@@ -106,39 +102,41 @@ test.describe('stores index', () => {
     await expect(page.locator('.stores__inds')).toHaveCount(1);
   });
 
-  test('the whole scan: every store in a table, numbered, saying which we picked', async ({
-    page,
-  }) => {
+  test('the list is numbered and every name starts at the same place', async ({ page }) => {
     await prepare(page);
-    const { all } = await scopeOf(page);
-    await page.goto('/stores?scope=all');
-    expect(await total(page)).toBe(all);
-    await expect(page.locator('.stores__inds')).toHaveCount(0);
-    await expect(rows(page)).toHaveCount(60);
+    await page.goto('/stores?view=index');
     await expect(rows(page).first().locator('.srow__n')).toHaveText('1');
     await expect(rows(page).nth(59).locator('.srow__n')).toHaveText('60');
-    await expect(rows(page).first().locator('.srow__capture')).toContainText('Hand-picked');
+    const starts = await rows(page)
+      .locator('.srow__name')
+      .evaluateAll((els) => [
+        ...new Set(els.map((el) => Math.round(el.getBoundingClientRect().x))),
+      ]);
+    expect(starts).toHaveLength(1);
   });
 
-  test('a filter keeps to the hand-picked stores; the switch offers the whole scan', async ({
-    page,
-  }) => {
+  test('old links to the whole scan open the same page without it', async ({ page }) => {
     await prepare(page);
-    const { curated, all } = await scopeOf(page, '&theme=prestige');
+    const res = await page.request.get('/stores?scope=all&theme=prestige&p=2', {
+      maxRedirects: 0,
+    });
+    expect(res.status()).toBe(301);
+    expect(res.headers()['location']).toBe('/stores?theme=prestige');
+    await page.goto('/stores?scope=all');
+    await expect(page).toHaveURL(/\/stores$/);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/stores$/);
+  });
+
+  test('a filter shows as many stores as the API finds, and can be removed', async ({ page }) => {
+    await prepare(page);
+    const count = await countOf(page, '&theme=prestige');
     await page.goto('/stores?theme=prestige');
     await expect(page.locator('h1')).toHaveText('Stores on Prestige');
-    expect(await total(page)).toBe(curated);
-    await expect(cards(page)).toHaveCount(Math.min(60, curated));
+    expect(await total(page)).toBe(count);
+    await expect(page.locator('.stores__head')).toContainText(`${count} of the stores we picked`);
+    await expect(cards(page)).toHaveCount(Math.min(60, count));
     // The active filter is shown as a removable chip that clears it.
     await expect(page.locator('.fbar__active a').first()).toHaveAttribute('href', '/stores');
-
-    const whole = page.locator('.stores__scope .seg__item').nth(1);
-    await expect(whole).toHaveAttribute('href', '/stores?scope=all&theme=prestige');
-    await whole.click();
-    await expect(page).toHaveURL(/scope=all&theme=prestige/);
-    expect(await total(page)).toBe(all);
-    await expect(rows(page)).toHaveCount(Math.min(60, all));
-    for (const text of await rows(page).allTextContents()) expect(text).toContain('Prestige');
   });
 
   test('sorting is in the URL and the default order is not', async ({ page }) => {
@@ -156,9 +154,7 @@ test.describe('stores index', () => {
     ]);
   });
 
-  test('search finds a store by name; a store we did not pick points to the whole scan', async ({
-    page,
-  }) => {
+  test('search finds a store by name; one we do not have can be checked live', async ({ page }) => {
     await prepare(page);
     await page.goto('/stores');
     const search = page.locator('.fbar__search input[type="search"]');
@@ -167,11 +163,17 @@ test.describe('stores index', () => {
     await expect(page).toHaveURL(/[?&]q=youngla/);
     await expect(cards(page)).toHaveCount(1);
 
-    await page.goto('/stores?q=muji');
-    await expect(page.locator('.empty')).toContainText('None of our hand-picked stores match');
-    await page.locator('.empty a').first().click();
-    await expect(page).toHaveURL(/q=muji&scope=all/);
-    await expect(rows(page).first()).toContainText('muji.ca');
+    await page.goto('/stores?q=no-such-store.com');
+    const empty = page.locator('.empty');
+    await expect(empty).toContainText('We have no store called “no-such-store.com”');
+    await expect(empty.getByRole('link', { name: 'Check no-such-store.com' })).toHaveAttribute(
+      'href',
+      '/theme-detector?url=no-such-store.com',
+    );
+    await expect(empty.getByRole('link', { name: 'Clear search' })).toHaveAttribute(
+      'href',
+      '/stores',
+    );
   });
 
   test('"show more" adds the next stores under these ones', async ({ page }) => {
@@ -191,9 +193,9 @@ test.describe('stores index', () => {
 
   test('"show more" adds rows to the table', async ({ page }) => {
     await prepare(page);
-    await page.goto('/stores?scope=all');
+    await page.goto('/stores?view=index');
     const more = page.locator('a[data-load-more]');
-    await expect(more).toHaveAttribute('href', /scope=all.*cursor=.+&p=2/);
+    await expect(more).toHaveAttribute('href', /view=index.*cursor=.+&p=2/);
     await more.click();
     await expect(rows(page)).toHaveCount(120);
     await expect(rows(page).nth(60).locator('.srow__n')).toHaveText('61');
@@ -206,17 +208,17 @@ test.describe('stores index', () => {
 
   test('the second page also works without JavaScript and is not indexed', async ({ page }) => {
     await prepare(page);
-    await page.goto('/stores?scope=all');
+    await page.goto('/stores?view=index');
     const href = await page.locator('a[data-load-more]').getAttribute('href');
     await page.goto(href!);
     await expect(rows(page).first().locator('.srow__n')).toHaveText('61');
-    await expect(page.locator('.sindex__first')).toHaveAttribute('href', '/stores?scope=all');
+    await expect(page.locator('.sindex__first')).toHaveAttribute('href', '/stores?view=index');
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
   });
 
   test('an empty filter result explains itself', async ({ page }) => {
     await prepare(page);
-    await page.goto('/stores?scope=all&capture=captured&q=zzzz-no-such-store');
+    await page.goto('/stores?theme=prestige&q=zzzz-no-such-store');
     await expect(page.locator('.empty')).toContainText('No store matches');
   });
 });
@@ -457,14 +459,30 @@ test.describe('store detail', () => {
     for (const text of metas) expect(text).toMatch(/Same theme|in common|Also an? .+ store/);
   });
 
-  test('a store without photos: says so, still answers, not indexed', async ({ page }) => {
-    await expectHealthyPage(page, '/stores/muji.ca');
-    await expect(page.locator('.nc')).toContainText('No photos of its pages yet');
-    await expect(page.locator('.sid__answer')).toContainText('apps we could detect');
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
-    await expect(page.locator('.stack__app').first()).toBeVisible();
-    await expect(page.locator('a[href="/opt-out?domain=muji.ca"]')).toBeVisible();
-    await expect(page.locator('#plates')).toHaveCount(0);
+  test('a store we do not list offers to check it live', async ({ page }) => {
+    await expectHealthyPage(page, '/stores/no-such-store.example.com', { status: 404 });
+    await expect(page.locator('main form[action="/theme-detector"] input[name="url"]')).toHaveValue(
+      'no-such-store.example.com',
+    );
+  });
+
+  test('the cost line near the top leads to the full sum', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/stores/youngla.com');
+    const line = page.locator('.sid__cost a');
+    await expect(line).toContainText('$400 once');
+    expect((await line.boundingBox())!.y).toBeLessThan(page.viewportSize()!.height);
+    await line.click();
+    await expect(page.locator('#cost .cost__total')).toBeInViewport();
+  });
+
+  test('a theme or price we do not know is never called free', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/stores/skims.com');
+    const cost = page.locator('#cost');
+    await expect(cost).toContainText('What it costs to start with the same apps');
+    await expect(cost.locator('.cost__rows')).toContainText(/Theme\s*Not known/);
+    await expect(cost.locator('.cost__total')).not.toContainText(/theme|nothing/i);
   });
 
   test('unknown domain is a 404', async ({ page }) => {

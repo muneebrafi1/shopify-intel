@@ -18,12 +18,15 @@ export type SectionTypePreview = {
 
 const typePreviews = (catalog as { typePreviews: Record<string, SectionTypePreview> }).typePreviews;
 const hideIds = new Set((catalog as { hideSectionIds: number[] }).hideSectionIds);
+const leadIds = new Set((catalog as { leadSectionIds: number[] }).leadSectionIds);
 
 /** Below this many stores a section type page is noindex and stays out of the sitemaps. */
 export const MIN_TYPE_STORES = 5;
 
 export const SECTION_TYPE_PREVIEWS = typePreviews;
 export const HIDDEN_SECTION_IDS = hideIds;
+/** Crops chosen by eye that open the mixed library and their type's page. */
+export const LEAD_SECTION_IDS = leadIds;
 
 function mediaSrc(r2: string, sampleSrc?: string): string {
   const clean = r2.replace(/^\/+/, '');

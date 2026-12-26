@@ -108,15 +108,34 @@ test.describe('teardowns', () => {
     }
   });
 
-  test('YoungLA: ten identified apps, and the unknown signature stays unnamed', async ({
+  test('Trustpilot on YoungLA: teardown, store page and detector say the same', async ({
     page,
   }) => {
     await prepare(page);
     await page.goto('/teardowns/youngla');
+    await expect(page.locator('.td__sheet')).toContainText('Trustpilot');
     const prose = page.locator('.td-prose');
-    await expect(prose).toContainText('Ten are identified apps');
+    await expect(prose).toContainText('We found eleven apps');
+    await expect(prose).toContainText('The eleventh is Trustpilot');
     await expect(prose).not.toContainText('Trustgear');
-    await expect(prose.locator('li', { hasText: 'trustpilot' }).locator('code')).toHaveCount(1);
+
+    const unmatched = /not matched it to a Shopify App Store listing/;
+    await page.goto('/stores/youngla.com');
+    await expect(page.locator('.sid__answer')).toContainText('11 apps');
+    await expect(page.locator('#apps')).toContainText('Trustpilot');
+    await expect(page.locator('#apps')).toContainText(unmatched);
+    await page.goto('/theme-detector?url=youngla.com');
+    await expect(page.locator('#apps')).toContainText('11 apps');
+    await expect(page.locator('#apps')).toContainText('Trustpilot');
+    await expect(page.locator('#apps')).toContainText(unmatched);
+  });
+
+  test('a note never points at something its phone picture leaves out', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/teardowns/youngla');
+    const text = await page.locator('.td__walk').textContent();
+    expect(text).not.toMatch(/on the right/i);
+    expect(text).not.toContain('Not on the capture');
   });
 
   test('old links to one capture still open the teardown', async ({ page }) => {

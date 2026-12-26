@@ -411,6 +411,8 @@ export async function hydrateThemes(ctx: Ctx, rows: ThemeRow[]): Promise<ThemeLi
 export interface ListThemesParams {
   price?: 'free' | 'paid' | undefined;
   price_band?: PriceBand | undefined;
+  /** US dollars; themes at this price or below. */
+  max_price?: number | undefined;
   vendor?: string | undefined;
   q?: string | undefined;
   /** Only these themes. */
@@ -438,6 +440,10 @@ function themeWhere(p: ListThemesParams, omit: ReadonlyArray<'vendor' | 'price_b
   if (p.price_band && !omit.includes('price_band')) {
     where.push(`${BAND_SQL} = ?`);
     params.push(p.price_band);
+  }
+  if (p.max_price !== undefined && !omit.includes('price_band')) {
+    where.push('t.price_cents <= ?');
+    params.push(p.max_price * 100);
   }
   if (p.vendor && !omit.includes('vendor')) {
     where.push('t.vendor_slug = ?');

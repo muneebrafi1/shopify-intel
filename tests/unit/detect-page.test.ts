@@ -97,7 +97,7 @@ describe('readPrintedTheme', () => {
 describe('describeTheme', () => {
   it('trusts the Theme Store number, then the theme name', () => {
     expect(themeOf(PAGES.dawn)).toMatchObject({
-      kind: 'catalogue',
+      kind: 'catalog',
       slug: 'dawn',
       name: 'Dawn',
       version: '15.2.0',

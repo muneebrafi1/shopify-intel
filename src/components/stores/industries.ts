@@ -5,9 +5,9 @@
 import type { InsightJob, Insights } from '~/server/api/v1/types';
 import { LEADS } from './inputs';
 
-/** "jewelry" stores, "pet" stores: goes in front of "stores". */
+/** "jewelry" stores, "pet" stores: the industry's own name, bent to go in front of "stores". */
 const BEFORE_STORES: Record<string, string> = {
-  apparel: 'clothing',
+  apparel: 'apparel',
   'home-and-garden': 'home and garden',
   'food-and-drink': 'food and drink',
   beauty: 'beauty',
@@ -16,7 +16,7 @@ const BEFORE_STORES: Record<string, string> = {
   'health-and-wellness': 'health and wellness',
   'sports-and-outdoors': 'sports and outdoor',
   'kids-and-baby': 'kids and baby',
-  footwear: 'shoe',
+  footwear: 'footwear',
   'toys-and-hobbies': 'toy and hobby',
   pets: 'pet',
   activewear: 'activewear',
@@ -24,6 +24,11 @@ const BEFORE_STORES: Record<string, string> = {
 };
 export const industryWord = (i: { slug: string; name: string }): string =>
   BEFORE_STORES[i.slug] ?? i.name.replace(/\s*&\s*/g, ' and ').toLowerCase();
+
+/** What people type into a search engine; for page titles in search results only. */
+const SEARCHED: Record<string, string> = { apparel: 'clothing', footwear: 'shoe' };
+export const searchedWord = (i: { slug: string; name: string }): string =>
+  SEARCHED[i.slug] ?? industryWord(i);
 
 interface LeadStore {
   domain: string;

@@ -71,12 +71,27 @@ const spread: Bar[] = buckets.map(([from, to]) => {
   };
 });
 
+// Which app does what, said only of apps that are in the chart next to the text.
+const shortNames = (slug: string) => (job(slug)?.apps ?? []).map((a) => a.app.short_name);
+const sentence = (names: string[], one: string, many: string) =>
+  names.length ? `${join(names)} ${names.length > 1 ? many : one}` : null;
+const mailers = shortNames('email-and-sms');
+const among = (...names: string[]) => mailers.filter((n) => names.includes(n));
+const mailRoles = [
+  sentence(among('Klaviyo', 'Mailchimp', 'Omnisend'), 'sends the email', 'send the email'),
+  sentence(among('Attentive', 'Postscript'), 'sends texts', 'send texts'),
+  sentence(among('Alia'), 'shows popups', 'show popups'),
+  sentence(among('Shopify Forms'), 'collects addresses', 'collect addresses'),
+].flatMap((s) => (s ? [s] : []));
+const restock = shortNames('wishlist-and-back-in-stock').filter((n) => /stock/i.test(n));
+const wishlists = shortNames('wishlist-and-back-in-stock').filter((n) => /wish/i.test(n));
+
 const email = reach('email-and-sms');
 const support = reach('chat-and-support');
 const jobs = [
   {
     slug: 'email-and-sms',
-    text: `${email ? `${pct(email.several / email.stores)} of stores with an app here run two or more. ` : ''}The names explain it. Klaviyo sends the email, Attentive and Postscript send texts, Alia shows popups, and Shopify Forms collects addresses. You need the first. Add the others when your list is big enough to pay for them.`,
+    text: `${email ? `${pct(email.several / email.stores)} of stores with an app here run two or more. ` : ''}They do different things: ${join(mailRoles)}. You need the first kind. Add the others when your list is big enough to pay for them.`,
   },
   {
     slug: 'reviews',
@@ -84,7 +99,7 @@ const jobs = [
   },
   {
     slug: 'chat-and-support',
-    text: `${support ? `Few stores run two: ${support.several} of ${support.stores}. ` : ''}A helpdesk earns its price when more than one person answers customers. Below that, Shopify Inbox costs nothing. The form builders in this group only add a contact form, and most themes we follow list one already.`,
+    text: `${support ? `Few stores run two of these: ${support.several} of ${support.stores}. ` : ''}A helpdesk earns its price when more than one person answers customers. Below that, Shopify Inbox costs nothing. The form builders in this group only add a contact form, and most themes we follow list one already.`,
   },
   {
     slug: 'upsell-and-bundles',
@@ -96,7 +111,16 @@ const jobs = [
   },
   {
     slug: 'wishlist-and-back-in-stock',
-    text: 'Two different jobs share this group. The two apps with Amp in the name and Restock Rocket tell shoppers when something is back. Swym and Swish let them save it for later. If you sell out often, start with the first kind.',
+    text: `Two different jobs share this group. ${[
+      sentence(
+        restock,
+        'tells shoppers when something is back',
+        'tell shoppers when something is back',
+      ),
+      sentence(wishlists, 'lets them save it for later', 'let them save it for later'),
+    ]
+      .flatMap((s) => (s ? [`${s}. `] : []))
+      .join('')}If you sell out often, start with the first kind.`,
   },
   {
     slug: 'shipping-and-returns',
@@ -212,7 +236,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
               value: a.share,
               display: pct(a.share),
               href: a.app.href,
-              note: appPrice(a),
+              note: appPrice(a) ?? 'price not listed',
               icon: { src: a.app.icon_url, name: a.app.short_name },
             }))}
             max={Math.max(0.2, j.apps[0]?.share ?? 0)}
@@ -232,7 +256,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   <section id="theme">
     <h2>Check your theme before you add an app</h2>
     <Copy
-      text={`Themes now list many things people install apps for.${popups ? ` ${popups.stores} stores in our scan run a popup, countdown or announcement app, though most themes on sale say they include one.` : ''} The bars show how many of the ${themes.length} themes we follow list each feature on the Theme Store.`}
+      text={`Themes now list many things people install apps for.${popups ? ` ${popups.stores} of the stores we checked run a popup, countdown or announcement app, though most themes on sale say they include one.` : ''} The bars show how many of the ${themes.length} themes we follow list each feature on the Theme Store.`}
     />
     <BarChart
       class="g-block"

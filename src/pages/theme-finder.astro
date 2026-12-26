@@ -9,6 +9,7 @@
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import GuideLinks from '~/components/guides/GuideLinks.astro';
+import { scanDates } from '~/components/guides/evidence';
 import PageHeader from '~/components/ui/PageHeader.astro';
 import SectionHeader from '~/components/ui/SectionHeader.astro';
 import Segmented from '~/components/ui/Segmented.astro';
@@ -33,10 +34,11 @@ import {
   run,
   singular,
 } from '~/components/themes/copy';
+import { isMaxPrice, upTo } from '~/components/themes/budget';
 import { api } from '~/server/api';
 import type { ThemeListItem } from '~/server/api/v1/types';
 import { SITE_NAME } from '~/config/site';
-import { formatCount, formatDate } from '~/lib/format';
+import { formatCount } from '~/lib/format';
 import { itemList } from '~/lib/seo';
 import { shareOgSrc } from '~/lib/share-og';
 
@@ -76,7 +78,7 @@ const noun = (plural: boolean) =>
   [
     state.budget === 'free' ? 'free ' : '',
     plural ? 'themes' : 'theme',
-    state.budget === '350' ? ' up to $350' : '',
+    isMaxPrice(state.budget) ? ` ${upTo(state.budget)}` : '',
     needPhrases.length ? ` with ${joinList(needPhrases)} built in` : '',
   ].join('');
 
@@ -237,9 +239,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
             <p class="tf__lead lead">{answer}</p>
             {coverage && <p class="tf__coverage">{coverage}</p>}
           </div>
-          {shown.length + fallback.length > 0 && (
-            <Segmented items={screens} label="Pages shown" class="tf__screens" />
-          )}
+          {shown.length + fallback.length > 0 && <Segmented items={screens} label="Pages shown" />}
         </div>
 
         {shown.length > 0 && (
@@ -319,11 +319,10 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 
     <footer class="tf__foot">
       <p>
-        We checked {formatCount(insights.sample.stores)} stores picked by hand on{' '}
-        {formatDate(insights.sample.as_of)}. {insights.themes.identified} of them run one of the{' '}
-        {themes.length} themes we cover. The sample leans to well-known brands, so read it as what
-        established stores chose. Built-in features are the ones each maker lists on the Shopify
-        Theme Store.{' '}
+        We picked {formatCount(insights.sample.stores)} stores by hand and checked them{' '}
+        {scanDates(insights)}. {insights.themes.identified} of them run one of the {themes.length}{' '}
+        themes we cover. The sample leans to well-known brands, so read it as what established
+        stores chose. Built-in features are the ones each maker lists on the Shopify Theme Store.{' '}
         <a class="link" href="/methodology">
           How we check
         </a>
@@ -377,11 +376,6 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     color: var(--ink-3);
     font-size: var(--text-ui);
   }
-  @media (max-width: 1023px) {
-    .tf :global(.tf__screens) {
-      --seg-h: 44px;
-    }
-  }
   .tf__list {
     display: flex;
     flex-direction: column;
@@ -403,5 +397,10 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   }
   .tf__foot p {
     max-width: 80ch;
+  }
+  .tf__foot p:last-child a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
 </style>

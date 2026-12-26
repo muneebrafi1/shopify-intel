@@ -12,7 +12,7 @@ const QUESTIONS: Record<string, string> = {
   'page-builders-and-sections': 'Which page builder should I use?',
   'payments-and-bnpl': 'Which pay later option should I show?',
   'popups-and-social-proof': 'Which popup or bar should I use?',
-  'privacy-and-security': 'Which cookie banner should I use?',
+  'privacy-and-security': 'Which cookie or accessibility app should I use?',
   'product-options-and-sizing': 'How do I add options or size charts?',
   reviews: 'Which reviews app should I use?',
   'search-and-merchandising': 'Which search app should I use?',

@@ -35,6 +35,12 @@ export const ListSectionsInput = z.object({
   cursor: z.string().optional(),
   limit: int().min(1).max(60).default(24),
   facets: facetsFlag('every facet list comes back empty, and section_type null'),
+  one_per_store: z
+    .boolean()
+    .optional()
+    .describe(
+      'With `device`: at most one section per store and type. Lists without a device are always like that.',
+    ),
 });
 
 /** Sort shared by the section lists. */
@@ -79,7 +85,9 @@ export const SectionTypeInfoSchema = named(
     group: z.object({ slug: SectionGroupEnum, name: z.string() }),
     href: z.string(),
     count: int().describe('Current sections of this type on active stores.'),
-    stores: int().describe('Distinct active stores with at least one section of this type.'),
+    stores: int().describe(
+      'Distinct active stores with at least one section of this type: the number of examples listSections has for it.',
+    ),
     themes: int().describe('Distinct themes those sections were seen on.'),
     pages: z.array(PageTypeEnum).describe('Page types where it usually appears.'),
     app_categories: z.array(z.string()).describe('App categories that render this section.'),

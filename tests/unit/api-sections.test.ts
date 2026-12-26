@@ -28,11 +28,34 @@ describe('sections library', () => {
   it('sums type facets to the total when unfiltered', async () => {
     const { data, meta } = await api.listSections({ limit: 1 });
     const sum = data.facets.types.reduce((s, f) => s + f.count, 0);
-    // Facets count every captured crop; the unfiltered list keeps one crop per
-    // store per type, so the page total is smaller than the facet sum.
-    expect(sum).toBe(SECTION_TOTAL);
-    expect(meta.pagination?.total).toBeGreaterThan(0);
-    expect(meta.pagination?.total).toBeLessThan(SECTION_TOTAL);
+    // One crop per store and type, in the list and in the counts.
+    expect(sum).toBe(meta.pagination?.total);
+    expect(sum).toBeGreaterThan(0);
+    expect(sum).toBeLessThan(SECTION_TOTAL);
+  });
+
+  it('counts a filter as the number of sections it leads to', async () => {
+    const { data } = await api.listSections({ type: 'hero', sort: 'mixed', limit: 1 });
+    const total = async (filter: Parameters<typeof api.listSections>[0]) =>
+      (await api.listSections({ type: 'hero', limit: 1, facets: false, ...filter })).meta.pagination
+        ?.total;
+    for (const { value, count } of data.facets.themes.slice(0, 3))
+      expect(await total({ theme: value }), value).toBe(count);
+    for (const { value, count } of data.facets.devices)
+      expect(await total({ device: value as 'desktop', one_per_store: true }), value).toBe(count);
+    const { data: types } = await api.listSectionTypes({ examples: 1 });
+    for (const t of types.items.slice(0, 5))
+      expect(
+        (await api.listSections({ type: t.slug, limit: 1, facets: false })).meta.pagination?.total,
+        t.slug,
+      ).toBe(t.stores);
+  });
+
+  it('opens the mixed order with whole pictures, slivers last', async () => {
+    const first = await api.listSections({ sort: 'mixed', limit: 24, facets: false });
+    const flat = first.data.items.filter((s) => s.crop.width / s.crop.height > 4.2);
+    expect(flat).toEqual([]);
+    expect(first.data.items.every((s) => s.crop.height >= 200)).toBe(true);
   });
 
   it('combines device, theme, app and store filters', async () => {

@@ -116,7 +116,17 @@ import { TOOLS } from '~/components/search/tools';
   import { thumbUrl } from '~/lib/media';
   import { toneFor } from '~/lib/tone';
 
-  type Kind = 'store' | 'theme' | 'app' | 'app-category' | 'section-type' | 'teardown' | 'vendor';
+  type Kind =
+    | 'store'
+    | 'theme'
+    | 'app'
+    | 'app-category'
+    | 'section-type'
+    | 'teardown'
+    | 'vendor'
+    | 'industry'
+    | 'comparison'
+    | 'guide';
   interface Hit {
     kind: Kind;
     ref: string;
@@ -161,10 +171,16 @@ import { TOOLS } from '~/components/search/tools';
     'section-type': 'Page sections',
     teardown: 'Store teardowns',
     vendor: 'Theme makers',
+    industry: 'Industries',
+    comparison: 'Side by side',
+    guide: 'Guides',
   };
   const GLYPH: Partial<Record<Kind, string>> = {
     'app-category': 'squares-four',
     vendor: 'tag-simple',
+    industry: 'storefront',
+    comparison: 'scales',
+    guide: 'article',
   };
   const toolRow = (t: Tool): Row => ({
     href: t.href,
@@ -451,7 +467,9 @@ import { TOOLS } from '~/components/search/tools';
     /** What the query leads to without asking the server: a live check, or one of our pages. */
     function quick(q: string, hits: Hit[] = []): Section[] {
       const domain = asDomain(q);
-      const known = hits.some((h) => h.ref === domain || h.title.toLowerCase() === q.toLowerCase());
+      const known = hits.some(
+        (h) => h.ref === domain || h.title.toLowerCase().startsWith(q.toLowerCase()),
+      );
       const pages = matchTools(q).map(toolRow);
       const sections: Section[] = [];
       if (domain && !known)

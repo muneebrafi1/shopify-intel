@@ -133,7 +133,7 @@ test('works without JavaScript, phone pages included', async ({ browser }) => {
   const page = await context.newPage();
   await prepare(page);
   await page.goto('/theme-finder?sells=jewelry&budget=free');
-  await page.locator('.tf__screens a', { hasText: 'Phone' }).click();
+  await page.getByRole('group', { name: 'Pages shown' }).getByText('Phone').click();
   await page.waitForURL(/budget=free&screens=mobile/, { waitUntil: 'domcontentloaded' });
   await expect(page.locator('.fr__shots--mobile').first()).toBeVisible();
   await expect(page.locator('.fr__shots .shot--desktop')).toHaveCount(0);

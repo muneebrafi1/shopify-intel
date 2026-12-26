@@ -1,17 +1,18 @@
 /**
  * URL state of the theme finder. Everything is a link, so it works without JavaScript and any
  * answer can be shared:
- *   /theme-finder?sells=jewelry&budget=free|350&needs=sticky-cart,quick-view&screens=mobile
+ *   /theme-finder?sells=jewelry&budget=free|350|400|450&needs=sticky-cart,quick-view&screens=mobile
  */
 import type { Device } from '~/lib/taxonomy';
 import type { ThemeListItem } from '~/server/api/v1/types';
+import { MAX_PRICES, isMaxPrice, upToLabel, withinPrice, type MaxPrice } from '../budget';
 
-export const BUDGETS = [
+export type Budget = 'free' | MaxPrice;
+export const BUDGETS: ReadonlyArray<{ value: Budget | undefined; label: string }> = [
   { value: undefined, label: 'Any price' },
   { value: 'free', label: 'Free' },
-  { value: '350', label: 'Up to $350' },
-] as const;
-export type Budget = 'free' | '350';
+  ...MAX_PRICES.map((value) => ({ value, label: upToLabel(value) })),
+];
 
 /**
  * Features worth asking for: theme makers publish them on the Theme Store, some themes have them
@@ -77,7 +78,7 @@ export function readFinderState(sp: URLSearchParams, industries: readonly string
   const wanted = new Set((sp.get('needs') ?? '').toLowerCase().split(','));
   return {
     sells: industries.includes(sells) ? sells : undefined,
-    budget: budget === 'free' || budget === '350' ? budget : undefined,
+    budget: budget === 'free' || isMaxPrice(budget) ? budget : undefined,
     needs: NEEDS.filter((n) => wanted.has(n.slug)).map((n) => n.slug),
     screens: sp.get('screens') === 'mobile' ? 'mobile' : 'desktop',
   };
@@ -99,8 +100,7 @@ export function finderHref(
 
 export const inBudget = (t: ThemeListItem, budget: Budget | undefined): boolean => {
   if (!budget) return true;
-  if (t.price.cents === null) return false;
-  return budget === 'free' ? t.price.cents === 0 : t.price.cents <= 35000;
+  return budget === 'free' ? t.price.cents === 0 : withinPrice(t.price.cents, budget);
 };
 
 export const hasNeeds = (t: ThemeListItem, needs: readonly Need[]): boolean =>

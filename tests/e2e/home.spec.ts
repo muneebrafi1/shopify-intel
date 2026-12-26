@@ -201,7 +201,7 @@ test.describe('home', () => {
     await expect(
       page.locator('.src').getByRole('link', { name: 'how we scan and count' }),
     ).toHaveAttribute('href', '/methodology');
-    await expect(page.locator('.src')).toContainText(/scan ran on \d{1,2} [A-Z][a-z]{2} \d{4}/);
+    await expect(page.locator('.src')).toContainText(/\d{1,2} [A-Z][a-z]{2} \d{4}/);
   });
 
   test('nothing moves on its own; tags only swing after a pick', async ({ page }) => {
@@ -227,11 +227,12 @@ test.describe('home', () => {
   test('ships WebSite (with SearchAction) and Organization JSON-LD', async ({ page }) => {
     await prepare(page);
     await page.goto('/');
-    const ld = await page
-      .locator('script[type="application/ld+json"]')
-      .evaluateAll((els) =>
-        els.map((el) => JSON.parse(el.textContent ?? '{}') as Record<string, unknown>),
-      );
+    // One script with every node in its graph (src/layouts/BaseLayout.astro).
+    const script = page.locator('script[type="application/ld+json"]');
+    await expect(script).toHaveCount(1);
+    const { '@graph': ld } = JSON.parse((await script.textContent())!) as {
+      '@graph': Record<string, unknown>[];
+    };
     const site = ld.find((x) => x['@type'] === 'WebSite') as {
       potentialAction?: { target?: { urlTemplate?: string } };
     };

@@ -18,6 +18,10 @@ export function join(items: readonly string[], last = 'and'): string {
   return `${items.slice(0, -1).join(', ')} ${last} ${items[items.length - 1]}`;
 }
 
+/** Everything level with the first of a ranked list. */
+export const level = <T extends { stores: number }>(ranked: readonly T[]): T[] =>
+  ranked.filter((x) => x.stores === ranked[0]?.stores);
+
 /** How a leads b, in words that stay true when the counts move. */
 export function lead(a: number, b: number): string {
   const r = b > 0 ? a / b : Infinity;
@@ -27,13 +31,14 @@ export function lead(a: number, b: number): string {
   return 'a little more than';
 }
 
-/** "17 Nov to 1 Dec 2026", or one date when both are the same day. */
+/** "17 Nov to 1 Dec 2026", "25 to 28 Nov 2026", or one date when both are the same day. */
 export function dateRange(from: string | null, to: string | null): string {
   if (!from || !to) return formatDate(to ?? from);
   const [a, b] = [formatDate(from), formatDate(to)];
   if (a === b) return b;
-  const [year, yearB] = [a.slice(-4), b.slice(-4)];
-  return `${year === yearB ? a.slice(0, -5) : a} to ${b}`;
+  // Say the year, and the month, once.
+  const start = [a.slice(-9), a.slice(-5)].find((same) => b.endsWith(same));
+  return `${start ? a.slice(0, -start.length).trim() : a} to ${b}`;
 }
 
 /** Plain names for section types, the way a shop owner would say them. */

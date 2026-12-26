@@ -13,7 +13,7 @@ reason._
   the old `feat/19-launch-prep`. Deploying is the owner's step (below).
 - Preview resources: Worker `vitrine-preview`, D1 `vitrine-preview`, R2 `vitrine-preview-media`,
   built with `PUBLIC_NOINDEX=1`. Never create a second preview D1 or R2.
-- Live data on the preview: about 1,650 stores scanned, 1,020 of them picked by hand and
+- Live data on the preview: about 1,650 stores scanned, 1,016 of them picked by hand and
   photographed. That database is the only complete copy of the captures: never re-seed it.
 
 ### What is new on this branch
@@ -33,6 +33,15 @@ reason._
 | Teardowns        | All twelve rewritten and checked against the captures on 26 Dec 2026.                                                         | `data/curation/teardowns/`                              |
 | SEO              | Titles, descriptions, canonicals, structured data, split sitemaps, `llms.txt`, share cards, internal links.                   | `docs/SEO.md`                                           |
 | Data corrections | Wrong app categories, one app counted twice, 170 app names shortened to the brand, wrong store logos hidden (checked by eye). | `data/curation/apps.json`, migrations `0010` and `0011` |
+
+### One set of stores (changed on this branch)
+
+The old site mixed two counts, all 1,650 scanned stores on some pages and the hand-picked ones on others,
+so the same app had a different share from page to page. Now only the hand-picked stores are listed and
+counted, and every number can be checked by opening the stores behind it. The other scanned stores stay
+in the database as `hidden`; the theme detector still reads any store live. To list one, pick it in
+the admin (Hand-picked on, status active). The rule is in `scripts/seed/build.ts` and
+`scripts/ops/content-sql.ts`.
 
 ## Owner's steps, in order
 
@@ -115,8 +124,7 @@ reason._
 - **Admin:** Cloudflare Access primary + break-glass password backup; approving removal creates
   permanent `capture_blocks`; protected `/api/v1/admin/*` + protected OpenAPI doc.
 - **Product:** equal usage shares a rank; `/compare` only renders curated pairs (others 404);
-  teardown byline "Editorial team"; `/stores` curated by default (`?scope=all` for every detected
-  store).
+  teardown byline "Editorial team"; only hand-picked stores are listed.
 - **Data:** `trustpilot` unlinked from Trustgear; Hyper affiliate link removed (`overrides.json`).
 
 ## How to run locally
@@ -124,6 +132,7 @@ reason._
 ```bash
 npm install
 npm run setup        # builds .data/seed.sql and loads it into local D1 (.wrangler/state)
+npm run setup:demo   # the same, with the drawn placeholder pages counted as captures (CI uses this)
 npm run dev          # http://localhost:4321 (Astro 7 SSR inside workerd, local D1 + R2)
 ```
 

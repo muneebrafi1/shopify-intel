@@ -66,6 +66,15 @@ const [mainTeardown, ...rest] = [...latest].sort(
   (a, b) => Number(a.cover?.is_placeholder ?? true) - Number(b.cover?.is_placeholder ?? true),
 );
 
+// Two guides without a picture of their own, and any whose picture we do not have right now.
+const listed = [
+  'how-to-choose-a-shopify-theme',
+  'how-to-tell-what-theme-a-store-uses',
+  ...(free.length === FRONT_FREE.length ? [] : ['free-vs-paid-shopify-themes']),
+  ...(box ? [] : ['shopify-product-page-examples']),
+  ...(home ? [] : ['shopify-homepage-examples']),
+].map(guideBySlug);
+
 const jsonLd = itemList(
   Astro.site ?? Astro.url,
   'Shopify store guides',
@@ -203,18 +212,16 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
           />
         </Story>
         <ul class="more">
-          {['how-to-choose-a-shopify-theme', 'how-to-tell-what-theme-a-store-uses']
-            .map(guideBySlug)
-            .map((g) => (
-              <li>
-                <h3>
-                  <a href={guideHref(g.slug)} class="stretched-link">
-                    {g.title}
-                  </a>
-                </h3>
-                <p>{g.summary}</p>
-              </li>
-            ))}
+          {listed.map((g) => (
+            <li>
+              <h3>
+                <a href={guideHref(g.slug)} class="stretched-link">
+                  {g.title}
+                </a>
+              </h3>
+              <p>{g.summary}</p>
+            </li>
+          ))}
         </ul>
       </div>
       <p class="front__sample">

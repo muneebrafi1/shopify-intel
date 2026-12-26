@@ -1,14 +1,15 @@
 ---
 /**
- * Who uses which: the split per industry among the hand-picked stores, named stores on each
- * side, stores on both, and what else they run. The heading states the finding when there is one.
+ * Who uses which: the split per industry, named stores on each side, stores on both, and what
+ * else they run. The heading states the finding when there is one, and the industries it names come
+ * first in the chart, so they are in view on a phone before "Show all".
  */
 import SectionHeader from '~/components/ui/SectionHeader.astro';
 import StoreMark from '~/components/ui/StoreMark.astro';
 import AppIcon from '~/components/ui/AppIcon.astro';
 import type { ComparisonDetail, StoreRef } from '~/server/api/v1/types';
 import { formatCount, pluralize } from '~/lib/format';
-import { industryRows, leanings, type Side } from './verdict';
+import { industryRows, leadsEverywhere, leanings, type Side } from './verdict';
 import { industryWord, joinAnd, sharePct } from './words';
 
 interface Props {
@@ -28,25 +29,37 @@ const used = {
 };
 
 // ---- Industries -----------------------------------------------------------------------------
+const rows = { a: industryRows(cmp, 'a'), b: industryRows(cmp, 'b') };
+const found = cmp.industries.filter((r) => r.a + r.b > 0);
+/** The side ahead in every industry, if there is one. */
+const everywhere = (['a', 'b'] as const).find((side) => leadsEverywhere(rows[side]));
 const lean = (side: Side) =>
-  leanings(
-    industryRows(cmp, side),
-    cmp.curated[side],
-    cmp.curated[side === 'a' ? 'b' : 'a'],
-    isApp ? 6 : 4,
-  )
+  leanings(rows[side], cmp.curated[side], cmp.curated[side === 'a' ? 'b' : 'a'], isApp ? 6 : 4)
     .slice(0, 2)
-    .map((r) => industryWord(r.slug, r.name));
-const [la, lb] = [lean('a'), lean('b')];
-const title =
-  la.length && lb.length
-    ? `${name.a} leads in ${joinAnd(la)} stores, ${name.b} in ${joinAnd(lb)}`
-    : la.length || lb.length
-      ? `${la.length ? name.a : name.b} leads in ${joinAnd(la.length ? la : lb)} stores`
+    .map((r) => ({ slug: r.slug, word: industryWord(r.slug, r.name) }));
+const [la, lb] = everywhere ? [[], []] : [lean('a'), lean('b')];
+const inStores = (list: typeof la) => `${joinAnd(list.map((i) => i.word))} stores`;
+/** One side alone stands out: "leads in food stores" would hide that it leads nearly everywhere. */
+const only: Side | null = la.length && !lb.length ? 'a' : lb.length && !la.length ? 'b' : null;
+const ahead = only ? rows[only].filter((r) => r.mine > r.theirs).length : 0;
+const mostly = found.length >= 8 && ahead > found.length / 2;
+const title = everywhere
+  ? `${name[everywhere]} leads in ${
+      found.length === cmp.industries.length
+        ? `all ${found.length} industries`
+        : 'every industry where we found either'
+    }`
+  : la.length && lb.length
+    ? `${name.a} leads in ${inStores(la)}, ${name.b} in ${inStores(lb)}`
+    : only
+      ? `${name[only]} leads in ${mostly ? `${ahead} of ${found.length} industries` : inStores(only === 'a' ? la : lb)}`
       : `Which stores run ${name.a}, which run ${name.b}`;
-const industries = cmp.industries
-  .filter((r) => r.a + r.b > 0)
-  .sort((p, q) => (q.a + q.b) / q.stores - (p.a + p.b) / p.stores);
+const named = new Set((mostly ? [] : [...la, ...lb]).map((i) => i.slug));
+const industries = [...found].sort(
+  (p, q) =>
+    Number(named.has(q.industry.slug)) - Number(named.has(p.industry.slug)) ||
+    (q.a + q.b) / q.stores - (p.a + p.b) / p.stores,
+);
 const FIRST = 7;
 const top = Math.max(0.01, ...industries.flatMap((r) => [r.a / r.stores, r.b / r.stores]));
 const width = (n: number, of: number) =>
@@ -65,7 +78,7 @@ const list = (side: Side): StoreRef[] => {
   return (alone.length >= 6 ? alone : rows).slice(0, 8);
 };
 const stores = { a: list('a'), b: list('b') };
-const allHref = (side: Side) => `/stores?${isApp ? 'app' : 'theme'}=${slug[side]}&scope=all`;
+const allHref = (side: Side) => `/stores?${isApp ? 'app' : 'theme'}=${slug[side]}`;
 const shared = cmp.shared_stores;
 
 // ---- Stack ----------------------------------------------------------------------------------
@@ -87,8 +100,8 @@ const minUsed = Math.min(used.a, used.b);
     title={title}
     description={
       hasIndustries
-        ? `Share of the ${formatCount(cmp.curated.stores)} stores we picked by hand that run each one, by what they sell.`
-        : `Named stores we found on each, out of the ones we scanned.`
+        ? `Share of the ${formatCount(cmp.curated.stores)} stores we checked that run each one, by what they sell.`
+        : 'Stores we found on each, by name.'
     }
   />
 
@@ -167,7 +180,7 @@ const minUsed = Math.min(used.a, used.b);
       <strong>Can you run both?</strong>{' '}
       {shared.total > 0 ? (
         <>
-          {pluralize(shared.total, 'store')} we scanned {shared.total === 1 ? 'does' : 'do'}:{' '}
+          {pluralize(shared.total, 'store')} we checked {shared.total === 1 ? 'does' : 'do'}:{' '}
           {shared.items.slice(0, 6).map((s, i, all) => (
             <>
               <a class="link" href={s.href}>
@@ -178,7 +191,7 @@ const minUsed = Math.min(used.a, used.b);
           ))}
         </>
       ) : (
-        'We found no store that does. Stores in our scan pick one of the two.'
+        'We found no store that does. The ones we checked pick one of the two.'
       )}
     </p>
   )}
@@ -286,10 +299,13 @@ const minUsed = Math.min(used.a, used.b);
     grid-template-columns: minmax(0, 9rem) minmax(0, 1fr);
     align-items: center;
     gap: var(--space-4);
-    padding-block: 10px;
+    padding-block: 2px;
     border-top: 1px solid var(--line);
   }
   .who__groups li > a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
     font-size: var(--text-sm);
     line-height: 1.3;
   }

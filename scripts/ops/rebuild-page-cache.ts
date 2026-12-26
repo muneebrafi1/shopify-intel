@@ -11,7 +11,7 @@
  * R2 keys: page-cache/v<schema>-<data_version>-<time>/<method>/<key>.json plus page-cache/manifest.json.
  */
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createApiClient, type ApiClient } from '../../src/server/api/v1/client.ts';
@@ -101,7 +101,7 @@ function objectPath(type: string, key: string): { rel: string; abs: string } {
 async function save(method: string, input: Record<string, unknown>, payload: unknown) {
   const ref = pageCacheRef(method, input);
   if (!ref) return;
-  const { rel, abs } = objectPath(ref.type, ref.key);
+  const { abs } = objectPath(ref.type, ref.key);
   mkdirSync(join(abs, '..'), { recursive: true });
   writeFileSync(abs, JSON.stringify(payload));
   counts[method] = (counts[method] ?? 0) + 1;
@@ -364,6 +364,15 @@ for (const t of types) {
   await put('listSections', { type: t.slug, sort: 'mixed', limit: 60 });
   await walk('listSections', { type: t.slug, sort: 'mixed', device: 'mobile', limit: 24 });
   await walk('listSections', { type: t.slug, sort: 'mixed', device: 'desktop', limit: 24 });
+  // The device switch of /sections/<type> asks for one example per store.
+  for (const device of ['mobile', 'desktop'])
+    await walk('listSections', {
+      type: t.slug,
+      sort: 'mixed',
+      device,
+      limit: 24,
+      one_per_store: true,
+    });
 }
 progress(`section-types ${types.length}`);
 

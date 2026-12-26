@@ -5,8 +5,8 @@
  * theme and key apps, and the store's own page right under them. Then the theme question and the
  * app list job by job, with what it takes to start with the same setup and the store's facts
  * beside them, and stores like it with the reason each one is there.
- * Unknown and opted-out domains 404 (the API only serves active stores). Stores without photos
- * of their pages keep every answer but the viewer, and are not indexed.
+ * Unknown and opted-out domains 404 (the API only serves active stores). A store without
+ * photos keeps every answer but the viewer, and is not indexed.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
@@ -19,6 +19,7 @@ import SaveButton from '~/components/domain/SaveButton.astro';
 import ShareLink from '~/components/domain/ShareLink.astro';
 import NotCaptured from '~/components/stores/NotCaptured.astro';
 import SetupCost from '~/components/stores/SetupCost.astro';
+import { setupCost } from '~/components/stores/cost';
 import SetupTags from '~/components/stores/SetupTags.astro';
 import SimilarStores from '~/components/stores/SimilarStores.astro';
 import StackSheet from '~/components/stores/StackSheet.astro';
@@ -163,14 +164,33 @@ const rows: (Fact | null)[] = [
     value: themeName(h),
     ...(h.theme ? { href: h.theme.href } : {}),
   })),
-  { label: 'First scanned', value: formatDate(detail.detection.first_seen) },
-  detail.detection.last_seen.slice(0, 10) !== detail.detection.first_seen.slice(0, 10)
-    ? { label: 'Last scanned', value: formatDate(detail.detection.last_seen) }
-    : null,
+  ...(detail.detection.last_seen.slice(0, 10) === detail.detection.first_seen.slice(0, 10)
+    ? [{ label: 'Scanned', value: formatDate(detail.detection.last_seen) }]
+    : [
+        { label: 'First scanned', value: formatDate(detail.detection.first_seen) },
+        { label: 'Last scanned', value: formatDate(detail.detection.last_seen) },
+      ]),
   { label: 'Web address', value: store.domain },
 ];
+// Worth a box once there are a few prices to add up.
 const priced = [...facts.values()].filter((a) => appPrice(a.pricing) !== null).length;
-const showCost = priced >= 3;
+const cost =
+  priced >= 3
+    ? setupCost(
+        {
+          name: kind === 'known' || kind === 'named' ? `${theme} theme` : 'Theme',
+          cents: themePrice?.cents ?? null,
+          note:
+            kind === 'custom'
+              ? 'Custom, not for sale'
+              : kind === 'none'
+                ? 'Not known'
+                : 'Price not listed',
+        },
+        [...facts.values()],
+        total,
+      )
+    : null;
 
 // ---- SEO -----------------------------------------------------------------------------------
 const site = Astro.site ?? Astro.url;
@@ -291,6 +311,11 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
           )}
         </SetupTags>
       )}
+      {cost && (
+        <p class="sid__cost">
+          <a href="#cost">{cost.short}</a>
+        </p>
+      )}
     </header>
 
     {hasPlates ? (
@@ -332,8 +357,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
                     ` We saw version ${store.theme.version} on ${formatDate(store.last_seen)}.`}
                   {inSample &&
                     (inSample.stores > 1
-                      ? ` Of the ${sample} ${whose} we picked by hand, ${inSample.stores} run it.`
-                      : ` It is the only one of the ${sample} ${whose} we picked by hand that runs it.`)}
+                      ? ` Of the ${sample} ${whose} we picked, ${inSample.stores} run it.`
+                      : ` It is the only one of the ${sample} ${whose} we picked that runs it.`)}
                 </p>
                 <div class="store__links">
                   <Button href={known.href} variant="primary">
@@ -403,24 +428,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       </div>
 
       <aside class="store__aside" aria-label="Costs and facts">
-        {showCost && (
-          <SetupCost
-            storeLabel={title}
-            theme={{
-              name: kind === 'known' || kind === 'named' ? `${theme} theme` : 'Theme',
-              cents: themePrice?.cents ?? null,
-            }}
-            themeNote={
-              kind === 'custom'
-                ? 'Custom, not for sale'
-                : kind === 'none'
-                  ? 'Not known'
-                  : 'Price not listed'
-            }
-            apps={[...facts.values()]}
-            found={total}
-          />
-        )}
+        {cost && <SetupCost id="cost" storeLabel={title} cost={cost} />}
         <section aria-labelledby="facts-title" class="store__facts">
           <h2 id="facts-title" class="store__facts-title">
             Store facts
@@ -509,6 +517,22 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   .sid__all:hover {
     text-decoration-color: currentColor;
   }
+  .sid__cost {
+    margin-top: var(--space-3);
+    font-size: var(--text-ui);
+    line-height: 1.4;
+  }
+  .sid__cost a {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .sid__cost a:hover {
+    text-decoration-color: currentColor;
+  }
   @media (max-width: 1023px) {
     /* The tags are the answer: they come before the buttons. */
     .sid {
@@ -524,9 +548,15 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     .sid :global(.sid__tags) {
       margin-top: var(--space-3);
     }
+    .sid__cost {
+      margin-top: 0;
+    }
+    .sid__cost a {
+      min-height: 44px;
+    }
     .sid__actions {
       order: 3;
-      margin-top: var(--space-4);
+      margin-top: var(--space-3);
     }
     .sid__actions > :global(*) {
       height: 44px;
