@@ -35,6 +35,7 @@ export interface SectionFilters {
   themeId?: number | null | undefined;
   appId?: number | null | undefined;
   storeId?: number | null | undefined;
+  category?: string | undefined;
   ids?: readonly number[] | undefined;
 }
 type Key = keyof SectionFilters;
@@ -60,6 +61,7 @@ function sectionWhere(f: SectionFilters, omit: readonly Key[] = [], hideHidden =
   add('themeId', 's.theme_id = ?', f.themeId);
   add('appId', 's.app_id = ?', f.appId);
   add('storeId', 's.store_id = ?', f.storeId);
+  add('category', 'st.category_slug = ?', f.category);
   if (f.ids) add('ids', 's.id IN (SELECT value FROM json_each(?))', jsonIds(f.ids));
   return { sql: where.join(' AND '), params };
 }
@@ -85,6 +87,7 @@ function shapeFacets(
   devices: Count[],
   themes: Facet[],
   apps: Facet[],
+  categories: Facet[],
 ): ListSectionsOutput['facets'] {
   const ordered = <T extends { slug: string; name: string }>(vocab: readonly T[], rows: Count[]) =>
     vocab.flatMap((v): Facet[] => {
@@ -107,6 +110,7 @@ function shapeFacets(
     }),
     themes,
     apps,
+    categories,
   };
 }
 
@@ -119,6 +123,7 @@ function facetScope(f: SectionFilters): string | null {
     f.themeId !== undefined ||
     f.appId !== undefined ||
     f.storeId !== undefined ||
+    f.category !== undefined ||
     f.ids !== undefined
   )
     return null;
@@ -148,6 +153,7 @@ async function precomputedFacets(
     of('device').map((r) => ({ value: r.value, count: r.count })),
     of('theme').map((r) => ({ value: r.value, label: r.label, count: r.count })),
     of('app').map((r) => ({ value: r.value, label: r.label, count: r.count })),
+    [],
   );
 }
 
@@ -169,7 +175,7 @@ async function sectionFacets(
     // The same crops as the list, so no filter leads to an empty page.
     return { sql: sql(`${w.sql}${HIDDEN_ID_SQL}`), params: w.params };
   };
-  const [types, groups, pages, devices, themes, apps] = (await ctx.db.allBatch([
+  const [types, groups, pages, devices, themes, apps, categories] = (await ctx.db.allBatch([
     runSql(
       ['type', 'group'],
       (w) =>
@@ -200,8 +206,14 @@ async function sectionFacets(
         JOIN apps a ON a.id = s.app_id WHERE ${w}
         GROUP BY a.id ORDER BY count DESC, a.short_name LIMIT 30`,
     ),
-  ])) as [Count[], Count[], Count[], Count[], Facet[], Facet[]];
-  return shapeFacets(types, groups, pages, devices, themes, apps);
+    runSql(
+      ['category'],
+      (w) => `SELECT sc.slug AS value, sc.name AS label, ${n} AS count ${FROM}
+        JOIN store_categories sc ON sc.slug = st.category_slug WHERE ${w}
+        GROUP BY sc.slug ORDER BY sc.name`,
+    ),
+  ])) as [Count[], Count[], Count[], Count[], Facet[], Facet[], Facet[]];
+  return shapeFacets(types, groups, pages, devices, themes, apps, categories);
 }
 
 /**
@@ -268,6 +280,7 @@ export interface ListSectionsParams {
   theme?: string | undefined;
   app?: string | undefined;
   store?: string | undefined;
+  category?: string | undefined;
   ids?: readonly number[] | undefined;
   sort?: 'id' | 'mixed' | undefined;
   cursor?: string | undefined;
@@ -292,6 +305,7 @@ const noFacets = (): ListSectionsOutput['facets'] => ({
   devices: [],
   themes: [],
   apps: [],
+  categories: [],
 });
 
 /** Totals for unfiltered / type-only lists, from precomputed tables. Null → caller COUNTs. */
@@ -326,6 +340,7 @@ export async function listSections(ctx: Ctx, p: ListSectionsParams) {
     group: p.group,
     page_type: p.page_type,
     device: p.device,
+    category: p.category,
     ids: p.ids,
   };
   if (p.theme) {

@@ -22,6 +22,8 @@ import type { Facet, ListSectionsOutput, SectionCard, ThemeRef } from '~/server/
 export const PAGE_SIZE = 24;
 
 export interface LibraryFilters {
+  /** Slug of the industry the store is in. */
+  industry?: string | undefined;
   page?: PageType | undefined;
   device?: Device | undefined;
   theme?: string | undefined;
@@ -49,7 +51,9 @@ export function readFilters(url: URL): LibraryFilters {
   const theme = pick('theme');
   const app = pick('app');
   const store = pick('store');
+  const industry = pick('industry');
   return {
+    industry: industry && SLUG_RE.test(industry) ? industry : undefined,
     page: page && PAGE_SLUGS.includes(page) ? (page as PageType) : undefined,
     device: device && DEVICE_SLUGS.includes(device) ? (device as Device) : undefined,
     theme: theme && SLUG_RE.test(theme) ? theme : undefined,
@@ -61,11 +65,12 @@ export function readFilters(url: URL): LibraryFilters {
 
 /** Filters that narrow the results (sort doesn't). */
 export const activeFilterCount = (f: LibraryFilters) =>
-  [f.page, f.device, f.theme, f.app, f.store].filter(Boolean).length;
+  [f.industry, f.page, f.device, f.theme, f.app, f.store].filter(Boolean).length;
 
-/** `?page=…&device=…` in a stable order (or '' when nothing is set). */
+/** `?industry=…&page=…` in a stable order (or '' when nothing is set). */
 export function filterQuery(f: LibraryFilters, extra: Record<string, string | undefined> = {}) {
   const q = new URLSearchParams();
+  if (f.industry) q.set('industry', f.industry);
   if (f.page) q.set('page', f.page);
   if (f.device) q.set('device', f.device);
   if (f.theme) q.set('theme', f.theme);
@@ -97,8 +102,9 @@ const withSelected = (list: Facet[], value: string | undefined, label?: string):
     : list;
 
 /**
- * Browse-bar groups: the section types (shown as the pill row), page, theme, app, and the store
- * when one was picked through search. Device has its own switch (deviceItems).
+ * Browse-bar groups: industry, page, theme, app, the section types (shown as the pill row) and the
+ * store when one was picked through search. Device has its own switch (deviceItems). A menu
+ * with one choice that changes nothing is left out.
  */
 export function buildFilterGroups(
   facets: ListSectionsOutput['facets'],
@@ -111,30 +117,23 @@ export function buildFilterGroups(
     (a, b) => PAGE_SLUGS.indexOf(a.value) - PAGE_SLUGS.indexOf(b.value),
   );
 
+  const industries = facets.categories ?? [];
   const groups: FilterGroup[] = [
     {
-      key: 'type',
-      label: 'Type',
+      key: 'industry',
+      label: 'Industry',
       options: [
-        { label: 'All types', href: libraryHref(null, f), selected: !type, count: typeTotal },
-        ...SECTION_TYPES.filter(
-          (t) => t.slug === type || facets.types.some((x) => x.value === t.slug),
-        )
-          .slice()
-          .sort((a, b) => {
-            const order = FEATURED_SECTION_TYPE_ORDER as readonly string[];
-            const ia = order.indexOf(a.slug);
-            const ib = order.indexOf(b.slug);
-            const ra = ia === -1 ? order.length : ia;
-            const rb = ib === -1 ? order.length : ib;
-            return ra - rb || a.name.localeCompare(b.name);
-          })
-          .map((t) => ({
-            label: t.name,
-            href: libraryHref(t.slug, f),
-            selected: t.slug === type,
-            count: facets.types.find((x) => x.value === t.slug)?.count ?? 0,
-          })),
+        {
+          label: 'All industries',
+          href: here({ ...f, industry: undefined }),
+          selected: !f.industry,
+        },
+        ...withSelected(industries, f.industry).map((i) => ({
+          label: i.label,
+          href: here({ ...f, industry: i.value }),
+          selected: i.value === f.industry,
+          count: i.count,
+        })),
       ],
     },
     {
@@ -176,6 +175,31 @@ export function buildFilterGroups(
         })),
       ],
     },
+    {
+      key: 'type',
+      label: 'Type',
+      options: [
+        { label: 'All types', href: libraryHref(null, f), selected: !type, count: typeTotal },
+        ...SECTION_TYPES.filter(
+          (t) => t.slug === type || facets.types.some((x) => x.value === t.slug),
+        )
+          .slice()
+          .sort((a, b) => {
+            const order = FEATURED_SECTION_TYPE_ORDER as readonly string[];
+            const ia = order.indexOf(a.slug);
+            const ib = order.indexOf(b.slug);
+            const ra = ia === -1 ? order.length : ia;
+            const rb = ib === -1 ? order.length : ib;
+            return ra - rb || a.name.localeCompare(b.name);
+          })
+          .map((t) => ({
+            label: t.name,
+            href: libraryHref(t.slug, f),
+            selected: t.slug === type,
+            count: facets.types.find((x) => x.value === t.slug)?.count ?? 0,
+          })),
+      ],
+    },
   ];
   if (f.store) {
     groups.push({
@@ -187,7 +211,7 @@ export function buildFilterGroups(
       ],
     });
   }
-  return groups;
+  return groups.filter((g) => g.options.length > 2 || g.options.some((o, i) => i && o.selected));
 }
 
 /** What a visitor calls the device: "phone" and "desktop". */
@@ -249,6 +273,9 @@ export function waysOut(
           },
         ]
       : []),
+    ...(f.industry && (facets.categories ?? []).length > 0
+      ? [{ label: 'From every industry', href: without({ industry: undefined }) }]
+      : []),
     ...(f.page && facets.page_types.length > 0
       ? [{ label: 'Look on all pages', href: without({ page: undefined }) }]
       : []),
@@ -283,7 +310,11 @@ export async function resolveSearch(
   try {
     ({
       data: { groups },
-    } = await api.search({ q: query, kinds: ['section-type', 'theme', 'app', 'store'], limit: 1 }));
+    } = await api.search({
+      q: query,
+      kinds: ['section-type', 'industry', 'theme', 'app', 'store'],
+      limit: 1,
+    }));
   } catch {
     return null;
   }
@@ -291,12 +322,17 @@ export async function resolveSearch(
   const next = { ...f };
   const typeHit = first('section-type');
   if (typeHit && isSectionType(typeHit.ref)) return libraryHref(typeHit.ref, next);
+  // "jewelry": the whole industry, before one store with the word in its name.
+  if (groups[0]?.kind === 'industry')
+    return libraryHref(type, { ...next, industry: groups[0].items[0]!.ref });
   const theme = first('theme');
   if (theme) return libraryHref(type, { ...next, theme: theme.ref });
   const app = first('app');
   if (app) return libraryHref(type, { ...next, app: app.ref });
   const store = first('store');
-  if (store && DOMAIN_RE.test(store.ref)) return libraryHref(type, { ...next, store: store.ref });
+  // One store: the other filters would only hide what it has.
+  if (store && DOMAIN_RE.test(store.ref))
+    return libraryHref(type, { device: next.device, store: store.ref });
   return null;
 }
 

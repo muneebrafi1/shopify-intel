@@ -77,6 +77,32 @@ const freeRated = free.filter((t) => t.reviews);
 const checked = rated[0]?.reviews?.checked_at;
 const same = kinds.free_apps_median === kinds.paid_apps_median;
 
+const questions = [
+  {
+    q: 'Is a free Shopify theme good enough?',
+    a: `For many stores, yes. ${join(names)} run one, and so do ${pct(kinds.free / priced)} of the stores whose theme we can price. What paid themes mostly add is ready-made sales tools and more ways to lay out a page.`,
+    href: '#free',
+    linkLabel: 'See their pages',
+  },
+  {
+    q: 'Do you pay for a Shopify theme every month?',
+    a: `No. A paid theme is one payment for one store: $${prices[0]} to $${prices[prices.length - 1]} for the ${paid.length} we follow, about $${middle} in the middle. Apps are what you pay for every month.`,
+  },
+  {
+    q: 'Can you try a paid theme before buying it?',
+    a: 'Yes. You can add it to your store, fill it with your own products and change its settings. You cannot edit its code or publish it until you pay, and there is no refund after that.',
+  },
+  ...(freeRated.length
+    ? [
+        {
+          q: 'Are paid themes better rated than free ones?',
+          a: `On the Theme Store, by a lot. ${join(freeRated.map((t) => `${t.name} is at ${t.reviews!.positive_pct}% positive`))}, while every paid theme we follow with at least 20 reviews has ${paidLow}% or more.`,
+          href: '#prices',
+          linkLabel: 'Every theme with its reviews',
+        },
+      ]
+    : []),
+];
 const toc = [
   { id: 'free', label: 'Stores on free themes' },
   { id: 'cost', label: 'What paid themes cost' },
@@ -93,6 +119,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   toc={toc}
   sample={sampleLine(stacks)}
   dataDate={latest(stacks.sample.scanned_to, meta.data_as_of)}
+  questions={questions}
   image={ogCaptureSrc(stores[0]?.preview)}
   actions={[
     {

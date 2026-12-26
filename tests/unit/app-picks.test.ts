@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  boardPicks,
   difference,
   freePlanLine,
-  groupPicks,
+  newerSince,
   orderedPlans,
   pickAnswers,
   priceAnswer,
   priceShort,
 } from '../../src/components/apps/picks.ts';
-import { GOALS, JOBS, MAIN_JOBS, boardSlugs, jobFor } from '../../src/components/apps/jobs.ts';
+import { GOALS, JOBS, MAIN_JOBS, jobFor } from '../../src/components/apps/jobs.ts';
 import type { AppListItem, AppPricing } from '../../src/server/api/v1/types.ts';
 
 const price = (p: Partial<AppPricing> = {}): AppPricing => ({
@@ -106,12 +107,52 @@ describe('picks for a job', () => {
     expect(by.cheapest?.next?.slug).toBe('big');
   });
 
-  it('names an app that wins several questions once', () => {
-    const groups = groupPicks(pickAnswers(apps));
-    expect(groups.map((g) => [g.app.slug, g.picks.map((p) => p.key)])).toEqual([
-      ['big', ['used']],
-      ['loved', ['rated', 'free', 'cheapest']],
+  it('takes the best rated and the free pick from apps that stores really use', () => {
+    const many = [
+      ...apps,
+      app('perfect-but-rare', {
+        stores: 6,
+        rating: 5,
+        reviews: 90,
+        pricing: { free_plan: true, from_cents: 900 },
+      }),
+      app('cheap-but-disliked', {
+        stores: 40,
+        rating: 3.3,
+        reviews: 500,
+        pricing: { free_plan: true, from_cents: 500 },
+      }),
+    ];
+    const got = Object.fromEntries(pickAnswers(many).map((p) => [p.key, p]));
+    expect(got.rated?.app.slug).toBe('loved');
+    expect(got.rated?.next?.slug).toBe('big'); // on 90 stores, before the 5.0 on six
+    expect(got.free?.app.slug).toBe('loved');
+    expect(got.cheapest?.app.slug).toBe('cheap-but-disliked');
+    // Nothing rated under 4 is a pick for its rating or its free plan.
+    expect(pickAnswers([many.at(-1)!]).map((p) => p.key)).toEqual(['used', 'cheapest']);
+  });
+
+  it('names a newer app only when it is recent, liked and in use', () => {
+    const young = { launched_on: '2024-06-10', rating: 4.8, reviews: 300 };
+    expect(newerSince(app('x', young))).toBe(2024);
+    expect(newerSince(app('x', { launched_on: '2019-01-01' }))).toBeNull();
+    expect(newerSince(app('x'))).toBeNull();
+    const newer = (a: AppListItem) =>
+      pickAnswers([...apps, a]).find((p) => p.key === 'newer')?.app.slug;
+    expect(newer(app('young', { stores: 12, ...young }))).toBe('young');
+    expect(newer(app('young', { stores: 2, ...young }))).toBeUndefined();
+    expect(newer(app('young', { stores: 12, ...young, rating: 4.2 }))).toBeUndefined();
+  });
+
+  it('puts three different apps on the board and says why each is there', () => {
+    expect(boardPicks(apps).map((b) => [b.app.slug, b.why])).toEqual([
+      ['big', 'Most used'],
+      ['loved', 'Free pick, rated 4.9'],
+      ['install-only', 'Also used'],
     ]);
+    const [only] = boardPicks([apps[1]!]);
+    expect(only?.why).toBe('Most used, and the free pick');
+    expect(boardPicks([app('unknown')])).toEqual([]);
   });
 
   it('leaves out questions the data cannot answer', () => {
@@ -218,11 +259,9 @@ describe('job copy', () => {
     for (const slug of MAIN_JOBS) expect(JOBS[slug], slug).toBeDefined();
   });
 
-  it('names a small category without written copy, and asks for each board app once', () => {
+  it('names a small category without written copy', () => {
     expect(jobFor({ slug: 'store-locator', name: 'Store locator' }).plural).toBe(
       'store locator apps',
     );
-    const top = (...slugs: string[]) => ({ slug: 'c', top_apps: slugs.map((slug) => ({ slug })) });
-    expect(boardSlugs([top('b', 'a', 'c', 'd'), top('a')])).toEqual(['a', 'b', 'c']);
   });
 });

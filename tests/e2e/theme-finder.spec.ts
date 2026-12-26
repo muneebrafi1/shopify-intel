@@ -128,6 +128,18 @@ test('says so when nothing fits and shows what the industry uses instead', async
   );
 });
 
+test('no theme at all: one tap takes away what stands in the way', async ({ page }) => {
+  await prepare(page);
+  await page.goto('/theme-finder?budget=free&needs=sticky-cart');
+  await expect(page.locator('#tf-answer')).toContainText('We cover no free theme');
+  await expect(page.locator('[data-theme-result]')).toHaveCount(0);
+  const ways = page.locator('.tf__ways a');
+  await expect(ways).toHaveCount(2);
+  await ways.filter({ hasText: 'at any price' }).click();
+  await page.waitForURL(/\/theme-finder\?needs=sticky-cart$/);
+  expect(await page.locator('[data-theme-result]').count()).toBeGreaterThan(0);
+});
+
 test('works without JavaScript, phone pages included', async ({ browser }) => {
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();

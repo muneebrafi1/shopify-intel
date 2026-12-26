@@ -2,7 +2,7 @@
 /**
  * Global header: 60px (56 on phones), sticky, white with a hairline.
  *
- * ≥1024: logo, nav, search field, saved, theme toggle, "Check a store" (opens the detector).
+ * ≥1024: logo, nav with a menu of the tools (native <details>), search field, saved, theme toggle, "Check a store" (opens the detector).
  * <1024: logo, "Check a store", menu button → full-height sheet (native <dialog>: focus trap,
  *        Esc, scroll lock). Search and the four catalogs are in the bottom bar.
  */
@@ -26,6 +26,8 @@ const path = Astro.url.pathname;
 const under = (href: string) => path === href || path.startsWith(`${href}/`);
 // Teardowns live under Guides in the navigation.
 const isActive = (href: string) => under(href) || (href === '/guides' && under('/teardowns'));
+
+const onTool = TOOLS_NAV.some((t) => under(t.href));
 
 const SECONDARY_NAV = [
   { href: '/saved', label: 'Saved' },
@@ -56,6 +58,22 @@ const SECONDARY_NAV = [
             {item.label}
           </a>
         ))}
+        <details class="tools" data-tools>
+          <summary class="header__link" data-current={onTool ? 'true' : undefined}>
+            Tools
+            <Icon name="caret-down" size={12} class="tools__caret" />
+          </summary>
+          <ul class="tools__panel">
+            {TOOLS_NAV.map((item) => (
+              <li>
+                <a href={item.href} aria-current={under(item.href) ? 'page' : undefined}>
+                  <strong>{item.label}</strong>
+                  <span>{item.hint}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </details>
       </nav>
     )}
 
@@ -205,6 +223,24 @@ const SECONDARY_NAV = [
     });
   }
 
+  // The tools menu is a native <details>: here it also closes on Esc, on a click elsewhere and when
+  // the focus leaves it.
+  const tools = document.querySelector<HTMLDetailsElement>('[data-tools]');
+  if (tools) {
+    const close = () => (tools.open = false);
+    document.addEventListener('click', (e) => {
+      if (tools.open && !tools.contains(e.target as Node)) close();
+    });
+    tools.addEventListener('focusout', (e) => {
+      if (e.relatedTarget && !tools.contains(e.relatedTarget as Node)) close();
+    });
+    tools.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !tools.open) return;
+      close();
+      tools.querySelector('summary')?.focus();
+    });
+  }
+
   // Mobile sheet. showModal() makes the page inert (focus stays inside) and Esc closes it.
   const menu = document.querySelector<HTMLDialogElement>('[data-menu]');
   const opener = document.querySelector<HTMLButtonElement>('[data-menu-open]');
@@ -310,6 +346,73 @@ const SECONDARY_NAV = [
   }
   .header__link:focus-visible {
     outline-offset: -6px;
+  }
+
+  /* Tools */
+  .tools {
+    position: relative;
+  }
+  .tools summary {
+    gap: 5px;
+    cursor: pointer;
+    list-style: none;
+  }
+  .tools summary::-webkit-details-marker {
+    display: none;
+  }
+  .tools summary[data-current]::after,
+  .tools[open] summary::after {
+    background: var(--ink);
+  }
+  .tools :global(.tools__caret) {
+    transition: transform var(--dur-base) var(--ease-out);
+  }
+  .tools[open] :global(.tools__caret) {
+    transform: rotate(180deg);
+  }
+  .tools__panel {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    display: grid;
+    width: 316px;
+    padding: 6px;
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    box-shadow:
+      0 0 0 1px var(--line),
+      var(--shadow-md);
+  }
+  .tools__panel a {
+    display: grid;
+    gap: 1px;
+    padding: 11px 14px 12px;
+    border-radius: 6px;
+  }
+  .tools__panel a:hover {
+    background: var(--surface-2);
+  }
+  .tools__panel a[aria-current] {
+    box-shadow: inset 3px 0 0 var(--ink);
+  }
+  .tools__panel strong {
+    font-size: var(--text-ui);
+    font-weight: var(--weight-semibold);
+  }
+  .tools__panel span {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .tools[open] .tools__panel {
+      animation: tools-in var(--dur-base) var(--ease-out);
+    }
+  }
+  @keyframes tools-in {
+    from {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
   }
 
   /* Right side */

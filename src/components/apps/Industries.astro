@@ -1,0 +1,223 @@
+---
+/**
+ * One app by line of business: how many of the stores run it, and which other app for the same job
+ * most of them run. The bar marks the app's usual share. Busiest first; the tail is folded.
+ */
+import AppIcon from '~/components/ui/AppIcon.astro';
+import type { AppCategoryDetail, AppUsage } from '~/server/api/v1/types';
+import { pctShort } from './helpers';
+
+interface Props {
+  slug: string;
+  name: string;
+  usage: AppUsage;
+  category: AppCategoryDetail;
+  class?: string;
+}
+const { slug, name, usage, category, class: className } = Astro.props;
+const MIN_SAMPLE = 15;
+const FIRST = 7;
+const rows = category.industries
+  .filter((i) => i.sample >= MIN_SAMPLE)
+  .map((i) => {
+    const mine = usage.industries.find((u) => u.industry.slug === i.industry.slug);
+    const top = i.apps.find((a) => a.app.slug !== slug) ?? null;
+    return { ...i, mine: mine?.stores ?? 0, share: mine?.share ?? 0, top };
+  })
+  .sort((a, b) => b.share - a.share || b.sample - a.sample);
+const max = Math.max(usage.share, ...rows.map((r) => r.share), 0.001);
+const w = (share: number) => `${((share / max) * 100).toFixed(1)}%`;
+const parts = [rows.slice(0, FIRST), rows.slice(FIRST)];
+---
+
+<div class:list={['inds', className]}>
+  <div class="inds__head" aria-hidden="true">
+    <span>What they sell</span>
+    <span>Run {name}</span>
+    <span>Most used other app</span>
+  </div>
+  {parts.map((part, k) => {
+    const list = (
+      <ul class="inds__list">
+        {part.map((r) => (
+          <li>
+            <a class="inds__name" href={r.industry.href}>
+              {r.industry.name}
+            </a>
+            <p class="inds__share">
+              <span class="inds__bar" aria-hidden="true">
+                <span class="inds__fill" style={`width:${w(r.share)}`} />
+                <span class="inds__mark" style={`left:${w(usage.share)}`} />
+              </span>
+              <strong>{pctShort(r.share)}</strong>
+              <span class="inds__of">
+                {r.mine} of {r.sample}
+                <span class="visually-hidden"> run {name}</span>
+              </span>
+            </p>
+            {r.top ? (
+              <a class="inds__top" href={r.top.app.href}>
+                <span class="inds__lab">Other app, most used:</span>
+                <AppIcon src={r.top.app.icon_url} name={r.top.app.short_name} size={24} />
+                <span class="inds__other">{r.top.app.short_name}</span>
+                <span class="inds__of">
+                  {r.top.stores}
+                  <span class="visually-hidden"> stores</span>
+                </span>
+              </a>
+            ) : (
+              <p class="inds__top inds__top--none">No other app found</p>
+            )}
+          </li>
+        ))}
+      </ul>
+    );
+    return part.length === 0 ? null : k === 0 ? (
+      list
+    ) : (
+      <details class="inds__more">
+        <summary>Show all {rows.length} lines of business</summary>
+        {list}
+      </details>
+    );
+  })}
+</div>
+
+<style>
+  .inds {
+    border-top: 1px solid var(--ink);
+  }
+  .inds__head {
+    display: none;
+  }
+  .inds li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'name share' 'top top';
+    align-items: center;
+    column-gap: var(--space-4);
+    padding-block: var(--space-2);
+    border-bottom: 1px solid var(--line);
+  }
+  .inds__name {
+    grid-area: name;
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    min-height: 40px;
+    font-weight: var(--weight-strong);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.2em;
+  }
+  .inds__name:hover {
+    text-decoration-color: currentColor;
+  }
+  .inds__share {
+    grid-area: share;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .inds__share strong {
+    min-width: 3ch;
+    font-weight: var(--weight-semibold);
+    text-align: right;
+  }
+  .inds__of {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .inds__bar {
+    position: relative;
+    flex: 0 0 72px;
+    height: 8px;
+    background: var(--surface-2);
+  }
+  .inds__fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: var(--ink);
+  }
+  .inds__mark {
+    position: absolute;
+    inset: -4px auto;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--ink-3);
+    box-shadow: 0 0 0 1px var(--bg);
+  }
+  .inds__top {
+    grid-area: top;
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    gap: var(--space-2);
+    min-height: 40px;
+    max-width: 100%;
+  }
+  a.inds__top:hover .inds__other {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .inds__lab {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .inds__top--none {
+    color: var(--ink-3);
+  }
+
+  .inds__more summary {
+    display: inline-flex;
+    align-items: center;
+    min-height: 52px;
+    font-weight: var(--weight-strong);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.25em;
+    list-style: none;
+    cursor: pointer;
+  }
+  .inds__more summary::-webkit-details-marker {
+    display: none;
+  }
+  .inds__more[open] summary {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  @media (min-width: 768px) {
+    .inds__head,
+    .inds li {
+      display: grid;
+      grid-template-columns: minmax(0, 4fr) minmax(0, 6fr) minmax(0, 5fr);
+      grid-template-areas: none;
+      column-gap: var(--space-8);
+    }
+    .inds__head {
+      padding-block: var(--space-2);
+      border-bottom: 1px solid var(--line);
+      color: var(--ink-3);
+      font-size: var(--text-sm);
+    }
+    .inds li {
+      padding-block: 4px;
+    }
+    .inds li > * {
+      grid-area: auto;
+    }
+    .inds__lab {
+      display: none;
+    }
+    .inds__bar {
+      flex: 1 1 auto;
+      max-width: 260px;
+    }
+    .inds__share strong {
+      min-width: 3.4ch;
+    }
+    .inds__share .inds__of {
+      min-width: 9ch;
+    }
+  }
+</style>

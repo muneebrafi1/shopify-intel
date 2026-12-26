@@ -26,7 +26,11 @@ interface ApiShot {
   sections: ApiSection[];
 }
 interface ApiStore {
-  store: { theme: { theme: { name: string; href: string } | null }; app_count: number };
+  store: {
+    theme: { theme: { name: string; href: string } | null };
+    category: { href: string } | null;
+    app_count: number;
+  };
   apps: { total: number; groups: Array<{ apps: Array<{ href: string; short_name: string }> }> };
   pages: Array<{
     page_type: { slug: string };
@@ -216,6 +220,44 @@ test.describe('stores index', () => {
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
   });
 
+  test('filters change the page in place, and the back button undoes them', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/stores');
+    await page.evaluate(() => ((window as unknown as { kept: boolean }).kept = true));
+    const jewelry = 'a[href="/stores?category=jewelry"]';
+    if (isPhone(page)) {
+      await page.locator('.fbar__mobile').click();
+      await page.locator(`.fsheet ${jewelry}`).click();
+      await expect(page.locator('.fsheet__show')).toContainText(/Show \d+ stores/);
+      await page.locator('.fsheet__show').click();
+    } else {
+      await page.locator('.fpill summary', { hasText: 'Industry' }).click();
+      await page.locator(`.fpill__menu ${jewelry}`).click();
+    }
+    await expect(page).toHaveURL(/\?category=jewelry$/);
+    await expect(page.locator('h1')).toHaveText('Jewelry stores');
+    await expect(page).toHaveTitle(/^Jewelry Shopify stores/);
+    expect(await total(page)).toBe(await countOf(page, '&category=jewelry'));
+    await page.goBack();
+    await expect(page.locator('.stores__inds')).toHaveCount(1);
+    expect(await page.evaluate(() => (window as unknown as { kept?: boolean }).kept)).toBe(true);
+  });
+
+  test('filters name apps shortly and leave out names nobody looks for', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/stores');
+    const options = (group: string) =>
+      page
+        .locator('.fsheet__group', { has: page.locator('.eyebrow', { hasText: group }) })
+        .locator('.chip__label')
+        .allTextContents();
+    const apps = (await options('App')).map((x) => x.trim());
+    expect(apps).toContain('Klaviyo');
+    for (const name of apps) expect(name).not.toMatch(/[:|]|Shopify/);
+    for (const name of await options('Theme'))
+      expect(name).not.toMatch(/template|starter|skeleton|\btheme$/i);
+  });
+
   test('an empty filter result explains itself', async ({ page }) => {
     await prepare(page);
     await page.goto('/stores?theme=prestige&q=zzzz-no-such-store');
@@ -263,6 +305,11 @@ test.describe('industries', () => {
 
     await expect(page.locator('#stores .store-card')).toHaveCount(Math.min(48, n));
     expect(await page.locator('#more-title ~ *, .inds a').count()).toBeGreaterThan(5);
+    // A few of them right under the answer.
+    await expect(page.locator('.hub__first .store-card')).toHaveCount(4);
+    await expect(page.locator('#questions .qa__q').first()).toHaveText(
+      'What Shopify theme do jewelry stores use?',
+    );
 
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
       'href',
@@ -334,20 +381,102 @@ test.describe('store detail', () => {
     expect(ld).toContain('OnlineStore');
   });
 
-  test('questions, facts and the cost of the same setup', async ({ page }) => {
+  test('theme, apps, facts and the cost of the same setup', async ({ page }) => {
     await prepare(page);
     await page.goto('/stores/youngla.com');
-    await expect(page.locator('#theme')).toContainText('What theme does YoungLA use?');
+    await expect(page.locator('#theme h2')).toHaveText('YoungLA runs on Prestige');
     await expect(page.locator('#theme')).toContainText('$400 theme by Maestrooo');
-    await expect(page.locator('#apps')).toContainText('What apps does YoungLA use?');
     const { data } = await api<ApiStore>(page, '/stores/youngla.com');
+    await expect(page.locator('#apps h2')).toHaveText(
+      `The ${data.apps.total} apps we found on YoungLA`,
+    );
     const listed = page.locator('#apps .stack__app');
     await expect(listed).toHaveCount(data.apps.groups.flatMap((g) => g.apps).length);
     const aside = page.locator('.store__aside');
     await expect(aside).toContainText('$400 once');
     await expect(aside).toContainText('this is not what YoungLA pays');
-    await expect(aside.locator('a[href="/stores/category/apparel"]')).toBeVisible();
+    await expect(aside.locator(`a[href="${data.store.category!.href}"]`)).toBeVisible();
     await expect(aside.locator('a[href="/teardowns/youngla"]')).toBeVisible();
+  });
+
+  test('what stands out is counted against its own kind of store', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/stores/youngla.com');
+    const { data } = await api<ApiInsights>(page, '/insights?category=apparel');
+    const block = page.locator('.so');
+    await expect(block.locator('h2')).toContainText('YoungLA');
+    const items = block.locator('.so__item');
+    expect(await items.count()).toBeGreaterThan(1);
+    for (const text of await items.allTextContents())
+      expect(text).toMatch(/\d+% of apparel stores/);
+    // The bars are the shares in the text.
+    const first = items.first();
+    const pct = /(\d+)% of/.exec((await first.textContent())!)![1];
+    await expect(first.locator('.so__scale > span')).toHaveAttribute('style', `width:${pct}%`);
+    expect(data.sample.stores).toBeGreaterThan(30);
+  });
+
+  test('questions are answered on the page and in its data', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/stores/youngla.com');
+    const items = page.locator('#questions .qa__item');
+    expect(await items.count()).toBeGreaterThanOrEqual(3);
+    await expect(items.first()).toContainText('What Shopify theme does YoungLA use?');
+    await expect(items.first()).toContainText('YoungLA uses Prestige, a $400 theme');
+    const ld = (await page.locator('script[type="application/ld+json"]').allTextContents()).join();
+    expect(ld).toContain('"FAQPage"');
+    for (const q of await items.locator('.qa__q').allTextContents()) expect(ld).toContain(q);
+  });
+
+  test('its bar takes over once the header has scrolled away', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/stores/youngla.com');
+    const bar = page.locator('[data-store-bar]');
+    await expect(bar).toBeHidden();
+    await page.locator('#apps').evaluate((el) => el.scrollIntoView());
+    await expect(bar).toBeVisible();
+    await expect(bar).toContainText('YoungLA');
+    await expect(bar.locator('.tag').first()).toContainText('Prestige');
+    // The title it was asked to show is not under the bar.
+    const line = (await bar.boundingBox())!;
+    const title = (await page.locator('#apps h2').boundingBox())!;
+    expect(title.y).toBeGreaterThanOrEqual(line.y + line.height - 1);
+  });
+
+  test('the setup can be copied as text', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/stores/youngla.com');
+    const button = page.locator('[data-copy-text]');
+    const text = (await button.getAttribute('data-copy-text'))!;
+    expect(text).toContain('YoungLA (youngla.com)');
+    expect(text).toMatch(/Theme: Prestige .*\$400/);
+    expect(text).toMatch(/\/stores\/youngla\.com$/);
+    await button.click();
+    await expect(button).toContainText(/Copied as text|Could not copy/);
+  });
+
+  test('arrow keys step through the sections and pages change in place', async ({ page }) => {
+    test.skip(isPhone(page), 'keys are for computers');
+    await prepare(page);
+    await page.goto('/stores/youngla.com?device=desktop');
+    await page.evaluate(() => ((window as unknown as { kept: boolean }).kept = true));
+    await page.locator('#plates').evaluate((el) => el.scrollIntoView());
+    const current = page.locator('.viewer .fp__item[aria-current="true"]');
+    await expect(current).toHaveCount(1);
+    const before = await page.locator('[data-fp-count]').textContent();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('[data-fp-count]')).not.toHaveText(before!);
+    await expect(page).toHaveURL(/#section-\d+$/);
+
+    await page.locator('.viewer__tabs a', { hasText: 'Collection' }).click();
+    await expect(page).toHaveURL(/page=collection/);
+    await expect(page.locator('.viewer .fp__canvas > img').first()).toHaveAttribute(
+      'alt',
+      /collection page/,
+    );
+    await page.goBack();
+    await expect(page.locator('.viewer__tabs a[aria-current="page"]')).toContainText('Home');
+    expect(await page.evaluate(() => (window as unknown as { kept?: boolean }).kept)).toBe(true);
   });
 
   test('page tabs and the screen switch change the viewer', async ({ page }) => {

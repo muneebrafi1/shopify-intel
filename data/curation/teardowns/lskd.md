@@ -59,5 +59,5 @@ We found thirteen apps when we read the store on 17 November, as many as at [Fis
 
 ## What we could not see
 
-- What belongs in the two empty spaces under the women’s and men’s banners. Whatever goes there had not loaded.
+- What belongs in the two empty spaces under the women’s and men’s banners. It had not loaded when we took the picture.
 - How much of the search Algolia runs, and where the Tolstoy videos play.

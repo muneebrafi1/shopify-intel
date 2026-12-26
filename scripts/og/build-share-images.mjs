@@ -117,6 +117,15 @@ const PAGES = {
     'Find a theme that fits your store',
     'Say what you sell and see what stores like yours run.',
   ],
+  'stack-planner': [
+    'What will your apps cost?',
+    'Start from the apps stores like yours run and see the monthly total.',
+  ],
+  data: [
+    'What stores run, to download',
+    'Themes and apps counted on real stores. CSV and JSON, free.',
+  ],
+  brand: ['Logo and brand', 'The logo, the colors and a text to copy.'],
 };
 function pageCards() {
   const industries = all(
@@ -145,6 +154,20 @@ function pageCards() {
       title: `${c.name} stores, and what they run on`,
       line: 'Their themes, their apps for each job, and every store.',
     })),
+    ...industries.flatMap((c) => [
+      {
+        kind: 'industry',
+        key: `${c.slug}-themes`,
+        title: `Themes for ${c.name.toLowerCase()} stores`,
+        line: 'The ones such stores really run, with prices and pictures.',
+      },
+      {
+        kind: 'industry',
+        key: `${c.slug}-apps`,
+        title: `Apps for ${c.name.toLowerCase()} stores`,
+        line: 'Job by job: what most of them use, and what it costs.',
+      },
+    ]),
     ...types.map((t) => ({
       kind: 'section',
       key: t.slug,

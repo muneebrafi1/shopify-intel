@@ -2,11 +2,12 @@
 /**
  * What the theme has built in, from its Theme Store page. The difference comes first: a paid
  * theme next to the most used free one, a free theme next to the most used paid one. The full
- * published list is folded below it.
+ * published list is folded below it, and beside it what the paid one costs over a year.
  */
 import SectionHeader from '~/components/ui/SectionHeader.astro';
 import type { ThemeDetail } from '~/server/api/v1/types';
 import { formatDate } from '~/lib/format';
+import YearCost from './YearCost.astro';
 
 interface Props {
   name: string;
@@ -14,9 +15,11 @@ interface Props {
   isFree: boolean;
   facts: NonNullable<ThemeDetail['theme_store']>;
   gap: ThemeDetail['feature_gap'];
+  /** Price of this theme, null when we do not know it. */
+  cents: number | null;
   id?: string;
 }
-const { name, priceLabel, isFree, facts, gap, id = 'built-in' } = Astro.props;
+const { name, priceLabel, isFree, facts, gap, cents, id = 'built-in' } = Astro.props;
 const mine = new Set(facts.features.flatMap((g) => g.items));
 const theirs = gap ? mine.size - gap.only_here.length + gap.only_there.length : 0;
 const list = gap ? (isFree ? gap.only_there : gap.only_here) : [];
@@ -34,25 +37,46 @@ const intro = gap
         : `These ${list.length} are in ${name} and not in ${other}.`
     }`
   : `Its Theme Store page lists ${mine.size} built-in features.`;
+
+const year = !gap
+  ? null
+  : isFree
+    ? gap.price.cents
+      ? {
+          paid: { name: other, cents: gap.price.cents, features: theirs },
+          free: { name, features: mine.size },
+        }
+      : null
+    : cents && gap.price.is_free
+      ? {
+          paid: { name, cents, features: mine.size },
+          free: { name: other, features: theirs },
+        }
+      : null;
 ---
 
 <section class="built" {id} aria-labelledby={`${id}-title`}>
   <SectionHeader id={`${id}-title`} {title} description={intro} />
-  {list.length > 0 && (
-    <ul class="built__list">
-      {list.map((item) => (
-        <li>{item}</li>
-      ))}
-    </ul>
-  )}
-  {missing.length > 0 && gap && (
-    <p class="built__missing">
-      The other way round,{' '}
-      {isFree
-        ? `${name} lists ${missing.join(', ').toLowerCase()} and ${other} does not.`
-        : `${other} lists ${missing.join(', ').toLowerCase()} and ${name} does not.`}
-    </p>
-  )}
+  <div class:list={['built__top', { 'built__top--year': !!year }]}>
+    <div>
+      {list.length > 0 && (
+        <ul class="built__list">
+          {list.map((item) => (
+            <li>{item}</li>
+          ))}
+        </ul>
+      )}
+      {missing.length > 0 && gap && (
+        <p class="built__missing">
+          The other way round,{' '}
+          {isFree
+            ? `${name} lists ${missing.join(', ').toLowerCase()} and ${other} does not.`
+            : `${other} lists ${missing.join(', ').toLowerCase()} and ${name} does not.`}
+        </p>
+      )}
+    </div>
+    {year && <YearCost {...year} />}
+  </div>
   <details class="disclosure built__all" open={!gap}>
     <summary>
       All {mine.size} features {name} lists
@@ -104,9 +128,26 @@ const intro = gap
       columns: 3;
     }
   }
+  .built__top {
+    display: grid;
+    gap: var(--space-8);
+  }
+  @media (min-width: 1024px) {
+    .built__top--year {
+      grid-template-columns: minmax(0, 1fr) 380px;
+      gap: var(--space-12);
+      align-items: start;
+    }
+    .built__top--year .built__list {
+      columns: 2;
+    }
+  }
   @media (min-width: 1280px) {
     .built__list {
       columns: 4;
+    }
+    .built__top--year .built__list {
+      columns: 3;
     }
   }
   .built__missing {

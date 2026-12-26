@@ -163,9 +163,12 @@ Judge.me, winners of web design awards, and new brands sold at Erewhon, Nordstro
 For each new store:
 
 1. add it to `data/curation/stores.json` (address, name as the brand writes it, category, country)
+   and commit `data/curation/ids.json` with it: it keeps the store's number the same for ever
 2. `npm run crawl -- --domains newstore.com` to find its theme and apps
 3. `npm run capture -- --only newstore.com` for home, collection and product on desktop and phone
 4. look at all six pictures, check the name and the logo
+5. send it like a batch (see "Delivering a batch"), with these tables:
+   `stores,store_themes,store_apps,store_unresolved_apps,store_pixels,pages,screenshots,sections`
 
 ## Job 5: more theme pages
 
@@ -208,7 +211,8 @@ Small batches: 20 to 40 stores each.
    rows a day; when it is close, wait until the next day.
 
 4. A store in `hidden` in `data/curation/quality.json` that has good pictures now: delete its line there.
-   Hidden stores take no pictures from step 3, so first get that change merged and deployed, then sync.
+   It comes back with the next deploy. Hidden stores take no pictures from step 3, so get that change
+   merged and deployed first, then sync the pictures.
 5. New stores and facts: commit the files in `data/`, open a pull request, and let the owner merge it.
 6. On GitHub run Actions → Check live site. It opens every store and every picture and lists what is broken.
    Fix what it lists before the next batch.

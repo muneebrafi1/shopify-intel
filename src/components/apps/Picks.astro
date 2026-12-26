@@ -1,9 +1,9 @@
 ---
 /**
- * The short answer for one job: which app most stores use, which is best rated, which has a free
- * plan and which paid plan is cheapest, each with the runner-up. An app that wins several is named
- * once, with its answers beside each other. Worked out by pickAnswers() with fixed minimums,
- * stated under the grid.
+ * The short answer for one job, one question at a time: which app most stores use, which is best
+ * rated, which free plan to start on, the lowest paid price and a newer app that stores already
+ * run. Each names the app, the fact that won it and the runner-up. Worked out by pickAnswers() with
+ * fixed minimums, stated under the list.
  */
 import AppIcon from '~/components/ui/AppIcon.astro';
 import type { AppListItem } from '~/server/api/v1/types';
@@ -11,7 +11,7 @@ import {
   MIN_REVIEWS,
   MIN_STORES,
   freePlanLine,
-  groupPicks,
+  newerSince,
   priceAnswer,
   type Pick,
   type PickKey,
@@ -31,74 +31,70 @@ const { picks, of, freePlans, source, class: className } = Astro.props;
 const n = (x: number) => x.toLocaleString('en-US');
 const paid = (a: AppListItem) =>
   priceAnswer({ ...a.pricing, free_plan: false })?.main.replace(/^From /, '') ?? '';
+const stars = (a: AppListItem) => `${a.rating!.toFixed(1)} from ${n(a.reviews ?? 0)} reviews`;
 const QUESTIONS: Record<
   PickKey,
   { title: string; fact: (a: AppListItem) => string; next: (a: AppListItem) => string }
 > = {
   used: {
     title: 'Most used',
-    fact: (a) => `${n(a.usage.stores)} of ${n(of)} stores`,
-    next: (a) => `${n(a.usage.stores)} stores`,
+    fact: (a) => `On ${n(a.usage.stores)} of the ${n(of)} stores`,
+    next: (a) => `on ${n(a.usage.stores)}`,
   },
   rated: {
     title: 'Best rated',
-    fact: (a) => `${a.rating!.toFixed(1)} from ${n(a.reviews ?? 0)} reviews`,
+    fact: stars,
     next: (a) => `${a.rating!.toFixed(1)} from ${n(a.reviews ?? 0)}`,
   },
   free: {
-    title: 'Most used with a free plan',
+    title: 'Best free plan to start on',
     fact: (a) => {
       const plan = freePlans.find((p) => p.app_slug === a.slug);
-      return (plan && freePlanLine(plan.features)) ?? 'Has a free plan';
+      return (plan && freePlanLine(plan.features)) ?? `Rated ${stars(a)}`;
     },
-    next: (a) => `${n(a.usage.stores)} stores`,
+    next: (a) => `rated ${a.rating!.toFixed(1)}`,
   },
   cheapest: {
-    title: 'Cheapest paid plan',
-    fact: (a) => paid(a),
+    title: 'Lowest paid price',
+    fact: (a) => `From ${paid(a)}`,
     next: (a) => paid(a),
+  },
+  newer: {
+    title: 'Newer, and already in use',
+    fact: (a) => `Listed since ${newerSince(a)}, on ${n(a.usage.stores)} stores`,
+    next: (a) => `since ${newerSince(a)}`,
   },
 };
 ---
 
 <div class:list={['picks', className]}>
   <ul class="picks__list" style={`--n:${picks.length}`}>
-    {groupPicks(picks).map(({ app, picks: won }) => (
-      <li class="pick" style={`--span:${won.length}`}>
-        <h3 class="pick__app">
-          <AppIcon src={app.icon_url} name={app.short_name} size={48} eager />
-          <a href={app.href} class="pick__name">
-            {app.short_name}
-          </a>
-        </h3>
-        <dl class="pick__answers">
-          {won.map((p) => {
-            const q = QUESTIONS[p.key];
-            return (
-              <div class="answer" data-pick={p.key}>
-                <dt class="answer__q">{q.title}</dt>
-                <dd>
-                  <span class="answer__fact">{q.fact(p.app)}</span>
-                  {p.next && (
-                    <span class="answer__next">
-                      Then{' '}
-                      <a href={p.next.href} class="link">
-                        {p.next.short_name}
-                      </a>
-                      , {q.next(p.next)}
-                    </span>
-                  )}
-                </dd>
-              </div>
-            );
-          })}
-        </dl>
-      </li>
-    ))}
+    {picks.map(({ key, app, next }) => {
+      const q = QUESTIONS[key];
+      return (
+        <li class="pick" data-pick={key}>
+          <p class="pick__q">{q.title}</p>
+          <AppIcon src={app.icon_url} name={app.short_name} size={40} eager class="pick__icon" />
+          <h3 class="pick__name">
+            <a href={app.href}>{app.short_name}</a>
+          </h3>
+          <p class="pick__fact">{q.fact(app)}</p>
+          {next && (
+            <p class="pick__next">
+              Then{' '}
+              <a href={next.href} class="link">
+                {next.short_name}
+              </a>
+              , {q.next(next)}
+            </p>
+          )}
+        </li>
+      );
+    })}
   </ul>
   <p class="picks__note">
-    Ratings, free plans and prices only count apps with at least {MIN_REVIEWS} reviews that we found
-    on {MIN_STORES} or more stores. {source}.
+    An app needs {MIN_REVIEWS} reviews and {MIN_STORES} of our stores to win on rating, price or
+    free plan. {source}.
   </p>
 </div>
 
@@ -109,55 +105,54 @@ const QUESTIONS: Record<
     border-top: 1px solid var(--ink);
   }
   .pick {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    column-gap: var(--space-3);
     min-width: 0;
-    padding-block: var(--space-5);
+    padding-block: var(--space-4);
     border-bottom: 1px solid var(--line);
   }
-  .pick__app {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    min-width: 0;
+  .pick > * {
+    grid-column: 2;
+  }
+  .pick > :global(.pick__icon) {
+    grid-area: 1 / 1 / span 3;
+    margin-top: 2px;
+  }
+  .pick__q {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
   }
   .pick__name {
     min-width: 0;
-    font-size: 1.75rem;
+    font-size: 1.5rem;
     font-weight: var(--weight-display);
     font-stretch: var(--stretch-display);
     letter-spacing: var(--tracking-display);
-    line-height: 1.05;
+    line-height: 1.15;
     overflow-wrap: anywhere;
+  }
+  .pick__name a {
+    position: relative;
     text-decoration: underline;
     text-decoration-color: var(--line-strong);
     text-decoration-thickness: 2px;
     text-underline-offset: 0.14em;
   }
-  .pick__name:hover {
+  .pick__name a::before {
+    content: '';
+    position: absolute;
+    inset: -9px 0;
+  }
+  .pick__name a:hover {
     text-decoration-color: currentColor;
   }
-  .pick__answers {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-3) var(--space-6);
-    margin-top: var(--space-4);
+  .pick__fact {
+    margin-top: 3px;
+    font-weight: var(--weight-medium);
+    line-height: 1.4;
   }
-  /* Phones: the question left, the answer right. */
-  .answer {
-    display: grid;
-    grid-template-columns: minmax(0, 38%) minmax(0, 1fr);
-    gap: 0 var(--space-3);
-    min-width: 0;
-  }
-  .answer__q {
-    color: var(--ink-3);
-  }
-  .answer__fact {
-    display: block;
-    color: var(--ink);
-    font-weight: var(--weight-strong);
-  }
-  .answer__next {
-    display: block;
+  .pick__next {
     color: var(--ink-3);
     font-size: var(--text-sm);
     line-height: 1.6;
@@ -167,12 +162,10 @@ const QUESTIONS: Record<
     color: var(--ink-3);
     font-size: var(--text-sm);
   }
-  @media (min-width: 640px) {
-    .pick__answers {
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-    }
-    .answer {
-      display: block;
+  @media (min-width: 640px) and (max-width: 1023px) {
+    .picks__list {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: var(--space-8);
     }
   }
   @media (min-width: 1024px) {
@@ -181,23 +174,24 @@ const QUESTIONS: Record<
       border-bottom: 1px solid var(--line);
     }
     .pick {
-      grid-column: span var(--span);
-      padding: var(--space-6);
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto auto minmax(2.3em, auto) auto auto;
+      align-content: start;
+      padding: var(--space-5) var(--space-5) var(--space-6);
       border-bottom: 0;
+    }
+    .pick > * {
+      grid-column: 1;
+    }
+    .pick > :global(.pick__icon) {
+      grid-area: auto;
+      margin-block: var(--space-3) var(--space-3);
     }
     .pick + .pick {
       border-left: 1px solid var(--line);
     }
     .pick:first-child {
       padding-left: 0;
-    }
-    .pick__answers {
-      grid-template-columns: repeat(var(--span), minmax(0, 1fr));
-      margin-top: var(--space-5);
-    }
-    .answer__fact {
-      margin-top: 2px;
-      font-size: var(--text-body);
     }
   }
 </style>

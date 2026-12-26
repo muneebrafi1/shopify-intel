@@ -2,18 +2,20 @@
 /**
  * /themes/<slug>: is this theme worth its price, and what does it look like in real use?
  * First screen: name, price ticket, the answer in a paragraph, the Theme Store link, the facts a
- * buyer checks, and one real store on it. Then the same page across stores, who picks it, what
- * stores add with apps, what it has built in next to a free (or paid) theme, sections, themes to
- * compare, and every store we found on it.
+ * buyer checks, and one real store on it. Then the same page across stores, when to pick it and
+ * when to look elsewhere, who picks it, what stores add with apps, what it has built in and what
+ * a year of it costs next to a free (or paid) theme, sections, themes to compare, every store we
+ * found on it, and the questions people type about it.
  *
  * URL state: ?page=&device= (examples), ?cursor=&p= (stores table). Unknown slugs are 404s.
- * D1 budget: getTheme (17), listStores (about 10), getMeta and listIndustryStacks (4), under 45.
+ * D1 budget: getTheme (17), listThemes with evidence (8), listStores, getMeta and getInsights.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import GuideLinks from '~/components/guides/GuideLinks.astro';
 import { scanDates } from '~/components/guides/evidence';
-import { describe, itemList } from '~/lib/seo';
+import { describe, faqPage, fitting, itemList } from '~/lib/seo';
 import { shareOgSrc } from '~/lib/share-og';
+import Questions from '~/components/ui/Questions.astro';
 import SectionHeader from '~/components/ui/SectionHeader.astro';
 import Button from '~/components/ui/Button.astro';
 import Tabs from '~/components/ui/Tabs.astro';
@@ -23,12 +25,16 @@ import SectionCard from '~/components/domain/SectionCard.astro';
 import ThemeHero from '~/components/themes/ThemeHero.astro';
 import SeenOn from '~/components/themes/SeenOn.astro';
 import WhoPicks from '~/components/themes/WhoPicks.astro';
+import TradeLinks from '~/components/industry/TradeLinks.astro';
 import ThemeJobs from '~/components/themes/ThemeJobs.astro';
 import BuiltIn from '~/components/themes/BuiltIn.astro';
+import Verdict from '~/components/themes/Verdict.astro';
 import ThemeStores from '~/components/themes/ThemeStores.astro';
 import CompareList from '~/components/themes/CompareList.astro';
 import { detailHref, latestVersion, readPlateState } from '~/components/themes/params';
 import { pickedBy, priceText, seenIn, storesWord, themeAnswer } from '~/components/themes/copy';
+import { themeQuestions } from '~/components/themes/questions';
+import { themeVerdict } from '~/components/themes/verdict';
 import { api, isApiError, orNotFound } from '~/server/api';
 import type { StoreListItem } from '~/server/api/v1/types';
 import { CORE_PAGE_TYPES, PAGE_TYPES, type PageType } from '~/lib/taxonomy';
@@ -51,7 +57,13 @@ if (theme.slug !== Astro.params.slug) return Astro.redirect(theme.href, 301);
 
 let storesRes;
 try {
-  storesRes = await api.listStores({ theme: slug, scope: 'all', limit: STORES_PAGE, cursor });
+  storesRes = await api.listStores({
+    theme: slug,
+    scope: 'all',
+    limit: STORES_PAGE,
+    facets: false,
+    ...(cursor ? { cursor } : {}),
+  });
 } catch (err) {
   if (isApiError(err) && err.status === 400) return Astro.redirect(`${theme.href}#stores`, 302);
   throw err;
@@ -59,9 +71,11 @@ try {
 const stores: StoreListItem[] = storesRes.data.items;
 const storesTotal = storesRes.meta.pagination?.total ?? detail.stores.total;
 const nextCursor = storesRes.meta.pagination?.next_cursor ?? null;
-const [{ data: siteMeta }, { data: insights }] = await Promise.all([
+const [{ data: siteMeta }, { data: insights }, { data: everyTheme }] = await Promise.all([
   api.getMeta({}),
   api.getInsights({}),
+  // Every theme with its published features (shared with /themes and /theme-finder).
+  api.listThemes({ evidence: true, limit: 100, facets: false }),
 ]);
 const covered = siteMeta.counts.themes;
 
@@ -160,12 +174,18 @@ const similarReason = (r: string[], free: boolean | null) => {
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : null;
 };
 
+const verdict = themeVerdict(detail, everyTheme.items, insights.industries);
+const asked = themeQuestions(
+  detail,
+  curated.map((c) => c.store.display_name),
+);
+
 const tabs = [
   { label: 'Examples', href: '#seen-on', selected: true },
+  ...(verdict.pick.length > 0 ? [{ label: 'Is it for you?', href: '#for-you' }] : []),
   ...(theme.industries.length > 0 ? [{ label: 'Who picks it', href: '#who' }] : []),
   ...(detail.app_jobs.length > 0 ? [{ label: 'Apps they add', href: '#apps' }] : []),
   ...(store ? [{ label: 'Built in', href: '#built-in' }] : []),
-  ...(sectionSamples.length > 0 ? [{ label: 'Sections', href: '#sections' }] : []),
   ...(hasCompare ? [{ label: 'Compare', href: '#compare' }] : []),
   { label: 'All stores', href: '#stores' },
 ];
@@ -176,7 +196,12 @@ const nextCount = Math.min(STORES_PAGE, storesTotal - storesTo);
 // ---- SEO ---------------------------------------------------------------------------------
 const site = Astro.site ?? Astro.url;
 const abs = (path: string) => new URL(path, site).href;
-const title = `${theme.name} theme: real stores, price and apps`;
+const title = fitting(
+  60,
+  `${theme.name} Shopify theme: ${formatCount(usage.stores)} real stores, ${theme.price.is_free ? 'features and apps' : 'price and apps'}`,
+  `${theme.name} Shopify theme: real stores, price and apps`,
+  `${theme.name} Shopify theme: real stores and price`,
+);
 const who = pickedBy(theme.industries);
 const description = describe(
   `${theme.name}${theme.vendor ? ` by ${theme.vendor}` : ''}, ${theme.price.is_free ? 'a free Shopify theme' : `a ${price} Shopify theme`}, on ${formatCount(usage.stores)} real stores.`,
@@ -221,6 +246,7 @@ const jsonLd = [
         ),
       ]
     : []),
+  faqPage(asked),
 ];
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
@@ -230,6 +256,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   {title}
   {description}
   canonical={meta.canonical ?? theme.href}
+  markdown={`${theme.href}.md`}
   {crumbs}
   ogImage={shareOgSrc('theme', theme.slug)}
   ogImageAlt={`${theme.name} theme on real stores`}
@@ -261,10 +288,21 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       class="th-block"
     />
 
+    {verdict.pick.length + verdict.skip.length > 0 && (
+      <Verdict name={theme.name} data={verdict} class="th-block" />
+    )}
+
     {(theme.industries.length > 0 || detail.app_jobs.length > 0) && (
       <div class="th-block th-two">
         {theme.industries.length > 0 && (
-          <WhoPicks name={theme.name} industries={theme.industries} />
+          <div>
+            <WhoPicks name={theme.name} industries={theme.industries} />
+            <TradeLinks
+              kind="themes"
+              industries={[...theme.industries].sort((a, b) => b.share - a.share)}
+              max={3}
+            />
+          </div>
         )}
         {detail.app_jobs.length > 0 && (
           <ThemeJobs
@@ -283,6 +321,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
           name={theme.name}
           priceLabel={price}
           isFree={!!theme.price.is_free}
+          cents={theme.price.cents}
           facts={store}
           gap={detail.feature_gap}
         />
@@ -403,6 +442,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       </p>
     </section>
 
+    <Questions title={`Questions about ${theme.name}`} questions={asked} class="th-block" />
+
     <GuideLinks
       title="Guides to choosing a theme"
       slugs={[
@@ -430,7 +471,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   .th-tabs :global(.th-tabs__tabs) {
     box-shadow: none;
   }
-  .th-block {
+  .th-block,
+  .th :global(.th-block) {
     margin-top: var(--space-16);
   }
   /* The page already keeps targets clear of the header; this adds the sticky tabs. */
@@ -448,7 +490,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     min-width: 0;
   }
   @media (min-width: 1024px) {
-    .th-block {
+    .th-block,
+    .th :global(.th-block) {
       margin-top: var(--space-20);
     }
     .th-tabs + :global(.th-block) {

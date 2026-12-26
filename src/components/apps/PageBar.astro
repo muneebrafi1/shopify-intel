@@ -1,0 +1,182 @@
+---
+/**
+ * The parts of a long page as one line that stays under the header while you read: tap one to go
+ * there, and see which one you are in. From 1024px, once the page title has scrolled away, it also
+ * says what the page is about. Plain anchor links; the script only marks the current part.
+ */
+import AppIcon from '~/components/ui/AppIcon.astro';
+
+interface Props {
+  name: string;
+  /** Leave out for a page without one icon of its own. */
+  icon?: string | null;
+  /** Short fact beside the name, e.g. the price. */
+  note?: string | null;
+  /** Parts of the page: the id of a section and a short name for it. */
+  items: { id: string; label: string }[];
+  class?: string;
+}
+const { name, icon, note, items, class: className } = Astro.props;
+---
+
+<div class:list={['pbar', className]} data-pbar>
+  <div class="pbar__row">
+    <a class="pbar__id" href="#main" tabindex="-1" aria-hidden="true">
+      {icon !== undefined && <AppIcon src={icon} name={name} size={28} />}
+      <strong>{name}</strong>
+      {note && <span>{note}</span>}
+    </a>
+    <nav class="pbar__nav" aria-label="On this page">
+      {items.map((i) => (
+        <a href={`#${i.id}`}>{i.label}</a>
+      ))}
+    </nav>
+    <slot />
+  </div>
+</div>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-pbar]').forEach((bar) => {
+    const nav = bar.querySelector('nav')!;
+    const links = [...nav.querySelectorAll<HTMLAnchorElement>('a')];
+    const parts = links.flatMap((a) => document.getElementById(a.hash.slice(1)) ?? []);
+    let current = '';
+    const mark = () => {
+      const line = bar.getBoundingClientRect().bottom + 24;
+      const at = parts.filter((p) => p.getBoundingClientRect().top <= line).at(-1)?.id ?? '';
+      if (at === current) return;
+      current = at;
+      if (!at) nav.scrollTo({ left: 0 });
+      for (const a of links) {
+        const on = a.hash.slice(1) === at;
+        if (on) a.setAttribute('aria-current', 'true');
+        else a.removeAttribute('aria-current');
+        if (on && nav.scrollWidth > nav.clientWidth)
+          nav.scrollTo({ left: a.offsetLeft - 48, behavior: 'smooth' });
+      }
+    };
+    const top = document.createElement('div');
+    top.setAttribute('aria-hidden', 'true');
+    bar.insertAdjacentElement('beforebegin', top);
+    let waiting = false;
+    const later = () => {
+      if (waiting) return;
+      waiting = true;
+      requestAnimationFrame(() => {
+        waiting = false;
+        bar.toggleAttribute('data-stuck', top.getBoundingClientRect().top < bar.offsetHeight + 8);
+        mark();
+      });
+    };
+    addEventListener('scroll', later, { passive: true });
+    addEventListener('resize', later, { passive: true });
+    later();
+  });
+</script>
+
+<style>
+  .pbar {
+    --bar-h: 48px;
+    position: sticky;
+    top: var(--header-h);
+    z-index: var(--z-sticky);
+    margin-inline: calc(var(--page-gutter) * -1);
+    padding-inline: var(--page-gutter);
+    background: var(--bg);
+    box-shadow: inset 0 -1px 0 var(--line);
+  }
+  :global(html:has(.pbar)) {
+    scroll-padding-top: calc(var(--header-h) + 48px + var(--space-5));
+  }
+  .pbar__row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
+    height: var(--bar-h);
+  }
+  .pbar__id {
+    display: none;
+  }
+  .pbar__nav {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    gap: var(--space-6);
+    min-width: 0;
+    height: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .pbar__nav::-webkit-scrollbar {
+    display: none;
+  }
+  .pbar__nav a {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    color: var(--ink-3);
+    font-weight: var(--weight-strong);
+    white-space: nowrap;
+    transition: color var(--dur-fast) var(--ease-out);
+  }
+  .pbar__nav a:focus-visible {
+    outline-offset: -3px;
+  }
+  .pbar__nav a::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: 3px;
+    background: var(--ink);
+    transform: scaleX(0);
+    transition: transform var(--dur-base) var(--ease-out);
+  }
+  .pbar__nav a:hover,
+  .pbar__nav a[aria-current] {
+    color: var(--ink);
+  }
+  .pbar__nav a[aria-current]::after {
+    transform: none;
+  }
+  @media (max-width: 1023px) {
+    .pbar__nav {
+      margin-inline: calc(var(--page-gutter) * -1);
+      padding-inline: var(--page-gutter);
+      gap: var(--space-5);
+    }
+  }
+  @media (min-width: 1024px) {
+    .pbar {
+      margin-inline: 0;
+      padding-inline: 0;
+    }
+    .pbar__id {
+      display: flex;
+      flex: none;
+      align-items: center;
+      gap: var(--space-2);
+      max-width: 0;
+      margin-right: calc(var(--space-6) * -1);
+      overflow: hidden;
+      opacity: 0;
+      white-space: nowrap;
+      transition:
+        max-width var(--dur-slow) var(--ease-out),
+        margin var(--dur-slow) var(--ease-out),
+        opacity var(--dur-base) var(--ease-out);
+    }
+    .pbar__id strong {
+      font-weight: var(--weight-semibold);
+    }
+    .pbar__id span:last-child:not(:first-child) {
+      color: var(--ink-3);
+    }
+    .pbar[data-stuck] .pbar__id {
+      max-width: 420px;
+      margin-right: 0;
+      opacity: 1;
+    }
+  }
+</style>

@@ -9,9 +9,12 @@ import GuideLinks from '~/components/guides/GuideLinks.astro';
 import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
 import PageHeader from '~/components/ui/PageHeader.astro';
 import LibraryBrowse from '~/components/sections/LibraryBrowse.astro';
+import Questions from '~/components/ui/Questions.astro';
 import TypeFindings from '~/components/sections/TypeFindings.astro';
 import TypeGuide from '~/components/sections/TypeGuide.astro';
+import TypeHeights from '~/components/sections/TypeHeights.astro';
 import TypeShelf from '~/components/sections/TypeShelf.astro';
+import { sectionQuestions } from '~/components/sections/questions';
 import { GUIDES } from '~/components/sections/guides';
 import {
   PAGE_SIZE,
@@ -31,7 +34,7 @@ import {
   waysOut,
 } from '~/components/sections/library';
 import { MIN_TYPE_STORES } from '~/lib/section-leads';
-import { fitting, lowercaseHref } from '~/lib/seo';
+import { faqPage, fitting, lowercaseHref } from '~/lib/seo';
 import { shareOgSrc } from '~/lib/share-og';
 import type { Device, SectionType } from '~/lib/taxonomy';
 import { api, isApiError, orNotFound } from '~/server/api';
@@ -64,6 +67,7 @@ try {
       theme: filters.theme,
       app: filters.app,
       store: filters.store,
+      category: filters.industry,
       sort: apiSort(filters),
       cursor,
       limit: PAGE_SIZE,
@@ -132,7 +136,14 @@ const canonical = `/sections/${type}`;
 const site = Astro.site ?? url;
 const abs = (path: string) => new URL(path, site).href;
 const crumbs = [{ label: 'Sections', href: '/sections' }, { label: info.name }];
+const questions = sectionQuestions({
+  detail,
+  words,
+  apps: all.facets.apps,
+  examples,
+});
 const jsonLd = [
+  ...(narrowed || questions.length === 0 ? [] : [faqPage(questions)]),
   ...(narrowed
     ? []
     : [
@@ -167,6 +178,7 @@ const jsonLd = [
   title={page > 1 ? `${heading}, page ${page}` : title}
   description={metaDescription}
   canonical={canonical}
+  markdown={`${canonical}.md`}
   noindex={info.stores < MIN_TYPE_STORES}
   crumbs={crumbs}
   ogImage={shareOgSrc('section', type)}
@@ -197,6 +209,7 @@ const jsonLd = [
       items={data.items}
       total={total}
       label="page"
+      mainPage={detail.pages[0]?.page_type}
       noun={total === 1 ? 'example' : 'examples'}
       page={page}
       pageSize={PAGE_SIZE}
@@ -206,6 +219,7 @@ const jsonLd = [
       search={{
         value: q,
         hidden: {
+          industry: filters.industry,
           page: filters.page,
           device: shown.device,
           theme: filters.theme,
@@ -226,7 +240,6 @@ const jsonLd = [
 
     <TypeFindings
       type={type}
-      detail={detail}
       guide={words}
       apps={all.facets.apps}
       themes={all.facets.themes}
@@ -234,6 +247,18 @@ const jsonLd = [
       examples={examples}
       class="tx__block"
     />
+
+    <Questions
+      title={`What ${examples >= 8 ? `our ${fmt(examples)} ` : ''}${words.many} have in common`}
+      questions={questions}
+      class="tx__block"
+    >
+      <TypeHeights devices={detail.devices} many={words.many} />
+      <p class="tx__source">
+        Counted on the pages we captured from stores we picked by hand.{' '}
+        <a href="/methodology">How we count</a>
+      </p>
+    </Questions>
 
     {related.length > 0 && (
       <TypeShelf
@@ -269,6 +294,16 @@ const jsonLd = [
     align-items: center;
     min-height: 44px;
     font-weight: var(--weight-medium);
+  }
+  .tx__source {
+    max-width: 40ch;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .tx__source a {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
   .tx :global(.tx__head) {
     padding-bottom: var(--space-3);

@@ -140,7 +140,10 @@ test.describe('search results', () => {
       '/compare/judgeme-vs-loox',
     );
     await page.goto('/search?q=best+theme');
-    await expect(page.locator('.srch__tools--found a')).toHaveAttribute('href', '/theme-finder');
+    await expect(page.locator('.srch__tools--found a').first()).toHaveAttribute(
+      'href',
+      '/theme-finder',
+    );
     await expect(page.locator('#results-guide .hit').first()).toBeVisible();
   });
 
@@ -163,6 +166,27 @@ test.describe('search results', () => {
     }
   });
 
+  test('the search dialog remembers the pages you opened, and guesses an address', async ({
+    page,
+  }) => {
+    await prepare(page);
+    await page.goto('/stores/youngla.com');
+    await page.goto('/themes/dawn');
+    await page.goto('/search');
+    await page.locator('#search-q').blur();
+    await page.keyboard.press('Control+k');
+    const dialog = page.locator('dialog[data-palette]');
+    const last = dialog.getByRole('group', { name: 'Last opened' });
+    await expect(last.getByRole('option')).toHaveText([/Dawn/, /YoungLA/]);
+    await dialog.locator('[data-palette-input]').fill('Zzqx theme');
+    const guess = dialog.getByRole('option').first();
+    await expect(guess).toContainText('Check zzqx.com');
+    await expect(guess).toHaveAttribute('href', '/theme-detector?url=zzqx.com');
+    await dialog.locator('[data-palette-input]').fill('');
+    await dialog.getByRole('button', { name: 'Clear last opened' }).click();
+    await expect(last).toHaveCount(0);
+  });
+
   test('queries are noindex with a clean canonical', async ({ page }) => {
     await prepare(page);
     await page.goto('/search?q=judge');
@@ -175,9 +199,9 @@ test.describe('search results', () => {
     await page.goto('/search?q=zzzzzz');
     const empty = page.locator('.empty');
     await expect(empty).toContainText('Nothing matches “zzzzzz”');
-    await expect(empty.getByRole('link', { name: 'Check a store' })).toHaveAttribute(
+    await expect(empty.getByRole('link', { name: 'Check zzzzzz.com' })).toHaveAttribute(
       'href',
-      '/theme-detector',
+      '/theme-detector?url=zzzzzz.com',
     );
     await expect(page.locator('#results-store .hit').first()).toBeVisible();
     // No tabs when there is nothing to filter.

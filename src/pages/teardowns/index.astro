@@ -10,35 +10,11 @@ import EmptyState from '~/components/ui/EmptyState.astro';
 import Button from '~/components/ui/Button.astro';
 import TeardownCard from '~/components/domain/TeardownCard.astro';
 import { guideBySlug, guideHref } from '~/components/guides/registry';
+import { TEARDOWN_GROUPS } from '~/components/teardowns/groups';
 import { api } from '~/server/api';
 import { itemList } from '~/lib/seo';
 import { shareOgSrc } from '~/lib/share-og';
 import type { TeardownListItem } from '~/server/api/v1/types';
-
-/** What each teardown is good for. New ones land in "More stores" until they are filed here. */
-const GROUPS = [
-  {
-    id: 'home-pages',
-    title: 'What to put on a home page',
-    text: 'Products first, categories first, or one picture and nothing else. Five stores, five answers.',
-    slugs: ['thursdayboots', 'youngla', 'switch-nails', 'marinelayer', 'flybyjing'],
-    guide: 'shopify-homepage-examples',
-  },
-  {
-    id: 'free-themes',
-    title: 'How far a free theme goes',
-    text: 'Four stores that kept the free theme and spent the money elsewhere.',
-    slugs: ['negativeunderwear', 'saltandstone', 'gravityblankets', 'thesill'],
-    guide: 'free-vs-paid-shopify-themes',
-  },
-  {
-    id: 'apps',
-    title: 'What all those apps are for',
-    text: 'Three stores with nine to thirteen apps, and which of them you can see on the page.',
-    slugs: ['lskd', 'fishwife', 'fctrylab'],
-    guide: 'most-used-shopify-apps',
-  },
-] as const;
 
 const { data } = await api.listTeardowns({});
 const items = [...data.items].sort(
@@ -46,9 +22,9 @@ const items = [...data.items].sort(
     (b.published_at ?? '').localeCompare(a.published_at ?? '') || b.note_count - a.note_count,
 );
 const lead = items.find((t) => t.cover && !t.cover.is_placeholder) ?? items[0];
-const filed = new Set<string>(GROUPS.flatMap((g) => [...g.slugs]));
+const filed = new Set<string>(TEARDOWN_GROUPS.flatMap((g) => [...g.slugs]));
 const groups = [
-  ...GROUPS.map((g) => ({
+  ...TEARDOWN_GROUPS.map((g) => ({
     ...g,
     items: g.slugs.flatMap((s) => items.filter((t) => t.slug === s && t !== lead)),
   })),
@@ -77,6 +53,13 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   jsonLd={jsonLd}
   ogImage={shareOgSrc('page', 'teardowns')}
 >
+  <link
+    slot="head"
+    rel="alternate"
+    type="application/atom+xml"
+    title="Guides and teardowns"
+    href="/feed.xml"
+  />
   <div class="container tds">
     <PageHeader
       title="Stores taken apart"

@@ -1,0 +1,89 @@
+---
+/** Apps this trade uses far more often than the others do, with how much more. */
+import AppIcon from '~/components/ui/AppIcon.astro';
+import type { InsightApp } from '~/server/api/v1/types';
+import { pct } from './words';
+
+interface Props {
+  id: string;
+  title: string;
+  apps: readonly (InsightApp & { job: string; times: number })[];
+}
+const { id, title, apps } = Astro.props;
+const times = (x: number) => (x >= 10 ? Math.round(x) : Math.round(x * 10) / 10);
+---
+
+<section aria-labelledby={id}>
+  <h3 class="so__title" {id}>
+    {title}
+  </h3>
+  <ul class="so">
+    {apps.map((a) => (
+      <li>
+        <AppIcon src={a.app.icon_url} name={a.app.short_name} size={36} />
+        <div class="so__text">
+          <a class="so__name" href={a.app.href}>
+            {a.app.short_name}
+          </a>
+          <span class="so__job">{a.job}</span>
+        </div>
+        <p class="so__n">
+          <strong>{times(a.times)} times</strong> as common
+          <span>
+            {pct(a.share)}, usually {pct(a.overall_share)}
+          </span>
+        </p>
+      </li>
+    ))}
+  </ul>
+</section>
+
+<style>
+  .so__title {
+    font-size: var(--text-h4);
+    font-weight: var(--weight-semibold);
+  }
+  .so {
+    margin-top: var(--space-3);
+  }
+  .so li {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-3);
+    padding-block: var(--space-3);
+    border-top: 1px solid var(--line);
+  }
+  .so li:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+  .so__name {
+    display: block;
+    color: var(--ink);
+    font-size: var(--text-ui);
+    font-weight: var(--weight-semibold);
+    line-height: 1.35;
+  }
+  .so__name:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .so__job,
+  .so__n {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.35;
+  }
+  .so__n {
+    text-align: right;
+    white-space: nowrap;
+  }
+  .so__n strong {
+    color: var(--ink);
+    font-weight: var(--weight-semibold);
+  }
+  .so__n span {
+    display: block;
+  }
+</style>

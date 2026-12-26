@@ -10,12 +10,15 @@
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import GuideLinks from '~/components/guides/GuideLinks.astro';
 import PageHeader from '~/components/ui/PageHeader.astro';
+import Questions from '~/components/ui/Questions.astro';
 import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
 import AppIcon from '~/components/ui/AppIcon.astro';
+import TradeLinks from '~/components/industry/TradeLinks.astro';
 import SectionHeader from '~/components/ui/SectionHeader.astro';
 import Segmented from '~/components/ui/Segmented.astro';
 import RankTable from '~/components/apps/RankTable.astro';
 import CaptureCard from '~/components/apps/CaptureCard.astro';
+import TableTools from '~/components/apps/TableTools.astro';
 import PairList, { type Pair } from '~/components/apps/PairList.astro';
 import Picks from '~/components/apps/Picks.astro';
 import { api } from '~/server/api';
@@ -27,12 +30,14 @@ import {
   MIN_CATEGORY_STORES,
   MOVED_APP_CATEGORIES,
   describe,
+  faqPage,
   fitting,
   itemList,
   lowercaseHref,
 } from '~/lib/seo';
 import { GOALS, jobFor, sentenceCase } from '~/components/apps/jobs';
 import { pickAnswers } from '~/components/apps/picks';
+import { jobQuestions } from '~/components/apps/questions';
 import {
   appStoreSource,
   listNames,
@@ -65,9 +70,9 @@ const n = (x: number) => x.toLocaleString('en-US');
 const stores = detail.stores;
 const scanned = detail.denominator;
 const leader = apps.find((a) => a.usage.stores > 0);
-const second = apps.filter((a) => a.usage.stores > 0)[1];
 const picks = pickAnswers(apps);
 const enough = stores >= MIN_CATEGORY_STORES && apps.length >= MIN_CATEGORY_APPS;
+const questions = enough ? jobQuestions({ job, apps, detail, picks }) : [];
 
 // Table: the leaders, with the long tail folded away.
 const SHOWN = 10;
@@ -166,7 +171,7 @@ const h1 = enough ? `${plural}: what ${n(stores)} stores chose` : plural;
 const lead = [
   job.does,
   leader && enough
-    ? `Of the ${n(stores)} stores we checked that run one, ${pctShort(leader.usage.stores / stores)} use ${leader.short_name}${second ? ` and ${pctShort(second.usage.stores / stores)} use ${second.short_name}` : ''}.`
+    ? `${pctShort(detail.share)} of the ${n(scanned)} stores we checked run one.`
     : stores > 0
       ? `We found one on ${n(stores)} of the ${n(scanned)} stores we checked.`
       : `We did not find one on the ${n(scanned)} stores we checked.`,
@@ -187,12 +192,15 @@ const description =
         ['Compare share, rating, free plan and price.', 'Compare share, rating and price.'],
       )
     : `${apps.length} ${job.plural} for Shopify with App Store ratings and prices.`;
-const jsonLd = itemList(
-  Astro.site ?? url,
-  `${plural} for Shopify, by use`,
-  apps.slice(0, 30).map((a) => ({ name: a.short_name, href: a.href })),
-  { total: apps.length },
-);
+const jsonLd = [
+  itemList(
+    Astro.site ?? url,
+    `${plural} for Shopify, by use`,
+    apps.slice(0, 30).map((a) => ({ name: a.short_name, href: a.href })),
+    { total: apps.length },
+  ),
+  ...(questions.length ? [faqPage(questions)] : []),
+];
 
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 ---
@@ -201,6 +209,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   title={title}
   description={description}
   canonical={cat.href}
+  markdown={`${cat.href}.md`}
   noindex={!enough}
   crumbs={crumbs}
   jsonLd={jsonLd}
@@ -232,6 +241,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
           .filter(Boolean)
           .join(' ')}
       />
+      {apps.length > 3 && <TableTools for="ranking" total={apps.length} />}
       <RankTable
         items={rows(top)}
         max={leader?.usage.stores ?? 0}
@@ -255,16 +265,18 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         </details>
       )}
       {apps.length > 3 && (
-        <p class:list={['cat__foot', { 'cat__foot--close': rest.length > 0 }]}>
-          <a href={`/apps?category=${encodeURIComponent(cat.slug)}`} class="link">
-            Filter these apps by price, rating or badge
-          </a>
-        </p>
+        <noscript>
+          <p class:list={['cat__foot', { 'cat__foot--close': rest.length > 0 }]}>
+            <a href={`/apps?category=${encodeURIComponent(cat.slug)}`} class="link">
+              Filter these apps by price, rating or badge
+            </a>
+          </p>
+        </noscript>
       )}
     </section>
 
     {showWhere && surface && (
-      <section class="cat__block" id="where" aria-labelledby="where-title">
+      <section class="cat__block" id="where" data-swap="where" aria-labelledby="where-title">
         <SectionHeader
           title="How they look on real stores"
           id="where-title"
@@ -299,10 +311,9 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
                   href={sectionViewerHref(s)}
                   label={s.type.name}
                   app={s.app?.short_name}
-                  alt={`${s.app?.short_name ?? cat.name}: ${s.type.name.toLowerCase()} section on ${s.store.display_name}, ${pageName(s.page_type).toLowerCase()} page (${s.device}${s.is_placeholder ? ', layout preview' : ''})`}
+                  alt={`${s.app?.short_name ?? cat.name}: ${s.type.name.toLowerCase()} section on ${s.store.display_name}, ${pageName(s.page_type).toLowerCase()} page (${s.device})`}
                   title={s.store.display_name}
                   meta={`${pageName(s.page_type)} page`}
-                  icon={{ kind: 'store', domain: s.store.domain, name: s.store.name }}
                 />
               </li>
             ))}
@@ -388,8 +399,11 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
             </tbody>
           </table>
         </div>
+        <TradeLinks kind="apps" industries={industries.map((i) => i.industry)} max={14} />
       </section>
     )}
+
+    <Questions title={`Questions about ${job.plural}`} questions={questions} class="cat__block" />
 
     {(pairs.length > 0 || leaving.length > 1) && (
       <section class="cat__block" id="compare" aria-labelledby="compare-title">
@@ -446,6 +460,10 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   </div>
 </BaseLayout>
 
+<script>
+  import '~/components/ui/client/swap';
+</script>
+
 <style>
   .cat {
     padding-bottom: var(--space-20);
@@ -453,7 +471,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   .cat__picks {
     margin-top: var(--space-2);
   }
-  .cat__block {
+  .cat__block,
+  .cat :global(.qa) {
     margin-top: var(--section-y);
   }
 
@@ -498,9 +517,9 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   .grid > li {
     min-width: 0;
   }
-  /* Phones: three stacked pictures make the point; the rest are one tap away. */
+  /* Phones: two stacked pictures make the point; the rest are one tap away. */
   @media (max-width: 639px) {
-    .grid--shots > li:nth-child(n + 4) {
+    .grid--shots > li:nth-child(n + 3) {
       display: none;
     }
   }

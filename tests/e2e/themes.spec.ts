@@ -37,8 +37,9 @@ interface ApiTheme {
 }
 const api = async <T>(page: Page, path: string): Promise<T> =>
   ((await (await page.request.get(`/api/v1${path}`)).json()) as { data: T }).data;
-const allThemes = async (page: Page) =>
-  (await api<{ items: ApiTheme[] }>(page, '/themes?limit=100')).items;
+const themesBy = async (page: Page, query: string) =>
+  (await api<{ items: ApiTheme[] }>(page, `/themes?limit=100&${query}`)).items;
+const allThemes = (page: Page) => themesBy(page, '');
 
 test.describe('themes pages are healthy', () => {
   for (const path of ROUTES) {
@@ -75,7 +76,7 @@ test.describe('themes index', () => {
     );
     const ask = page.locator('.ti-ask a');
     await expect(ask).toHaveCount(insights.industries.length);
-    await expect(ask.first()).toHaveAttribute('href', /^\/theme-finder\?sells=[a-z-]+$/);
+    await expect(ask.first()).toHaveAttribute('href', /^\/themes\/for\/[a-z-]+$/);
     // The makers come last, after the comparison of free and paid themes.
     const headings = await page.locator('main h2').allTextContents();
     expect(headings.map((h) => h.trim())).toEqual([
@@ -95,18 +96,20 @@ test.describe('themes index', () => {
     await expect(page.locator('.fbar__total')).toContainText(String(all));
 
     await page.goto('/themes?price=free');
-    await expect(cards).toHaveCount(2);
+    const free = await themesBy(page, 'price=free');
+    await expect(cards).toHaveCount(free.length);
     await expect(page.locator('h1')).toHaveText('Free themes');
-    await expect(page.locator('.theme-card__name')).toHaveText(['Dawn', 'Horizon']);
-    await expect(page.locator('.fbar__total')).toContainText('2');
+    await expect(page.locator('.theme-card__name')).toHaveText(free.map((t) => t.name));
+    await expect(page.locator('.fbar__total')).toContainText(String(free.length));
     // Price is the pill row: the selected pill is marked, "Any price" clears it.
     const pills = page.locator('.fbar__pills');
     await expect(pills.locator('a[aria-current="true"]')).toHaveText(/Free/);
     await expect(pills.locator('a', { hasText: 'Any price' })).toHaveAttribute('href', '/themes');
 
     await page.goto('/themes?vendor=maestrooo');
-    const names = (await page.locator('.theme-card__name').allTextContents()).map((n) => n.trim());
-    expect(names.sort()).toEqual(['Impact', 'Prestige', 'Stretch']);
+    const maestrooo = await themesBy(page, 'vendor=maestrooo');
+    expect(maestrooo.map((t) => t.slug)).toContain('prestige');
+    await expect(page.locator('.theme-card__name')).toHaveText(maestrooo.map((t) => t.name));
     // Other filters show as removable chips that clear them.
     const chip = page.locator('.fbar__active a', { hasText: 'Maestrooo' });
     await expect(chip).toHaveAttribute('href', '/themes');
@@ -120,7 +123,9 @@ test.describe('themes index', () => {
     await field.press('Enter');
     await page.waitForURL(/q=maestro/);
     expect(new URL(page.url()).searchParams.get('price')).toBe('paid');
-    await expect(page.locator('.theme-card__name')).toHaveCount(3);
+    await expect(page.locator('.theme-card__name')).toHaveCount(
+      (await themesBy(page, 'vendor=maestrooo&price=paid')).length,
+    );
     await expect(field).toHaveValue('maestro');
   });
 
@@ -175,7 +180,9 @@ test.describe('theme detail', () => {
     const { theme } = await api<{ theme: ApiTheme }>(page, '/themes/prestige');
     await page.goto('/themes/prestige');
     await expect(page.locator('h1')).toHaveText('Prestige');
-    await expect(page).toHaveTitle(/^Prestige theme: real stores, price and apps/);
+    await expect(page).toHaveTitle(
+      `Prestige Shopify theme: ${theme.usage.stores} real stores, price and apps | Vitrine`,
+    );
     const hero = page.locator('.hero');
     await expect(hero.locator('.tag')).toHaveText('$400');
     await expect(hero.locator('a', { hasText: 'Maestrooo' })).toHaveAttribute(
@@ -354,6 +361,76 @@ test.describe('theme detail', () => {
     await page.goto(`/themes/${small.slug}`);
     await expect(page.locator('#who')).toContainText('too few to call a pattern');
     await expect(page.locator('#who .who__pct')).toHaveCount(0);
+  });
+});
+
+test.describe('choosing a theme', () => {
+  test('says when to pick it and when to look elsewhere, with a theme to look at', async ({
+    page,
+  }) => {
+    await prepare(page);
+    const { theme } = await api<{ theme: ApiTheme }>(page, '/themes/prestige');
+    await page.goto('/themes/prestige');
+    const verdict = page.locator('#for-you');
+    await expect(verdict.locator('h2')).toHaveText('Is Prestige for you?');
+    const lists = verdict.locator('.fy__list');
+    await expect(lists).toHaveCount(2);
+    for (const list of await lists.all())
+      expect(await list.locator('li').count()).toBeGreaterThan(1);
+    // Every reason carries a figure or a theme, never only an opinion.
+    for (const text of await verdict.locator('.fy__why').allTextContents())
+      expect(text).toMatch(/\d|lists|list /);
+    await expect(verdict.locator('.fy__list--skip a[href^="/themes/"]').first()).toBeVisible();
+    // A year of it next to the free theme.
+    await expect(page.locator('#built-in .yc')).toContainText('$400 once');
+
+    const questions = page.locator('#questions .qa__item');
+    expect(await questions.count()).toBeGreaterThan(3);
+    await expect(questions.first()).toContainText('$400, paid once for one store');
+    const ld = (await page.locator('script[type="application/ld+json"]').allTextContents()).join();
+    expect(ld).toContain('"FAQPage"');
+    for (const q of await questions.locator('.qa__q').allTextContents()) expect(ld).toContain(q);
+    await expect(questions.nth(1)).toContainText(`${theme.usage.stores}`);
+  });
+
+  test('two or three themes can be compared from the list', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/themes');
+    const pick = (slug: string) => page.locator(`[data-tray-pick][value="${slug}"]`);
+    const tray = page.locator('[data-tray]');
+    await expect(tray).toBeHidden();
+    await pick('dawn').check();
+    await expect(tray).toBeVisible();
+    await expect(tray.locator('[data-tray-go]')).toBeDisabled();
+    await pick('impact').check();
+    await pick('stretch').check();
+    await expect(tray).toContainText('Dawn, Impact and Stretch');
+    // No room for a fourth.
+    await expect(pick('prestige')).toBeDisabled();
+    await tray.locator('[data-tray-go]').click();
+    const dialog = page.locator('[data-tray-dialog]');
+    await expect(dialog.locator('thead th')).toHaveText(['Dawn', 'Impact', 'Stretch']);
+    await expect(dialog.locator('tbody tr').first()).toContainText('Free');
+    // The pair that has a page of its own is linked.
+    await expect(dialog.locator('a[href="/compare/impact-vs-stretch"]')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // The choice outlives a filter.
+    await page.locator('.fbar__pills a', { hasText: 'Free' }).click();
+    await page.waitForURL(/price=free/);
+    await expect(pick('dawn')).toBeChecked();
+    await expect(tray).toContainText('Dawn, Impact and Stretch');
+    await tray.locator('[data-tray-clear]').click();
+    await expect(tray).toBeHidden();
+  });
+
+  test('two themes with a comparison page go to it', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/themes?view=index');
+    for (const slug of ['dawn', 'prestige'])
+      await page.locator(`[data-tray-pick][value="${slug}"]`).check();
+    await page.locator('[data-tray-go]').click();
+    await expect(page).toHaveURL(/\/compare\/dawn-vs-prestige$/);
   });
 });
 

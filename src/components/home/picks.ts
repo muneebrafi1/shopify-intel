@@ -17,6 +17,8 @@ export interface SectionPick {
 }
 
 export const WINDOW = picks.window as { domain: string; tags: 'low' | 'high' }[];
+/** The store whose home page is read section by section. */
+export const INSPECT = picks.inspect;
 export const KNOWN = picks.known;
 export const GALLERY = picks.gallery as GalleryPick[];
 export const SECTIONS = picks.sections as SectionPick[];
@@ -28,7 +30,7 @@ export const HOME_GUIDES = picks.guides;
 export const FIRST_INDUSTRY = 'beauty';
 
 export const storesInput = {
-  domains: [...new Set([...WINDOW, ...GALLERY].map((s) => s.domain))],
+  domains: [...new Set([...[...WINDOW, ...GALLERY].map((s) => s.domain), INSPECT])],
   limit: 60,
   facets: false,
 };

@@ -1,0 +1,146 @@
+---
+/**
+ * Many comparisons on one page, in light markup: the first ones of a group as rows (both icons,
+ * the question, what decides it), the others as plain links by name. Global styles on purpose:
+ * scoped ones would add an attribute to every element of a hundred rows.
+ */
+import type { ComparisonLink } from '~/server/api/v1/types';
+import { pairNames } from './pair-line';
+
+export interface Entry {
+  link: ComparisonLink;
+  question: string;
+  line: string;
+}
+interface Props {
+  rows: readonly Entry[];
+  /** Linked by name after the rows. */
+  more?: readonly Entry[];
+}
+const { rows, more = [] } = Astro.props;
+---
+
+{rows.length > 0 && (
+  <ul class="pix">
+    {rows.map(({ link, question, line }) => {
+      const names = pairNames(link);
+      return (
+        <li>
+          <a href={link.href}>
+            {[link.a, link.b].map((s, i) => (
+              <i class="app-icon" data-i={names[i]![0]!.toUpperCase()}>
+                {s.icon_url && (
+                  <img src={s.icon_url} alt="" width="32" height="32" loading="lazy" />
+                )}
+              </i>
+            ))}
+            <b>{question}</b>
+            <span>{line}</span>
+          </a>
+        </li>
+      );
+    })}
+  </ul>
+)}
+{more.length > 0 && (
+  <p class="pix-more">
+    <span>Also</span>
+    {more.map(({ link }) => (
+      <a href={link.href}>{pairNames(link).join(' vs ')}</a>
+    ))}
+  </p>
+)}
+
+<style is:global>
+  .pix li {
+    border-bottom: 1px solid var(--line);
+  }
+  .pix a {
+    display: grid;
+    grid-template-columns: 32px 32px minmax(0, 1fr);
+    align-content: center;
+    align-items: start;
+    column-gap: 4px;
+    min-height: 64px;
+    padding-block: var(--space-3);
+  }
+  .pix .app-icon {
+    position: relative;
+    display: grid;
+    grid-row: 1 / span 2;
+    width: 32px;
+    height: 32px;
+    margin-top: 2px;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 8px;
+    background: var(--surface-2);
+    color: var(--ink-3);
+    font-size: 13px;
+    font-style: normal;
+    font-weight: var(--weight-semibold);
+  }
+  .pix .app-icon::before {
+    content: attr(data-i);
+  }
+  /* Above the picture, so a black icon keeps its edge on a black page. */
+  .pix .app-icon::after {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--shot-ring);
+    content: '';
+  }
+  .pix .app-icon img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--surface);
+    object-fit: cover;
+  }
+  .pix b,
+  .pix span {
+    grid-column: 3;
+    padding-left: var(--space-2);
+  }
+  .pix b {
+    font-size: var(--text-body);
+    font-weight: var(--weight-semibold);
+    line-height: 1.3;
+  }
+  .pix a:hover b {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .pix span {
+    margin-top: 2px;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.4;
+  }
+  .pix-more {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-4);
+    margin-top: var(--space-2);
+    color: var(--ink-3);
+  }
+  .pix-more a {
+    padding-block: 5px;
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-underline-offset: 0.25em;
+  }
+  .pix-more a:hover {
+    text-decoration-color: currentColor;
+  }
+  @media (max-width: 639px) {
+    .pix-more a {
+      padding-block: 11px;
+    }
+  }
+</style>

@@ -241,6 +241,11 @@ export interface SyncOptions {
   keepRemoteCrawl?: boolean;
   /** Only rows of these stores (domains) in per-store tables. */
   stores?: string[];
+  /**
+   * `local` was copied from the target a moment ago, so a store that is hidden there and shown here
+   * was brought back on purpose. Stores that asked to go stay protected.
+   */
+  freshCopy?: boolean;
 }
 
 async function main() {
@@ -314,10 +319,16 @@ export function sync(options: SyncOptions): boolean {
       .all(`SELECT domain FROM capture_blocks UNION SELECT domain FROM store_tombstones`)
       .map((r) => String(r.domain)),
   );
-  const remoteStores = target.all(`SELECT id, domain, status FROM stores`);
+  const remoteStores = target.all(`SELECT id, domain, status, opted_out_at FROM stores`);
   const protectedIds = new Set(
     remoteStores
-      .filter((s) => blocked.has(String(s.domain)) || s.status !== 'active')
+      .filter(
+        (s) =>
+          blocked.has(String(s.domain)) ||
+          (options.freshCopy
+            ? s.opted_out_at !== null || s.status === 'opted_out'
+            : s.status !== 'active'),
+      )
       .map((s) => Number(s.id)),
   );
   console.log(

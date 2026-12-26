@@ -1,5 +1,8 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { TOOLS_NAV } from '../../src/config/site';
 import { expectHealthyPage, prepare } from './helpers';
+
+const isWide = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1024;
 
 /**
  * Static, legal, trust, account and Pro pages. Runs at 390px and 1440px (see
@@ -10,6 +13,7 @@ import { expectHealthyPage, prepare } from './helpers';
 
 const ROUTES = [
   '/about',
+  '/brand',
   '/methodology',
   '/affiliate-disclosure',
   '/privacy',
@@ -73,6 +77,55 @@ test.describe('site pages are healthy', () => {
     const res = await page.goto('/account/boards/example-Not_A_Slug!');
     expect(res?.status()).toBe(404);
     expect((await page.goto('/account/boards/example-nope'))?.status()).toBe(404);
+  });
+});
+
+test.describe('header and footer', () => {
+  test('the tools menu opens, closes on Esc and leads to the tools', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/brand');
+    if (!isWide(page)) return;
+    const menu = page.locator('[data-tools]');
+    const panel = menu.locator('.tools__panel');
+    await expect(panel).toBeHidden();
+    await menu.locator('summary').click();
+    for (const { href, label } of TOOLS_NAV)
+      await expect(panel.getByRole('link', { name: label })).toHaveAttribute('href', href);
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    await expect(menu.locator('summary')).toBeFocused();
+    await menu.locator('summary').click();
+    await page.locator('h1').click();
+    await expect(panel).toBeHidden();
+  });
+
+  test('the footer checks a store and its links answer', async ({ page, request }) => {
+    test.setTimeout(90_000);
+    await prepare(page);
+    await page.goto('/brand');
+    const footer = page.locator('footer.footer');
+    await expect(footer.locator('form')).toHaveAttribute('action', '/theme-detector');
+    await expect(footer).toContainText('Not affiliated with Shopify Inc.');
+    const name = footer.locator('.footer__big');
+    const fits = await name.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
+    expect(fits).toBe(true);
+    const hrefs = await footer
+      .locator('nav a')
+      .evaluateAll((links) => links.map((a) => a.getAttribute('href')!));
+    expect(new Set(hrefs).size).toBe(hrefs.length);
+    if (!isWide(page)) return;
+    for (const href of hrefs) expect((await request.get(href)).status(), href).toBe(200);
+  });
+
+  test('every file on the brand page downloads', async ({ page, request }) => {
+    await prepare(page);
+    await page.goto('/brand');
+    if (!isWide(page)) return;
+    const files = await page
+      .locator('main a[download]')
+      .evaluateAll((links) => links.map((a) => a.getAttribute('href')!));
+    expect(files.length).toBeGreaterThanOrEqual(12);
+    for (const file of files) expect((await request.get(file)).status(), file).toBe(200);
   });
 });
 

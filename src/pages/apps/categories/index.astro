@@ -15,14 +15,14 @@ import { api } from '~/server/api';
 import { formatDate, pluralize } from '~/lib/format';
 import { MIN_CATEGORY_APPS, MIN_CATEGORY_STORES, itemList } from '~/lib/seo';
 import { shareOgSrc } from '~/lib/share-og';
-import { boardApps } from '~/components/apps/data';
+import { byJob, usedApps } from '~/components/apps/data';
 import { GOALS } from '~/components/apps/jobs';
 
 const [{ data: cats }, { data: siteMeta }] = await Promise.all([
   api.listAppCategories({}),
   api.getMeta({}),
 ]);
-const apps = await boardApps(cats.items);
+const apps = byJob(await usedApps());
 const scanned = siteMeta.counts.stores_scanned.toLocaleString('en-US');
 
 const bySlug = new Map(cats.items.map((c) => [c.slug, c]));

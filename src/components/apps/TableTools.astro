@@ -1,0 +1,133 @@
+---
+/**
+ * Sort and narrow the ranking of a job page in place: every row is already on the page, so nothing
+ * loads. Drawn by the server but only shown with JavaScript; without it the page links to /apps,
+ * where the same choices are addresses. Rows carry their values (RankTable, `of` set).
+ */
+import Chip from '~/components/ui/Chip.astro';
+import Segmented from '~/components/ui/Segmented.astro';
+
+interface Props {
+  /** Id of the element that holds the ranking. */
+  for: string;
+  total: number;
+  class?: string;
+}
+const { for: target, total, class: className } = Astro.props;
+---
+
+<div class:list={['tools', className]} data-tools={target}>
+  <Segmented
+    label="Sort"
+    name="job-sort"
+    size="sm"
+    items={[
+      { label: 'Most used', value: 'used', selected: true },
+      { label: 'Best rated', value: 'rated' },
+      { label: 'Lowest price', value: 'price' },
+    ]}
+  />
+  <div class="tools__only" role="group" aria-label="Show only">
+    <Chip data-only="free">Free plan</Chip>
+    <Chip data-only="bfs">Built for Shopify</Chip>
+  </div>
+  <p class="tools__n" role="status" data-tools-n>
+    {total} apps
+  </p>
+</div>
+
+<script>
+  type Key = 'used' | 'rated' | 'price';
+  const num = (el: HTMLElement, key: string) => Number(el.dataset[key]);
+  const ORDER: Record<Key, (a: HTMLElement, b: HTMLElement) => number> = {
+    used: () => 0,
+    rated: (a, b) => num(b, 'rated') - num(a, 'rated'),
+    price: (a, b) => num(a, 'price') - num(b, 'price'),
+  };
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+
+  document.querySelectorAll<HTMLElement>('[data-tools]').forEach((bar) => {
+    const root = document.getElementById(bar.dataset.tools ?? '');
+    const list = root?.querySelector('ol');
+    const count = bar.querySelector('[data-tools-n]');
+    if (!root || !list || !count) return;
+    // In the order they were ranked, which is what "most used" goes back to.
+    const rows = [...root.querySelectorAll<HTMLElement>('li[data-price]')];
+    let sort: Key = 'used';
+
+    const apply = () => {
+      const only = [...bar.querySelectorAll<HTMLElement>('[data-only][aria-pressed="true"]')].map(
+        (b) => b.dataset.only!,
+      );
+      const before = new Map(rows.map((r) => [r, r.offsetParent ? r.offsetTop : null]));
+      // The folded part joins the list: a sorted half would mislead.
+      root.querySelector('details')?.remove();
+      const fit = (r: HTMLElement) => only.every((k) => r.dataset[k] === '1');
+      const sorted = [...rows].sort(
+        (a, b) => ORDER[sort](a, b) || rows.indexOf(a) - rows.indexOf(b),
+      );
+      list.replaceChildren(...sorted);
+      sorted.forEach((r) => (r.hidden = !fit(r)));
+      const left = rows.filter(fit).length;
+      count.textContent =
+        left === rows.length
+          ? `${left} apps`
+          : left
+            ? `${left} of ${rows.length} apps`
+            : 'None fits';
+      if (still.matches) return;
+      for (const r of sorted.slice(0, 16)) {
+        const from = before.get(r);
+        if (r.hidden || from === null || from === undefined || from === r.offsetTop) continue;
+        r.animate([{ transform: `translateY(${from - r.offsetTop}px)` }, { transform: 'none' }], {
+          duration: 260,
+          easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+        });
+      }
+    };
+    bar.addEventListener('segmented:change', (e) => {
+      sort = (e as CustomEvent<{ value: Key }>).detail.value;
+      apply();
+    });
+    bar.addEventListener('click', (e) => {
+      const chip = (e.target as HTMLElement).closest<HTMLElement>('[data-only]');
+      if (!chip) return;
+      const on = chip.getAttribute('aria-pressed') !== 'true';
+      chip.setAttribute('aria-pressed', String(on));
+      chip.classList.toggle('chip--selected', on);
+      apply();
+    });
+  });
+</script>
+
+<style>
+  .tools {
+    display: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    margin-bottom: var(--space-3);
+  }
+  :global(html.js) .tools {
+    display: flex;
+  }
+  .tools__only {
+    display: flex;
+    gap: var(--space-2);
+  }
+  .tools__n {
+    margin-left: auto;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  @media (max-width: 639px) {
+    .tools > :global(.seg) {
+      display: flex;
+      width: 100%;
+    }
+    .tools > :global(.seg .seg__item) {
+      flex: 1;
+      padding-inline: 6px;
+    }
+  }
+</style>

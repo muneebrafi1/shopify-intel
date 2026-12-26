@@ -62,6 +62,32 @@ export function buildContentSql(root: string): string {
   const all = (sql: string) => db.prepare(sql).all() as Row[];
   const out: string[] = [];
 
+  const quality = JSON.parse(readFileSync(join(root, 'data/curation/quality.json'), 'utf8')) as {
+    hidden: Record<string, string>;
+    captures: Record<string, string>;
+    crops: Record<string, number>;
+    sections: number[];
+  };
+  // What quality.json hid the last time and no longer names comes back. The list of last time is
+  // kept in meta, so a store an admin hid, or one that asked to go, is never brought back here.
+  const last = (what: string) =>
+    `SELECT value FROM json_each((SELECT value FROM meta WHERE key = 'quality_${what}'))`;
+  const named = (list: Record<string, unknown>) => Object.keys(list).map(lit).join(', ') || 'NULL';
+  const shotOf = `SELECT id FROM screenshots WHERE is_current = 0 AND is_placeholder = 0
+  AND r2_key IN (${last('captures')}) AND r2_key NOT IN (${named(quality.captures)})`;
+  out.push(
+    `UPDATE stores SET status = 'active' WHERE status = 'hidden' AND is_curated = 1 AND opted_out_at IS NULL
+  AND domain IN (${last('hidden')}) AND domain NOT IN (${named(quality.hidden)})
+  AND domain NOT IN (SELECT domain FROM capture_blocks) AND domain NOT IN (SELECT domain FROM store_tombstones);`,
+    `UPDATE sections SET is_current = 1 WHERE is_current = 0 AND screenshot_id IN (${shotOf});`,
+    `UPDATE screenshots SET is_current = 1 WHERE id IN (${shotOf}) AND NOT EXISTS (
+  SELECT 1 FROM screenshots n WHERE n.page_id = screenshots.page_id AND n.device = screenshots.device AND n.is_current = 1);`,
+    `INSERT INTO meta (key, value) VALUES
+  ('quality_hidden', ${lit(JSON.stringify(Object.keys(quality.hidden)))}),
+  ('quality_captures', ${lit(JSON.stringify(Object.keys(quality.captures)))})
+  ON CONFLICT (key) DO UPDATE SET value = excluded.value WHERE value IS NOT excluded.value;`,
+  );
+
   // Only hand-picked stores are listed and counted (see scripts/seed/build.ts).
   out.push("UPDATE stores SET status = 'hidden' WHERE status = 'active' AND is_curated = 0;");
   const off = all("SELECT domain FROM stores WHERE status = 'hidden' AND is_curated = 1");
@@ -77,13 +103,8 @@ export function buildContentSql(root: string): string {
     );
 
   // Captures taken down by eye (data/curation/quality.json), and drawn stand-ins next to real ones.
-  const quality = JSON.parse(readFileSync(join(root, 'data/curation/quality.json'), 'utf8')) as {
-    captures: Record<string, string>;
-    crops: Record<string, number>;
-    sections: number[];
-  };
   out.push(
-    `UPDATE screenshots SET is_current = 0 WHERE is_current = 1 AND r2_key IN (${Object.keys(quality.captures).map(lit).join(', ') || 'NULL'});`,
+    `UPDATE screenshots SET is_current = 0 WHERE is_current = 1 AND r2_key IN (${named(quality.captures)});`,
     `UPDATE screenshots SET is_current = 0 WHERE is_current = 1 AND is_placeholder = 1
   AND EXISTS (SELECT 1 FROM screenshots r WHERE r.is_placeholder = 0);`,
     `UPDATE sections SET is_current = 0 WHERE is_current = 1

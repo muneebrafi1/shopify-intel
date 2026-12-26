@@ -1,6 +1,6 @@
 /**
  * The pictures on a comparison: the same page of a store on each theme, or the same section
- * drawn by each app. Real captures come first; every picture keeps the store it came from.
+ * drawn by each app. Only real captures; every picture keeps the store it came from.
  */
 import type {
   AppDetail,
@@ -11,6 +11,7 @@ import type {
 } from '~/server/api/v1/types';
 import { CORE_PAGE_TYPES, PAGE_TYPES, type PageType } from '~/lib/taxonomy';
 import { thumbUrl } from '~/lib/media';
+import { isShowableStore } from '~/lib/related-rails';
 import type { Side } from './verdict';
 
 export interface Picture {
@@ -26,7 +27,6 @@ export interface Look {
   /** "Dawn 15.0": what the caption adds to the store name. */
   note: string | null;
   alt: string;
-  isPlaceholder: boolean;
 }
 export type LookPair = Record<Side, Look | null>;
 
@@ -36,8 +36,9 @@ export const pageName = (slug: string) => PAGE_TYPES.find((p) => p.slug === slug
 const PAGE_SLICE = { desktop: 0.75, mobile: 1.9 } as const;
 const PAGE_PX = { desktop: 960, mobile: 600 } as const;
 
+/** Only photographs: a drawn layout says nothing about how a theme or an app looks. */
 function pagePicture(shot: ScreenshotThumb | null): Picture | null {
-  if (!shot) return null;
+  if (!shot || shot.is_placeholder) return null;
   const { width, height, src } = shot.image;
   const cropHeight = Math.min(height, Math.round(width * PAGE_SLICE[shot.device]));
   return {
@@ -59,44 +60,45 @@ const isReal = (s: Shots, page: PageType) => {
 
 function themeLook(t: ThemeDetail, s: Shots, page: PageType): Look | null {
   const shots = pageOf(s, page);
-  if (!shots?.desktop && !shots?.mobile) return null;
-  const real = (shots.desktop ?? shots.mobile)!;
+  const desktop = pagePicture(shots?.desktop ?? null);
+  const mobile = pagePicture(shots?.mobile ?? null);
+  if (!desktop && !mobile) return null;
   return {
     href: `${s.store.href}?page=${page}`,
     store: s.store,
-    desktop: pagePicture(shots.desktop),
-    mobile: pagePicture(shots.mobile),
+    desktop,
+    mobile,
     note: s.version ? `${t.theme.name} ${s.version}` : null,
     alt: `${pageName(page)} page of ${s.store.display_name}, a store on ${t.theme.name}`,
-    isPlaceholder: real.is_placeholder,
   };
 }
 
-/** One look per core page type: the lead store where it can, another when its page is missing. */
+/**
+ * One look per core page type: the lead store where it can, another when its page is missing. A
+ * page only counts when both sides have one; failing that, whatever there is.
+ */
 export function themeStage(a: ThemeDetail, b: ThemeDetail): Array<{ page: PageType } & LookPair> {
   const pick = (t: ThemeDetail) => {
-    const lead = t.curated_stores.find((s) => isReal(s, 'home')) ?? t.curated_stores[0];
+    const lead = t.curated_stores.find((s) => isReal(s, 'home'));
     return (page: PageType) => {
       const s =
         (lead && isReal(lead, page) ? lead : undefined) ??
-        t.curated_stores.find((x) => isReal(x, page)) ??
-        lead;
+        t.curated_stores.find((x) => isReal(x, page));
       return s ? themeLook(t, s, page) : null;
     };
   };
   const [pa, pb] = [pick(a), pick(b)];
-  return CORE_PAGE_TYPES.flatMap((page) => {
-    const pair = { page, a: pa(page), b: pb(page) };
-    return pair.a || pair.b ? [pair] : [];
-  });
+  const pages = CORE_PAGE_TYPES.map((page) => ({ page, a: pa(page), b: pb(page) }));
+  const both = pages.filter((p) => p.a && p.b);
+  return both.length > 0 ? both : pages.filter((p) => p.a || p.b).slice(0, 1);
 }
 
 /** More home pages on a theme, without the stores the stage already shows. */
 export function moreStores(t: ThemeDetail, shown: ReadonlySet<string>, limit = 3): Look[] {
-  const rest = t.curated_stores.filter((s) => !shown.has(s.store.domain) && pageOf(s, 'home'));
-  return [...rest.filter((s) => isReal(s, 'home')), ...rest.filter((s) => !isReal(s, 'home'))]
-    .slice(0, limit)
-    .flatMap((s) => themeLook(t, s, 'home') ?? []);
+  return t.curated_stores
+    .filter((s) => !shown.has(s.store.domain))
+    .flatMap((s) => themeLook(t, s, 'home') ?? [])
+    .slice(0, limit);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -119,7 +121,7 @@ interface Group {
 /** Section crops grouped by what and where they are, one look per store. */
 function sectionGroups(d: AppDetail): Map<string, Group> {
   const byLook = new Map<string, SectionCard[]>();
-  for (const s of d.seen_on.sections) {
+  for (const s of d.seen_on.sections.filter((x) => !x.is_placeholder)) {
     const key = `${s.type.slug}:${s.page_type}:${s.store.domain}`;
     byLook.set(key, [...(byLook.get(key) ?? []), s]);
   }
@@ -144,12 +146,11 @@ function sectionGroups(d: AppDetail): Map<string, Group> {
       mobile: crop('mobile'),
       note: first.theme ? `${first.theme.name} theme` : 'Custom theme',
       alt: `${first.type.name} by ${d.app.short_name} on the ${pageName(first.page_type).toLowerCase()} page of ${first.store.display_name}`,
-      isPlaceholder: first.is_placeholder,
     });
     groups.set(key, group);
   }
-  // Real captures first, then the ones that have both a desktop and a phone version.
-  const cost = (l: Look) => (l.isPlaceholder ? 4 : 0) + (l.desktop ? 0 : 2) + (l.mobile ? 0 : 1);
+  // The ones that have both a desktop and a phone version first.
+  const cost = (l: Look) => (l.desktop ? 0 : 2) + (l.mobile ? 0 : 1);
   for (const g of groups.values()) g.looks.sort((p, q) => cost(p) - cost(q));
   return groups;
 }
@@ -157,9 +158,10 @@ function sectionGroups(d: AppDetail): Map<string, Group> {
 const biggest = (groups: Iterable<Group>): Group | null =>
   [...groups].sort((p, q) => q.looks.length - p.looks.length)[0] ?? null;
 
+/** Full rows only: an empty side compares nothing. */
 function pairUp(a: readonly Look[], b: readonly Look[], limit: number): LookPair[] {
-  const n = Math.min(limit, Math.max(a.length, b.length));
-  return Array.from({ length: n }, (_, i) => ({ a: a[i] ?? null, b: b[i] ?? null }));
+  const n = Math.min(limit, a.length, b.length);
+  return Array.from({ length: n }, (_, i) => ({ a: a[i]!, b: b[i]! }));
 }
 
 export function appLooks(a: AppDetail, b: AppDetail, limit = 3): AppLooks {
@@ -175,18 +177,20 @@ export function appLooks(a: AppDetail, b: AppDetail, limit = 3): AppLooks {
   if (ma && mb) return { mode: 'sections', subject: null, rows: pairUp(ma.looks, mb.looks, limit) };
 
   const homes = (d: AppDetail): Look[] =>
-    d.seen_on.stores
-      .filter((s) => s.preview)
-      .sort((p, q) => Number(p.preview!.is_placeholder) - Number(q.preview!.is_placeholder))
-      .map((s) => ({
-        href: s.store.href,
-        store: s.store,
-        desktop: pagePicture(s.preview),
-        mobile: null,
-        note: null,
-        alt: `Home page of ${s.store.display_name}, a store running ${d.app.short_name}`,
-        isPlaceholder: s.preview!.is_placeholder,
-      }));
+    d.seen_on.stores.flatMap((s) => {
+      const desktop = s.preview?.page_type === 'home' ? pagePicture(s.preview) : null;
+      if (!desktop || !isShowableStore(s.store.domain)) return [];
+      return [
+        {
+          href: s.store.href,
+          store: s.store,
+          desktop,
+          mobile: null,
+          note: null,
+          alt: `Home page of ${s.store.display_name}, a store running ${d.app.short_name}`,
+        },
+      ];
+    });
   const rows = pairUp(homes(a), homes(b), limit);
   return { mode: rows.length > 0 ? 'stores' : 'empty', subject: null, rows };
 }

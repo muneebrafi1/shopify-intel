@@ -1,34 +1,25 @@
 ---
 /**
  * "Compare [this] with [that]": two text fields and a button. It GETs /compare?a=&b=; the index
- * page turns names or slugs into a pair and redirects, or says kindly that there is no page.
+ * page turns names or slugs into a pair and goes to its page, or compares the two right there.
  *
- * Without JS the fields share one <datalist>, so the browser suggests names. With JS they become
- * comboboxes (ARIA 1.2) reading that same list: the second field starts with the ones we have
- * compared with the first, and the line under the form links straight to those comparisons.
+ * Without JS the browser suggests the names most people compare (a short <datalist>). With JS the
+ * fields are comboboxes (ARIA 1.2) over every app and theme, asked for when someone goes to them
+ * (/compare/picker.json): the second one starts with the ones that have a full comparison with the
+ * first, and the line under the form links straight to those.
  */
 import Button from '~/components/ui/Button.astro';
 import Icon from '~/components/ui/Icon.astro';
 
-export interface PickerOption {
-  slug: string;
-  name: string;
-  kind: 'app' | 'theme';
-  icon?: string | null;
-  /** "Reviews", or "Theme by Maestrooo". */
-  meta: string;
-}
 interface Props {
-  /** Most used first: that is the order of the suggestions. */
-  options: PickerOption[];
-  /** Curated pairs: slug → slugs it has a comparison page with. */
-  pairs: Record<string, string[]>;
+  /** Names to suggest before the full list is there, most used first. */
+  names: string[];
   a?: string;
   b?: string;
   error?: string | null;
   class?: string;
 }
-const { options, pairs, a = '', b = '', error, class: className } = Astro.props;
+const { names, a = '', b = '', error, class: className } = Astro.props;
 const fields = [
   { name: 'a', label: 'Compare', placeholder: 'Judge.me', value: a },
   { name: 'b', label: 'With', placeholder: 'Yotpo Reviews', value: b },
@@ -42,7 +33,6 @@ const fields = [
   role="search"
   aria-label="Find a comparison"
   data-picker
-  data-pairs={JSON.stringify(pairs)}
 >
   <div class="picker__bar">
     {fields.map((f) => (
@@ -76,23 +66,19 @@ const fields = [
   )}
   <p class="picker__next" data-picker-next aria-live="polite" hidden></p>
   <datalist id="picker-options">
-    {options.map((o) => (
-      <option
-        value={o.name}
-        label={o.meta}
-        data-slug={o.slug}
-        data-kind={o.kind}
-        data-icon={o.icon ?? undefined}
-      />
+    {names.map((n) => (
+      <option value={n} />
     ))}
   </datalist>
 </form>
 
 <script>
+  import type { PickerData } from '~/pages/compare/picker.json';
+
   interface Opt {
     slug: string;
     name: string;
-    kind: string;
+    kind: 'app' | 'theme';
     icon: string;
     meta: string;
   }
@@ -129,25 +115,52 @@ const fields = [
   }
 
   document.querySelectorAll<HTMLFormElement>('form[data-picker]').forEach((form) => {
-    const source = form.querySelector('datalist');
     const next = form.querySelector<HTMLElement>('[data-picker-next]');
     const fields = Array.from(form.querySelectorAll<HTMLElement>('[data-picker-field]'));
-    if (!source || !next || fields.length !== 2) return;
-    const pairs: Record<string, string[]> = JSON.parse(form.dataset.pairs ?? '{}');
-    const opts: Opt[] = Array.from(source.options).map((o) => ({
-      slug: o.dataset.slug ?? '',
-      name: o.value,
-      kind: o.dataset.kind ?? '',
-      icon: o.dataset.icon ?? '',
-      meta: o.label,
-    }));
-    const bySlug = new Map(opts.map((o) => [o.slug, o]));
+    if (!next || fields.length !== 2) return;
+    let opts: Opt[] = [];
+    let bySlug = new Map<string, Opt>();
+    /** Slug → slugs it has a full comparison with. */
+    const pairs: Record<string, string[]> = {};
     const find = (text: string) => {
       const q = norm(text);
       return q ? (opts.find((o) => norm(o.name) === q || o.slug === q) ?? null) : null;
     };
     const inputs = fields.map((f) => f.querySelector('input')!);
-    const chosen: Array<Opt | null> = inputs.map((i) => find(i.value));
+    const chosen: Array<Opt | null> = [null, null];
+
+    /** Every name and pair, once. */
+    let asked: Promise<void> | null = null;
+    const load = () =>
+      (asked ??= fetch('/compare/picker.json')
+        .then((r) => (r.ok ? (r.json() as Promise<PickerData>) : Promise.reject(r.status)))
+        .then((data) => {
+          const opt =
+            (kind: Opt['kind']) =>
+            ([slug, name, meta, icon = '']: PickerData['apps'][number]): Opt => ({
+              slug,
+              name,
+              meta,
+              icon,
+              kind,
+            });
+          // Most used first: the best known apps, the themes, then every other app.
+          const apps = data.apps.map(opt('app'));
+          opts = [...apps.slice(0, 20), ...data.themes.map(opt('theme')), ...apps.slice(20)];
+          bySlug = new Map(opts.map((o) => [o.slug, o]));
+          for (const pair of data.pairs) {
+            const [x = '', y = ''] = pair.split('-vs-');
+            (pairs[x] ??= []).push(y);
+            (pairs[y] ??= []).push(x);
+          }
+          inputs.forEach((input, i) => (chosen[i] ??= find(input.value)));
+          inputs.forEach((input) => input.removeAttribute('list'));
+          suggest();
+        })
+        .catch(() => {
+          // The plain form still works; try again at the next visit to a field.
+          asked = null;
+        }));
 
     /** Direct links to the comparisons that exist for whatever is picked. */
     const suggest = () => {
@@ -165,12 +178,13 @@ const fields = [
       if (partners.length === 0) {
         add(
           next,
-          `We have no comparison with ${one.name} yet. `,
-          link(`/alternatives/${one.slug}`, `See alternatives to ${one.name}`),
+          `Pick a second ${one.kind} for a quick comparison, or `,
+          link(`/alternatives/${one.slug}`, `see alternatives to ${one.name}`),
+          '.',
         );
         return;
       }
-      add(next, `Compare ${one.name} with `);
+      add(next, `Full comparisons with ${one.name}: `);
       partners.forEach((p, i) => {
         const [x, y] = [one.slug, p.slug].sort() as [string, string];
         add(next, link(`/compare/${x}-vs-${y}`, p.name), i < partners.length - 1 ? ', ' : '');
@@ -186,7 +200,6 @@ const fields = [
       list.setAttribute('aria-label', field.querySelector('label')?.textContent ?? '');
       list.hidden = true;
       field.appendChild(list);
-      input.removeAttribute('list');
       input.setAttribute('role', 'combobox');
       input.setAttribute('aria-autocomplete', 'list');
       input.setAttribute('aria-expanded', 'false');
@@ -231,13 +244,13 @@ const fields = [
           );
         const good = hits.filter((o) => (other ? partners.has(o.slug) : !!pairs[o.slug]));
         const rest = hits.filter((o) => !good.includes(o));
-        shown = [...good, ...(good.length === 0 || q ? rest : [])].slice(0, LIMIT);
+        shown = [...good, ...rest].slice(0, LIMIT);
         list.replaceChildren();
         shown.forEach((o, n) => {
           if (n === 0 && good.length)
-            heading(other ? `Compared with ${other.name}` : 'Compared most');
+            heading(other ? `Full comparison with ${other.name}` : 'With full comparisons');
           if (o === rest[0])
-            heading(other ? `No comparison with ${other.name} yet` : 'Not compared yet');
+            heading(other ? `Quick comparison with ${other.name}` : 'Quick comparison only');
           const li = document.createElement('li');
           li.id = `${list.id}-${n}`;
           li.className = 'picker__opt';
@@ -252,10 +265,17 @@ const fields = [
           add(li, mark(o), text);
           list.appendChild(li);
         });
-        if (shown.length === 0) heading(`Nothing here is called “${text.trim()}”`);
+        if (shown.length === 0) heading(`We know nothing called “${text.trim()}”`);
         setActive(q && shown.length ? 0 : -1);
       };
       const open = (text: string) => {
+        if (opts.length === 0) {
+          void load().then(() => {
+            if (opts.length > 0 && document.activeElement === input)
+              open(input.value === text ? text : input.value);
+          });
+          return;
+        }
         render(text);
         list.hidden = false;
         input.setAttribute('aria-expanded', 'true');
@@ -308,6 +328,8 @@ const fields = [
       input.addEventListener('blur', close);
     });
 
+    // Near the form already: have the names ready before the first key.
+    form.addEventListener('pointerenter', () => void load(), { once: true });
     // Two items can share a name: send the slug of the one that was picked.
     form.addEventListener('submit', () => {
       inputs.forEach((input, i) => {
@@ -316,12 +338,14 @@ const fields = [
       });
     });
     // Coming back with the browser's back button restores the slugs: show names again.
-    window.addEventListener('pageshow', () => {
-      inputs.forEach((input, i) => {
-        chosen[i] = find(input.value);
-        if (chosen[i]) input.value = chosen[i]!.name;
-      });
-      suggest();
+    window.addEventListener('pageshow', (event) => {
+      if (!event.persisted && !inputs.some((input) => input.value)) return;
+      void load().then(() =>
+        inputs.forEach((input, i) => {
+          chosen[i] = find(input.value);
+          if (chosen[i]) input.value = chosen[i]!.name;
+        }),
+      );
     });
     form.dataset.ready = '';
   });

@@ -66,6 +66,7 @@ import caretUpDown from '@phosphor-icons/core/assets/regular/caret-up-down.svg?r
 import tagSimple from '@phosphor-icons/core/assets/regular/tag-simple.svg?raw';
 import browser from '@phosphor-icons/core/assets/regular/browser.svg?raw';
 import table from '@phosphor-icons/core/assets/regular/table.svg?raw';
+import calculator from '@phosphor-icons/core/assets/regular/calculator.svg?raw';
 import signIn from '@phosphor-icons/core/assets/regular/sign-in.svg?raw';
 import checkBold from '@phosphor-icons/core/assets/bold/check-bold.svg?raw';
 import minusBold from '@phosphor-icons/core/assets/bold/minus-bold.svg?raw';
@@ -76,6 +77,7 @@ import checkCircleFill from '@phosphor-icons/core/assets/fill/check-circle-fill.
 export const icons = {
   'magnifying-glass': magnifyingGlass,
   x: x,
+  calculator: calculator,
   list: list,
   'caret-down': caretDown,
   'caret-right': caretRight,

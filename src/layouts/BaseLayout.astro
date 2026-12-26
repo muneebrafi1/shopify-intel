@@ -35,6 +35,8 @@ interface Props {
   jsonLd?: LdNode | LdNode[];
   /** The breadcrumbs the page shows, for BreadcrumbList. "Home" is put in front. */
   crumbs?: readonly Crumb[];
+  /** Path of the page as text, for assistants: "/themes/dawn.md" (server/markdown). */
+  markdown?: string;
   /** Hide the global header/footer (admin, focused flows). */
   chrome?: 'full' | 'minimal' | 'none';
   bodyClass?: string;
@@ -52,6 +54,7 @@ const {
   ogType = 'website',
   jsonLd,
   crumbs,
+  markdown,
   chrome = 'full',
   bodyClass,
   wide = false,
@@ -68,6 +71,32 @@ const ldNodes: LdNode[] = [
 ];
 const ogImageHref = new URL(ogImage ?? '/og-default.png', site).href;
 const ogImageText = ogImageAlt ?? title ?? headTitle;
+const PREFETCH = JSON.stringify({
+  prefetch: [
+    {
+      where: {
+        and: [
+          { href_matches: '/*' },
+          {
+            not: {
+              href_matches: [
+                '/go/*',
+                '/account*',
+                '/admin*',
+                '/auth/*',
+                '/api/*',
+                '/media/*',
+                '/*\\?*',
+              ],
+            },
+          },
+          { not: { selector_matches: '[download], [rel~=nofollow]' } },
+        ],
+      },
+      eagerness: 'moderate',
+    },
+  ],
+});
 ---
 
 <!doctype html>
@@ -100,6 +129,9 @@ const ogImageText = ogImageAlt ?? title ?? headTitle;
     <title>{headTitle}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonicalUrl} />
+    {markdown && !hidden && (
+      <link rel="alternate" type="text/markdown" href={new URL(markdown, site).href} />
+    )}
     <meta name="robots" content={hidden ? 'noindex, follow' : 'max-image-preview:large'} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
@@ -133,6 +165,9 @@ const ogImageText = ogImageAlt ?? title ?? headTitle;
         true,
       );
     </script>
+    {/* Pages a visitor is about to open load while the pointer rests on the link. Never the ones
+        that count a click, change something, or are one of many filters of a list. */}
+    <script is:inline type="speculationrules" set:html={PREFETCH} />
     <slot name="head" />
   </head>
   <body class={bodyClass}>

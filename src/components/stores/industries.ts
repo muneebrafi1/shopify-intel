@@ -4,6 +4,7 @@
  */
 import type { InsightJob, Insights } from '~/server/api/v1/types';
 import { LEADS } from './inputs';
+import { jobWords } from './words';
 
 /** "jewelry" stores, "pet" stores: the industry's own name, bent to go in front of "stores". */
 const BEFORE_STORES: Record<string, string> = {
@@ -75,4 +76,18 @@ export function timesAsCommon(t: {
   if (t.stores < 4 || t.overall_share <= 0) return null;
   const times = t.share / t.overall_share;
   return times >= 1.5 ? Math.round(times * 10) / 10 : null;
+}
+
+/**
+ * The one thing that sets this kind of store apart, in a sentence: the job with the widest gap to
+ * all our stores. Null when nothing is clearly different.
+ */
+export function industryFinding(data: Insights, Here: string): string | null {
+  const [job] = jobDifferences(data, 1);
+  if (!job) return null;
+  const pct = (n: number) => `${Math.round(n * 100)}%`;
+  const { app } = jobWords(job.category);
+  return job.share > job.overall_share
+    ? `${pct(job.share)} of ${Here.toLowerCase()} run ${app}. Across all the stores we picked it is ${pct(job.overall_share)}.`
+    : `Only ${pct(job.share)} of ${Here.toLowerCase()} run ${app}. Across all the stores we picked it is ${pct(job.overall_share)}.`;
 }

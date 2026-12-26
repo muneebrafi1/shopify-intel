@@ -1,0 +1,230 @@
+---
+/**
+ * Every line of business side by side, for /themes/for and /apps/for: a real store page, the name
+ * (one link over the whole row) and the facts that differ. Columns from 900px, label and value below.
+ */
+import { pluralize } from '~/lib/format';
+import { thumbCropHeight, thumbUrl } from '~/lib/media';
+import type { StoreListItem } from '~/server/api/v1/types';
+
+export interface TradeRow {
+  slug: string;
+  name: string;
+  href: string;
+  stores: number;
+  /** One per column: a strong value and a quiet note. */
+  cells: { value: string; note?: string | undefined }[];
+}
+interface Props {
+  rows: readonly TradeRow[];
+  columns: readonly string[];
+  /** Industry slug → the store that pictures it. */
+  leads: Map<string, StoreListItem>;
+  label: string;
+}
+const { rows, columns, leads, label } = Astro.props;
+const image = (slug: string) => {
+  const shot = leads.get(slug)?.preview;
+  if (!shot) return null;
+  const cropHeight = thumbCropHeight(shot.image.width, shot.image.height, shot.device);
+  return {
+    src: thumbUrl(shot.image.src, { cropHeight, width: 360 }),
+    width: shot.image.width,
+    height: cropHeight,
+  };
+};
+---
+
+<div class="trows" style={`--cols:${columns.length}`}>
+  <div class="trows__head" aria-hidden="true">
+    <span class="trows__first">What they sell</span>
+    {columns.map((c) => (
+      <span>{c}</span>
+    ))}
+  </div>
+  <ul aria-label={label}>
+    {rows.map((r, i) => {
+      const img = image(r.slug);
+      return (
+        <li class="trow">
+          <span class="trow__shot">
+            {img && (
+              <img
+                src={img.src}
+                alt=""
+                width={img.width}
+                height={img.height}
+                loading={i < 5 ? 'eager' : 'lazy'}
+                decoding="async"
+              />
+            )}
+          </span>
+          <div class="trow__id">
+            <h2 class="trow__name">
+              <a class="stretched-link" href={r.href}>
+                {r.name}
+              </a>
+            </h2>
+            <p class="trow__n">{pluralize(r.stores, 'store')} checked</p>
+          </div>
+          <dl>
+            {r.cells.map((c, k) => (
+              <div>
+                <dt>{columns[k]}</dt>
+                <dd>
+                  <strong>{c.value}</strong> {c.note && <span>{c.note}</span>}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </li>
+      );
+    })}
+  </ul>
+</div>
+
+<style>
+  .trows {
+    border-top: 1px solid var(--ink);
+  }
+  .trows__head {
+    display: none;
+  }
+  .trow {
+    position: relative;
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr);
+    gap: var(--space-3) var(--space-4);
+    align-items: center;
+    padding-block: var(--space-4);
+    border-bottom: 1px solid var(--line);
+  }
+  .trow:has(.stretched-link:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+  .trow .stretched-link:focus-visible {
+    outline: none;
+  }
+  .trow__shot {
+    position: relative;
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+    border-radius: var(--radius-well);
+    background: var(--surface-3);
+  }
+  .trow__shot::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--shot-ring);
+  }
+  .trow:hover .trow__shot::after {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .trow__shot img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top center;
+  }
+  .trow__name {
+    font-size: 1.5rem;
+    font-stretch: var(--stretch-display);
+    font-weight: var(--weight-display);
+    letter-spacing: var(--tracking-display);
+    line-height: 1.1;
+  }
+  .trow:hover .trow__name {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.12em;
+  }
+  .trow__n {
+    margin-top: 2px;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .trow dl {
+    display: grid;
+    grid-column: 1 / -1;
+    gap: 2px;
+    font-size: var(--text-ui);
+  }
+  .trow dl div {
+    display: flex;
+    justify-content: space-between;
+    gap: 0 var(--space-4);
+  }
+  .trow dt {
+    flex: none;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .trow dd {
+    margin: 0;
+    text-align: right;
+  }
+  .trow dd strong {
+    color: var(--ink);
+    font-weight: var(--weight-semibold);
+  }
+  .trow dd span {
+    display: inline-block;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  @media (min-width: 900px) {
+    .trows {
+      border-top: 0;
+    }
+    .trows__head,
+    .trow {
+      display: grid;
+      grid-template-columns: 112px minmax(0, 5fr) repeat(var(--cols), minmax(0, 4fr));
+      gap: 0;
+      align-items: center;
+    }
+    .trows__head {
+      min-height: 40px;
+      border-bottom: 1px solid var(--ink);
+      color: var(--ink-3);
+      font-size: var(--text-xs);
+      font-weight: var(--weight-medium);
+    }
+    .trow {
+      padding-block: var(--space-3);
+    }
+    .trows__first {
+      grid-column: 1 / span 2;
+    }
+    .trow__id {
+      padding-left: var(--space-6);
+    }
+    .trow dl {
+      display: contents;
+    }
+    .trow dt {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .trow dl div,
+    .trow dd {
+      display: block;
+      text-align: left;
+    }
+    .trow dl div,
+    .trows__head span:not(.trows__first) {
+      padding-right: var(--space-5);
+    }
+    .trow dd :is(strong, span) {
+      display: block;
+    }
+  }
+</style>

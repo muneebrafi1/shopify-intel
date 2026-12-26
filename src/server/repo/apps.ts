@@ -64,7 +64,7 @@ const FREE_PLAN = `${['%develop%', '%dev %', '%dev', '%trial%', '%testing%', '%p
 
 const APP_COLS = `a.id, ${APP_REF_COLS}, a.developer, a.tagline, a.rating, a.reviews,
   a.free_plan, a.from_price_cents, a.trial_days, a.built_for_shopify, a.profile,
-  a.app_store_url, a.website_url, a.category_id,
+  a.launched_on, a.app_store_url, a.website_url, a.category_id,
   CASE WHEN a.free_plan = 1 AND a.plans_json LIKE '%"price_cents":0%' AND NOT EXISTS (
     SELECT 1 FROM json_each(a.plans_json) p WHERE ${FREE_PLAN})
     THEN 1 ELSE 0 END AS free_to_install,
@@ -87,6 +87,7 @@ export interface AppRow extends AppRefRow {
   free_to_install: number;
   built_for_shopify: number | null;
   profile: 'full' | 'basic';
+  launched_on: string | null;
   app_store_url: string | null;
   website_url: string | null;
   category_id: number | null;
@@ -112,6 +113,7 @@ export async function hydrateApps(ctx: Ctx, rows: AppRow[]): Promise<AppListItem
     pricing: appPricing(r),
     built_for_shopify: boolOrNull(r.built_for_shopify),
     profile: r.profile,
+    launched_on: r.launched_on,
     usage: usageStat(ctx, r.store_count, r.denominator, r.rank_overall),
     category_rank: r.store_count > 0 && r.category_id !== null ? r.rank_in_category : null,
     cta: buildCta({
@@ -408,7 +410,6 @@ export async function getAppUsage(ctx: Ctx, slug: string): Promise<AppUsage> {
 export interface AppFactsRow extends AppRow {
   app_store_handle: string | null;
   app_store_category: string | null;
-  launched_on: string | null;
   plans_json: string | null;
   features_json: string | null;
   works_with_json: string | null;
@@ -419,7 +420,7 @@ export interface AppFactsRow extends AppRow {
 /** Resolves a slug or alias to the active app row. */
 export async function findApp(ctx: Ctx, slug: string): Promise<AppFactsRow | null> {
   return ctx.db.first<AppFactsRow>(
-    `SELECT ${APP_COLS}, a.app_store_handle, a.app_store_category, a.launched_on, a.plans_json,
+    `SELECT ${APP_COLS}, a.app_store_handle, a.app_store_category, a.plans_json,
        a.features_json, a.works_with_json, a.languages_json, a.checked_on
      ${APP_FROM}
      WHERE a.status = 'active' AND (a.slug = ? OR a.id = (SELECT app_id FROM app_aliases WHERE slug = ?))`,
@@ -434,7 +435,7 @@ export async function findApps(
 ): Promise<Map<string, AppFactsRow>> {
   const rows = await ctx.db.all<AppFactsRow & { req_slug: string }>(
     `SELECT j.value AS req_slug, ${APP_COLS}, a.app_store_handle, a.app_store_category,
-       a.launched_on, a.plans_json, a.features_json, a.works_with_json, a.languages_json,
+       a.plans_json, a.features_json, a.works_with_json, a.languages_json,
        a.checked_on
      ${APP_FROM}
      JOIN json_each(?) j

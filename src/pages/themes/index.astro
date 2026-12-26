@@ -2,7 +2,8 @@
 /**
  * /themes: the themes we cover, each on real stores, with its price and who picks it. A first
  * sentence with the free/paid split, a way into the finder, then BrowseBar (search, price pills,
- * maker, sort, grid/table), the themes, what paid ones add over free ones, and the makers.
+ * maker, sort, grid/table), the themes with a box to compare two or three of them, what paid ones
+ * add over free ones, and the makers. Filters change the page in place (ui/client/swap.ts).
  * Filters are URL state: q, price (free, paid or a price band), vendor, sort, view, p; see
  * params.ts. Ranks are the API's usage ranks (equal usage shares a rank).
  */
@@ -17,6 +18,9 @@ import Button from '~/components/ui/Button.astro';
 import Pagination from '~/components/ui/Pagination.astro';
 import Chip from '~/components/ui/Chip.astro';
 import ThemeCard from '~/components/domain/ThemeCard.astro';
+import ComparePick from '~/components/themes/ComparePick.astro';
+import CompareTray from '~/components/themes/CompareTray.astro';
+import { trayData } from '~/components/themes/compare-data';
 import ThemeTable from '~/components/themes/ThemeTable.astro';
 import VendorStrip from '~/components/themes/VendorStrip.astro';
 import FreeOrPaid from '~/components/themes/FreeOrPaid.astro';
@@ -44,7 +48,7 @@ const filtered = !!(state.price || state.vendor || state.q);
 
 const plain = !filtered && state.p === 1;
 
-const [list, all, insightsRes, evidenceRes] = await Promise.all([
+const [list, all, insightsRes, evidenceRes, pairsRes] = await Promise.all([
   api.listThemes({
     ...apiPriceInput(state.price),
     vendor: state.vendor,
@@ -59,6 +63,7 @@ const [list, all, insightsRes, evidenceRes] = await Promise.all([
   api.getInsights(),
   // Every theme with its published features (shared with /theme-finder).
   api.listThemes({ evidence: true, limit: 100, facets: false }),
+  api.listComparisons({ kind: 'theme', limit: 200 }),
 ]);
 
 const themes: ThemeListItem[] = list.data.items;
@@ -68,6 +73,7 @@ const allFacets = (all ?? list).data.facets;
 const allTotal = (all ?? list).meta.pagination?.total ?? total;
 const insights = insightsRes.data;
 const everyTheme = evidenceRes.data.items;
+const tray = trayData(everyTheme, pairsRes.data.items);
 const featureCounts = new Map(everyTheme.map((t) => [t.slug, t.evidence?.features.length ?? 0]));
 
 // Page past the end (e.g. after a filter change): back to the first page.
@@ -153,7 +159,9 @@ const byShopify = state.vendor === 'shopify';
 const h1 =
   facetFiltered && !state.q
     ? capital(byShopify ? headingFor('themes', '') : headingFor('themes'))
-    : 'Themes';
+    : plain
+      ? 'Themes, seen on real stores'
+      : 'Themes';
 const names = themes.slice(0, 3).map((t) => t.name);
 const split = insights.themes;
 const lead = facetFiltered
@@ -194,14 +202,11 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   ogImage={shareOgSrc('page', 'themes')}
   wide
 >
-  <div class="container--wide ti">
+  <div class="container--wide ti" data-swap="themes" data-swap-top="#browse">
     <PageHeader title={h1} description={lead}>
       <Fragment slot="actions">
         <Button href="/theme-finder" variant="primary">
           Find one for your store
-        </Button>
-        <Button href="/compare?kind=theme" variant="secondary">
-          Compare two
         </Button>
       </Fragment>
     </PageHeader>
@@ -211,13 +216,18 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         <p id="ti-ask">See what stores like yours run. What do you sell?</p>
         <div class="ti-ask__row">
           {insights.industries.map((i) => (
-            <Chip href={`/theme-finder?sells=${i.slug}`}>{i.name}</Chip>
+            <Chip href={`/themes/for/${i.slug}`} follow>
+              {i.name}
+            </Chip>
           ))}
         </div>
       </nav>
     )}
 
+    <div id="browse"></div>
     <BrowseBar
+      staged
+      showTotal={filtered}
       {groups}
       pills="price"
       {total}
@@ -267,24 +277,27 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       ) : state.view === 'grid' ? (
         <div class="grid grid--themes ti-grid">
           {themes.map((t, i) => (
-            <ThemeCard
-              slug={t.slug}
-              name={t.name}
-              href={t.href}
-              vendor={t.vendor ?? 'an unknown maker'}
-              priceLabel={priceText(t)}
-              storesCount={t.usage.stores}
-              note={pickedBy(t.industries) ?? seenIn(t.industries)}
-              eager={i < 4}
-              priority={i === 0}
-              shots={t.previews.map((p) => ({
-                src: p.image.src,
-                width: p.image.width,
-                height: p.image.height,
-                device: p.device,
-                alt: `${t.name} theme on a live store`,
-              }))}
-            />
+            <div class="ti-cell">
+              <ThemeCard
+                slug={t.slug}
+                name={t.name}
+                href={t.href}
+                vendor={t.vendor ?? 'an unknown maker'}
+                priceLabel={priceText(t)}
+                storesCount={t.usage.stores}
+                note={pickedBy(t.industries) ?? seenIn(t.industries)}
+                eager={i < 4}
+                priority={i === 0}
+                shots={t.previews.map((p) => ({
+                  src: p.image.src,
+                  width: p.image.width,
+                  height: p.image.height,
+                  device: p.device,
+                  alt: `${t.name} theme on a live store`,
+                }))}
+              />
+              <ComparePick slug={t.slug} name={t.name} />
+            </div>
           ))}
         </div>
       ) : (
@@ -337,7 +350,12 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       </a>
     </p>
   </div>
+  <CompareTray data={tray} />
 </BaseLayout>
+
+<script>
+  import '~/components/ui/client/swap';
+</script>
 
 <style>
   .ti-ask {
@@ -380,6 +398,25 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   }
   .ti-results {
     padding-top: var(--space-6);
+    transition: opacity var(--dur-base) linear;
+  }
+  .ti[aria-busy='true'] .ti-results {
+    opacity: 0.45;
+    transition-delay: 120ms;
+  }
+  .ti-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+  .ti-cell > :global(.theme-card) {
+    width: 100%;
+  }
+  /* In line across a row, whatever the captions above them take. */
+  .ti-cell > :global(.cpick) {
+    margin-top: auto;
   }
   .ti-grid {
     row-gap: var(--space-10);

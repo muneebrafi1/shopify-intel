@@ -1,9 +1,9 @@
 ---
 /**
  * /alternatives/<slug>: looking for something other than this app or theme?
- * Order: the short answer → "to pay less / a better rating / ...": the picks per reason, with the
- * fact about the original → every option with what it is ahead on and what you would give up →
- * comparisons with the original. Reasons to leave are facts only (price, free plan, rating).
+ * Order: one pick per reason to leave (pay less, start free, a better rating, what others run) →
+ * every option with what it is ahead on and what you would give up → what stores in each line of
+ * business run instead → comparisons with the original → questions. Reasons are facts only.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import GuideLinks from '~/components/guides/GuideLinks.astro';
@@ -12,17 +12,28 @@ import AppIcon from '~/components/ui/AppIcon.astro';
 import ThemeMark from '~/components/ui/ThemeMark.astro';
 import Button from '~/components/ui/Button.astro';
 import EmptyState from '~/components/ui/EmptyState.astro';
+import Questions from '~/components/ui/Questions.astro';
 import SectionHeader from '~/components/ui/SectionHeader.astro';
 import AltRow from '~/components/compare/AltRow.astro';
+import FlatRows from '~/components/compare/FlatRows.astro';
+import Reasons from '~/components/compare/Reasons.astro';
 import PairRow from '~/components/compare/PairRow.astro';
 import { api, orNotFound } from '~/server/api';
 import type { SectionCard } from '~/server/api/v1/types';
 import { APP_CATEGORY_SURFACES, type SectionType } from '~/lib/taxonomy';
 import { formatCount, formatDate, pluralize } from '~/lib/format';
-import { MIN_ALTERNATIVES_STORES, describe, fitting, itemList, lowercaseHref } from '~/lib/seo';
+import {
+  MIN_ALTERNATIVES_STORES,
+  describe,
+  faqPage,
+  fitting,
+  itemList,
+  lowercaseHref,
+} from '~/lib/seo';
 import { jobFor } from '~/components/apps/jobs';
-import { lookingFor, options, type Option } from '~/components/compare/alternatives';
+import { lookingFor, options, runTogether, type Option } from '~/components/compare/alternatives';
 import { appPair, pairNames, themePair } from '~/components/compare/pair-line';
+import { alternativeQuestions, type Instead } from '~/components/compare/questions';
 import { joinAnd, lowerFirst } from '~/components/compare/words';
 
 const lowercase = lowercaseHref(Astro.url);
@@ -92,12 +103,42 @@ const groups: Group[] = !isApp
 
 // ---- The short answer -------------------------------------------------------------------------
 const closest = (grouped ? same : all).slice(0, 3).map((o) => o.name);
-const answer =
+const lead =
   all.length === 0
     ? `We know no other ${isApp ? 'app for this job' : 'theme close to it'} yet.`
-    : isApp
-      ? `The closest we know ${closest.length === 1 ? 'is' : 'are'} ${joinAnd(closest)}. Which one fits depends on why you are looking.`
-      : `The closest themes are ${joinAnd(closest)}. Which one fits depends on why you are looking.`;
+    : looking.length > 1
+      ? `What to use instead depends on why you are looking. One pick for each reason, from ${all.length} ${isApp ? kindOfApps : 'themes'} compared on price, rating and what real stores run.`
+      : `The closest we know ${closest.length === 1 ? 'is' : 'are'} ${joinAnd(closest)}.`;
+const own = item.usage.stores;
+const together = (o: Option) =>
+  isApp && runTogether(o, own)
+    ? `More often added than swapped in: ${formatCount(o.sharedStores)} of the ${formatCount(Math.min(o.stores, own))} stores on ${o.stores <= own ? o.name : name} run both.`
+    : null;
+/** Something speaks for it: it gets a full row. The others share a short list. */
+const hasCase = (o: Option) => o.better.length > 0 || !!o.compareHref || !isApp;
+
+// ---- What each line of business runs instead ---------------------------------------------------
+const jobDetail = alt.category
+  ? await api
+      .getAppCategory({ slug: alt.category.slug })
+      .then((r) => r.data)
+      .catch(() => null)
+  : null;
+const instead: Instead[] = (jobDetail?.industries ?? []).flatMap((i) => {
+  const other = i.apps.find((a) => a.app.slug !== alt.slug);
+  return other && i.sample >= 15 && other.stores >= 3
+    ? [
+        {
+          industry: i.industry,
+          sample: i.sample,
+          name: other.app.short_name,
+          href: other.app.href,
+          icon: other.app.icon_url,
+          stores: other.stores,
+        },
+      ]
+    : [];
+});
 
 // ---- Pictures: one crop per app of where it shows on a page ------------------------------------
 const crops = new Map<string, SectionCard>();
@@ -125,6 +166,14 @@ const appBy = new Map(alt.items.flatMap((i) => (i.app ? [[i.app.slug, i.app] as 
 const themeBy = new Map(
   alt.items.flatMap((i) => (i.theme ? [[i.theme.slug, i.theme] as const] : [])),
 );
+// A theme's comparisons can be with one that is not among its closest.
+const everyTheme = theme
+  ? await api
+      .listThemes({ limit: 100, sort: 'usage' })
+      .then((r) => r.data.items)
+      .catch(() => [])
+  : [];
+for (const t of everyTheme) if (!themeBy.has(t.slug)) themeBy.set(t.slug, t);
 if (app) appBy.set(app.slug, app);
 if (theme) themeBy.set(theme.slug, theme);
 const comparisons = alt.comparisons.map((link) => {
@@ -141,11 +190,21 @@ const comparisons = alt.comparisons.map((link) => {
 
 // ---- SEO --------------------------------------------------------------------------------------
 const crumbs = [{ label: 'Alternatives', href: '/alternatives' }, { label: name }];
-const jsonLd = itemList(
-  Astro.site ?? Astro.url,
-  `${name} alternatives`,
-  groups.flatMap((g) => g.items).map((o) => ({ name: o.name, href: o.href })),
+const questions = alternativeQuestions(
+  alt,
+  all,
+  looking,
+  instead,
+  everyTheme.find((t) => t.price.cents === 0) ?? null,
 );
+const jsonLd = [
+  itemList(
+    Astro.site ?? Astro.url,
+    `${name} alternatives`,
+    groups.flatMap((g) => g.items).map((o) => ({ name: o.name, href: o.href })),
+  ),
+  ...(questions.length ? [faqPage(questions)] : []),
+];
 const title = fitting(
   62,
   isApp
@@ -156,13 +215,7 @@ const title = fitting(
   `${name} alternatives`,
 );
 const reasonWords = looking.filter((l) => l.key !== 'use').map((l) => lowerFirst(l.title));
-const pickWhy =
-  reasonWords.length > 0
-    ? reasonWords
-        .slice(0, 2)
-        .map((w) => (/^to /.test(w) ? w : `for ${w}`))
-        .join(' or ')
-    : 'and why';
+const pickWhy = reasonWords.length > 0 ? reasonWords.slice(0, 2).join(' or ') : 'and why';
 const intro = fitting(
   155,
   `Looking for something other than ${name}? ${joinAnd(closest)} come closest.`,
@@ -188,6 +241,7 @@ const scan = Object.entries(meta.sources).find(([k]) => /scan/.test(k))?.[1];
   title={title}
   description={description}
   canonical={`/alternatives/${alt.slug}`}
+  markdown={`/alternatives/${alt.slug}.md`}
   noindex={all.length === 0 || (!!app && app.usage.stores < MIN_ALTERNATIVES_STORES)}
   crumbs={crumbs}
   jsonLd={jsonLd}
@@ -201,38 +255,10 @@ const scan = Object.entries(meta.sources).find(([k]) => /scan/.test(k))?.[1];
         <AppIcon src={app!.icon_url} name={name} size={56} eager />
       )}
       <h1 class="display-md">{name} alternatives</h1>
-      <p class="lead">
-        Looking for something other than {name}? {answer}
-      </p>
+      <p class="lead">{lead}</p>
     </header>
 
-    {looking.length > 0 && (
-      <section class="altp__why" aria-label="Pick by reason">
-        {looking.map((l) => (
-          <div>
-            <h2 class="h3">{l.title}</h2>
-            <p class="altp__now">{l.now}</p>
-            <ul>
-              {l.picks.map(({ option: o, fact }) => (
-                <li>
-                  <a href={o.compareHref ?? o.href}>
-                    {o.theme ? (
-                      <ThemeMark slug={o.slug} name={o.name} size={32} />
-                    ) : (
-                      <AppIcon src={o.app!.icon_url} name={o.name} size={32} eager />
-                    )}
-                    <span>
-                      <strong>{o.name}</strong>
-                      <small>{fact}</small>
-                    </span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-      </section>
-    )}
+    {looking.length > 0 && <Reasons items={looking} />}
 
     {all.length === 0 && (
       <EmptyState
@@ -251,19 +277,56 @@ const scan = Object.entries(meta.sources).find(([k]) => /scan/.test(k))?.[1];
       .map((g) => (
         <section class="altp__block" id={g.id} aria-labelledby={`${g.id}-title`}>
           <SectionHeader id={`${g.id}-title`} title={g.title} description={g.description} />
-          <ol>
-            {g.items.map((o) => (
-              <AltRow
-                option={o}
-                original={name}
-                showJob={g.id === 'related'}
-                crop={crops.get(o.slug) ?? null}
-                pictures={pictures}
-              />
-            ))}
-          </ol>
+          {g.items.some(hasCase) && (
+            <ol>
+              {g.items.filter(hasCase).map((o) => (
+                <AltRow
+                  option={o}
+                  original={name}
+                  showJob={g.id === 'related'}
+                  crop={crops.get(o.slug) ?? null}
+                  pictures={pictures}
+                  together={together(o)}
+                />
+              ))}
+            </ol>
+          )}
+          {!g.items.every(hasCase) && (
+            <FlatRows
+              title={
+                g.items.some(hasCase) ? `Also in use, but behind ${name} on what we counted` : null
+              }
+              items={g.items.filter((o) => !hasCase(o))}
+            />
+          )}
         </section>
       ))}
+
+    {instead.length >= 4 && (
+      <section class="altp__block" id="industries" aria-labelledby="ind-title">
+        <SectionHeader
+          id="ind-title"
+          title="What stores like yours run"
+          description={`The most used ${jobFor(alt.category!).one.replace(/^an? /, '')} other than ${name} in each line of business, and how many of the stores we checked run it.`}
+        />
+        <ul class="altp__ind">
+          {instead.map((i) => (
+            <li>
+              <a class="altp__trade" href={i.industry.href}>
+                {i.industry.name}
+              </a>
+              <a class="altp__other" href={i.href}>
+                <AppIcon src={i.icon} name={i.name} size={24} />
+                <span>{i.name}</span>
+              </a>
+              <span class="altp__n">
+                {i.stores} of {i.sample}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
 
     {comparisons.length > 0 && (
       <section class="altp__block" aria-labelledby="cmp-title">
@@ -283,6 +346,8 @@ const scan = Object.entries(meta.sources).find(([k]) => /scan/.test(k))?.[1];
         </ul>
       </section>
     )}
+
+    <Questions title={`Questions about ${name} alternatives`} questions={questions} />
 
     <footer class="altp__foot">
       <p>
@@ -333,49 +398,50 @@ const scan = Object.entries(meta.sources).find(([k]) => /scan/.test(k))?.[1];
     grid-column: 1 / -1;
     max-width: 70ch;
   }
-  .altp__why {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    margin-top: var(--space-6);
-    border-bottom: 1px solid var(--line);
-  }
-  .altp__why > div {
-    padding-block: var(--space-5) var(--space-3);
-    border-top: 1px solid var(--line);
-  }
-  .altp__now {
-    margin-top: 2px;
-    color: var(--ink-3);
-    font-size: var(--text-ui);
-  }
-  .altp__why ul {
-    margin-top: var(--space-2);
-  }
-  .altp__why li a {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    min-height: 52px;
-  }
-  .altp__why li a > span:last-child {
-    display: grid;
-    min-width: 0;
-    line-height: 1.3;
-  }
-  .altp__why strong {
-    font-weight: var(--weight-semibold);
-  }
-  .altp__why li a:hover strong {
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
-  }
-  .altp__why small {
-    color: var(--ink-3);
-    font-size: var(--text-sm);
+  .altp :global(.qa) {
+    margin-top: var(--section-y);
   }
   .altp__block {
     margin-top: var(--section-y);
     scroll-margin-top: calc(var(--header-h) + var(--space-4));
+  }
+  .altp__ind {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: var(--space-10);
+    border-top: 1px solid var(--ink);
+  }
+  .altp__ind li {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr) auto;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 52px;
+    border-bottom: 1px solid var(--line);
+  }
+  .altp__trade,
+  .altp__other {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 44px;
+    line-height: 1.25;
+  }
+  .altp__trade {
+    color: var(--ink-3);
+  }
+  .altp__other {
+    font-weight: var(--weight-strong);
+  }
+  .altp__trade:hover,
+  .altp__other:hover span:last-child {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .altp__n {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    white-space: nowrap;
   }
   .altp__pairs {
     display: grid;
@@ -416,20 +482,13 @@ const scan = Object.entries(meta.sources).find(([k]) => /scan/.test(k))?.[1];
     text-decoration-color: currentColor;
   }
   @media (min-width: 640px) {
-    .altp__why {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      column-gap: var(--space-8);
-    }
     .altp__pairs {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
   @media (min-width: 1024px) {
-    .altp__why {
-      grid-auto-flow: column;
-      grid-auto-columns: minmax(0, 1fr);
-      grid-template-columns: none;
-      margin-top: var(--space-8);
+    .altp__ind {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     .altp__pairs {
       grid-template-columns: repeat(3, minmax(0, 1fr));

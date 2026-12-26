@@ -100,5 +100,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     target: copyTarget(live, target),
     apply: values.apply!,
     maxWrites: Number(values['max-writes']),
+    freshCopy: true,
   });
 }

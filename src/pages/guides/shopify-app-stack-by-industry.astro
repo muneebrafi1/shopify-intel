@@ -7,7 +7,7 @@ import IndustryMatrix from '~/components/guides/IndustryMatrix.astro';
 import StoreFigure from '~/components/guides/StoreFigure.astro';
 import { latest, sampleLine } from '~/components/guides/evidence';
 import { INDUSTRY_FACES as FACES, storesInput } from '~/components/guides/inputs';
-import { capital, join, ofStores, pct, word } from '~/components/guides/text';
+import { capital, jobInText, join, ofStores, pct, word } from '~/components/guides/text';
 import { categoryDisplayName, formatCount } from '~/lib/format';
 import { ogCaptureSrc } from '~/lib/media';
 import { api } from '~/server/api';
@@ -141,11 +141,11 @@ const groups = [
   },
   {
     id: 'home',
-    title: 'Home and garden: close to the average store',
+    title: 'Home and garden: the usual jobs, fewer apps',
     chart: 'Home & garden',
-    text: `If you sell for the home, the overall numbers in [the apps guide](/guides/most-used-shopify-apps) are a fair picture of you. ${pct(share('home-and-garden', 'reviews'))} of these stores have a reviews app, ${pct(share('home-and-garden', 'upsell-and-bundles'))} an upsell app and ${pct(share('home-and-garden', 'chat-and-support'))} a support app, all near the average.
+    text: `The middle home and garden store runs ${word(apps('home-and-garden'))} apps, against ${word(overall.apps_median)} for all stores. It covers the first jobs as often as anyone: ${pct(share('home-and-garden', 'reviews'))} have a reviews app (${pct(all('reviews'))} of all stores do) and ${pct(share('home-and-garden', 'chat-and-support'))} a support app (${pct(all('chat-and-support'))}).
 
-    Pay-later messages are a little more common (${pct(share('home-and-garden', 'payments-and-bnpl'))} against ${pct(all('payments-and-bnpl'))}), and almost nobody sells abroad through a currency app.`,
+    What it skips are the extras. ${pct(share('home-and-garden', 'upsell-and-bundles'))} have an upsell or bundle app, against ${pct(all('upsell-and-bundles'))}, and almost nobody sells abroad through a currency app. Pay-later messages are the exception: ${pct(share('home-and-garden', 'payments-and-bnpl'))} have one, against ${pct(all('payments-and-bnpl'))}. A sofa is easier to buy in four parts.`,
     industry: 'home-and-garden',
     bars: bars('home-and-garden', [
       'reviews',
@@ -176,6 +176,49 @@ const groups = [
   store: faces.items.find((s) => s.domain === FACES[g.id as keyof typeof FACES]),
 }));
 
+/** The three jobs most stores of an industry have an app for, with the app most of them chose. */
+const firstThree = (industry: string) =>
+  join(
+    (get(industry)?.jobs ?? [])
+      .filter((j) => j.apps[0])
+      .sort((a, b) => b.share - a.share)
+      .slice(0, 3)
+      .map(
+        (j) => `${jobInText(j.category)} (${pct(j.share)}, mostly ${j.apps[0]!.app.short_name})`,
+      ),
+  );
+const subs = [...industries]
+  .map((i) => ({
+    name: nameOf(i.industry!.slug).toLowerCase(),
+    share: share(i.industry!.slug, 'subscriptions'),
+  }))
+  .sort((a, b) => b.share - a.share);
+const questions = [
+  {
+    q: 'Which apps do Shopify clothing stores use?',
+    a: `The most common jobs are ${firstThree('apparel')}. What sets them apart is selling abroad: ${pct(share('apparel', 'currency-and-translation'))} have a currency or language app, against ${pct(all('currency-and-translation'))} of all stores.`,
+    href: '/apps/for/apparel',
+    linkLabel: 'Apps for clothing stores',
+  },
+  {
+    q: 'Which apps do Shopify beauty stores use?',
+    a: `The most common jobs are ${firstThree('beauty')}. The middle beauty store runs ${word(apps('beauty'))} apps, against ${word(overall.apps_median)} for all stores.`,
+    href: '/apps/for/beauty',
+    linkLabel: 'Apps for beauty stores',
+  },
+  {
+    q: 'Which kinds of store sell subscriptions?',
+    a: `${capital(subs[0]!.name)} (${pct(subs[0]!.share)} have a subscription app), ${subs[1]!.name} (${pct(subs[1]!.share)}) and ${subs[2]!.name} (${pct(subs[2]!.share)}). The common thread is a product that runs out.`,
+    href: '/apps/categories/subscriptions',
+    linkLabel: 'Compare subscription apps',
+  },
+  {
+    q: 'Which apps do Shopify food and drink stores use?',
+    a: `The most common jobs are ${firstThree('food-and-drink')}. Subscriptions are what sets them apart: only ${pct(all('subscriptions'))} of all stores have an app for them.`,
+    href: '/apps/for/food-and-drink',
+    linkLabel: 'Apps for food and drink stores',
+  },
+];
 const toc = [
   { id: 'matrix', label: 'All 14 side by side' },
   ...groups.map((g) => ({ id: g.id, label: g.title.split(':')[0]! })),
@@ -190,17 +233,18 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   toc={toc}
   sample={sampleLine(stacks)}
   dataDate={latest(stacks.sample.scanned_to, meta.data_as_of)}
+  questions={questions}
   image={ogCaptureSrc(groups[1]?.store?.preview)}
   actions={[
     {
-      href: '/stores',
-      label: 'Browse stores by industry',
-      text: 'Open your industry to see its most used theme, the app stores chose for each job, and the stores themselves.',
+      href: '/stack-planner',
+      label: 'Plan your apps',
+      text: 'Pick what you sell and start from what stores like yours run. Swap apps and watch the monthly bill change.',
     },
     {
-      href: '/apps',
-      label: 'All apps by job',
-      text: 'Price, rating and the stores that run each one.',
+      href: '/apps/for',
+      label: 'Apps for what you sell',
+      text: 'One page per industry: every job, the apps stores chose, and what they cost.',
     },
     {
       href: '/theme-detector',
@@ -263,8 +307,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
             note="The line marks all stores together. The name after each job is the app most of these stores chose."
           />
           <p class="group__more g-alone">
-            <a href={get(g.industry)?.industry?.href}>
-              {`Themes, apps and stores in ${nameOf(g.industry).toLowerCase()}`}
+            <a href={`/apps/for/${g.industry}`}>
+              {`Every job, with the apps ${nameOf(g.industry).toLowerCase()} stores chose`}
             </a>
           </p>
         </div>

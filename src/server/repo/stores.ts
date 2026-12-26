@@ -30,7 +30,15 @@ import {
   type StoreThemeRow,
 } from './refs.ts';
 import { hasQualityFlags } from './quality.ts';
-import { homePreviews, screenshotDetails, THUMB_COLS, toThumb, type ThumbRow } from './visual.ts';
+import {
+  homePreviews,
+  PREVIEW_ORDER,
+  PREVIEW_WHERE,
+  screenshotDetails,
+  THUMB_COLS,
+  toThumb,
+  type ThumbRow,
+} from './visual.ts';
 
 // ---------------------------------------------------------------------------------------------
 // Rows and hydration
@@ -540,9 +548,8 @@ export async function getStoreDetail(ctx: Ctx, domain: string): Promise<StoreDet
     },
     {
       sql: `SELECT ${THUMB_COLS} FROM screenshots sh
-       WHERE sh.store_id IN (SELECT id FROM (${relatedStoreIdsSql})) AND sh.is_current = 1
-         AND sh.page_type = 'home' AND sh.device = 'desktop'
-       ORDER BY sh.is_placeholder, sh.id`,
+       WHERE sh.store_id IN (SELECT id FROM (${relatedStoreIdsSql})) AND ${PREVIEW_WHERE}
+       ORDER BY ${PREVIEW_ORDER}, sh.id`,
       params: relatedParams,
     },
     {

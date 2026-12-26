@@ -1,0 +1,511 @@
+---
+/**
+ * /data: our counts as files, for people who write about ecommerce and for assistants. The list of
+ * downloads comes first; under it each table with its finding, its first rows and its columns, then
+ * how to credit it and what the numbers cannot tell. The files are built from the same tables
+ * (server/open-data), so page and file always agree.
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import CodeBlock from '~/components/static/CodeBlock.astro';
+import Button from '~/components/ui/Button.astro';
+import PageHeader from '~/components/ui/PageHeader.astro';
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import { CONTACT, SITE_NAME } from '~/config/site';
+import { word } from '~/components/guides/text';
+import { formatCount, pluralize } from '~/lib/format';
+import { describe, organization, type LdNode } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
+import { api } from '~/server/api';
+import { finding } from '~/server/open-data/findings';
+import { LIMITS, REUSE, citation, toCsv } from '~/server/open-data/format';
+import { buildTables, type Cell, type Column, type Table } from '~/server/open-data/tables';
+
+const site = Astro.site ?? Astro.url;
+const abs = (path: string) => new URL(path, site).href;
+const tables = await buildTables(api, new URL(site).origin);
+const [first] = tables;
+const stores = Number(first?.rows[0]?.stores_checked ?? 0);
+const from = tables.map((t) => t.from).sort()[0];
+const to = tables
+  .map((t) => t.to)
+  .sort()
+  .pop();
+
+const files = tables.map((t) => ({
+  table: t,
+  csv: `/data/${t.slug}.csv`,
+  json: `/data/${t.slug}.json`,
+  size: `${Math.max(1, Math.round(toCsv(t).length / 1024))} KB`,
+  ...finding(t),
+  shown: t.columns.filter((c) => c.shown),
+}));
+
+const path = (value: Cell) => (typeof value === 'string' ? new URL(value).pathname : undefined);
+function show(c: Column, value: Cell | undefined): string {
+  if (value === null || value === undefined) return '';
+  if (c.key === 'price_usd') return value === 0 ? 'Free' : `$${value}`;
+  if (c.key === 'page_type') return String(value).replace(/^./, (x) => x.toUpperCase());
+  return typeof value === 'number' ? formatCount(value) : value;
+}
+const about = `What ${formatCount(stores)} real stores run and how they build their pages, as ${word(tables.length)} small tables for a spreadsheet or a script.`;
+
+// ---- SEO -----------------------------------------------------------------------------------
+const description = describe(
+  `How many of ${formatCount(stores)} real Shopify stores run each theme and app, by job and by industry.`,
+  [
+    'Free CSV and JSON files you can quote with a link.',
+    'Free CSV and JSON, to quote with a link.',
+    'Free as CSV and JSON.',
+  ],
+);
+const download = (t: Table, ext: 'csv' | 'json'): LdNode => ({
+  '@type': 'DataDownload',
+  name: `${t.title} (${ext.toUpperCase()})`,
+  encodingFormat: ext === 'csv' ? 'text/csv' : 'application/json',
+  contentUrl: abs(`/data/${t.slug}.${ext}`),
+});
+const shared = {
+  creator: organization(site),
+  license: abs('/terms#reusing-data'),
+  isAccessibleForFree: true,
+  measurementTechnique: abs('/methodology'),
+};
+const dataset: LdNode = {
+  '@type': 'Dataset',
+  '@id': abs('/data#dataset'),
+  name: 'Themes, apps and page layouts of real Shopify stores',
+  description: `Counts from ${formatCount(stores)} Shopify stores picked by hand and read from their public pages: theme use, app use by job, both by industry, and the order of sections on home, collection and product pages. ${LIMITS}`,
+  url: abs('/data'),
+  keywords: ['Shopify themes', 'Shopify apps', 'ecommerce', 'theme use', 'app use', 'page layout'],
+  ...shared,
+  ...(from && to ? { temporalCoverage: `${from}/${to}`, dateModified: to } : {}),
+  distribution: tables.flatMap((t) => [download(t, 'csv'), download(t, 'json')]),
+  hasPart: tables.map((t) => ({
+    '@type': 'Dataset',
+    '@id': abs(`/data#${t.slug}`),
+    name: `${t.title} on real Shopify stores`,
+    description: `${t.about} Counted on ${t.counted}, one row for each combination.`,
+    url: abs(`/data#${t.slug}`),
+    ...shared,
+    temporalCoverage: `${t.from}/${t.to}`,
+    dateModified: t.to,
+    variableMeasured: t.columns
+      .filter((c) => c.num)
+      .map((c) => ({ '@type': 'PropertyValue', name: c.key, description: c.about })),
+    distribution: [download(t, 'csv'), download(t, 'json')],
+  })),
+};
+const crumbs = [{ label: 'Data' }];
+const credit = first ? citation(first, abs('/data')) : '';
+const html = `<a href="${abs('/data')}">${SITE_NAME}</a>, ${first?.counted ?? ''}`;
+
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+---
+
+<BaseLayout
+  title="Shopify theme and app statistics, free to download"
+  {description}
+  canonical="/data"
+  {crumbs}
+  jsonLd={dataset}
+  ogImage={shareOgSrc('page', 'data')}
+>
+  <div class="container data">
+    <PageHeader title="Download our numbers" description={about}>
+      <p slot="meta" class="data__terms">
+        {REUSE.split('. ')[0]}.{' '}
+        <a class="link" href="#credit">
+          How to credit it
+        </a>
+      </p>
+    </PageHeader>
+
+    <ul class="files">
+      {files.map(({ table: t, csv, json, size }) => (
+        <li class="files__row">
+          <div class="files__text">
+            <a class="files__name" href={`#${t.slug}`}>
+              {t.title}
+            </a>
+            <p>{t.about}</p>
+          </div>
+          <p class="files__size">
+            {pluralize(t.rows.length, 'row')}, {size}
+          </p>
+          <div class="files__get">
+            <Button href={csv} size="sm" aria-label={`${t.title} as CSV`}>
+              CSV
+            </Button>
+            <Button href={json} size="sm" aria-label={`${t.title} as JSON`}>
+              JSON
+            </Button>
+          </div>
+        </li>
+      ))}
+    </ul>
+
+    {files.map(({ table: t, csv, json, title, rows, shown }) => (
+      <section class="set" id={t.slug} aria-labelledby={`${t.slug}-title`}>
+        <div class="set__text">
+          <h2 class="h2" id={`${t.slug}-title`}>
+            {title}
+          </h2>
+          <p>
+            {t.title}, counted on {t.counted}.{t.note && ` ${t.note}`}
+          </p>
+          <p class="set__get">
+            <a class="link" href={csv} download>
+              Download the CSV
+            </a>
+            <a class="link" href={json}>
+              Open the JSON
+            </a>
+          </p>
+        </div>
+        <div class="set__table">
+          <div class="table-wrap">
+            <table class="table">
+              <caption class="visually-hidden">
+                {rows.length} of {pluralize(t.rows.length, 'row')} of the table {t.title}
+              </caption>
+              <thead>
+                <tr>
+                  {shown.map((c) => (
+                    <th scope="col" class:list={{ 'is-num': c.num, 'is-extra': c.extra }}>
+                      {c.label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr>
+                    {shown.map((c) => (
+                      <td class:list={{ 'is-num': c.num, 'is-extra': c.extra }}>
+                        {c.key === t.subject ? (
+                          <a class="link" href={path(row.page ?? null)}>
+                            {show(c, row[c.key])}
+                          </a>
+                        ) : (
+                          show(c, row[c.key])
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <details class="disclosure">
+            <summary>
+              {`${word(t.columns.length).replace(/^./, (x) => x.toUpperCase())} columns, ${pluralize(t.rows.length, 'row')} in the file`}
+            </summary>
+            <dl class="cols">
+              {t.columns.map((c) => (
+                <div>
+                  <dt>
+                    <code>{c.key}</code>
+                  </dt>
+                  <dd>{c.about}</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
+        </div>
+      </section>
+    ))}
+
+    <section class="block" aria-labelledby="credit">
+      <SectionHeader
+        id="credit"
+        title="Credit it with one line"
+        description="Name us, say what the number was counted on, and link to this page or to the page of the theme, app or industry you write about."
+      />
+      <div class="block__grid">
+        <CodeBlock label="In an article or a paper" code={credit} class="code--wrap" />
+        <CodeBlock label="Under a chart, as HTML" code={html} class="code--wrap" />
+      </div>
+      <p class="block__note">
+        {REUSE} The full rules are in the{' '}
+        <a class="link" href="/terms#reusing-data">
+          terms
+        </a>
+        .
+      </p>
+    </section>
+
+    <section class="block" aria-labelledby="limits">
+      <SectionHeader id="limits" title="What the numbers cannot tell you" />
+      <ul class="points">
+        <li>
+          <strong>They are not shares of all Shopify stores.</strong> We picked the{' '}
+          {formatCount(stores)} stores by hand, and they lean to well-known brands. Write “of{' '}
+          {formatCount(stores)} hand-picked stores”.
+        </li>
+        <li>
+          <strong>Some apps are invisible to us.</strong> We read what public pages load. An app
+          that only works in the admin leaves no trace, so “not found” does not mean “not used”.
+        </li>
+        <li>
+          <strong>They say what stores run, not what works.</strong> We do not see sales. A popular
+          app is an app many stores have, nothing more.
+        </li>
+      </ul>
+      <p class="block__note">
+        <a class="link" href="/methodology">
+          How we check stores
+        </a>{' '}
+        explains the method and where it is weak.
+      </p>
+    </section>
+
+    <section class="block" aria-labelledby="more">
+      <SectionHeader id="more" title="Look up one store, theme or app instead" />
+      <ul class="ways">
+        <li>
+          <h3>
+            <a href="/developers">API and MCP server</a>
+          </h3>
+          <p>
+            Every fact on the site as JSON, free and without a key. Claude and ChatGPT can use it.
+          </p>
+        </li>
+        <li>
+          <h3>
+            <a href="/llms-full.txt">Everything in one text file</a>
+          </h3>
+          <p>
+            The main findings for an assistant to read. Add <code>.md</code> to the address of a
+            store, theme or app for that page as text.
+          </p>
+        </li>
+        <li>
+          <h3>
+            <a href={`mailto:${CONTACT.hello}`}>Ask for another cut</a>
+          </h3>
+          <p>Writing about something these tables do not answer? Tell us what you need counted.</p>
+        </li>
+      </ul>
+    </section>
+  </div>
+</BaseLayout>
+
+<style>
+  .data {
+    padding-bottom: var(--section-y);
+  }
+  .data :is(section, h2) {
+    scroll-margin-top: calc(var(--header-h) + var(--space-6));
+  }
+  .data__terms {
+    margin-top: var(--space-3);
+    color: var(--ink-3);
+    font-size: var(--text-ui);
+    line-height: 1.5;
+  }
+
+  /* ---------- The files ---------- */
+  .files {
+    border-top: 1px solid var(--ink);
+  }
+  .files__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-2) var(--space-4);
+    align-items: center;
+    padding-block: var(--space-4);
+    border-bottom: 1px solid var(--line);
+  }
+  .files__text {
+    grid-column: 1 / -1;
+  }
+  .files__name {
+    color: var(--ink);
+    font-size: var(--text-h4);
+    font-weight: var(--weight-semibold);
+    line-height: 1.3;
+  }
+  .files__name:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .files__text p {
+    margin-top: 2px;
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+    line-height: 1.5;
+  }
+  .files__size {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  .files__get {
+    display: flex;
+    gap: var(--space-2);
+  }
+  @media (min-width: 768px) {
+    .files__row {
+      grid-template-columns: minmax(0, 1fr) 9.5rem auto;
+      gap: var(--space-6);
+      padding-block: var(--space-3);
+    }
+    .files__text {
+      grid-column: auto;
+    }
+    .files__size {
+      text-align: right;
+    }
+  }
+
+  /* ---------- One table ---------- */
+  .set {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-5) var(--space-16);
+    margin-top: var(--section-y);
+  }
+  .set__text p {
+    margin-top: var(--space-3);
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+    line-height: 1.55;
+  }
+  .set__text .set__get {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-5);
+    margin-top: var(--space-2);
+  }
+  .set__get a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: var(--weight-strong);
+  }
+  .set__table {
+    min-width: 0;
+  }
+  .set .table td {
+    height: 44px;
+  }
+  .set .table .is-num:first-child {
+    text-align: left;
+  }
+  .set .table .is-num + :not(.is-num) {
+    padding-left: var(--space-5);
+  }
+  .set .table td a {
+    font-weight: var(--weight-strong);
+  }
+  .cols {
+    display: grid;
+    gap: var(--space-2);
+    font-size: var(--text-ui);
+    line-height: 1.5;
+  }
+  .cols code {
+    color: var(--ink);
+    font-family: var(--font-code);
+    font-size: var(--text-xs);
+    overflow-wrap: anywhere;
+  }
+  @media (max-width: 639px) {
+    .set .is-extra {
+      display: none;
+    }
+  }
+  @media (min-width: 640px) {
+    .cols > div {
+      display: grid;
+      grid-template-columns: 13rem minmax(0, 1fr);
+      gap: var(--space-4);
+    }
+  }
+  @media (min-width: 1024px) {
+    .set {
+      grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+    }
+    .set__text {
+      position: sticky;
+      top: calc(var(--header-h) + var(--space-6));
+      align-self: start;
+    }
+  }
+
+  /* ---------- Credit, limits, other ways ---------- */
+  .block {
+    margin-top: var(--section-y);
+  }
+  .block__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+  .block__note {
+    max-width: 68ch;
+    margin-top: var(--space-4);
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+    line-height: 1.55;
+  }
+  .points {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-5) var(--space-8);
+  }
+  .points li {
+    color: var(--ink-2);
+    font-size: var(--text-body);
+    line-height: 1.55;
+  }
+  .points strong {
+    display: block;
+    margin-bottom: 2px;
+    color: var(--ink);
+    font-weight: var(--weight-semibold);
+  }
+  .ways {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6) var(--space-8);
+  }
+  .ways li {
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--ink);
+  }
+  .ways h3 {
+    font-size: var(--text-h4);
+    line-height: 1.3;
+  }
+  .ways h3 a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .ways h3 a:hover {
+    text-decoration-color: currentColor;
+  }
+  .ways p {
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+    line-height: 1.55;
+  }
+  .ways code {
+    font-family: var(--font-code);
+    font-size: 0.88em;
+  }
+  @media (min-width: 768px) {
+    .block__grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .points,
+    .ways {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+</style>

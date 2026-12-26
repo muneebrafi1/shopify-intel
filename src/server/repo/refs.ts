@@ -12,6 +12,7 @@ import {
 } from '../../lib/taxonomy.ts';
 import { storeDisplayName, tidyAppName } from '../../lib/format.ts';
 import { appLogoSrc } from '../../lib/icons.ts';
+import { INDUSTRY_WORDS } from '../../lib/search-words.ts';
 import { hrefs } from '../api/v1/hrefs.ts';
 import type { Ctx } from '../api/v1/context.ts';
 import type {
@@ -49,6 +50,13 @@ export const storeRef = (r: StoreRefRow): StoreRef => ({
   href: hrefs.store(r.domain),
   is_curated: bool(r.is_curated),
 });
+
+const INDUSTRY_NAMES = new Map(INDUSTRY_WORDS.map((i) => [i.slug, i.name]));
+/** A store's industry from its slug alone: the names are a fixed list, so no join is needed. */
+export const industryRef = (slug: string | null): CategoryRef | null => {
+  const name = slug && INDUSTRY_NAMES.get(slug);
+  return name ? { slug, name, href: hrefs.storeCategory(slug) } : null;
+};
 
 /** Store theme columns (stores s LEFT JOIN themes t ON t.id = s.current_theme_id). */
 export const STORE_THEME_COLS = `t.slug AS theme_slug, t.name AS theme_name, t.vendor AS theme_vendor,

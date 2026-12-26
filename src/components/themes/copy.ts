@@ -88,9 +88,9 @@ export function overallReason(t: ThemeListItem): string {
 const ORDINALS = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'];
 const ordinal = (n: number) => ORDINALS[n] ?? `${n}th`;
 
-/** The answer paragraph of a theme page: how used, by whom, what it adds, what stores add to it. */
+/** The answer paragraph of a theme page: how used, by whom, and what stores add to it. */
 export function themeAnswer(detail: ThemeDetail, covered: number): string {
-  const { theme, feature_gap: gap, apps_per_store: apps } = detail;
+  const { theme, apps_per_store: apps } = detail;
   const u = theme.usage;
   const out: string[] = [];
   const used = `We found ${theme.name} on ${formatCount(u.stores)} of the ${formatCount(u.denominator)} stores we checked`;
@@ -101,26 +101,16 @@ export function themeAnswer(detail: ThemeDetail, covered: number): string {
         ? `${used}, ${ordinal(u.rank)} among the ${covered} themes we cover.`
         : `${used}.`,
   );
-  const [first, second] = leanings(theme.industries);
+  const [first] = leanings(theme.industries);
   if (first) {
     const times = timesUsual(first.share, first.overall_share);
     out.push(
       `${capitalize(industryStores(first))} pick it most: ${first.stores} of the ${first.of} we looked at${times ? `, ${times}` : ''}.`,
     );
-    if (second) out.push(`${capitalize(industryStores(second))} lean to it too.`);
   } else if (theme.industries.length >= 6) {
     out.push('No single line of business stands out among its stores.');
   } else if (theme.industries.length > 0) {
     out.push('That is too few to say which kind of store it suits, so judge it by the examples.');
-  }
-  if (gap && gap.only_here.length > 0 && !theme.price.is_free) {
-    out.push(
-      `Its maker lists ${gap.only_here.length} built-in features that ${gap.theme.name}, the most used free theme, does not have.`,
-    );
-  } else if (gap && gap.only_there.length > 0 && theme.price.is_free) {
-    out.push(
-      `Paid themes list more built in: ${gap.theme.name} (${gap.price.label}) has ${gap.only_there.length} features it does not.`,
-    );
   }
   const names = detail.top_apps
     .filter((a) => a.stores >= PATTERN)

@@ -21,9 +21,18 @@ interface Props {
   crop?: SectionCard | null;
   /** Keep the picture column even where this one has no picture. */
   pictures?: boolean;
+  /** "103 of its 132 stores run Klaviyo too": it is more often added than swapped in. */
+  together?: string | null;
 }
-const { option: o, original, showJob = false, crop = null, pictures = false } = Astro.props;
-const preview = o.theme?.previews[0] ?? null;
+const {
+  option: o,
+  original,
+  showJob = false,
+  crop = null,
+  pictures = false,
+  together = null,
+} = Astro.props;
+const preview = o.theme?.previews.find((p) => !p.is_placeholder) ?? null;
 const picture = crop
   ? {
       src: crop.crop.src,
@@ -97,6 +106,7 @@ const picture = crop
     ) : (
       <p class="alt__quiet">No number we hold puts it ahead of {original}.</p>
     )}
+    {together && <p class="alt__still">{together}</p>}
     {(o.still || o.close) && (
       <p class="alt__still">{[o.close, o.still].filter(Boolean).join(' ')}</p>
     )}

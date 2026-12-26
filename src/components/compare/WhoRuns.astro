@@ -5,7 +5,6 @@
  * first in the chart, so they are in view on a phone before "Show all".
  */
 import SectionHeader from '~/components/ui/SectionHeader.astro';
-import StoreMark from '~/components/ui/StoreMark.astro';
 import AppIcon from '~/components/ui/AppIcon.astro';
 import type { ComparisonDetail, StoreRef } from '~/server/api/v1/types';
 import { formatCount, pluralize } from '~/lib/format';
@@ -78,7 +77,7 @@ const list = (side: Side): StoreRef[] => {
   return (alone.length >= 6 ? alone : rows).slice(0, 8);
 };
 const stores = { a: list('a'), b: list('b') };
-const allHref = (side: Side) => `/stores?${isApp ? 'app' : 'theme'}=${slug[side]}`;
+const allHref = (side: Side) => `/${isApp ? 'apps' : 'themes'}/${slug[side]}/stores`;
 const shared = cmp.shared_stores;
 
 // ---- Stack ----------------------------------------------------------------------------------
@@ -157,7 +156,6 @@ const minUsed = Math.min(used.a, used.b);
             {stores[side].map((s) => (
               <li>
                 <a href={s.href}>
-                  <StoreMark domain={s.domain} name={s.display_name} size={24} />
                   <span>{s.display_name}</span>
                 </a>
               </li>
@@ -345,11 +343,8 @@ const minUsed = Math.min(used.a, used.b);
     margin-top: var(--space-2);
   }
   .who__list a {
-    display: grid;
-    /* Wide wordmarks get up to 45px; a fixed column keeps the names in one line. */
-    grid-template-columns: 45px minmax(0, 1fr);
+    display: flex;
     align-items: center;
-    gap: var(--space-2);
     min-height: 44px;
     font-size: var(--text-ui);
     line-height: 1.25;

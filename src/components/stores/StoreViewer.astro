@@ -7,10 +7,13 @@
  * Without ?device= each screen gets the page made for it: phones see the store's phone page,
  * everything wider the desktop one. Both are in the HTML; only the one on show loads its image
  * (lazy images plus a preload with a media query, so the first paint does not wait).
+ * Tabs and the switch change the viewer in place (ui/client/swap.ts). A page we only have on one
+ * kind of screen is shown on that one, and the switch says so.
  */
 import Tabs from '~/components/ui/Tabs.astro';
 import Segmented from '~/components/ui/Segmented.astro';
 import Badge from '~/components/ui/Badge.astro';
+import Tag from '~/components/ui/Tag.astro';
 import FullPage, { type FullPageSection } from '~/components/media/FullPage.astro';
 import type { ScreenshotDetail, StorePage } from '~/server/api/v1/types';
 import { PAGE_TYPES, type Device } from '~/lib/taxonomy';
@@ -25,8 +28,10 @@ interface Props {
   page: string;
   /** Null: whichever suits the screen. */
   device: Device | null;
+  /** Its theme, for the bar while the page scrolls under it. */
+  theme?: string | null;
 }
-const { basePath, storeLabel, pages, page, device } = Astro.props;
+const { basePath, storeLabel, pages, page, device: asked, theme = null } = Astro.props;
 const pageOrder = PAGE_TYPES.map((p) => p.slug);
 const ordered = [...pages].sort(
   (a, b) => pageOrder.indexOf(a.page_type.slug) - pageOrder.indexOf(b.page_type.slug),
@@ -35,6 +40,8 @@ const ordered = [...pages].sort(
 const current = ordered.find((p) => p.page_type.slug === page) ?? ordered[0]!;
 const pageName = current.page_type.name.toLowerCase();
 const { desktop, mobile } = current.screenshots;
+// Asked for the screen we do not have: show the other one.
+const device = asked && !current.screenshots[asked] ? (desktop ? 'desktop' : 'mobile') : asked;
 
 /** What to draw, and on which screens. A drawn layout never replaces a photo of the other one. */
 interface View {
@@ -73,12 +80,15 @@ const sectionsOf = (shot: ScreenshotDetail): FullPageSection[] =>
       x: s.rect.x,
       w: s.rect.w,
       app: s.app ? { name: s.app.short_name, slug: s.app.slug, iconUrl: s.app.icon_url } : null,
-      href: s.href,
+      others: s.type.href,
     }));
 const topOf = (shot: ScreenshotDetail | null) =>
   shot && captureDevice(shot.image.src) && !isPlaceholderSrc(shot.image.src)
     ? topThumbKey(shot.image.src)
     : null;
+/** The page after this one, for the end of the page. */
+const following = ordered[ordered.indexOf(current) + 1] ?? null;
+const has = { desktop: !!desktop, mobile: !!mobile };
 const MEDIA = { wide: '(min-width: 640px)', phone: '(max-width: 639px)' };
 ---
 
@@ -96,12 +106,20 @@ const MEDIA = { wide: '(min-width: 640px)', phone: '(max-width: 639px)' };
     )
   );
 })}
-<section id="plates" class="viewer" aria-labelledby="plates-title">
+<section id="plates" class="viewer" aria-labelledby="plates-title" data-swap="plates">
   <h2 id="plates-title" class="visually-hidden">
     The pages of {storeLabel}
   </h2>
   <div class="viewer__bar">
     <Tabs items={tabs} label="Page" class="viewer__tabs" />
+    <p class="viewer__who">
+      <strong>{storeLabel}</strong>
+      {theme && (
+        <Tag size="sm" label="Theme">
+          {theme}
+        </Tag>
+      )}
+    </p>
     {views.map((v) => (
       <p class:list={['viewer__state', `on-${v.on}`]}>
         {v.shot?.is_placeholder ? (
@@ -130,6 +148,7 @@ const MEDIA = { wide: '(min-width: 640px)', phone: '(max-width: 639px)' };
               icon: 'desktop',
               href: plateHref(basePath, current.page_type.slug, 'desktop', '#plates'),
               selected: v.device === 'desktop',
+              unavailable: has.desktop ? undefined : `We have no photo of this page on a desktop`,
             },
             {
               label: 'Phone',
@@ -137,6 +156,7 @@ const MEDIA = { wide: '(min-width: 640px)', phone: '(max-width: 639px)' };
               icon: 'device-mobile',
               href: plateHref(basePath, current.page_type.slug, 'mobile', '#plates'),
               selected: v.device === 'mobile',
+              unavailable: has.mobile ? undefined : `We have no photo of this page on a phone`,
             },
           ]}
         />
@@ -145,7 +165,7 @@ const MEDIA = { wide: '(min-width: 640px)', phone: '(max-width: 639px)' };
 
   {views.map((v) => (
     <div class:list={['viewer__view', `on-${v.on}`]}>
-      {v.shot ? (
+      {v.shot && (
         <FullPage
           src={v.shot.image.src}
           width={v.shot.width}
@@ -153,26 +173,34 @@ const MEDIA = { wide: '(min-width: 640px)', phone: '(max-width: 639px)' };
           device={v.device}
           alt={`${storeLabel}, ${pageName} page on ${v.device}${v.shot.is_placeholder ? ' (layout preview, not a screenshot)' : ''}`}
           sections={sectionsOf(v.shot)}
+          rail={v.shot.sections.length > 1}
           eager={v.on === 'all'}
           poster
           fold
           class="viewer__fp"
         />
-      ) : (
-        <p class="viewer__missing">
-          We do not have the {pageName} page on {v.device === 'desktop' ? 'a desktop' : 'a phone'}{' '}
-          yet.
-        </p>
       )}
     </div>
   ))}
+  {following && (
+    <p class="viewer__next">
+      <a href={plateHref(basePath, following.page_type.slug, asked, '#plates')}>
+        Next: {storeLabel}’s {following.page_type.name.toLowerCase()} page
+      </a>
+    </p>
+  )}
 </section>
+
+<script>
+  import '~/components/ui/client/swap';
+</script>
 
 <style>
   .viewer {
     --bar-h: 64px;
     min-width: 0;
-    scroll-margin-top: 0;
+    /* Its bar docks right under the header. */
+    scroll-margin-top: calc(var(--space-4) * -1);
   }
   /* The view made for this screen; a link to a section of the other one brings that one up. */
   @media (max-width: 639px) {
@@ -226,10 +254,44 @@ const MEDIA = { wide: '(min-width: 640px)', phone: '(max-width: 639px)' };
     color: var(--ink);
     text-decoration-color: currentColor;
   }
-  .viewer__missing {
-    padding-block: var(--space-10);
-    border-top: 1px solid var(--line);
-    color: var(--ink-3);
+  /* The name takes the place of the date while the page scrolls under the bar. */
+  .viewer__who {
+    display: none;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+  .viewer__who strong {
+    overflow: hidden;
+    font-size: var(--text-lg);
+    font-stretch: var(--stretch-display);
+    font-weight: var(--weight-display);
+    letter-spacing: var(--tracking-display);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .viewer__next {
+    margin-top: var(--space-4);
+  }
+  .viewer__next a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: var(--weight-strong);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.25em;
+  }
+  .viewer__next a:hover {
+    text-decoration-color: currentColor;
+  }
+  .viewer__view {
+    transition: opacity var(--dur-base) linear;
+  }
+  .viewer[aria-busy='true'] .viewer__view {
+    opacity: 0.45;
+    transition-delay: 120ms;
   }
 
   /* Phones: tabs and the screen switch share the first row, the date goes under them. The bar
@@ -279,6 +341,17 @@ const MEDIA = { wide: '(min-width: 640px)', phone: '(max-width: 639px)' };
     .viewer__state {
       flex: 1;
       justify-content: flex-end;
+    }
+    .viewer__bar[data-stuck] .viewer__who {
+      display: flex;
+      flex: 1;
+      justify-content: flex-end;
+    }
+    .viewer__bar[data-stuck] .viewer__state {
+      display: none;
+    }
+    .viewer__next {
+      margin-left: calc(228px + var(--space-8));
     }
     .viewer :global(.viewer__fp) {
       --fp-offset: var(--bar-h);

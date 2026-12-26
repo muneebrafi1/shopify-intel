@@ -91,6 +91,42 @@ const advice: Record<string, string> = {
 };
 const ladder = body.filter((s) => s.share >= 0.02 && s.examples.length > 0);
 
+const often = [...body].sort((a, b) => b.share - a.share).slice(0, 5);
+const questions =
+  sample.pages >= 20
+    ? [
+        {
+          q: 'What sections should a Shopify homepage have?',
+          a: `Start with what most stores have. Of the ${sample.pages} home pages we captured, ${join(often.map((s) => `${pct(s.share)} have ${typesInText(s.type)}`))}. Add the rest only when each one answers a question your visitors have.`,
+          href: '/sections',
+          linkLabel: 'Examples of every section',
+        },
+        ...(products
+          ? [
+              {
+                q: 'Should products come first on the homepage?',
+                a: `Early, but rarely first. ${pct(products.share)} of the home pages have a row of products, and the first one starts ${inScreens(products.top_px)}. Stores with several kinds of product often put category tiles before it.`,
+                href: '/sections/featured-collection',
+                linkLabel: 'Product rows on real home pages',
+              },
+            ]
+          : []),
+        ...(sample.whole_page
+          ? [
+              {
+                q: 'How long should a Shopify homepage be?',
+                a: `The middle one in our set has ${word(Math.round(anatomy.median_sections))} sections between header and footer and is about ${screens(anatomy.median_height)} screens long on a computer.`,
+              },
+            ]
+          : []),
+        {
+          q: 'Is a slideshow or a single banner better?',
+          a: `Stores lean towards one picture: ${pct(share('hero'))} of these home pages have a banner and ${pct(share('slideshow'))} a slideshow. We count what stores use, not what sells more. A slideshow only makes sense with two or three messages that matter equally.`,
+          href: '/sections/hero',
+          linkLabel: 'Banner examples',
+        },
+      ]
+    : [];
 const toc = [
   ...(first.length ? [{ id: 'first', label: 'First screens to study' }] : []),
   ...(anatomy.openings.length ? [{ id: 'openings', label: 'What follows the banner' }] : []),
@@ -107,6 +143,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   figure={sample.pages > 0}
   sample={captureLine(sample, 'home pages')}
   dataDate={latest(sample.captured_to, meta.data_as_of)}
+  questions={questions}
   image={ogCaptureSrc(first[0]?.preview)}
   actions={[
     {

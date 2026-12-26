@@ -7,8 +7,9 @@
 #   PREVIEW_D1_ID          the database id of the D1 database "vitrine-preview"
 #
 # It deploys to the existing preview Worker, D1 and R2 bucket and never creates new ones. Store
-# scans and captures in the live database are kept; names, comparisons and teardowns come from the
-# repo (scripts/ops/content-sql.ts).
+# scans and captures in the live database are kept; names, texts, hidden stores and pictures that
+# were taken down come from the repo (data/curation, scripts/ops/content-sql.ts). Don't run it on a
+# day when a big capture batch was synced: both write to the same daily allowance.
 name: Deploy preview
 
 on:
@@ -55,13 +56,13 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx wrangler d1 migrations apply DB --remote
-      - name: Update names, comparisons, teardowns and the search index
+      # Copies the live tables here, works out what should change, and writes only that. The free
+      # plan allows 100,000 written rows a day: above 90,000 this stops before anything is deployed.
+      - name: Update names, texts, app lists and counts
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          node scripts/ops/content-sql.ts
-          npx wrangler d1 execute DB --remote --yes --file=.data/content.sql
+        run: node scripts/ops/live-update.ts --config wrangler.jsonc --work "$RUNNER_TEMP/live" --apply
       - name: Deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -82,9 +83,5 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          # The export prints a download link that works for an hour: keep it out of the log.
-          WRANGLER_LOG: warn
         run: |
-          npx wrangler d1 export DB --remote -y --compatibility sqlite3_cli_only --output "$RUNNER_TEMP/live.sql"
-          sqlite3 "$RUNNER_TEMP/live.sqlite" < "$RUNNER_TEMP/live.sql"
-          npm run ops:page-cache -- --local-file "$RUNNER_TEMP/live.sqlite" --out-dir "$RUNNER_TEMP/page-cache" --origin "$PREVIEW_URL" --skip-sections --upload
+          npm run ops:page-cache -- --local-file "$RUNNER_TEMP/live/next.sqlite" --out-dir "$RUNNER_TEMP/page-cache" --origin "$PREVIEW_URL" --skip-sections --upload

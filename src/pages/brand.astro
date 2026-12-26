@@ -1,0 +1,367 @@
+---
+/**
+ * The brand, for anyone who writes about the site, links to it or shows its data: the logo to
+ * download, the two colors, the typeface, how to write the name and a text to copy.
+ * The files come from scripts/build-og.mjs, the shape from lib/brand-mark.ts.
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import PageHeader from '~/components/ui/PageHeader.astro';
+import Tag from '~/components/ui/Tag.astro';
+import CopyText from '~/components/stores/CopyText.astro';
+import { SITE_NAME } from '~/config/site';
+import { loadMeta } from '~/components/static/meta';
+import { formatCount } from '~/lib/format';
+import { ON_DARK, ON_LIGHT, ON_YELLOW, MARK_VIEWBOX, markShapes } from '~/lib/brand-mark';
+import { organization } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
+
+Astro.response.headers.set('Cache-Control', 'public, max-age=300, s-maxage=3600');
+const meta = await loadMeta();
+const stores = meta?.counts.stores_curated;
+const site = Astro.site ?? Astro.url;
+
+const LOGOS = [
+  { key: 'light', name: 'On white', ink: ON_LIGHT, file: 'logo-on-light' },
+  { key: 'dark', name: 'On black', ink: ON_DARK, file: 'logo-on-dark' },
+  { key: 'yellow', name: 'On yellow', ink: ON_YELLOW, file: 'logo-on-yellow' },
+];
+const MORE = [
+  { file: 'mark-on-light', name: 'The mark on its own, for white', formats: ['svg', 'png'] },
+  { file: 'mark-on-dark', name: 'The mark on its own, for black', formats: ['svg', 'png'] },
+  { file: 'app-icon', name: 'App icon', formats: ['svg', 'png'] },
+  { file: 'profile', name: 'Profile picture', formats: ['png'] },
+  { file: 'cover', name: 'Cover picture', formats: ['png'] },
+];
+const COLORS = [
+  {
+    name: 'Ticket yellow',
+    hex: '#FFDD00',
+    use: 'Price tags and the one main button. Never as text.',
+  },
+  { name: 'Black', hex: '#000000', use: 'Text, buttons and dark pages.' },
+  { name: 'White', hex: '#FFFFFF', use: 'The page. Store pictures bring the other colors.' },
+];
+const about = `${SITE_NAME} shows ${stores ? `${formatCount(stores)} ` : ''}real Shopify stores page by page, with the theme and apps behind each one. People use it to pick a theme or an app by looking at stores that already run it.`;
+const description = `The ${SITE_NAME} logo to download as SVG and PNG, the colors, the typeface, and a short text about the site you can copy.`;
+---
+
+<BaseLayout
+  title="Logo and brand"
+  {description}
+  canonical="/brand"
+  crumbs={[{ label: 'Logo and brand' }]}
+  jsonLd={{ ...organization(site), logo: new URL('/brand/app-icon.png', site).href }}
+  ogImage={shareOgSrc('page', 'brand')}
+>
+  <div class="container brand">
+    <PageHeader
+      title="Logo and brand"
+      description={`Writing about ${SITE_NAME}, or showing our data? Take what you need. No need to ask.`}
+    />
+
+    <ul class="logos">
+      {LOGOS.map((l) => (
+        <li>
+          <div class:list={['logos__field', `logos__field--${l.key}`]}>
+            <span
+              class="logos__logo"
+              role="img"
+              aria-label={`${SITE_NAME} logo, ${l.name.toLowerCase()}`}
+            >
+              <svg viewBox={MARK_VIEWBOX} aria-hidden="true" set:html={markShapes(l.ink)} />
+              <span aria-hidden="true">{SITE_NAME}</span>
+            </span>
+          </div>
+          <p class="logos__meta">
+            <span>{l.name}</span>
+            <a class="link" href={`/brand/${l.file}.svg`} download>
+              SVG
+            </a>
+            <a class="link" href={`/brand/${l.file}.png`} download>
+              PNG
+            </a>
+          </p>
+        </li>
+      ))}
+    </ul>
+
+    <section class="part" aria-labelledby="b-more">
+      <h2 class="h2" id="b-more">
+        More files
+      </h2>
+      <ul class="files">
+        {MORE.map((f) => (
+          <li>
+            <img
+              src={`/brand/${f.file}.png`}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              width="72"
+              height="72"
+              class:list={[{ files__dark: f.file.endsWith('dark') }]}
+            />
+            <span>{f.name}</span>
+            {f.formats.map((x) => (
+              <a
+                class="link"
+                href={`/brand/${f.file}.${x}`}
+                download
+                aria-label={`${f.name}, ${x.toUpperCase()}`}
+              >
+                {x.toUpperCase()}
+              </a>
+            ))}
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <section class="part" aria-labelledby="b-mark">
+      <h2 class="h2" id="b-mark">
+        What it stands for
+      </h2>
+      <div class="part__text">
+        <p>
+          A vitrine is a shop window. The mark is two price tags hung crosswise, which make a V. The
+          same tag hangs on every store we show and says what the store runs:
+        </p>
+        <p class="tags">
+          <Tag label="Theme" size="lg">
+            Prestige, $400
+          </Tag>
+          <Tag label="Reviews" size="lg">
+            Okendo
+          </Tag>
+        </p>
+      </div>
+    </section>
+
+    <section class="part" aria-labelledby="b-colors">
+      <h2 class="h2" id="b-colors">
+        Colors
+      </h2>
+      <ul class="colors">
+        {COLORS.map((c) => (
+          <li>
+            <span class="colors__chip" style={`background:${c.hex}`} />
+            <strong>{c.name}</strong>
+            <span class="num">{c.hex}</span>
+            <span class="colors__use">{c.use}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <section class="part" aria-labelledby="b-type">
+      <h2 class="h2" id="b-type">
+        Typeface
+      </h2>
+      <div class="part__text">
+        <p class="type" aria-hidden="true">
+          Aa
+          <span>Aa</span>
+        </p>
+        <p>
+          One family for everything: Mona Sans, free under the Open Font License. Bold and condensed
+          for titles, normal width for reading.
+        </p>
+      </div>
+    </section>
+
+    <section class="part" aria-labelledby="b-rules">
+      <h2 class="h2" id="b-rules">
+        Please
+      </h2>
+      <ul class="rules">
+        <li>
+          Write the name as {SITE_NAME}, with one capital. Not “{SITE_NAME.toUpperCase()}”.
+        </li>
+        <li>
+          Leave space around the logo, at least as wide as one tag, and keep it 20 pixels high or
+          more.
+        </li>
+        <li>Don’t redraw, recolor, tilt or outline it, or put it on a busy picture.</li>
+        <li>Don’t use it in a way that suggests we made or approve your product.</li>
+        <li>
+          Using our numbers? Name the site and link to the page you took them from. The totals are
+          on{' '}
+          <a class="link" href="/data">
+            one page to download
+          </a>
+          .
+        </li>
+        <li>
+          The pictures of stores belong to those stores. Ask the store before you use one for
+          anything but reporting or comment.
+        </li>
+      </ul>
+    </section>
+
+    <section class="part" aria-labelledby="b-text">
+      <h2 class="h2" id="b-text">
+        A text about us
+      </h2>
+      <div class="part__text">
+        <p>{about}</p>
+        <CopyText text={about} label="Copy text" />
+      </div>
+    </section>
+  </div>
+</BaseLayout>
+
+<style>
+  .logos {
+    display: grid;
+    gap: var(--space-6);
+  }
+  .logos__field {
+    display: grid;
+    place-items: center;
+    height: 260px;
+    border-radius: var(--radius-card);
+  }
+  .logos__field--light {
+    background: #fff;
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+    color: #000;
+  }
+  .logos__field--dark {
+    background: #000;
+    box-shadow: inset 0 0 0 1px var(--line);
+    color: #fff;
+  }
+  .logos__field--yellow {
+    background: var(--accent);
+    color: #000;
+  }
+  .logos__logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28em;
+    font-size: 3.75rem;
+    font-weight: var(--weight-display);
+    font-stretch: var(--stretch-display);
+    letter-spacing: -0.02em;
+    line-height: 1;
+  }
+  .logos__logo svg {
+    width: 1.06em;
+    height: auto;
+  }
+  .logos__meta {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-height: 44px;
+  }
+  .logos__meta span {
+    flex: 1;
+    font-weight: var(--weight-strong);
+  }
+  .part {
+    margin-top: var(--space-14);
+    padding-top: var(--space-6);
+    border-top: 1px solid var(--line);
+  }
+  .part__text {
+    display: grid;
+    gap: var(--space-4);
+    justify-items: start;
+    max-width: 62ch;
+    margin-top: var(--space-4);
+    font-size: var(--text-body);
+    line-height: 1.6;
+  }
+  .files {
+    margin-top: var(--space-4);
+  }
+  .files li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    padding-block: var(--space-3);
+    border-bottom: 1px solid var(--line);
+  }
+  .files span {
+    flex: 1;
+  }
+  .files img {
+    width: 72px;
+    height: 48px;
+    object-fit: contain;
+    border-radius: 4px;
+    background: #fff;
+  }
+  .files .files__dark {
+    background: #000;
+  }
+  .files a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .colors {
+    display: grid;
+    gap: var(--space-5);
+    margin-top: var(--space-5);
+  }
+  .colors li {
+    display: grid;
+    gap: 2px;
+  }
+  .colors__chip {
+    height: 120px;
+    margin-bottom: var(--space-2);
+    border-radius: var(--radius-control);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .colors__use {
+    color: var(--ink-2);
+  }
+  .type {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-8);
+    font-size: 5rem;
+    font-weight: var(--weight-display);
+    font-stretch: var(--stretch-display);
+    line-height: 1.05;
+  }
+  .type span {
+    font-weight: var(--weight-regular);
+    font-stretch: 100%;
+  }
+  .rules {
+    max-width: 68ch;
+    margin-top: var(--space-4);
+    padding-left: 1.1em;
+    line-height: 1.6;
+    list-style: disc;
+  }
+  .rules li + li {
+    margin-top: var(--space-2);
+  }
+  @media (min-width: 768px) {
+    .logos,
+    .colors {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 1024px) {
+    .part {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+      gap: var(--space-10);
+      align-items: start;
+    }
+    .part > :global(:last-child) {
+      margin-top: 4px;
+    }
+  }
+</style>

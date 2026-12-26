@@ -14,6 +14,8 @@ declare namespace Cloudflare {
     MEDIA_BASE_URL?: string;
     /** Recipient of admin notifications (new removal requests). */
     ADMIN_NOTIFY_EMAIL?: string;
+    /** Served at /<key>.txt so IndexNow messages are trusted (docs/SEO.md). */
+    INDEXNOW_KEY?: string;
     /** Bearer token for scripts calling /api/v1/admin (32+ chars). Unset = token auth off. */
     ADMIN_API_TOKEN?: string;
     ADMIN_PASSWORD?: string;

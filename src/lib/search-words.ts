@@ -248,6 +248,28 @@ export const isGeneric = (text: string): boolean =>
 
 export const squash = (text: string): string => wordsOf(text).join('');
 
+const ABOUT_SECTIONS = new Set(
+  'section sections block blocks example examples design designs idea ideas inspiration layout'.split(
+    ' ',
+  ),
+);
+/**
+ * The part of a page a query names: "hero section examples" → "hero", "buybox" → "buybox".
+ * `asked`: it says outright that it is about a section.
+ */
+export function readSection(query: string): { rest: string; asked: boolean } {
+  const words = wordsOf(query).filter((w) => w !== 'shopify' && w !== 'store');
+  const rest = words.filter((w) => !ABOUT_SECTIONS.has(w));
+  return { rest: rest.join(' '), asked: rest.length > 0 && rest.length < words.length };
+}
+/** "Buy box" for "buybox", "FAQ" for "faqs". */
+export const sameName = (a: string, b: string): boolean => {
+  const [x, y] = [stem(squash(a)), stem(squash(b))];
+  return (
+    x !== '' && (x === y || (x.endsWith('e') ? x : `${x}e`) === (y.endsWith('e') ? y : `${y}e`))
+  );
+};
+
 export interface PairQuery {
   /** Ways to read the query as two names. */
   splits: Array<readonly [string, string]>;

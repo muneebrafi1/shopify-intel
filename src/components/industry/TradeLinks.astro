@@ -1,0 +1,58 @@
+---
+/**
+ * One line of links from another page to the industry pages: "Best themes for jewelry stores, …".
+ * Give it the industries that matter on that page, the most telling first.
+ */
+import { tradeStores } from './words';
+
+interface Props {
+  kind: 'themes' | 'apps';
+  industries: readonly { slug: string; name: string }[];
+  max?: number;
+  class?: string;
+}
+const { kind, industries, max = 4, class: className } = Astro.props;
+const list = industries.slice(0, max);
+const comma = (i: number) =>
+  i === 0 ? ' ' : i < list.length - 1 ? ', ' : list.length > 2 ? ', or ' : ' or ';
+---
+
+{list.length > 0 && (
+  <p class:list={['tlinks', className]}>
+    {kind === 'themes' ? 'Best themes for' : 'Best apps for'}
+    {list.map((i, k) => (
+      <>
+        {comma(k)}
+        <a href={`/${kind}/for/${i.slug}`}>{tradeStores(i)}</a>
+      </>
+    ))}
+    . <a href={`/${kind}/for`}>All industries</a>
+  </p>
+)}
+
+<style>
+  .tlinks {
+    margin-top: var(--space-5);
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+    line-height: 1.7;
+  }
+  a {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  a:hover {
+    text-decoration-color: currentColor;
+  }
+  @media (pointer: coarse) {
+    .tlinks {
+      line-height: 2.4;
+    }
+    a {
+      padding-block: 8px;
+    }
+  }
+</style>

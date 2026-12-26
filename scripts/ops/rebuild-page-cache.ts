@@ -26,12 +26,18 @@ import { openNodeDb } from '../../src/server/db/node-sqlite.ts';
 import { createNotifier } from '../../src/server/notify.ts';
 import { loadDataInfo } from '../../src/server/api/v1/context.ts';
 import { APP_CATEGORY_SURFACES } from '../../src/lib/taxonomy.ts';
-import { boardSlugs } from '../../src/components/apps/jobs.ts';
 import { SITEMAP_NAMES, buildSitemap, buildSitemapIndex } from '../../src/server/repo/sitemap.ts';
 import { GUIDE_CALLS } from '../../src/components/guides/inputs.ts';
 import { STATIC_CALLS } from '../../src/components/static/live.ts';
+import { DATA_CALLS } from '../../src/server/open-data/inputs.ts';
+import { appStoresInput, tradeAppsInput } from '../../src/components/industry/inputs.ts';
 import galleryManifest from '../../data/curation/home-gallery.json' with { type: 'json' };
 import * as home from '../../src/components/home/picks.ts';
+import {
+  PLANNER_INSIGHTS,
+  PLANNER_PAIRS,
+  PLANNER_STORES,
+} from '../../src/components/planner/inputs.ts';
 import {
   INDUSTRY_LEADS,
   INDUSTRY_PAGE,
@@ -174,11 +180,13 @@ await walk('listStores', { scope: 'curated', sort: 'best', limit: 60 });
 await walk('listStores', { scope: 'all', limit: 60 });
 await walk('listStores', { scope: 'all', sort: 'best', limit: 60 });
 await put('listStores', { scope: 'curated', limit: 1 });
+// The stores to try on /theme-detector.
+await put('listStores', { captured: true, sort: 'best', limit: 60, facets: false });
 // /stores curated grid also peeks at four unscoped (curated:false) stores.
 await put('listStores', { curated: false, sort: 'best', limit: 4 });
 await put('listStores', { curated: false, sort: 'rank', limit: 4 });
 await put('listStores', { curated: false, limit: 4 });
-// /compare pages through the usage-ranked app list 100 at a time.
+// The job board, /compare and /alternatives read the usage-ranked app list 100 at a time.
 await walk('listApps', { sort: 'usage', limit: 100 });
 await put('listStores', {
   domains: (galleryManifest as { tiles: { domain: string }[] }).tiles.map((t) => t.domain),
@@ -197,8 +205,14 @@ for (const [method, input] of GUIDE_CALLS) await put(method, input);
 // /stores and the industry pages: the store pictured for each industry, and all side by side.
 await put('listStores', INDUSTRY_LEADS);
 await put('listIndustryStacks', {});
+// /stack-planner: every job with its apps and their plans, overall (per industry further down).
+await put('getInsights', PLANNER_INSIGHTS);
+await put('listComparisons', PLANNER_PAIRS);
+await put('listStores', PLANNER_STORES);
 // About and the developers page.
 for (const [method, input] of STATIC_CALLS) await put(method, input);
+// /data with its files, and /llms-full.txt.
+for (const [method, input] of DATA_CALLS) await put(method, input);
 progress('indexes done');
 
 // ---- Stores --------------------------------------------------------------------------
@@ -221,7 +235,12 @@ const categories = cap(
   ),
 );
 for (const c of categories) {
-  await put('getInsights', { category: c.slug });
+  const insights = (await put('getInsights', { category: c.slug }))?.data as
+    { jobs: Parameters<typeof tradeAppsInput>[0] } | undefined;
+  // /apps/for/<industry>: what its apps cost. (/themes/for/<industry> asks for the themes below.)
+  if (insights) await put('listApps', tradeAppsInput(insights.jobs));
+  await put('getInsights', { ...PLANNER_INSIGHTS, category: c.slug });
+  await put('listStores', { ...PLANNER_STORES, category: c.slug });
   await put('listStores', home.industryStoresInput(c.slug));
   await put('listThemes', { category: c.slug, limit: 100, facets: false });
   await walk('listStores', { ...INDUSTRY_PAGE, category: c.slug });
@@ -246,9 +265,6 @@ const catSlugs = [
     ),
   ),
 ];
-// The job board on /apps and /apps/categories: the leaders of every job, in one call.
-const jobs = await api.listAppCategories({});
-await put('listApps', { slugs: boardSlugs(jobs.data.items), limit: 100, facets: false });
 for (const c of catSlugs) {
   await put('getAppCategory', { slug: c });
   await put('listApps', { category: c, sort: 'usage', limit: 100 });
@@ -261,6 +277,7 @@ for (const [i, a] of apps.entries()) {
   await put('getAlternatives', { slug: a.slug, kind: 'app' });
   await put('listStores', { app: a.slug, captured: true, limit: 12, facets: false });
   await walk('listAppStores', { slug: a.slug, limit: 24 });
+  await walk('listStores', appStoresInput(a.slug));
   if (a.category) {
     const surface = (APP_CATEGORY_SURFACES[a.category] ?? [])[0];
     if (surface) {
@@ -306,6 +323,8 @@ for (const t of themes) {
   await put('getAlternatives', { slug: t.slug });
   await put('getAlternatives', { slug: t.slug, kind: 'theme' });
   await walk('listStores', { theme: t.slug, scope: 'all', limit: 24 });
+  // The table on the theme page.
+  await walk('listStores', { theme: t.slug, scope: 'all', limit: 24, facets: false });
   await walk('listStores', { theme: t.slug, scope: 'curated', sort: 'rank', limit: 48 });
   await walk('listStores', { theme: t.slug, scope: 'curated', sort: 'best', limit: 48 });
 }

@@ -6,8 +6,9 @@
  * the facts beside them.
  *
  * The detail page renders it as its hero, and the library's lightbox fetches the same markup
- * (`[data-section-focus]`) from that page, so there is one source for both. The default slot sits
- * under the facts.
+ * (`[data-section-focus]`) from that page, so there is one source for both. The styles are global
+ * (every class starts with `sf`), because the lightbox draws the picture itself while it waits.
+ * The default slot sits under the facts.
  */
 import SaveButton from '~/components/domain/SaveButton.astro';
 import LocalSave from '~/components/domain/LocalSave.astro';
@@ -152,6 +153,20 @@ const long = s.crop.height > (narrow ? 1400 : 1100);
         </a>
       </dd>
     </div>
+    {s.category && (
+      <div>
+        <dt>Industry</dt>
+        <dd>
+          <a
+            class="link"
+            href={`/sections/${s.type.slug}?industry=${s.category.slug}`}
+            rel="nofollow"
+          >
+            {s.category.name}
+          </a>
+        </dd>
+      </div>
+    )}
     <div>
       <dt>Place on the page</dt>
       <dd>
@@ -184,7 +199,7 @@ const long = s.crop.height > (narrow ? 1400 : 1100);
   <slot />
 </div>
 
-<style>
+<style is:global>
   .sf {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -209,6 +224,7 @@ const long = s.crop.height > (narrow ? 1400 : 1100);
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2) var(--space-3);
+    min-height: 28px;
     margin-top: var(--space-3);
   }
   .sf__where {
@@ -262,16 +278,16 @@ const long = s.crop.height > (narrow ? 1400 : 1100);
       margin-inline: auto;
     }
   }
-  :global(html.js) .sf--long .sf__plate {
+  html.js .sf--long .sf__plate {
     max-height: 900px;
   }
-  :global(html.js) .sf--long.is-open .sf__plate {
+  html.js .sf--long.is-open .sf__plate {
     max-height: none;
   }
   .sf__rest {
     display: none;
   }
-  :global(html.js) .sf--long:not(.is-open) .sf__rest {
+  html.js .sf--long:not(.is-open) .sf__rest {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -336,11 +352,11 @@ const long = s.crop.height > (narrow ? 1400 : 1100);
   }
 
   @media (max-width: 639px) {
-    .sf__actions :global(.sf__open) {
+    .sf__actions .sf__open {
       flex: 1 0 100%;
       min-height: 48px;
     }
-    .sf__actions :global(:is(.lsave, .share)) {
+    .sf__actions :is(.lsave, .share) {
       flex: 1 1 0;
       min-height: 44px;
     }

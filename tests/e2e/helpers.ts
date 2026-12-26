@@ -9,6 +9,8 @@ const PIXEL = Buffer.from(
 /** Block third-party requests (App Store icons etc.) and collect page errors. */
 export async function prepare(page: Page): Promise<string[]> {
   const errors: string[] = [];
+  // The dev server reloads a page when a file changes; a test must not lose its page to that.
+  await page.routeWebSocket(/^wss?:\/\/(127\.0\.0\.1|localhost)/, () => {});
   await page.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, (route) =>
     route.request().resourceType() === 'image'
       ? route.fulfill({ status: 200, contentType: 'image/png', body: PIXEL })

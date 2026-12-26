@@ -1,0 +1,146 @@
+---
+/**
+ * /apps/for: what every line of business runs, side by side: how many apps the store in the middle
+ * has, the job it covers more than the others, and its reviews app. Each row leads to its page.
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
+import Button from '~/components/ui/Button.astro';
+import PageHeader from '~/components/ui/PageHeader.astro';
+import GuideLinks from '~/components/guides/GuideLinks.astro';
+import { scanDates } from '~/components/guides/evidence';
+import TradeRows, { type TradeRow } from '~/components/industry/TradeRows.astro';
+import { pct, tradeStores, upper } from '~/components/industry/words';
+import { JOBS } from '~/components/apps/jobs';
+import { pickLeads } from '~/components/stores/industries';
+import { INDUSTRY_LEADS } from '~/components/stores/inputs';
+import { api } from '~/server/api';
+import type { IndustryStack, StoreListItem } from '~/server/api/v1/types';
+import { describe, itemList } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
+
+const [{ data: stacks }, leads] = await Promise.all([
+  api.listIndustryStacks({}),
+  api.listStores(INDUSTRY_LEADS).catch(() => null),
+]);
+const { overall, industries } = stacks;
+const usual = new Map(overall.jobs.map((j) => [j.category.slug, j.share]));
+
+/** The job furthest above the usual share, on five stores or more. */
+const standout = (s: IndustryStack) =>
+  s.jobs
+    .filter((j) => j.stores >= 5)
+    .map((j) => ({ ...j, usual: usual.get(j.category.slug) ?? 0 }))
+    .sort((a, b) => b.share - b.usual - (a.share - a.usual))[0];
+const leader = (s: IndustryStack, job: string) => {
+  const [a, b] = s.jobs.find((j) => j.category.slug === job)?.apps ?? [];
+  if (!a) return { value: 'None found' };
+  return b && b.stores === a.stores
+    ? { value: `${a.app.short_name} and ${b.app.short_name}`, note: `${a.stores} stores each` }
+    : { value: a.app.short_name, note: `${a.stores} ${a.stores === 1 ? 'store' : 'stores'}` };
+};
+const half = (m: number) => (Number.isInteger(m) ? `${m}` : `${m - 0.5} or ${m + 0.5}`);
+const rows: TradeRow[] = industries.flatMap((s) => {
+  if (!s.industry) return [];
+  const j = standout(s);
+  return [
+    {
+      slug: s.industry.slug,
+      name: s.industry.name,
+      href: `/apps/for/${s.industry.slug}`,
+      stores: s.stores,
+      cells: [
+        { value: `${half(s.apps_median)} apps` },
+        j
+          ? { value: j.category.name, note: `${pct(j.share)}, usually ${pct(j.usual)}` }
+          : { value: 'Nothing stands out' },
+        leader(s, 'reviews'),
+      ],
+    },
+  ];
+});
+
+// ---- The finding: the email app everyone shares, and the widest gap between trades ----------------
+const email = overall.jobs.find((j) => j.category.slug === 'email-and-sms')?.apps[0];
+const everywhere =
+  !!email &&
+  industries.every(
+    (s) =>
+      s.jobs.find((j) => j.category.slug === 'email-and-sms')?.apps[0]?.app.slug === email.app.slug,
+  );
+const [widest] = industries
+  .flatMap((s) => {
+    const j = s.industry && standout(s);
+    return j ? [{ s, j, gap: j.share - j.usual }] : [];
+  })
+  .sort((a, b) => b.gap - a.gap);
+const lead = [
+  email && everywhere
+    ? `${email.app.short_name} does the email in every line of business. The rest depends on what you sell.`
+    : 'The right set of apps depends on what you sell.',
+  widest &&
+    `${upper(tradeStores(widest.s.industry!))} are the clearest case: ${pct(widest.j.share)} run ${JOBS[widest.j.category.slug]?.one ?? 'one app more'}, against ${pct(widest.j.usual)} of all our stores.`,
+]
+  .filter(Boolean)
+  .join(' ');
+
+const crumbs = [{ label: 'Apps', href: '/apps' }, { label: 'By industry' }];
+const jsonLd = itemList(
+  Astro.site ?? Astro.url,
+  'Best Shopify apps by industry',
+  rows.map((r) => ({ name: `Best Shopify apps for ${tradeStores(r)}`, href: r.href })),
+);
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+---
+
+<BaseLayout
+  title={`Best Shopify apps by industry: ${rows.length} compared`}
+  description={describe(
+    `Which Shopify apps real stores run in ${rows.length} lines of business, from clothing to pets, counted on ${stacks.sample.stores} stores.`,
+    ['How many, for which jobs, and what differs.', 'How many and for which jobs.'],
+  )}
+  canonical="/apps/for"
+  {crumbs}
+  {jsonLd}
+  ogImage={shareOgSrc('page', 'apps')}
+>
+  <div class="container afi">
+    <PageHeader title="Best apps by what you sell" description={lead}>
+      <Breadcrumbs slot="top" items={crumbs} />
+      <Button slot="actions" href="/stack-planner">
+        Plan your own set
+      </Button>
+    </PageHeader>
+    <TradeRows
+      {rows}
+      columns={['A typical store runs', 'Covers more than others', 'Most used reviews app']}
+      leads={pickLeads<StoreListItem>(leads?.data.items ?? [])}
+      label="Apps by industry"
+    />
+    <p class="afi__note">
+      Counted on {stacks.sample.stores} stores we picked by hand, scanned {scanDates(stacks)}.
+      Typical is the store in the middle, counting the apps we can see on public pages.
+    </p>
+    <GuideLinks
+      title="Guides to choosing apps"
+      slugs={[
+        'shopify-app-stack-by-industry',
+        'most-used-shopify-apps',
+        'shopify-product-page-examples',
+      ]}
+    />
+  </div>
+</BaseLayout>
+
+<style>
+  .afi {
+    padding-bottom: var(--space-20);
+  }
+  .afi__note {
+    max-width: 78ch;
+    margin-top: var(--space-4);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.6;
+  }
+</style>

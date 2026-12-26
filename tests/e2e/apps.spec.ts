@@ -64,7 +64,7 @@ async function ranked(request: APIRequestContext, job: string): Promise<ListedAp
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 640;
 
 test.describe('apps index', () => {
-  test('leads with the jobs: the most used app for each, with its price', async ({
+  test('leads with the jobs: the most used app for each, then a free pick, with prices', async ({
     page,
     request,
   }) => {
@@ -75,17 +75,27 @@ test.describe('apps index', () => {
     // Most needed job first, and its apps in order of use.
     await expect(jobs.first().locator('h3')).toHaveText('Email and SMS');
     const reviews = jobs.filter({ has: page.locator('a[href="/apps/categories/reviews"]') });
-    const top = (await ranked(request, 'reviews')).slice(0, 3).map((a) => `/apps/${a.slug}`);
-    await expect(reviews.locator('.bapp').first()).toHaveAttribute('href', top[0]!);
+    const [leader] = await ranked(request, 'reviews');
+    await expect(reviews.locator('.bapp').first()).toHaveAttribute('href', `/apps/${leader!.slug}`);
+    await expect(reviews.locator('.bapp').first()).toContainText('Most used');
     await expect(reviews.locator('a[href="/apps/judgeme"]')).toContainText('Free, then $15/mo');
     for (const job of await jobs.all()) {
+      // Three different apps, each with the reason it is there and its share of stores.
+      const hrefs = await job
+        .locator('.bapp')
+        .evaluateAll((els) => els.map((e) => e.getAttribute('href')));
+      expect(new Set(hrefs).size).toBe(hrefs.length);
+      for (const why of await job.locator('.bapp__why').allTextContents())
+        expect(why).toMatch(/^(Most used|Second|Third|Also used|Free pick|New since)/);
       const shares = (await job.locator('.bapp__share').allTextContents()).map(pctOf);
-      expect(shares).toEqual([...shares].sort((x, y) => y - x));
+      expect(shares[0]).toBe(Math.max(...shares));
     }
     // What a percentage means is said once, above the board.
     await expect(page.locator('.jobs .sh__desc')).toContainText(
       /share of the [\d,]+ stores we picked/,
     );
+    // Every industry has its own list of apps.
+    await expect(page.locator('.sell__list a')).toHaveCount(14);
     // The board comes before the full ranking.
     const y = async (sel: string) => (await page.locator(sel).first().boundingBox())!.y;
     expect(await y('.board')).toBeLessThan(await y('.rtable'));
@@ -194,6 +204,21 @@ test.describe('apps index', () => {
     await expect(page.locator('.catctx a[href="/apps/categories/reviews"]')).toBeVisible();
   });
 
+  test('filters in place: no reload, the jobs stay, back undoes it', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/apps');
+    await page.evaluate(() => ((window as { kept?: boolean }).kept = true));
+    await page.locator('.fbar__pills a', { hasText: 'Reviews' }).first().click();
+    await expect(page).toHaveURL(/category=reviews/);
+    await expect(page.locator('#all h2').first()).toHaveText('Reviews apps');
+    await expect(page.locator('h1')).toHaveCount(1);
+    await expect(page.locator('.board')).toBeVisible();
+    expect(await page.evaluate(() => (window as { kept?: boolean }).kept)).toBe(true);
+    await page.goBack();
+    await expect(page.locator('#all h2').first()).toContainText('ranked by use');
+    expect(await page.evaluate(() => (window as { kept?: boolean }).kept)).toBe(true);
+  });
+
   test('category pills keep the other URL state', async ({ page }) => {
     await prepare(page);
     await page.goto('/apps?sort=rating');
@@ -264,7 +289,7 @@ test.describe('app categories', () => {
     // The short answer: most used, best rated, free plan, cheapest.
     for (const key of ['used', 'rated', 'free', 'cheapest'])
       await expect(page.locator(`[data-pick="${key}"]`)).toHaveCount(1);
-    const lead = page.locator('.pick', { has: page.locator('[data-pick="used"]') });
+    const lead = page.locator('.pick[data-pick="used"]');
     const [leader] = await ranked(request, 'reviews');
     await expect(lead.locator('.pick__name')).toHaveText(leader!.short_name);
     // The table follows the API's ranks and folds the long tail.
@@ -280,6 +305,42 @@ test.describe('app categories', () => {
     expect(await page.locator('.check').count()).toBeGreaterThanOrEqual(3);
     expect(await page.locator('.ind tbody tr').count()).toBeGreaterThanOrEqual(8);
     await expect(page.locator('#compare a[href^="/compare/"]').first()).toBeVisible();
+  });
+
+  test('the ranking sorts and narrows in place', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/apps/categories/reviews');
+    const tools = page.locator('[data-tools]');
+    const rows = page.locator('#ranking .rrow:visible');
+    const total = await page.locator('#ranking .rrow').count();
+    await tools.getByRole('button', { name: 'Best rated' }).click();
+    await expect(rows).toHaveCount(total);
+    await expect(rows.first()).toContainText('5.0');
+    await tools.getByRole('button', { name: 'Free plan' }).click();
+    const free = await rows.count();
+    expect(free).toBeLessThan(total);
+    await expect(tools.getByRole('status')).toHaveText(`${free} of ${total} apps`);
+    await tools.getByRole('button', { name: 'Most used' }).click();
+    const ranks = (await rows.locator('.rrow__rank').allTextContents())
+      .map(rankOf)
+      .filter((r) => !Number.isNaN(r));
+    expect(ranks).toEqual([...ranks].sort((x, y) => x - y));
+  });
+
+  test('answers common questions, and says the same in the structured data', async ({ page }) => {
+    await prepare(page);
+    for (const path of ['/apps/categories/reviews', '/apps/judgeme']) {
+      await page.goto(path);
+      const asked = await page.locator('#questions h3').allTextContents();
+      expect(asked.length, path).toBeGreaterThanOrEqual(3);
+      const ld = await page.locator('script[type="application/ld+json"]').textContent();
+      const faq = JSON.parse(ld!)['@graph'].find(
+        (o: { '@type': string }) => o['@type'] === 'FAQPage',
+      );
+      expect(faq.mainEntity.map((q: { name: string }) => q.name)).toEqual(
+        asked.map((q) => q.trim()),
+      );
+    }
   });
 
   test('jobs that work in the background have no empty picture block', async ({ page }) => {
@@ -305,7 +366,10 @@ test.describe('app categories', () => {
 });
 
 test.describe('app detail', () => {
-  test('the first screen answers price, rating, use and rank', async ({ page, request }) => {
+  test('the first screen answers price, rating, use and the main alternative', async ({
+    page,
+    request,
+  }) => {
     await prepare(page);
     await page.goto('/apps/judgeme');
     await expect(page.locator('h1')).toHaveText('Judge.me');
@@ -316,26 +380,41 @@ test.describe('app detail', () => {
     await expect(answer('Price')).toContainText('paid plans from $15 a month');
     await expect(answer('Rating')).toContainText('5.0');
     await expect(answer('Rating')).toContainText('50,275 App Store reviews');
-    await expect(answer('Stores running it')).toContainText(/% of the [\d,]+ we checked/);
     const rank = (await ranked(request, 'reviews')).find((a) => a.slug === 'judgeme');
-    await expect(answer('Rank by use')).toContainText(`#${rank!.category_rank}`);
+    await expect(answer('Stores running it')).toContainText(/^\s*\d+ of [\d,]+/);
+    await expect(answer('Stores running it')).toContainText(
+      `number ${rank!.category_rank} of 29 reviews apps`,
+    );
+    await expect(answer('Most common in')).toContainText(/% of these stores run it/);
+    const rival = page.getByRole('complementary', { name: 'Main alternative' });
+    await expect(rival).toContainText(/Pick it instead if you want .+\./);
+    await expect(rival.getByRole('link', { name: 'Compare the two' })).toHaveAttribute(
+      'href',
+      /^\/compare\//,
+    );
     // Everything above fits the first screen, with the way to install it.
     const box = await page.locator('.cta .btn').boundingBox();
     expect(box!.y + box!.height).toBeLessThan(page.viewportSize()!.height);
   });
 
-  test('plans, stores by name, alternatives and sources follow', async ({ page }) => {
+  test('plans, stores by name, alternatives and sources follow', async ({ page, request }) => {
     await prepare(page);
     await page.goto('/apps/judgeme');
     await expect(page.locator('.plan')).toHaveCount(2);
     await expect(page.locator('.plan').first()).toContainText('Free');
-    await expect(page.locator('.names__link')).toHaveCount(24);
+    const { data } = await (await request.get('/api/v1/apps/judgeme')).json();
+    // Some stores by name, the others one tap away.
+    await expect(page.locator('.names__link')).toHaveCount(Math.min(12, data.stores.total));
+    await expect(page.locator('a[href="/apps/judgeme/stores"]').first()).toBeVisible();
+    // Who it is for and who should look further, each with a number.
+    await expect(page.locator('[data-fit="yes"] li').first()).toContainText(/\d/);
+    expect(await page.locator('.inds li').count()).toBeGreaterThanOrEqual(8);
     // One line of difference for each alternative.
     const alts = page.locator('.alt');
     expect(await alts.count()).toBeGreaterThanOrEqual(3);
     for (const line of await page.locator('.alt__diff').allTextContents())
       expect(line.trim().length).toBeGreaterThan(10);
-    await expect(page.locator('a[href="/alternatives/judgeme"]')).toBeVisible();
+    await expect(page.locator('a[href="/alternatives/judgeme"]').first()).toBeVisible();
     await expect(page.locator('a[href^="/compare/"]').first()).toBeVisible();
     await expect(page.locator('.sources')).toContainText('checked 17 Nov 2026');
     // JSON-LD: listing facts and prices, never the App Store's rating as our own.
@@ -347,11 +426,31 @@ test.describe('app detail', () => {
     expect(types.some((o) => o['@type'] === 'BreadcrumbList')).toBe(true);
   });
 
+  test('the parts of the page stay one tap away while you read', async ({ page }) => {
+    await prepare(page);
+    await page.goto('/apps/judgeme');
+    const bar = page.getByRole('navigation', { name: 'On this page' });
+    await bar.getByRole('link', { name: 'Alternatives' }).click();
+    await expect(page).toHaveURL(/#alternatives$/);
+    await expect(bar).toBeInViewport();
+    await expect(bar.locator('[aria-current]')).toHaveText('Alternatives');
+    // The heading is not hidden under the bar.
+    const head = await page.locator('#alts-title').boundingBox();
+    const line = await bar.boundingBox();
+    expect(head!.y).toBeGreaterThanOrEqual(line!.y + line!.height);
+    for (const href of await bar
+      .locator('a')
+      .evaluateAll((els) => els.map((e) => e.getAttribute('href')!)))
+      await expect(page.locator(href), href).toHaveCount(1);
+  });
+
   test('counts the same stores in every sentence and says who says what', async ({ page }) => {
     await prepare(page);
     await page.goto('/apps/judgeme');
     const text = (await page.locator('main').innerText()).replace(/\s+/g, ' ');
-    const totals = [...text.matchAll(/(?:of the|all) ([\d,]+) (?:stores(?! running)|we checked)/g)];
+    const totals = [
+      ...text.matchAll(/(?:of the|all) ([\d,]+) (?:stores(?! running| that run)|we checked)/g),
+    ];
     expect(totals.length).toBeGreaterThan(1);
     expect(new Set(totals.map((m) => m[1])).size).toBe(1);
     expect(text).not.toMatch(/pets stores|scanned/);
@@ -397,6 +496,8 @@ test.describe('app detail', () => {
     await prepare(page);
     for (const device of ['desktop', 'mobile']) {
       await page.goto(`/apps/judgeme${device === 'mobile' ? '?device=mobile' : ''}`);
+      // Only photographs count: a database without them has no such block (CI marks its own).
+      test.skip((await page.locator('#where').count()) === 0, 'no captured sections here');
       await expect(page.locator('#where a.capcard').first()).toHaveAttribute(
         'href',
         new RegExp(`^/stores/[^?]+\\?page=\\w+&device=${device}#section-\\d+$`),

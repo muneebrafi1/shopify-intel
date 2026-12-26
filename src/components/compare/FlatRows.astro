@@ -1,0 +1,81 @@
+---
+/** Options with nothing in our numbers to put them ahead: a name, a price, a rating and use. */
+import AppIcon from '~/components/ui/AppIcon.astro';
+import { PRICE_UNKNOWN, RATING_UNKNOWN } from '~/lib/listing';
+import type { Option } from './alternatives';
+
+interface Props {
+  title?: string | null;
+  items: readonly Option[];
+}
+const { title, items } = Astro.props;
+---
+
+<div class="flat">
+  {title && <h3 class="flat__title">{title}</h3>}
+  <ul>
+    {items.map((o) => (
+      <li>
+        <a href={o.href}>
+          <AppIcon src={o.app?.icon_url ?? null} name={o.name} size={32} />
+          <span class="flat__name">{o.name}</span>
+          <span class="flat__facts">
+            <span>{o.ticket ?? PRICE_UNKNOWN}</span>
+            <span>{o.rating ?? RATING_UNKNOWN}</span>
+            <span>{o.use}</span>
+          </span>
+        </a>
+      </li>
+    ))}
+  </ul>
+</div>
+
+<style>
+  .flat {
+    border-top: 1px solid var(--line);
+  }
+  .flat__title {
+    padding-block: var(--space-5) var(--space-3);
+    font-size: var(--text-h4);
+  }
+  .flat__title + ul {
+    border-top: 1px solid var(--line);
+  }
+  .flat li {
+    border-bottom: 1px solid var(--line);
+  }
+  .flat a {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--space-3);
+    min-height: 60px;
+    padding-block: var(--space-2);
+  }
+  .flat__name {
+    font-weight: var(--weight-strong);
+  }
+  .flat a:hover .flat__name {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .flat__facts {
+    grid-column: 2;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-4);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  @media (min-width: 768px) {
+    .flat a {
+      grid-template-columns: 32px minmax(0, 4fr) minmax(0, 7fr);
+    }
+    .flat__facts {
+      grid-column: 3;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      font-size: var(--text-ui);
+    }
+  }
+</style>

@@ -42,6 +42,7 @@ const VARIANTS = [
   ['/apps?category=reviews', '/apps'],
   ['/apps?sort=rating', '/apps'],
   ['/apps/klaviyo?device=mobile', '/apps/klaviyo'],
+  ['/apps/klaviyo/stores?sells=pets', '/apps/klaviyo/stores'],
   ['/apps/categories/reviews?free=1', '/apps/categories/reviews'],
   ['/sections?theme=dawn', '/sections'],
   ['/sections/hero?device=mobile', '/sections/hero'],
@@ -63,6 +64,9 @@ const REDIRECTS = [
   ['/themes/Dawn', '/themes/dawn'],
   ['/apps/Klaviyo', '/apps/klaviyo'],
   ['/apps/categories/Reviews', '/apps/categories/reviews'],
+  ['/themes/for/Jewelry', '/themes/for/jewelry'],
+  ['/apps/for/Beauty', '/apps/for/beauty'],
+  ['/apps/Klaviyo/stores', '/apps/klaviyo/stores'],
   ['/stores/category/Apparel', '/stores/category/apparel'],
   ['/sections/Hero', '/sections/hero'],
   ['/compare/Judgeme-vs-Yotpo', '/compare/judgeme-vs-yotpo'],
@@ -78,8 +82,11 @@ const MISSING = [
   '/stores/category/nope',
   '/themes/nope',
   '/themes/nope/stores',
+  '/themes/for/nope',
   '/apps/nope',
   '/apps/categories/nope',
+  '/apps/for/nope',
+  '/apps/nope/stores',
   '/sections/nope',
   '/sections/hero/99999999',
   '/compare/nope-vs-nope',
@@ -302,7 +309,7 @@ const locs = (xml) => [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => decod
 const kind = (path) => {
   const p = path.split('?')[0].split('/').filter(Boolean);
   if (p.length < 2) return 'index';
-  if (p[1] === 'category' || p[1] === 'categories')
+  if (p[1] === 'category' || p[1] === 'categories' || p[1] === 'for')
     return p.length > 2 ? `${p[0]}/${p[1]}` : 'index';
   return p.length > 2 ? `${p[0]}/*/${p[2]}` : p[0];
 };
@@ -340,6 +347,8 @@ const FULL = new Set([
   'guides',
   'teardowns',
   'apps/categories',
+  'themes/for',
+  'apps/for',
 ]);
 const pick = (g, xs) =>
   FULL.has(g) || xs.length <= perType

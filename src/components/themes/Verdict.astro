@@ -1,0 +1,97 @@
+---
+/** Two lists side by side: when to pick the theme, and when to look elsewhere (and where). */
+import type { Verdict } from './verdict';
+
+interface Props {
+  name: string;
+  data: Verdict;
+  id?: string;
+  class?: string;
+}
+const { name, data, id = 'for-you', class: className } = Astro.props;
+const lists = [
+  { title: `Pick ${name} if`, items: data.pick, kind: 'pick' },
+  { title: 'Look elsewhere if', items: data.skip, kind: 'skip' },
+].filter((l) => l.items.length > 0);
+---
+
+<section class:list={['fy', className]} {id} aria-labelledby={`${id}-title`}>
+  <h2 class="h2" id={`${id}-title`}>
+    Is {name} for you?
+  </h2>
+  <div class="fy__lists">
+    {lists.map((l) => (
+      <div class={`fy__list fy__list--${l.kind}`}>
+        <h3 class="fy__head">{l.title}</h3>
+        <ul>
+          {l.items.map((r) => (
+            <li>
+              <p class="fy__if">{r.title}</p>
+              <p class="fy__why">
+                {r.text}
+                {r.href && r.linkLabel && (
+                  <>
+                    {' '}
+                    <a class="link" href={r.href}>
+                      {r.linkLabel}
+                    </a>
+                  </>
+                )}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </div>
+    ))}
+  </div>
+</section>
+
+<style>
+  .fy__lists {
+    display: grid;
+    gap: var(--space-10);
+    margin-top: var(--space-6);
+  }
+  @media (min-width: 768px) {
+    .fy__lists {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-8);
+    }
+  }
+  @media (min-width: 1024px) {
+    .fy__lists {
+      gap: var(--space-16);
+    }
+  }
+  .fy__head {
+    padding-bottom: var(--space-3);
+    border-bottom: 1px solid var(--ink);
+    font-size: var(--text-h3);
+    font-weight: var(--weight-semibold);
+  }
+  /* The rule says which side is which, before a word is read. */
+  .fy__list--pick .fy__head {
+    border-bottom-width: 4px;
+  }
+  .fy__list--skip .fy__head {
+    margin-bottom: 3px;
+  }
+  .fy li {
+    padding-block: var(--space-4);
+    border-bottom: 1px solid var(--line);
+  }
+  .fy__if {
+    color: var(--ink);
+    font-weight: var(--weight-semibold);
+    line-height: 1.35;
+    text-wrap: balance;
+  }
+  .fy__why {
+    margin-top: var(--space-1);
+    max-width: 62ch;
+    color: var(--ink-2);
+    font-size: var(--text-ui);
+    line-height: 1.55;
+    text-wrap: pretty;
+  }
+</style>

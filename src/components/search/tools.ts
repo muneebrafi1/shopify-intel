@@ -29,6 +29,13 @@ export const TOOLS: readonly Tool[] = [
     words: 'themes find which best top good right choose pick recommend quiz free paid cheap new',
   },
   {
+    href: '/stack-planner',
+    title: 'Stack planner',
+    about: 'Pick your apps and see the monthly bill',
+    icon: 'calculator',
+    words: 'apps cost costs price budget plan calculator monthly bill need which install first',
+  },
+  {
     href: '/compare',
     title: 'Compare',
     about: 'Two themes or two apps, side by side',
@@ -41,6 +48,20 @@ export const TOOLS: readonly Tool[] = [
     about: 'What else does the same job',
     icon: 'puzzle-piece',
     words: 'alternative instead of replace similar cheaper',
+  },
+  {
+    href: '/themes/for',
+    title: 'Themes by industry',
+    about: 'The themes stores like yours run',
+    icon: 'paint-brush',
+    words: 'industry industries niche sell trade',
+  },
+  {
+    href: '/apps/for',
+    title: 'Apps by industry',
+    about: 'The apps stores like yours run',
+    icon: 'puzzle-piece',
+    words: 'industry industries niche sell trade',
   },
   {
     href: '/sections',
@@ -78,6 +99,13 @@ export const TOOLS: readonly Tool[] = [
     words: 'bookmarks favorites favourites my list',
   },
   {
+    href: '/data',
+    title: 'Download the data',
+    about: 'Our counts as CSV and JSON files',
+    icon: 'download-simple',
+    words: 'csv json statistics numbers dataset export report cite',
+  },
+  {
     href: '/developers',
     title: 'API and MCP server',
     about: 'Use the data in your own tools',
@@ -100,8 +128,8 @@ export const JOBS: readonly string[] = [
   'chat-and-support',
 ];
 
-/** The three things people come to do, for before anyone has typed. */
-export const START = TOOLS.slice(0, 3);
+/** The things people come to do, for before anyone has typed. */
+export const START = TOOLS.slice(0, 4);
 
 const wordsOf = (v: string) =>
   v
@@ -136,6 +164,16 @@ export function asDomain(q: string): string | null {
       q.trim(),
     );
   return m ? m[1]!.toLowerCase() : null;
+}
+
+/** "gymshark" → "gymshark.com": a name we do not know, as the address it most likely has. */
+export function guessDomain(q: string): string | null {
+  const said = q
+    .trim()
+    .replace(/\s+(online|official|shopify|store|shop|website|theme|apps?)\b/gi, '');
+  const name = said.toLowerCase().replace(/['’&.\s]+/g, '');
+  const words = said.split(/\s+/).length;
+  return words <= 3 && /^[a-z0-9][a-z0-9-]{2,30}$/.test(name) ? `${name}.com` : null;
 }
 
 export const detectorHref = (domain: string) => `/theme-detector?url=${encodeURIComponent(domain)}`;

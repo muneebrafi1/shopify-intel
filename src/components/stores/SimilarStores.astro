@@ -3,10 +3,9 @@
  * Stores like this one, each with the reason it is here: the same theme, apps in common, or the
  * same line of business. Only reasons the data shows.
  */
-import StoreCard from '~/components/domain/StoreCard.astro';
 import type { SimilarStore } from '~/server/api/v1/types';
+import StoreRow from './StoreRow.astro';
 import { industryWord } from './industries';
-import { storeThemeTag } from './query';
 
 interface Props {
   items: SimilarStore[];
@@ -25,34 +24,4 @@ const reason = (s: SimilarStore): string => {
 };
 ---
 
-<div class="similar">
-  {items.map((s) => (
-    <StoreCard
-      domain={s.store.domain}
-      name={s.store.display_name}
-      href={s.store.href}
-      shot={s.store.preview ? { ...s.store.preview.image, device: s.store.preview.device } : null}
-      theme={storeThemeTag(s.store)}
-      meta={reason(s)}
-    />
-  ))}
-</div>
-
-<style>
-  .similar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-8) var(--space-6);
-  }
-  @media (min-width: 560px) {
-    .similar {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-  @media (min-width: 900px) {
-    .similar {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: var(--space-10) var(--space-6);
-    }
-  }
-</style>
+<StoreRow items={items.map((s) => ({ store: s.store, meta: reason(s) }))} />

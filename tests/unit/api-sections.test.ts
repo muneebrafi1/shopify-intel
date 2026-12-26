@@ -1,11 +1,15 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { ROOT, seedResult, setup } from './helpers/db.ts';
+import { ROOT, setup } from './helpers/db.ts';
 import { PLACEHOLDER_SHOTS } from './helpers/counts.ts';
 
 const { db, api } = setup();
-const SECTION_TOTAL = seedResult().report.counts.sections ?? -1;
+/** Every section of a listed store. */
+const SECTION_TOTAL = (await db.first<{ n: number }>(
+  `SELECT COUNT(*) AS n FROM sections
+   WHERE is_current = 1 AND store_id IN (SELECT id FROM stores WHERE status = 'active')`,
+))!.n;
 afterAll(() => db.close());
 
 describe('sections library', () => {
@@ -23,6 +27,19 @@ describe('sections library', () => {
     // Every product-page reviews section is rendered by a detected reviews app.
     const product = data.items.filter((s) => s.page_type === 'product');
     expect(product.every((s) => s.app?.category?.slug === 'reviews')).toBe(true);
+  });
+
+  it('filters by the industry of the store, and names it on the card', async () => {
+    const all = (await api.listSections({ type: 'hero', limit: 1 })).data.facets.categories!;
+    for (const { value, label, count } of all.slice(0, 3)) {
+      const { data, meta } = await api.listSections({ type: 'hero', category: value, limit: 60 });
+      expect(meta.pagination?.total, value).toBe(count);
+      expect(data.items.every((s) => s.category?.name === label)).toBe(true);
+      // Its own facet still offers the other industries.
+      expect(data.facets.categories!.length).toBe(all.length);
+    }
+    const none = await api.listSections({ type: 'hero', category: 'no-such-thing', limit: 5 });
+    expect(none.data.items).toEqual([]);
   });
 
   it('sums type facets to the total when unfiltered', async () => {

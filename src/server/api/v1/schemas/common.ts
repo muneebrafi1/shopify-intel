@@ -189,6 +189,7 @@ export const SectionCardSchema = named(
     crop: ImageSchema,
     screenshot: z.object({ id: int(), width: int(), height: int(), image: ImageSchema }),
     store: StoreRefSchema,
+    category: CategoryRefSchema.nullable().optional().describe('The industry of the store.'),
     theme: ThemeRefSchema.nullable(),
     app: AppRefSchema.nullable(),
     hints: HintsSchema.nullable(),

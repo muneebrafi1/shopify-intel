@@ -4,18 +4,34 @@
  * `npm run budget:queries` checks the pages).
  */
 import { api } from '~/server/api';
-import type { AppCategory, AppListItem, SectionCard } from '~/server/api/v1/types';
+import type { AppListItem, SectionCard } from '~/server/api/v1/types';
 import type { Device } from '~/lib/taxonomy';
-import { boardSlugs } from './jobs';
+import { MIN_STORES } from './picks';
 
-/** The leaders of every job with their price, rating and use, in one list call. */
-export async function boardApps(
-  categories: readonly AppCategory[],
-): Promise<Map<string, AppListItem>> {
-  const slugs = boardSlugs(categories);
-  if (slugs.length === 0) return new Map();
-  const r = await api.listApps({ slugs, limit: 100, facets: false });
-  return new Map(r.data.items.map((a) => [a.slug, a]));
+/**
+ * Every app found on at least `min` stores, most used first. Read in pages of 100, the same calls
+ * the page cache holds; the default stops where no app can win a pick any more.
+ */
+export async function usedApps(min = MIN_STORES): Promise<AppListItem[]> {
+  const out: AppListItem[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < 10; page++) {
+    const r = await api.listApps({ limit: 100, sort: 'usage', ...(cursor ? { cursor } : {}) });
+    out.push(...r.data.items);
+    cursor = r.meta.pagination?.next_cursor ?? undefined;
+    if (!cursor || (out.at(-1)?.usage.stores ?? 0) < min) break;
+  }
+  return out;
+}
+
+/** The same apps by job, in the order they came. */
+export function byJob(apps: readonly AppListItem[]): Map<string, AppListItem[]> {
+  const out = new Map<string, AppListItem[]>();
+  for (const a of apps) {
+    const slug = a.category?.slug;
+    if (slug) out.set(slug, [...(out.get(slug) ?? []), a]);
+  }
+  return out;
 }
 
 /**

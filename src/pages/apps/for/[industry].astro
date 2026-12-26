@@ -1,0 +1,370 @@
+---
+/**
+ * /apps/for/<industry>: "which apps do stores that sell what I sell run, and what does that cost?"
+ * The answer in three sentences, then job by job the most used app and the runner-up against the
+ * share across all our stores, what is different about the trade, what the usual set costs with a
+ * free way in for each job, and three real set-ups from light to heavy.
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
+import Button from '~/components/ui/Button.astro';
+import PageHeader from '~/components/ui/PageHeader.astro';
+import Questions from '~/components/ui/Questions.astro';
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+import { standoutApps } from '~/components/home/copy';
+import { scanDates } from '~/components/guides/evidence';
+import AppBoard from '~/components/industry/AppBoard.astro';
+import AppCost from '~/components/industry/AppCost.astro';
+import SetUps from '~/components/industry/SetUps.astro';
+import StandoutApps from '~/components/industry/StandoutApps.astro';
+import TradeNav from '~/components/industry/TradeNav.astro';
+import {
+  appQuestions,
+  appsAnswer,
+  board,
+  costLine,
+  differenceLine,
+  middleHalf,
+  threeSetUps,
+  trait,
+  usualCost,
+} from '~/components/industry/apps';
+import { tradeAppsInput } from '~/components/industry/inputs';
+import { aTradeStore, pct, tradeStores, upper } from '~/components/industry/words';
+import Differences from '~/components/stores/Differences.astro';
+import { jobDifferences } from '~/components/stores/industries';
+import { INDUSTRY_PAGE } from '~/components/stores/inputs';
+import { jobWords } from '~/components/stores/words';
+import { api, orNotFound } from '~/server/api';
+import type { StoreListItem } from '~/server/api/v1/types';
+import { pluralize } from '~/lib/format';
+import { isShowableStore } from '~/lib/related-rails';
+import {
+  MIN_INDUSTRY_APP_STORES,
+  describe,
+  faqPage,
+  fitting,
+  itemList,
+  lowercaseHref,
+} from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
+
+const lower = lowercaseHref(Astro.url);
+if (lower) return Astro.redirect(lower, 301);
+const slug = Astro.params.industry ?? '';
+if (!/^[a-z0-9][a-z0-9-]{0,60}$/.test(slug)) return Astro.rewrite('/404');
+const insights = await orNotFound(api.getInsights({ category: slug }));
+if (!insights?.data.industry) return Astro.rewrite('/404');
+const data = insights.data;
+const industry = data.industry!;
+const of = data.sample.stores;
+const stores = tradeStores(industry);
+const path = `/apps/for/${slug}`;
+
+/** Every store of the trade: how many apps each runs, and the pictures (three pages at most). */
+async function allStores(): Promise<StoreListItem[]> {
+  const out: StoreListItem[] = [];
+  let cursor: string | null | undefined;
+  do {
+    const page = await api.listStores({
+      ...INDUSTRY_PAGE,
+      category: slug,
+      ...(cursor ? { cursor } : {}),
+    });
+    out.push(...page.data.items);
+    cursor = page.meta.pagination?.next_cursor;
+  } while (cursor);
+  return out;
+}
+const [listed, stacks, pairsRes, every] = await Promise.all([
+  api.listApps(tradeAppsInput(data.jobs)).catch(() => null),
+  api.listIndustryStacks({}).catch(() => null),
+  api.listComparisons({ kind: 'app', limit: 200 }).catch(() => null),
+  allStores().catch((): StoreListItem[] => []),
+]);
+const facts = new Map((listed?.data.items ?? []).map((a) => [a.slug, a]));
+const pairs = pairsRes?.data.items ?? [];
+
+const { rows, rest } = board(data, pairs);
+const cost = usualCost(data, facts);
+const setups = threeSetUps(every, data.apps_per_store.median, (s) => isShowableStore(s.domain));
+const spread = middleHalf(every);
+const differs = jobDifferences(data);
+const standouts = standoutApps(data, 5);
+const more = differs.filter((j) => j.share > j.overall_share).length;
+const jobsTitle =
+  more === differs.length
+    ? 'Jobs they cover more than others'
+    : more === 0
+      ? 'Jobs they cover less than others'
+      : 'Jobs they cover more, or less, than others';
+const line = differenceLine(data, stores);
+const questions = appQuestions({ data, facts, cost, spread, pairs });
+
+const others = data.industries
+  .filter((i) => i.slug !== slug)
+  .map((i) => {
+    const s = stacks?.data.industries.find((x) => x.industry?.slug === i.slug);
+    return {
+      href: `/apps/for/${i.slug}`,
+      label: upper(tradeStores(i)),
+      note: (s && trait(s.jobs, stacks!.data.overall.jobs)) ?? pluralize(i.stores, 'store'),
+    };
+  });
+
+// ---- SEO -------------------------------------------------------------------------------------
+const site = Astro.site ?? Astro.url;
+const title = fitting(
+  60,
+  `Best Shopify apps for ${stores}: what ${of} stores run`,
+  `Best Shopify apps for ${stores}: ${of} checked`,
+  `Best Shopify apps for ${stores}`,
+);
+const [first, second] = rows.map((r) => r.apps[0]);
+const description = describe(
+  first && second
+    ? `The apps ${of} ${stores} run, job by job: ${first.app.short_name} on ${pct(first.share)}, ${second.app.short_name} on ${pct(second.share)}.`
+    : `The apps ${of} hand-picked ${stores} run, job by job.`,
+  [
+    'With prices, free options and what the usual set costs a month.',
+    'With prices and what the usual set costs.',
+    'With prices and free options.',
+  ],
+);
+const crumbs = [
+  { label: 'Apps', href: '/apps' },
+  { label: 'By industry', href: '/apps/for' },
+  { label: industry.name },
+];
+const jsonLd = [
+  itemList(
+    site,
+    `Shopify apps ${stores} run, by job`,
+    rows.flatMap((r) =>
+      r.apps[0] ? [{ name: r.apps[0].app.short_name, href: r.apps[0].app.href }] : [],
+    ),
+  ),
+  ...(questions.length ? [faqPage(questions)] : []),
+];
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+---
+
+<BaseLayout
+  {title}
+  {description}
+  canonical={path}
+  noindex={of < MIN_INDUSTRY_APP_STORES}
+  {crumbs}
+  {jsonLd}
+  ogImage={shareOgSrc('industry', `${slug}-apps`)}
+  ogImageAlt={`Apps ${stores} run`}
+>
+  <div class="container ta">
+    <PageHeader title={`Best apps for ${stores}`} description={appsAnswer(data, stores)}>
+      <Breadcrumbs slot="top" items={crumbs} />
+      <Button slot="actions" href={`/stack-planner?for=${slug}`} variant="primary">
+        Plan your own set
+      </Button>
+    </PageHeader>
+
+    <section id="jobs" aria-labelledby="jobs-title">
+      <h2 class="visually-hidden" id="jobs-title">
+        The apps {stores} run, job by job
+      </h2>
+      <AppBoard {rows} {stores} />
+      <p class="ta__key">
+        Counted on {of} {stores} we picked by hand, scanned {scanDates(data)}. The mark is the share
+        across all the stores we picked.
+      </p>
+    </section>
+
+    {rest.length > 0 && (
+      <section class="ta__block ta__rest" aria-labelledby="rest-title">
+        <h2 class="h3" id="rest-title">
+          Jobs fewer of them have an app for
+        </h2>
+        <ul>
+          {rest.map((j) => (
+            <li>
+              <a href={j.category.href}>{jobWords(j.category).title}</a>
+              <span>
+                {pluralize(j.stores, 'store')}, mostly{' '}
+                <a href={j.apps[0]!.app.href}>{j.apps[0]!.app.short_name}</a>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+
+    {(differs.length > 1 || standouts.length > 1) && (
+      <section class="ta__block" aria-labelledby="differs-title">
+        <SectionHeader
+          id="differs-title"
+          title={`What ${stores} do differently`}
+          {...(line ? { description: line } : {})}
+        />
+        <div class="ta__two">
+          {differs.length > 1 && (
+            <Differences id="differs-jobs" title={jobsTitle} rows={differs} here={stores} />
+          )}
+          {standouts.length > 1 && (
+            <StandoutApps id="differs-apps" title="Apps they favor" apps={standouts} />
+          )}
+        </div>
+      </section>
+    )}
+
+    {cost.rows.length > 2 && (
+      <section class="ta__block ta__cost" id="cost" aria-labelledby="cost-title">
+        <div>
+          <h2 class="h2" id="cost-title">
+            What the usual set costs {aTradeStore(industry)}
+          </h2>
+          <p class="ta__text">{costLine(cost, stores)}</p>
+          <p class="ta__text">
+            Prices are the lowest on each App Store page. Most rise with your orders or contacts, so
+            check the plan for your size.
+          </p>
+          <Button href={`/stack-planner?for=${slug}`}>Swap apps and see the total</Button>
+        </div>
+        <AppCost {cost} />
+      </section>
+    )}
+
+    {setups.length === 3 && (
+      <section class="ta__block" aria-labelledby="sets-title">
+        <SectionHeader
+          id="sets-title"
+          title={`Three real ${stores}, from ${setups[0]!.store.app_count} apps to ${setups[2]!.store.app_count}`}
+          description={
+            spread
+              ? `Half of the ${of} run between ${spread[0]} and ${spread[1]} apps we can see on their pages.`
+              : undefined
+          }
+          href={`/stores/category/${slug}`}
+          linkLabel={`All ${of} ${stores}`}
+        />
+        <SetUps {setups} />
+      </section>
+    )}
+
+    <div class="ta__block">
+      <Questions title={`Questions about apps for ${stores}`} questions={questions} />
+    </div>
+
+    <TradeNav
+      title="Apps for other kinds of store"
+      description="With the job each kind covers more than the rest, and the share of its stores that do."
+      items={others}
+      href="/apps/for"
+      linkLabel="Compare all industries"
+    />
+
+    <p class="ta__note">
+      We count the apps that leave a trace on public pages; some work only in the admin and stay
+      unseen. Choosing a theme too? See{' '}
+      <a class="link" href={`/themes/for/${slug}`}>
+        the themes {stores} run
+      </a>
+      .{' '}
+      <a class="link" href="/methodology">
+        How we detect apps
+      </a>
+    </p>
+  </div>
+</BaseLayout>
+
+<style>
+  .ta {
+    padding-bottom: var(--space-20);
+  }
+  .ta__block {
+    margin-top: var(--section-y);
+    scroll-margin-top: var(--space-4);
+  }
+  .ta__key {
+    margin-top: var(--space-3);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .ta__rest ul {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: var(--space-10);
+    margin-top: var(--space-4);
+    border-top: 1px solid var(--line);
+  }
+  .ta__rest li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 var(--space-4);
+    padding-block: var(--space-3);
+    border-bottom: 1px solid var(--line);
+    font-size: var(--text-ui);
+  }
+  .ta__rest li > a {
+    color: var(--ink);
+    font-weight: var(--weight-medium);
+  }
+  .ta__rest li a:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .ta__rest li span {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .ta__rest li span a {
+    color: var(--ink-2);
+  }
+  @media (pointer: coarse) {
+    .ta__rest li a {
+      padding-block: 10px;
+      margin-block: -6px;
+    }
+  }
+  .ta__two {
+    display: grid;
+    gap: var(--space-10) var(--space-16);
+  }
+  .ta__text {
+    max-width: 52ch;
+    margin-top: var(--space-3);
+    color: var(--ink-2);
+  }
+  .ta__cost {
+    display: grid;
+    gap: var(--space-8);
+  }
+  .ta__cost :global(.btn) {
+    margin-top: var(--space-5);
+  }
+  @media (min-width: 768px) {
+    .ta__rest ul {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 1024px) {
+    .ta__two {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .ta__cost {
+      grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+      gap: var(--space-16);
+      align-items: start;
+    }
+  }
+  .ta__note {
+    max-width: 78ch;
+    margin-top: var(--section-y);
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--line);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.6;
+  }
+</style>

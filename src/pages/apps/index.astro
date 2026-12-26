@@ -23,9 +23,10 @@ import CaptureCard from '~/components/apps/CaptureCard.astro';
 import JobBoard from '~/components/apps/JobBoard.astro';
 import { api } from '~/server/api';
 import type { AppListItem } from '~/server/api/v1/types';
-import { boardApps, sectionPerApp } from '~/components/apps/data';
+import { byJob, sectionPerApp, usedApps } from '~/components/apps/data';
 import { MAIN_JOBS, jobFor, sentenceCase } from '~/components/apps/jobs';
 import { formatDate, pluralize } from '~/lib/format';
+import { tradeStores } from '~/components/industry/words';
 import { itemList } from '~/lib/seo';
 import { shareOgSrc } from '~/lib/share-og';
 import {
@@ -142,8 +143,15 @@ const mainJobs = hasParams
   : cats.items
       .filter((c) => MAIN_JOBS.includes(c.slug))
       .sort((a, b) => b.store_count - a.store_count);
-// Asked for all categories, so /apps and /apps/categories share one cached answer.
-const board = mainJobs.length ? await boardApps(cats.items) : new Map<string, AppListItem>();
+const [board, industries] = hasParams
+  ? [byJob([]), []]
+  : await Promise.all([
+      usedApps().then(byJob),
+      api
+        .getInsights({})
+        .then((r) => r.data.industries)
+        .catch(() => []),
+    ]);
 const checked = formatDate(cats.items[0]?.as_of);
 const scanned = denominator.toLocaleString('en-US');
 
@@ -248,17 +256,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   ogImage={shareOgSrc('page', 'apps')}
 >
   <div class="container apps">
-    <PageHeader title={heading} description={intro}>
-      {hasParams && (
-        <Breadcrumbs
-          slot="top"
-          items={[
-            { label: 'Apps', href: '/apps' },
-            { label: categoryLabel ?? 'All apps', href: url.pathname + url.search },
-          ]}
-        />
-      )}
-      {!hasParams && (
+    {!hasParams && (
+      <PageHeader title={heading} description={intro}>
         <form slot="actions" class="find" action="/apps" method="get" role="search">
           <label class="find__field">
             <Icon name="magnifying-glass" size={18} class="find__icon" />
@@ -275,19 +274,22 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
             Find
           </Button>
         </form>
-      )}
-    </PageHeader>
+      </PageHeader>
+    )}
 
     {mainJobs.length > 0 && (
       <section class="jobs" aria-labelledby="jobs-title">
         <SectionHeader
           title="What stores run for each job"
           id="jobs-title"
-          description={`The percentage is the share of the ${scanned} stores we picked by hand that run the app, as of ${checked}. We can only count apps that leave a trace on public pages, and our list leans toward well-known brands.`}
+          description={`The app most stores run, the best rated one with a free plan, then a newer app or the runner-up. A percentage is the share of the ${scanned} stores we picked by hand that run it, as of ${checked}.`}
         />
         <JobBoard categories={mainJobs} apps={board} label="Main jobs and the apps stores run" />
         <p class="jobs__more">
           <Button href="/apps/categories">See all {cats.items.length} jobs</Button>
+          <Button href="/stack-planner" variant="ghost">
+            Plan a whole set of apps
+          </Button>
           <Button href="/compare" variant="ghost">
             Compare two apps
           </Button>
@@ -295,8 +297,43 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       </section>
     )}
 
-    <section class:list={['all', { 'all--first': hasParams }]} id="all" aria-label="All apps">
-      {!hasParams && (
+    {industries.length > 0 && (
+      <section class="sell" aria-labelledby="sell-title">
+        <SectionHeader
+          title="Or start from what you sell"
+          id="sell-title"
+          description="The apps stores in your line of business run, what is different about them, and what the usual set costs a month."
+        />
+        <ul class="sell__list">
+          {industries.map((i) => (
+            <li>
+              <a href={`/apps/for/${i.slug}`}>
+                <span class="sell__name">{sentenceCase(tradeStores(i))}</span>
+                <span class="sell__n">{pluralize(i.stores, 'store')} checked</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+
+    <section
+      class:list={['all', { 'all--first': hasParams }]}
+      id="all"
+      aria-label="All apps"
+      data-swap="apps"
+    >
+      {hasParams ? (
+        <PageHeader title={heading} description={intro} class="all__title">
+          <Breadcrumbs
+            slot="top"
+            items={[
+              { label: 'Apps', href: '/apps' },
+              { label: categoryLabel ?? 'All apps', href: url.pathname + url.search },
+            ]}
+          />
+        </PageHeader>
+      ) : (
         <SectionHeader
           title={`All ${catalog} apps, ranked by use`}
           description="Filter by job, price, rating or the Built for Shopify badge."
@@ -365,7 +402,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
                       href={app.href}
                       label={s.type.name}
                       app={app.short_name}
-                      alt={`${app.short_name}: ${s.type.name.toLowerCase()} section on ${s.store.display_name}, ${pageName(s.page_type).toLowerCase()} page${s.is_placeholder ? ' (layout preview)' : ''}`}
+                      alt={`${app.short_name}: ${s.type.name.toLowerCase()} section on ${s.store.display_name}, ${pageName(s.page_type).toLowerCase()} page`}
                       title={app.short_name}
                       meta={`On ${s.store.display_name}, ${pageName(s.page_type).toLowerCase()} page`}
                       icon={{ kind: 'app', src: app.icon_url, name: app.short_name }}
@@ -442,6 +479,36 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   </div>
 </BaseLayout>
 
+<script>
+  import '~/components/ui/client/swap';
+
+  // The list changes in place. A page that opened with its jobs keeps its own title: the one that
+  // comes with a filtered list becomes the heading of the list.
+  const list = document.querySelector<HTMLElement>('[data-swap="apps"]');
+  if (list) {
+    const whole = !location.search;
+    const settle = () => {
+      if (!whole) {
+        // Without filters the page has more parts than the list: open it for real.
+        list
+          .querySelectorAll('a[href="/apps"]')
+          .forEach((a) => a.setAttribute('data-swap-off', ''));
+        return;
+      }
+      list.classList.remove('all--first');
+      const h1 = list.querySelector('h1');
+      if (!h1) return;
+      list.querySelector('nav[aria-label="Breadcrumb"]')?.remove();
+      const h2 = document.createElement('h2');
+      h2.className = 'h2';
+      h2.textContent = h1.textContent;
+      h1.replaceWith(h2);
+    };
+    settle();
+    list.addEventListener('swap:done', settle);
+  }
+</script>
+
 <style>
   .apps {
     padding-bottom: var(--space-20);
@@ -501,6 +568,49 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
     margin-top: var(--space-6);
   }
 
+  .sell {
+    margin-top: var(--section-y);
+  }
+  .sell__list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-5);
+    border-top: 1px solid var(--ink);
+  }
+  .sell__list li {
+    border-bottom: 1px solid var(--line);
+  }
+  .sell__list a {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 64px;
+    padding-block: var(--space-2);
+    line-height: 1.35;
+  }
+  .sell__name {
+    font-weight: var(--weight-strong);
+  }
+  .sell__list a:hover .sell__name {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .sell__n {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  @media (min-width: 768px) {
+    .sell__list {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      column-gap: var(--space-8);
+    }
+  }
+  @media (min-width: 1280px) {
+    .sell__list {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+  }
+
   /* The jobs get a line of their own: beside the other filters only two of them would fit. */
   @media (min-width: 1024px) {
     :global(.fbar.apps__bar .fbar__row) {
@@ -526,6 +636,13 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   }
   .all--first {
     margin-top: 0;
+  }
+  .all[aria-busy='true'] :global(:is(.rtable, .apps__grid, .empty)) {
+    opacity: 0.5;
+    transition: opacity var(--dur-base) var(--ease-out) 120ms;
+  }
+  .all:not(.all--first) :global(.all__title) {
+    padding-top: 0;
   }
   .catctx {
     margin-top: var(--space-2);

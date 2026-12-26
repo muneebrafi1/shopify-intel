@@ -1,0 +1,153 @@
+---
+/**
+ * /themes/for: the themes every line of business runs, side by side, each row leading to its page.
+ * The lead says where the trades agree and which ones go their own way.
+ */
+import BaseLayout from '~/layouts/BaseLayout.astro';
+import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
+import Button from '~/components/ui/Button.astro';
+import PageHeader from '~/components/ui/PageHeader.astro';
+import GuideLinks from '~/components/guides/GuideLinks.astro';
+import { scanDates } from '~/components/guides/evidence';
+import TradeRows, { type TradeRow } from '~/components/industry/TradeRows.astro';
+import { pct, tradeStores, upper } from '~/components/industry/words';
+import { pickLeads } from '~/components/stores/industries';
+import { INDUSTRY_LEADS } from '~/components/stores/inputs';
+import { inWords, joinList } from '~/components/stores/words';
+import { priceText } from '~/components/themes/copy';
+import { api } from '~/server/api';
+import type { StoreListItem } from '~/server/api/v1/types';
+import { describe, itemList } from '~/lib/seo';
+import { shareOgSrc } from '~/lib/share-og';
+
+const [{ data: insights }, { data: list }, stacks, leads] = await Promise.all([
+  api.getInsights({}),
+  api.listThemes({ evidence: true, limit: 100, facets: false }),
+  api.listIndustryStacks({}).catch(() => null),
+  api.listStores(INDUSTRY_LEADS).catch(() => null),
+]);
+const industries = insights.industries;
+
+const trades = industries.map((industry) => {
+  const used = list.items
+    .flatMap((theme) => {
+      const n = theme.industries.find((i) => i.slug === industry.slug)?.stores ?? 0;
+      return n > 0 ? [{ theme, n }] : [];
+    })
+    .sort((a, b) => b.n - a.n || b.theme.usage.stores - a.theme.usage.stores);
+  /** The most used of a kind, all of them when they are level. */
+  const best = (free: boolean) => {
+    const kind = used.filter((u) => u.theme.price.is_free === free);
+    return kind.filter((u) => u.n === kind[0]!.n);
+  };
+  const kinds = stacks?.data.industries.find((s) => s.industry?.slug === industry.slug)?.themes;
+  return {
+    industry,
+    top: used.filter((u) => u.n === used[0]!.n),
+    paid: best(false),
+    free: best(true),
+    own: kinds ? kinds.one_off / industry.stores : null,
+  };
+});
+const cell = (best: (typeof trades)[number]['paid'], price: boolean) => {
+  const [a, b] = best;
+  if (!a) return { value: 'None found' };
+  if (a.n === 1 && best.length > 1) return { value: 'No favorite', note: 'one store each' };
+  if (best.length > 2)
+    return { value: `${upper(inWords(best.length))} are level`, note: `on ${a.n} stores each` };
+  return {
+    value: b ? `${a.theme.name} and ${b.theme.name}` : a.theme.name,
+    note: `${price && !b ? `${priceText(a.theme)}, ` : ''}${a.n} ${a.n === 1 ? 'store' : 'stores'}${b ? ' each' : ''}`,
+  };
+};
+const rows: TradeRow[] = trades.map((t) => ({
+  slug: t.industry.slug,
+  name: t.industry.name,
+  href: `/themes/for/${t.industry.slug}`,
+  stores: t.industry.stores,
+  cells: [
+    cell(t.paid, true),
+    cell(t.free, false),
+    {
+      value: t.own === null ? 'Not counted' : pct(t.own),
+      note: t.own === null ? undefined : 'of its stores',
+    },
+  ],
+}));
+
+// ---- The finding: one theme leads most trades, the others are named -----------------------------
+const wins = new Map<string, number>();
+for (const t of trades)
+  if (t.top.length === 1) wins.set(t.top[0]!.theme.name, (wins.get(t.top[0]!.theme.name) ?? 0) + 1);
+const [champion] = [...wins].sort((a, b) => b[1] - a[1]);
+const rebels = champion
+  ? trades.filter((t) => t.top.length === 1 && t.top[0]!.theme.name !== champion[0])
+  : [];
+const lead = champion
+  ? `${champion[0]} leads on its own in ${champion[1]} of ${trades.length} lines of business.${
+      rebels.length
+        ? ` ${joinList(rebels.slice(0, 3).map((t) => `${upper(tradeStores(t.industry))} prefer ${t.top[0]!.theme.name}`))}.`
+        : ''
+    } Pick what you sell to see the themes, real stores on them and what each is missing.`
+  : 'Pick what you sell to see the themes stores like yours run, real examples and what each is missing.';
+
+const crumbs = [{ label: 'Themes', href: '/themes' }, { label: 'By industry' }];
+const jsonLd = itemList(
+  Astro.site ?? Astro.url,
+  'Best Shopify themes by industry',
+  rows.map((r) => ({ name: `Best Shopify themes for ${tradeStores(r)}`, href: r.href })),
+);
+Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
+---
+
+<BaseLayout
+  title={`Best Shopify themes by industry: ${trades.length} compared`}
+  description={describe(
+    `The Shopify themes real stores run in ${trades.length} lines of business, from clothing to pets, counted on ${insights.sample.stores} stores.`,
+    ['Paid and free favorites, side by side.', 'Paid and free favorites.'],
+  )}
+  canonical="/themes/for"
+  {crumbs}
+  {jsonLd}
+  ogImage={shareOgSrc('page', 'themes')}
+>
+  <div class="container tfi">
+    <PageHeader title="Best themes by what you sell" description={lead}>
+      <Breadcrumbs slot="top" items={crumbs} />
+      <Button slot="actions" href="/theme-finder">
+        Filter by budget and features
+      </Button>
+    </PageHeader>
+    <TradeRows
+      {rows}
+      columns={['Most used paid theme', 'Most used free theme', 'Run a theme of their own']}
+      leads={pickLeads<StoreListItem>(leads?.data.items ?? [])}
+      label="Themes by industry"
+    />
+    <p class="tfi__note">
+      Counted on {insights.sample.stores} stores we picked by hand, scanned {scanDates(insights)}. A
+      theme of their own means a theme name we found on no other store: made for them, or renamed.
+    </p>
+    <GuideLinks
+      title="Guides to choosing a theme"
+      slugs={[
+        'how-to-choose-a-shopify-theme',
+        'free-vs-paid-shopify-themes',
+        'most-used-shopify-themes',
+      ]}
+    />
+  </div>
+</BaseLayout>
+
+<style>
+  .tfi {
+    padding-bottom: var(--space-20);
+  }
+  .tfi__note {
+    max-width: 78ch;
+    margin-top: var(--space-4);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    line-height: 1.6;
+  }
+</style>

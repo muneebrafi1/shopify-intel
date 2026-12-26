@@ -50,7 +50,7 @@ Fishwife runs [Blockshop](/themes/blockshop) 6.6.0, a $420 theme by Troop Themes
 
 ## What stands out in the apps
 
-We found thirteen apps when we read the store on 17 November. You would recognize hardly any of them on the pages we captured.
+We found thirteen apps when we read the store on 17 November. Hardly any of them show on the pages we captured.
 
 - **Four for email and text:** [Klaviyo](/apps/klaviyo), [Alia](/apps/alia), Postscript and Retention.com.
 - **Two for affiliates and referrals:** ShopMy for creators, Friendbuy for customers who bring friends.

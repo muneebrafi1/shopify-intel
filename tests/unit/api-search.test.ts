@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { INDUSTRY_WORDS, matchIndustries, readPair } from '../../src/lib/search-words.ts';
-import { asDomain, matchTools } from '../../src/components/search/tools.ts';
+import { asDomain, guessDomain, matchTools } from '../../src/components/search/tools.ts';
 import { tidySubtitle } from '../../src/server/repo/search.ts';
 import type { Db, SqlValue } from '../../src/server/db/types.ts';
 import { setup } from './helpers/db.ts';
@@ -69,6 +69,26 @@ describe('search', () => {
     expect(await first('instagram')).toContain('ugc-gallery');
   });
 
+  it('finds a section type among other words, or written as one word', async () => {
+    const top = async (q: string) => {
+      const [group] = (await api.search({ q })).data.groups;
+      return `${group?.kind}:${group?.items[0]?.ref}`;
+    };
+    expect(await top('hero section examples')).toBe('section-type:hero');
+    expect(await top('buybox')).toBe('section-type:buy-box');
+    expect(await top('footer design ideas')).toBe('section-type:footer');
+    expect(await top('instagram feed section')).toBe('section-type:ugc-gallery');
+    // An app with the word "section" in its name is still found by that name.
+    expect((await api.search({ q: 'klaviyo' })).data.groups[0]?.kind).toBe('app');
+  });
+
+  it('guesses the address of a store we do not know', () => {
+    expect(guessDomain('Gymshark')).toBe('gymshark.com');
+    expect(guessDomain('fashion nova theme')).toBe('fashionnova.com');
+    expect(guessDomain('a whole question about something')).toBeNull();
+    expect(guessDomain('"<b>')).toBeNull();
+  });
+
   it('writes subtitles as plain phrases, from a new or an old index', async () => {
     const rows = await db.all<{ subtitle: string }>(
       "SELECT subtitle FROM search_index WHERE subtitle LIKE '% · %' LIMIT 5",
@@ -111,7 +131,10 @@ describe('industries', () => {
 
   it('bring their stores along, also when no store has the word in its name', async () => {
     const jewelers = titles(await api.search({ q: 'jewelry', limit: 20 }), 'store');
-    expect(jewelers).toHaveLength(20);
+    const { n } = (await db.first<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM stores WHERE status = 'active' AND category_slug = 'jewelry'",
+    ))!;
+    expect(jewelers).toHaveLength(Math.min(20, n));
     expect(titles(await api.search({ q: 'jewellery', limit: 20 }), 'store')).toEqual(jewelers);
     for (const q of ['clothing', 'shoes', 'skin care', 'clothing stores'])
       expect(titles(await api.search({ q, limit: 5 }), 'store').length, q).toBeGreaterThan(3);

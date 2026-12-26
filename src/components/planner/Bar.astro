@@ -1,0 +1,110 @@
+---
+/**
+ * The total on small screens: a bar above the bottom navigation while the list of jobs is in view.
+ * Sticky inside the list, so it comes to rest where the list ends and Summary begins.
+ */
+import Ticket from './Ticket.astro';
+import { appsWord, dollars, type Totals } from './plan';
+
+interface Props {
+  totals: Totals;
+}
+const { totals: t } = Astro.props;
+---
+
+<div class="bar">
+  <a class="bar__total" href="#total" aria-label="See the whole total">
+    <Ticket sum={dollars(t.monthly)} size="sm" />
+  </a>
+  <p class="bar__more">
+    <span data-t="apps">{appsWord(t.apps)}</span>
+    <span class="bar__grown" data-grown hidden={t.grown <= t.monthly}>
+      All paid: <span data-t="grown">{dollars(t.grown)}</span>
+    </span>
+  </p>
+  <button type="submit" class="bar__btn bar__btn--submit">
+    Update
+  </button>
+  <button type="button" class="bar__btn bar__btn--js" data-copy="link">
+    Copy link
+  </button>
+</div>
+
+<style>
+  .bar {
+    position: sticky;
+    bottom: var(--bnav-h, 0px);
+    z-index: var(--z-sticky);
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    height: 60px;
+    margin-inline: calc(var(--page-gutter) * -1);
+    padding-inline: var(--page-gutter);
+    border-block: 1px solid var(--line);
+    background: var(--bg);
+  }
+  .bar__total {
+    display: flex;
+    flex: none;
+    align-items: center;
+    min-height: 44px;
+  }
+  .bar__more {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+    line-height: 1.3;
+  }
+  .bar__grown {
+    overflow: hidden;
+    color: var(--ink-3);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-regular);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .bar__btn {
+    flex: none;
+    min-width: 92px;
+    height: 44px;
+    padding-inline: 14px;
+    border-radius: var(--radius-control);
+    background: var(--btn-bg);
+    color: var(--btn-fg);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+    white-space: nowrap;
+  }
+  .bar__btn:active {
+    transform: translateY(1px);
+  }
+  .bar__btn--js {
+    display: none;
+  }
+  :global(html.js) .bar__btn--js {
+    display: block;
+  }
+  :global(html.js) .bar__btn--submit {
+    display: none;
+  }
+  @media (max-width: 379px) {
+    .bar {
+      gap: var(--space-2);
+    }
+    .bar__btn {
+      min-width: 80px;
+      padding-inline: 8px;
+    }
+    .bar__grown {
+      font-size: var(--text-2xs);
+    }
+  }
+  @media (min-width: 1024px) {
+    .bar {
+      display: none;
+    }
+  }
+</style>

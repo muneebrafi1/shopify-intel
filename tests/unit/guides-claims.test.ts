@@ -80,9 +80,15 @@ describe('shopify-app-stack-by-industry', () => {
     ])
       expect(share('food-and-drink', job)).toBeLessThan(all(job).share);
   });
-  it('home and garden is "near the average"', () => {
-    for (const job of ['reviews', 'upsell-and-bundles', 'chat-and-support'])
+  it('home and garden: the first jobs as often as anyone, fewer extras', () => {
+    for (const job of ['reviews', 'chat-and-support'])
       expect(Math.abs(share('home-and-garden', job) - all(job).share)).toBeLessThan(0.08);
+    expect(share('home-and-garden', 'upsell-and-bundles')).toBeLessThan(
+      all('upsell-and-bundles').share,
+    );
+    expect(
+      stacks.industries.find((i) => i.industry?.slug === 'home-and-garden')!.apps_median,
+    ).toBeLessThan(stacks.overall.apps_median);
     expect(share('home-and-garden', 'payments-and-bnpl')).toBeGreaterThan(
       all('payments-and-bnpl').share,
     );

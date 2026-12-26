@@ -63,6 +63,7 @@ export const AppListItemSchema = named(
     pricing: AppPricingSchema,
     built_for_shopify: z.boolean().nullable(),
     profile: z.enum(['full', 'basic']),
+    launched_on: z.string().nullable().optional().describe('Day it was listed on the App Store.'),
     usage: UsageStatSchema,
     category_rank: int()
       .nullable()

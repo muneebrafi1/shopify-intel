@@ -1,0 +1,249 @@
+---
+/**
+ * Every theme found on the stores of one trade, as one table: price, how many run it (the mark is
+ * its usual share across all our stores), its reviews, how much of the checklist it has, and
+ * stores to open. Below 900px the row keeps the theme, its stores and the count.
+ */
+import type { StoreRef } from '~/server/api/v1/types';
+import { priceText } from '~/components/themes/copy';
+import { formatCount, pluralize } from '~/lib/format';
+import type { TradeTheme } from './themes';
+import { pct } from './words';
+
+interface Props {
+  rows: readonly TradeTheme[];
+  of: number;
+  /** "jewelry stores" */
+  stores: string;
+  /** Items on the checklist. */
+  checks: number;
+  storesHref: (theme: string) => string;
+}
+const { rows, of, stores, checks, storesHref } = Astro.props;
+const max = Math.max(...rows.flatMap((r) => [r.share, r.usual]), 0.0001);
+const w = (share: number) => `${((share / max) * 100).toFixed(1)}%`;
+const seen = (r: TradeTheme): StoreRef[] =>
+  r.theme.evidence!.examples.slice(0, 2).map((x) => x.store);
+---
+
+<div class="rank">
+  <table class="table rank__table">
+    <caption class="visually-hidden">Themes found on{stores}, most used first</caption>
+    <thead>
+      <tr>
+        <th scope="col">Theme</th>
+        <th scope="col">Price</th>
+        <th scope="col">Stores of {of}</th>
+        <th scope="col" class="rank__l">
+          Theme Store reviews
+        </th>
+        {checks > 0 && (
+          <th scope="col" class="rank__m">
+            Checklist
+          </th>
+        )}
+        <th scope="col" class="rank__m">
+          Seen on
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      {rows.map((r) => {
+        const review = r.theme.reviews;
+        const examples = seen(r);
+        const more = r.stores - examples.length;
+        const links = (
+          <>
+            {examples.map((s, i) => (
+              <>
+                {i > 0 && ', '}
+                <a href={s.href}>{s.display_name}</a>
+              </>
+            ))}
+            {more > 0 && (
+              <>
+                {' '}
+                and <a href={storesHref(r.theme.slug)}>{more} more</a>
+              </>
+            )}
+          </>
+        );
+        return (
+          <tr>
+            <th scope="row" class="rank__theme">
+              <a class="rank__name" href={r.theme.href}>
+                {r.theme.name}
+              </a>
+              <span class="rank__maker">by {r.theme.vendor ?? 'an unknown maker'}</span>
+              <span class="rank__on">On {links}</span>
+            </th>
+            <td class="rank__price">{priceText(r.theme)}</td>
+            <td class="rank__n">
+              <span class="rank__count">
+                <strong class="num">{r.stores}</strong>
+                <span class="rank__share">{pct(r.share)}</span>
+              </span>
+              <span class="rank__bar" aria-hidden="true">
+                <span class="rank__fill" style={`width:${w(r.share)}`} />
+                <span class="rank__mark" style={`left:${w(r.usual)}`} />
+              </span>
+              <span class="visually-hidden">usually {pct(r.usual)}</span>
+            </td>
+            <td class="rank__l rank__quiet">
+              {review
+                ? `${review.positive_pct}% positive of ${formatCount(review.count)}`
+                : 'Not listed'}
+            </td>
+            {checks > 0 && (
+              <td class="rank__m rank__quiet">
+                {r.theme.evidence!.features.length ? `${r.has.length} of ${checks}` : 'Not listed'}
+              </td>
+            )}
+            <td class="rank__m rank__seen">{links}</td>
+          </tr>
+        );
+      })}
+    </tbody>
+  </table>
+  <p class="rank__key">
+    <span class="rank__tick" aria-hidden="true" /> The mark is the theme’s share across all the
+    stores we picked. {rows.length === 1 ? 'The theme' : `These ${rows.length} themes`} cover
+    {rows.length === 1 ? 's' : ''}{' '}
+    {pluralize(
+      rows.reduce((n, r) => n + r.stores, 0),
+      'store',
+    )}
+    .
+  </p>
+</div>
+
+<style>
+  .rank__table td,
+  .rank__table tbody th {
+    height: 60px;
+  }
+  .rank__table tbody th {
+    padding: var(--space-3) var(--space-4) var(--space-3) 0;
+    color: var(--ink);
+    font-size: inherit;
+    font-weight: inherit;
+    white-space: normal;
+  }
+  .rank__name {
+    display: block;
+    font-size: var(--text-body);
+    font-weight: var(--weight-semibold);
+    line-height: 1.3;
+  }
+  .rank__name:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .rank__maker,
+  .rank__on {
+    display: block;
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-regular);
+    line-height: 1.4;
+  }
+  .rank__price {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+    white-space: nowrap;
+  }
+  .rank__n {
+    width: 24%;
+    min-width: 96px;
+  }
+  .rank__count {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+  }
+  .rank__count strong {
+    color: var(--ink);
+    font-weight: var(--weight-semibold);
+  }
+  .rank__share {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .rank__bar {
+    position: relative;
+    display: block;
+    height: 6px;
+    margin-top: 6px;
+    background: var(--surface-3);
+  }
+  .rank__fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: var(--ink);
+  }
+  .rank__mark {
+    position: absolute;
+    top: -4px;
+    bottom: -4px;
+    width: 3px;
+    margin-left: -1.5px;
+    background: var(--ink);
+    box-shadow: 0 0 0 1.5px var(--bg);
+  }
+  .rank__quiet,
+  .rank__seen {
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+  }
+  .rank :is(.rank__seen, .rank__on) a {
+    color: var(--ink-2);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-4);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .rank :is(.rank__seen, .rank__on) a:hover {
+    color: var(--ink);
+    text-decoration-color: currentColor;
+  }
+  .rank__key {
+    margin-top: var(--space-3);
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  .rank__tick {
+    display: inline-block;
+    width: 3px;
+    height: 13px;
+    margin-right: 6px;
+    background: var(--ink);
+    vertical-align: -2px;
+  }
+  @media (min-width: 900px) {
+    .rank__on {
+      display: none;
+    }
+  }
+  @media (max-width: 1151px) {
+    .rank__l {
+      display: none;
+    }
+  }
+  @media (max-width: 899px) {
+    .rank__m {
+      display: none;
+    }
+    .rank__n {
+      width: 32%;
+    }
+  }
+  @media (max-width: 639px) {
+    .rank__maker {
+      display: none;
+    }
+    .rank__on {
+      line-height: 1.7;
+    }
+  }
+</style>

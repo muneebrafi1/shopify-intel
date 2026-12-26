@@ -65,6 +65,15 @@ export const MIN_CATEGORY_STORES = 5;
 export const MIN_CATEGORY_APPS = 3;
 /** Theme galleries below this repeat the theme page, which already shows those stores. */
 export const MIN_GALLERY_STORES = 6;
+/**
+ * "Best themes for <industry>" needs this many of its stores on a theme we have a profile for;
+ * below it the ranking rests on a handful of stores, so the page is noindex and says so.
+ */
+export const MIN_INDUSTRY_THEME_STORES = 15;
+/** "Best apps for <industry>": hand-picked stores in the industry the shares are measured on. */
+export const MIN_INDUSTRY_APP_STORES = 30;
+/** /apps/<app>/stores: the app page already shows a few stores, as with theme galleries. */
+export const MIN_APP_GALLERY_STORES = 6;
 /** App categories folded into a bigger one (data/curation/apps.json, merge_categories). */
 export const MOVED_APP_CATEGORIES: Readonly<Record<string, string>> = {
   'social-and-video': 'video-and-ugc',
@@ -155,3 +164,22 @@ export const ldScript = (nodes: readonly LdNode[]): string =>
     '@context': 'https://schema.org',
     '@graph': nodes.map(({ '@context': _, ...node }) => node),
   }).replaceAll('<', '\\u003c');
+
+/** A question the page answers in plain sight (ui/Questions.astro). `a` is plain text. */
+export interface Question {
+  q: string;
+  a: string;
+  /** One link that takes the answer further. */
+  href?: string;
+  linkLabel?: string;
+}
+
+/** Structured data for questions that are visible on the page. Leave out when there are none. */
+export const faqPage = (questions: readonly Question[]): LdNode => ({
+  '@type': 'FAQPage',
+  mainEntity: questions.map(({ q, a }) => ({
+    '@type': 'Question',
+    name: q,
+    acceptedAnswer: { '@type': 'Answer', text: a },
+  })),
+});

@@ -125,6 +125,7 @@ describe('getAppUsage', () => {
     expect(product?.stores).toBe(
       await count(
         `SELECT COUNT(DISTINCT s.store_id) AS n FROM sections s JOIN apps a ON a.id = s.app_id
+         JOIN stores st ON st.id = s.store_id AND st.status = 'active'
          WHERE a.slug = 'judgeme' AND s.is_current = 1 AND s.page_type = 'product'`,
       ),
     );

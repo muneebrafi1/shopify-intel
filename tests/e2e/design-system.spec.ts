@@ -79,7 +79,7 @@ test('header stays in view, above a hairline, while the page scrolls', async ({ 
 test('names start with the words on the screen, and landmarks differ', async ({ page }) => {
   await prepare(page);
   await page.goto('/themes');
-  for (const logo of ['.header__logo:visible', '.footer__logo'])
+  for (const logo of ['.header__logo:visible', '.footer__big'])
     await expect(page.locator(logo).first()).toHaveAccessibleName(`${SITE_NAME}, home`);
   if (page.viewportSize()!.width >= 1200) {
     await expect(page.locator('.search-trigger')).toHaveAccessibleName(/^Search\b/);
@@ -113,7 +113,7 @@ test('on a phone every shared control is big enough for a finger', async ({ page
       expect(Math.min(...all), selector).toBeGreaterThanOrEqual(least);
     }
   };
-  await check(['.header__logo', '.footer__logo', '.footer__col a', '.fbar__pills .chip'], 44);
+  await check(['.header__logo', '.footer__big', '.footer__col a', '.fbar__pills .chip'], 44);
   await check(['.fbar__mobile', '.header__menu-btn', '.bnav__item'], 44);
   await check(['.seg__item'], 40);
   await page.locator('.fbar__mobile').click();

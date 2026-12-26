@@ -9,6 +9,8 @@ interface Props {
   /** Show a remove affordance (for active-filter summaries). */
   removable?: boolean;
   size?: 'sm' | 'md';
+  /** The chip opens a page of its own, not a filtered view: search engines may follow it. */
+  follow?: boolean;
   class?: string;
   [key: `data-${string}`]: string | undefined;
 }
@@ -18,6 +20,7 @@ const {
   count,
   removable = false,
   size = 'md',
+  follow = false,
   class: className,
   ...rest
 } = Astro.props;
@@ -30,7 +33,7 @@ const Tag = href ? 'a' : 'button';
   class:list={['chip', `chip--${size}`, { 'chip--selected': selected }, className]}
   aria-current={href && selected ? 'true' : undefined}
   aria-pressed={!href ? (selected ? 'true' : 'false') : undefined}
-  rel={href ? 'nofollow' : undefined}
+  rel={href && !follow ? 'nofollow' : undefined}
   {...rest}
 >
   <span class="chip__label">

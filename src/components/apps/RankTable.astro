@@ -18,7 +18,7 @@ import Rating from '~/components/ui/Rating.astro';
 import { PRICE_UNKNOWN, RATING_UNKNOWN } from '~/lib/listing';
 import type { AppListItem } from '~/server/api/v1/types';
 import { pctShort, rankLabel } from './helpers';
-import { hasFreePlan, priceAnswer, priceKnown, priceShort } from './picks';
+import { MIN_REVIEWS, hasFreePlan, priceAnswer, priceKnown, priceShort } from './picks';
 
 export interface RankItem {
   app: AppListItem;
@@ -53,8 +53,18 @@ const {
 } = Astro.props;
 const job = typeof of === 'number';
 const width = (stores: number) =>
-  `${max > 0 ? Math.max(1.5, Math.min(100, (stores / max) * 100)).toFixed(1) : 0}%`;
+  `${max > 0 && stores > 0 ? Math.max(1.5, Math.min(100, (stores / max) * 100)).toFixed(1) : 0}%`;
 const share = (a: AppListItem) => (job ? (of > 0 ? a.usage.stores / of : 0) : a.usage.share);
+/** Values for TableTools. Few reviews sort after many, an unknown price after every known one. */
+const values = (a: AppListItem) =>
+  job
+    ? {
+        'data-rated': ((a.rating ?? 0) + ((a.reviews ?? 0) >= MIN_REVIEWS ? 10 : 0)).toFixed(1),
+        'data-price': a.pricing.from_cents || (hasFreePlan(a.pricing) ? 0 : 1e9),
+        'data-free': hasFreePlan(a.pricing) ? '1' : undefined,
+        'data-bfs': a.built_for_shopify ? '1' : undefined,
+      }
+    : {};
 const free = (a: AppListItem) =>
   hasFreePlan(a.pricing) ? 'Yes' : priceKnown(a.pricing) ? 'No' : 'Not listed';
 const paid = (a: AppListItem) =>
@@ -83,7 +93,7 @@ const paid = (a: AppListItem) =>
     {items.map(({ app, rank }) => {
       const price = priceShort(app.pricing);
       return (
-        <li class="rrow">
+        <li class="rrow" {...values(app)}>
           <a class="rrow__link" href={app.href}>
             <span class="rrow__rank" title={rank ? `${rankTitle}: ${rank}` : undefined}>
               {rankLabel(rank)}

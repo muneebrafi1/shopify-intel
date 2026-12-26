@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   applyStoreDisplayNames,
   brandTitleFromDomain,
@@ -10,6 +10,12 @@ import {
   storeDisplayName,
   tidyStoreSubtitle,
 } from '../../src/lib/format.ts';
+
+// The rules are tested with two corrections of our own: which real stores have one changes with the
+// data, and a corrected name skips the rules (quality.test.ts checks the real file).
+vi.mock('../../data/curation/store-names.json', () => ({
+  default: { names: { 'pehr.com': 'Pehr', 'livemomentous.com': 'Momentous' } },
+}));
 
 describe('storeDisplayName', () => {
   it('drops what page titles add to a brand', () => {

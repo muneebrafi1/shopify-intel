@@ -136,6 +136,36 @@ const parts = [
   return j ? [{ ...p, job: j }] : [];
 });
 
+const reviewsJob = job('reviews');
+const payLater = job('payments-and-bnpl');
+const questions = [
+  {
+    q: 'What should a Shopify product page include?',
+    a: `Photos, the name, the price, every option, one clear button, and what delivery and returns cost, all before the first scroll. Below that comes whatever still stops people buying.${
+      common.length >= 2 && sample.pages >= 20
+        ? ` On the ${formatCount(sample.pages)} product pages we captured that is most often ${join(common.map((s) => typesInText(s.type)))}.`
+        : ''
+    }`,
+    href: '/sections/buy-box',
+    linkLabel: 'Buy boxes from real stores',
+  },
+  {
+    q: 'Where should reviews go on a product page?',
+    a: `In two places. The stars and the number of reviews belong under the product name, linked to the full reviews lower down.${reviewsJob ? ` ${pct(reviewsJob.share)} of the ${formatCount(insights.sample.stores)} stores we checked have an app for them.` : ''}`,
+    href: '/sections/reviews',
+    linkLabel: 'Review sections from real stores',
+  },
+  ...(payLater?.apps[0]
+    ? [
+        {
+          q: 'Do most Shopify stores show a pay later message?',
+          a: `Not through an app we can see: ${pct(payLater.share)} of the stores we checked have one, most often ${payLater.apps[0].app.short_name}. Shopify’s own installments can show without an app, so the real number is higher.`,
+          href: payLater.category.href,
+          linkLabel: 'Compare pay later apps',
+        },
+      ]
+    : []),
+];
 const toc = [
   ...(read ? [{ id: 'one', label: 'One buy box, read closely' }] : []),
   ...(others.length ? [{ id: 'more', label: 'More buy boxes to borrow from' }] : []),
@@ -152,6 +182,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   figure={sample.pages > 0}
   sample={captureLine(sample, 'product pages')}
   dataDate={latest(sample.captured_to, meta.data_as_of)}
+  questions={questions}
   image={ogCaptureSrc(read?.screenshot)}
   actions={[
     {

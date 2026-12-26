@@ -10,7 +10,14 @@ import SearchForm from '~/components/search/SearchForm.astro';
 import SearchHitRow from '~/components/search/SearchHitRow.astro';
 import { queryWords } from '~/components/search/highlight';
 import { KIND, isKind } from '~/components/search/kinds';
-import { JOBS, START, asDomain, detectorHref, matchTools } from '~/components/search/tools';
+import {
+  JOBS,
+  START,
+  asDomain,
+  detectorHref,
+  guessDomain,
+  matchTools,
+} from '~/components/search/tools';
 import Shot from '~/components/media/Shot.astro';
 import Button from '~/components/ui/Button.astro';
 import Chip from '~/components/ui/Chip.astro';
@@ -65,6 +72,7 @@ const best: SearchHit | undefined =
   !type && exact?.thumbnail && ['store', 'theme'].includes(exact.kind) ? exact : undefined;
 // An address we have no page for: offer to look at the live store.
 const unknownDomain = domain && !exact && !named ? domain : null;
+const guess = guessDomain(q);
 
 const shown = (type ? groups.filter((g) => g.kind === type) : groups)
   .map((g) => ({ ...g, items: g.items.filter((h) => h !== best), count: g.items.length }))
@@ -153,10 +161,14 @@ const picks = (unknownDomain ? (['store'] as const) : (['store', 'theme', 'app']
     {q && total === 0 && !failed && !unknownDomain && (
       <EmptyState
         title={`Nothing matches “${q}”`}
-        body="Check the spelling, or try one shorter word. If it is a store, type its web address and we will check it live."
+        body={
+          guess
+            ? `Check the spelling, or try one shorter word. If it is a store, its address may be ${guess}: we can read its theme and apps now.`
+            : 'Check the spelling, or try one shorter word. If it is a store, type its web address and we will check it live.'
+        }
       >
-        <Button href="/theme-detector" variant="primary">
-          Check a store
+        <Button href={guess ? detectorHref(guess) : '/theme-detector'} variant="primary">
+          {guess ? `Check ${guess}` : 'Check a store'}
         </Button>
       </EmptyState>
     )}

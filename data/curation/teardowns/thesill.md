@@ -50,9 +50,12 @@ The Sill runs [Horizon](/themes/horizon) 3.2.0, which is free. It is the second 
 
 ## What stands out in the apps
 
-We found nine apps when we read the store on 17 November: subscriptions, reviews, two for gifts, a wishlist and a photo feed, with [Klaviyo](/apps/klaviyo) for email, a contact form builder and [Gorgias](/apps/helpdesk) for support behind them. Klaviyo and Instafeed are common. Monk and Giftnote are rare: each is on fewer than ten of the stores we checked.
+We found nine apps when we read the store on 17 November.
 
-[Recharge](/apps/recharge) is the one for subscriptions. The plant we captured has no subscribe option, but the home page has a card for a plant every month.
+- **Two for gifts.** Monk and Giftnote are rare: each is on fewer than ten of the stores we checked.
+- **Subscriptions.** [Recharge](/apps/recharge) was found. The plant we captured has no subscribe option, but the home page has a card for a plant every month.
+- **Behind the page.** [Klaviyo](/apps/klaviyo) sends the email, [Gorgias](/apps/helpdesk) handles support, and there is a builder for contact forms.
+- **On the page.** Stamped shows the reviews, Swym’s app is most likely the heart by the button, and Instafeed the photos.
 
 ## What we could not see
 

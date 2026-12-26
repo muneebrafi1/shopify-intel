@@ -24,7 +24,7 @@ export const MANIFEST_KEY = 'page-cache/manifest.json';
  * pages read live D1 until `npm run ops:page-cache` has run again, instead of crashing on a
  * missing field.
  */
-export const PAGE_CACHE_SCHEMA = 2;
+export const PAGE_CACHE_SCHEMA = 3;
 const CACHE_ORIGIN = 'https://page-cache.vitrine.internal';
 // Cache API keys include the worker build so in-place R2 refreshes at the same
 // data_version are picked up on deploy instead of serving a 1-hour stale envelope.

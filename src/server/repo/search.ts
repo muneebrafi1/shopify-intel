@@ -6,8 +6,9 @@
  * components/guides/registry.ts); a comparison is found when a query names two apps or two
  * themes. Groups come back in the order they answer the query.
  *
- * Statements per call: at most 11 (matches, one retry without filler words, one for typos, the
- * lead stores, two for a pair, one industry count and up to four for pictures).
+ * Statements per call: at most 12 (matches, one for a section named among other words, one retry
+ * without filler words, one for typos, the lead stores, two for a pair, one industry count and up
+ * to four for pictures).
  */
 import type { Ctx } from '../api/v1/context.ts';
 import { hrefs } from '../api/v1/hrefs.ts';
@@ -19,6 +20,7 @@ import { ftsPrefixQuery } from './fts.ts';
 import { normalizeDomain } from '../lib/slug.ts';
 import { jsonIds } from './refs.ts';
 import { comparisonTitle } from './comparisons.ts';
+import { PREVIEW_ORDER, PREVIEW_WHERE } from './visual.ts';
 import { GUIDES, guideHref } from '~/components/guides/registry';
 import { LEADS as INDUSTRY_LEADS } from '~/components/stores/inputs';
 import { tidyStoreSubtitle } from '~/lib/format';
@@ -28,6 +30,8 @@ import {
   isGeneric,
   matchIndustries,
   readPair,
+  readSection,
+  sameName,
   squash,
   topicWords,
   wordsOf,
@@ -35,7 +39,6 @@ import {
 } from '~/lib/search-words';
 import { SECTION_TYPES } from '~/lib/taxonomy';
 import { appLogoSrc } from '~/lib/icons';
-import { applyStorePreview } from '~/lib/theme-leads.ts';
 import { SEARCH_LEAD_DOMAINS, storeSearchRank } from '~/lib/stores-catalog.ts';
 
 /** Every kind, in the order used when nothing in the query says otherwise. */
@@ -91,9 +94,8 @@ async function visuals(ctx: Ctx, rows: IndexRow[]) {
   const shotSql = (refCol: string, join: string) =>
     `SELECT ${refCol} AS ref, sh.id, sh.r2_key, sh.width, sh.height, sh.is_placeholder
      FROM screenshots sh JOIN stores st ON st.id = sh.store_id AND st.status = 'active' ${join}
-     WHERE ${refCol} IN (SELECT value FROM json_each(?)) AND sh.is_current = 1
-       AND sh.page_type = 'home' AND sh.device = 'desktop'
-     ORDER BY sh.is_placeholder, st.list_position`;
+     WHERE ${refCol} IN (SELECT value FROM json_each(?)) AND ${PREVIEW_WHERE}
+     ORDER BY ${PREVIEW_ORDER}, st.list_position`;
 
   const tasks: Array<Promise<void>> = [];
   const apps = refs('app');
@@ -164,23 +166,6 @@ async function visuals(ctx: Ctx, rows: IndexRow[]) {
     );
   }
   await Promise.all(tasks);
-  for (const domain of refs('store')) {
-    const current = thumbs.get(key('store', domain));
-    const swapped = applyStorePreview({
-      domain,
-      preview: current
-        ? {
-            id: 0,
-            page_type: 'home',
-            device: 'desktop',
-            is_placeholder: current.is_placeholder,
-            captured_at: null,
-            image: current,
-          }
-        : null,
-    });
-    if (swapped.preview?.image) thumbs.set(key('store', domain), swapped.preview.image);
-  }
   // An industry is pictured by the same store as on /stores/category: a real capture first.
   for (const slug of refs('industry')) {
     const shots = leadsOf(slug).flatMap((domain) => thumbs.get(key('store', domain)) ?? []);
@@ -209,7 +194,9 @@ function lev(a: string, b: string): number {
 
 /** Typo-tolerant fallback for a query that matched nothing: one or two letters off a title word. */
 async function fuzzyRows(ctx: Ctx, q: string, kinds: SearchKind[], limit: number) {
-  const term = wordsOf(q).sort((a, b) => b.length - a.length)[0] ?? '';
+  // "gymsharc store": the typo is in the name, not in "store".
+  const said = topicWords(q);
+  const term = (said.length > 0 ? said : wordsOf(q)).sort((a, b) => b.length - a.length)[0] ?? '';
   if (term.length < 4) return [];
   const pool = await ctx.db.all<IndexRow>(
     `SELECT kind, ref, title, subtitle FROM search_index
@@ -541,6 +528,26 @@ export async function search(
   const isSide = (r: IndexRow) => sides.some((s) => s.kind === r.kind && s.ref === r.ref);
   let rows = [...sides, ...direct.filter((r) => !isSide(r))];
   let used = fts;
+  // "hero section examples", "buybox": the words around the name are in no title.
+  const part = q && kinds.includes('section-type') ? readSection(query) : null;
+  let sectionFirst = false;
+  if (part && !rows.some((r) => r.kind === 'section-type')) {
+    const named = SECTION_TYPES.filter((t) => sameName(t.name, part.rest));
+    const found = named.length
+      ? named.map((t): IndexRow => ({
+          kind: 'section-type',
+          ref: t.slug,
+          title: t.name,
+          subtitle: t.description,
+        }))
+      : part.asked
+        ? (await matching(ftsPrefixQuery(part.rest, indexedWord))).filter(
+            (r) => r.kind === 'section-type',
+          )
+        : [];
+    rows = [...found, ...rows];
+    sectionFirst = found.length > 0;
+  }
   if (fts && rows.length === 0) {
     // "best clothing stores" is about clothing.
     const topic = topicWords(query).join(' ');
@@ -587,6 +594,7 @@ export async function search(
     const usual = SEARCH_KINDS.findIndex((k) => k.kind === kind);
     if (!q || kind === 'comparison') return usual;
     if (exactIndustry && kind === 'industry') return 10;
+    if (sectionFirst && kind === 'section-type') return 11;
     // "best reviews app": the job, then the apps that do it.
     if (wantsApps && kind === 'app') return 12;
     if (wantsApps && kind === 'app-category')

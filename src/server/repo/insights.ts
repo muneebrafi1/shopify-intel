@@ -19,6 +19,7 @@ import {
   themeRef,
   type AppRefRow,
 } from './refs.ts';
+import { planSteps } from './plan-steps.ts';
 
 const CURATED = `s.status = 'active' AND s.is_curated = 1`;
 
@@ -42,6 +43,7 @@ interface AppRow extends AppRefRow {
   rating: number | null;
   from_price_cents: number | null;
   free_plan: number | null;
+  plans_json?: string | null;
   n: number;
   overall: number;
 }
@@ -68,7 +70,7 @@ const tally = <K>(keys: Iterable<K>): Map<K, number> => {
 
 export async function getInsights(
   ctx: Ctx,
-  input: { category?: string; per_job: number },
+  input: { category?: string; per_job: number; plans?: boolean },
 ): Promise<Insights> {
   const category = input.category ?? null;
   const [stores, themes, apps, jobs] = await Promise.all([
@@ -83,6 +85,7 @@ export async function getInsights(
     ),
     ctx.db.all<AppRow>(
       `SELECT ${APP_REF_COLS}, a.category_id, a.rating, a.from_price_cents, a.free_plan,
+         ${input.plans ? 'a.plans_json,' : ''}
          SUM(CASE WHEN ?1 IS NULL OR s.category_slug = ?1 THEN 1 ELSE 0 END) AS n,
          COUNT(*) AS overall
        FROM store_apps sa
@@ -168,6 +171,7 @@ export async function getInsights(
       rating: a.rating,
       from_cents: a.from_price_cents,
       free_plan: boolOrNull(a.free_plan),
+      ...(input.plans && { plans: planSteps(a.plans_json ?? null, a.from_price_cents) }),
     })),
   }));
 

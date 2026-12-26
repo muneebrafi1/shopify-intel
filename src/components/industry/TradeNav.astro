@@ -1,0 +1,76 @@
+---
+/** The same page for every other line of business, each with the one fact that tells them apart. */
+import SectionHeader from '~/components/ui/SectionHeader.astro';
+
+interface Props {
+  title: string;
+  description?: string;
+  items: { href: string; label: string; note: string }[];
+  href: string;
+  linkLabel: string;
+  id?: string;
+}
+const { title, description, items, href, linkLabel, id = 'others' } = Astro.props;
+---
+
+<section class="tnav" aria-labelledby={id}>
+  <SectionHeader {id} {title} {description} {href} {linkLabel} />
+  <ul>
+    {items.map((i) => (
+      <li>
+        <a href={i.href}>
+          <span class="tnav__label">{i.label}</span>
+          <span class="tnav__note">{i.note}</span>
+        </a>
+      </li>
+    ))}
+  </ul>
+</section>
+
+<style>
+  .tnav {
+    margin-top: var(--section-y);
+  }
+  ul {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: var(--space-10);
+    border-top: 1px solid var(--ink);
+  }
+  li {
+    border-bottom: 1px solid var(--line);
+  }
+  a {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    align-content: center;
+    gap: 0 var(--space-4);
+    min-height: 52px;
+    padding-block: var(--space-2);
+  }
+  .tnav__label {
+    color: var(--ink);
+    font-weight: var(--weight-semibold);
+  }
+  a:hover .tnav__label {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .tnav__note {
+    color: var(--ink-3);
+    font-size: var(--text-sm);
+  }
+  @media (min-width: 640px) {
+    ul {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 1152px) {
+    ul {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+</style>

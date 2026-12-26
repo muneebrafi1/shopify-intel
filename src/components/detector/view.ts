@@ -2,6 +2,7 @@
  * The detector's answer as the page shows it, built from a check result and our own data (theme
  * prices, app facts, captures of other stores). Reads only; pages render what this returns.
  */
+import { isBuildName } from '~/components/stores/query';
 import { detectedName, jobWords, joinList } from '~/components/stores/words';
 import { displayThemeName, formatDate, formatPrice, pluralize } from '~/lib/format';
 import type { ApiClient } from '~/server/api/v1/client';
@@ -192,7 +193,8 @@ function catalogueReading(detail: StoreDetail): ThemeReading | null {
   if (t.theme) return { kind: 'catalog', slug: t.theme.slug, name: t.theme.name, ...base };
   if (!t.name && !t.is_custom) return null;
   const name = displayThemeName({ rawName: t.name, isCustom: t.is_custom });
-  if (name === 'Custom theme') return { kind: 'custom', slug: null, name: null, ...base };
+  if (name === 'Custom theme' || isBuildName(name))
+    return { kind: 'custom', slug: null, name: null, ...base };
   if (isNamedAfterStore(name, detail.store.domain, detail.store.display_name))
     return { kind: 'own', slug: null, name: null, ...base };
   return { kind: 'named', slug: null, name, ...base };

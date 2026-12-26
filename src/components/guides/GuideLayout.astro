@@ -1,15 +1,18 @@
 ---
 /**
- * The page around a guide: title, the answer, one figure beside it, a contents list on wide
- * screens, the text, what to do next and which guide to read next. Pages fill the slots:
+ * The page around a guide: title, the answer, one figure beside it, a contents list (it follows
+ * on wide screens and folds away on phones), the text, short answers to what people search for,
+ * what to do next and which guide to read next. Pages fill the slots:
  * `answer` (one or two paragraphs that settle the question), `figure`, and the body as
  * <section id> blocks that match `toc`.
  */
 import BaseLayout from '~/layouts/BaseLayout.astro';
 import Breadcrumbs from '~/components/ui/Breadcrumbs.astro';
 import Button from '~/components/ui/Button.astro';
+import Icon from '~/components/ui/Icon.astro';
+import Questions from '~/components/ui/Questions.astro';
 import { formatDate } from '~/lib/format';
-import { organization } from '~/lib/seo';
+import { faqPage, organization, type Question } from '~/lib/seo';
 import { shareOgSrc } from '~/lib/share-og';
 import { guideBySlug, guideHref } from './registry';
 
@@ -28,10 +31,21 @@ interface Props {
   /** A real capture the page shows, as a second picture of the article. */
   image?: string;
   actions: [Action, ...Action[]];
+  /** What people type about this subject, answered from the same data as the text. */
+  questions?: readonly Question[];
   /** False when the figure has nothing to show (no captures yet): the answer takes the width. */
   figure?: boolean;
 }
-const { slug, toc, sample, dataDate = '', image, actions, figure = true } = Astro.props;
+const {
+  slug,
+  toc,
+  sample,
+  dataDate = '',
+  image,
+  actions,
+  questions = [],
+  figure = true,
+} = Astro.props;
 const hasFigure = figure && Astro.slots.has('figure');
 const guide = guideBySlug(slug);
 const updated = dataDate > guide.updated ? dataDate : guide.updated;
@@ -41,19 +55,22 @@ const site = Astro.site ?? Astro.url;
 const url = new URL(guideHref(slug), site).href;
 const card = shareOgSrc('guide', slug);
 const crumbs = [{ label: 'Guides', href: '/guides' }, { label: guide.title }];
-const jsonLd = {
-  '@type': 'Article',
-  headline: guide.seoTitle,
-  description: guide.description,
-  datePublished: guide.published,
-  dateModified: updated,
-  author: { ...organization(site), url: new URL('/about', site).href },
-  publisher: organization(site),
-  mainEntityOfPage: url,
-  image: [card ?? '/og-default.png', ...(image ? [image] : [])].map(
-    (src) => new URL(src, site).href,
-  ),
-};
+const jsonLd = [
+  {
+    '@type': 'Article',
+    headline: guide.seoTitle,
+    description: guide.description,
+    datePublished: guide.published,
+    dateModified: updated,
+    author: { ...organization(site), url: new URL('/about', site).href },
+    publisher: organization(site),
+    mainEntityOfPage: url,
+    image: [card ?? '/og-default.png', ...(image ? [image] : [])].map(
+      (src) => new URL(src, site).href,
+    ),
+  },
+  ...(questions.length > 0 ? [faqPage(questions)] : []),
+];
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 ---
 
@@ -61,11 +78,19 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   title={guide.seoTitle}
   description={guide.description}
   canonical={guideHref(slug)}
+  markdown={`${guideHref(slug)}.md`}
   ogType="article"
   ogImage={card}
   crumbs={crumbs}
   jsonLd={jsonLd}
 >
+  <link
+    slot="head"
+    rel="alternate"
+    type="application/atom+xml"
+    title="Guides and teardowns"
+    href="/feed.xml"
+  />
   <article class="guide">
     <header class:list={['container', 'guide__head', { 'guide__head--solo': !hasFigure }]}>
       <Breadcrumbs items={crumbs} />
@@ -93,6 +118,20 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
       </div>
     </header>
 
+    <details class="container guide__jump">
+      <summary>
+        On this page
+        <Icon name="caret-down" size={16} />
+      </summary>
+      <ol>
+        {toc.map((t) => (
+          <li>
+            <a href={`#${t.id}`}>{t.label}</a>
+          </li>
+        ))}
+      </ol>
+    </details>
+
     <div class="container guide__cols">
       <nav class="guide__toc" aria-labelledby="toc-title" data-toc>
         <p id="toc-title">On this page</p>
@@ -108,6 +147,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
         <slot />
       </div>
     </div>
+
+    <Questions class="container guide__qa" title="Short answers" questions={questions} />
 
     <section class="container guide__next" aria-labelledby="next-title">
       <div class="guide__do">
@@ -145,6 +186,11 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
 </BaseLayout>
 
 <script>
+  // The contents list on phones closes once a part is chosen.
+  document.querySelector('.guide__jump ol')?.addEventListener('click', (event) => {
+    (event.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');
+  });
+
   // Mark the contents entry of the section being read.
   document.querySelectorAll<HTMLElement>('[data-toc]').forEach((toc) => {
     const links = new Map<Element, HTMLAnchorElement>();
@@ -237,6 +283,43 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=600');
   }
   .guide__toc {
     display: none;
+  }
+  .guide__jump {
+    margin-top: var(--space-8);
+  }
+  .guide__jump summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 52px;
+    border-block: 1px solid var(--line-strong);
+    font-weight: var(--weight-strong);
+    cursor: pointer;
+    list-style: none;
+  }
+  .guide__jump summary::-webkit-details-marker {
+    display: none;
+  }
+  .guide__jump summary :global(svg) {
+    transition: rotate var(--dur-fast) var(--ease-out);
+  }
+  .guide__jump[open] summary :global(svg) {
+    rotate: 180deg;
+  }
+  .guide__jump a {
+    display: flex;
+    align-items: center;
+    min-height: 48px;
+    border-bottom: 1px solid var(--line);
+    color: var(--ink-2);
+  }
+  @media (min-width: 1200px) {
+    .guide__jump {
+      display: none;
+    }
+  }
+  .guide :global(.guide__qa) {
+    margin-top: var(--space-20);
   }
   @media (min-width: 1200px) {
     .guide__cols {

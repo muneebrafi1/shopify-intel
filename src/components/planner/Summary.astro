@@ -1,0 +1,248 @@
+---
+/**
+ * What the plan costs: the ticket, the figures behind it, the theme (paid once), what the total
+ * cannot say, and the two ways to take the plan along. Stays in view beside the list on wide
+ * screens; on phones it follows the list and Bar.astro carries the total.
+ */
+import Button from '~/components/ui/Button.astro';
+import Icon from '~/components/ui/Icon.astro';
+import Ticket from './Ticket.astro';
+import { appsWord, dollars, leftOut, money, type Totals } from './plan';
+
+export interface ThemeOption {
+  slug: string;
+  name: string;
+  href: string;
+  cents: number;
+  /** Used by stores in the chosen industry. */
+  local: boolean;
+}
+interface Props {
+  totals: Totals;
+  themes: ThemeOption[];
+  theme: ThemeOption | null;
+  /** "beauty stores", or "stores" for every industry. */
+  stores: string;
+  /** Jobs these stores cover on average. */
+  average: number;
+  finderHref: string;
+}
+const { totals: t, themes, theme, stores, average, finderHref } = Astro.props;
+const one = stores.replace(/stores$/, 'store');
+const groups = [
+  { label: `Used by ${stores}`, items: themes.filter((x) => x.local) },
+  { label: 'Other themes', items: themes.filter((x) => !x.local) },
+].filter((g) => g.items.length);
+const label = (x: ThemeOption) => `${x.name}, ${x.cents ? money(x.cents) : 'free'}`;
+---
+
+<aside class="sum" id="total" aria-labelledby="sum-title">
+  <h2 class="sum__title" id="sum-title">
+    Your plan: <span data-t="apps">{appsWord(t.apps)}</span>
+  </h2>
+  <Ticket sum={dollars(t.monthly)} class="sum__ticket" />
+  <p class="sum__typical">
+    The average {one} has apps for about {average} of these jobs.
+  </p>
+  <p class="visually-hidden" aria-live="polite" data-live></p>
+
+  <dl class="sum__rows">
+    <div data-grown hidden={t.grown <= t.monthly}>
+      <dt>When the free plans run out</dt>
+      <dd>
+        <span data-t="grown">{dollars(t.grown)}</span> a month
+      </dd>
+    </div>
+    <div>
+      <dt>
+        First year
+        <span data-with-theme hidden={!theme?.cents}>
+          , with the theme
+        </span>
+      </dt>
+      <dd data-t="year">{dollars(t.year)}</dd>
+    </div>
+    <div class="sum__theme">
+      <dt>
+        <label for="plan-theme">Theme, paid once</label>
+      </dt>
+      <dd>
+        <span class="sum__select">
+          <select id="plan-theme" name="theme" autocomplete="off">
+            <option value="">No new theme</option>
+            {groups.map((g) => (
+              <optgroup label={g.label}>
+                {g.items.map((x) => (
+                  <option
+                    value={x.slug}
+                    selected={x === theme}
+                    data-cents={String(x.cents)}
+                    data-name={x.name}
+                    data-href={x.href}
+                  >
+                    {label(x)}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+          <Icon name="caret-down" size={12} />
+        </span>
+      </dd>
+    </div>
+  </dl>
+
+  <p class="sum__finder">
+    <a class="link" href={finderHref}>
+      See which themes {stores} run
+    </a>
+  </p>
+  <p class="sum__left" data-left>
+    {leftOut(t)}
+  </p>
+
+  <div class="sum__actions">
+    <Button type="submit" variant="primary" class="sum__submit" full>
+      Update the total
+    </Button>
+    <Button variant="primary" icon="link-simple" class="sum__js" data-copy="link">
+      Copy link
+    </Button>
+    <Button variant="secondary" icon="copy" class="sum__js" data-copy="text">
+      Copy as text
+    </Button>
+  </div>
+  <p class="sum__note">
+    The address of this page holds your plan. Bookmark it, or send it to someone: no account needed.
+  </p>
+</aside>
+
+<style>
+  .sum {
+    scroll-margin-top: calc(var(--header-h) + var(--space-4));
+    padding: var(--space-5);
+    border-radius: var(--radius-card);
+    background: var(--bg-subtle);
+  }
+  .sum__title {
+    font-size: var(--text-ui);
+    font-weight: var(--weight-semibold);
+  }
+  .sum :global(.sum__ticket) {
+    margin-top: var(--space-3);
+  }
+  .sum__rows {
+    margin-top: var(--space-4);
+    font-size: var(--text-sm);
+  }
+  .sum__rows > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding-block: 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  .sum__rows dt {
+    color: var(--ink-2);
+  }
+  .sum__rows dd {
+    flex: none;
+    font-weight: var(--weight-strong);
+    text-align: right;
+  }
+  .sum__rows .sum__theme {
+    align-items: center;
+    padding-block: 7px;
+  }
+  .sum__theme dd {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .sum__select {
+    position: relative;
+    display: inline-flex;
+    max-width: 100%;
+  }
+  .sum__select select {
+    max-width: 100%;
+    height: 32px;
+    padding: 0 28px 0 10px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    text-overflow: ellipsis;
+    appearance: none;
+    cursor: pointer;
+    field-sizing: content;
+  }
+  .sum__select select:hover {
+    box-shadow: inset 0 0 0 1.5px var(--ink);
+  }
+  .sum__select :is(option, optgroup) {
+    background: var(--surface);
+    color: var(--ink);
+  }
+  .sum__select :global(.icon) {
+    position: absolute;
+    top: 50%;
+    right: 10px;
+    margin-top: -6px;
+    pointer-events: none;
+  }
+  .sum__left,
+  .sum__typical,
+  .sum__note {
+    margin-top: var(--space-2);
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+  }
+  .sum__finder {
+    font-size: var(--text-sm);
+  }
+  .sum__finder a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .sum__left:empty {
+    display: none;
+  }
+  .sum__actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-2);
+    margin-top: var(--space-4);
+  }
+  .sum__actions :global(.btn) {
+    --btn-px: 8px;
+  }
+  .sum__actions :global(.sum__submit) {
+    grid-column: 1 / -1;
+  }
+  .sum__actions :global(.sum__js) {
+    display: none;
+  }
+  :global(html.js) .sum__actions :global(.sum__submit) {
+    display: none;
+  }
+  :global(html.js) .sum__actions :global(.sum__js) {
+    display: inline-flex;
+  }
+  .sum__note {
+    color: var(--ink-3);
+    font-size: var(--text-xs);
+  }
+  @media (pointer: coarse), (max-width: 639px) {
+    .sum__select select {
+      height: 44px;
+    }
+    .sum__actions :global(.btn) {
+      --btn-h: 44px;
+    }
+  }
+</style>
